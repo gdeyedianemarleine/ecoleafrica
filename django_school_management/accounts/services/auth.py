@@ -1,4 +1,8 @@
 from django.contrib.auth.models import Group
+from django.contrib.auth import authenticate, login
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
 
 from django_school_management.accounts.constants import (
     ProfileApprovalStatusEnum,
@@ -11,6 +15,106 @@ from django_school_management.accounts.models import (
 from django_school_management.accounts.request_context import (
     RequestUserContext,
 )
+
+
+class SchoolCodeAuthService:
+    """
+    Service pour gérer l'authentification par school_code.
+    Permet aux utilisateurs de s'authentifier avec leur code école.
+    """
+
+    @staticmethod
+    def _is_school_code_format(username):
+        """
+        Détermine si le nom d'utilisateur ressemble à un school_code.
+        Format attendu: 3 lettres + 3 chiffres (ex: ECD001, SCH002)
+        """
+        import re
+        if not username:
+            return False
+        if len(username) < 5:
+            return False
+
+        # Vérifier le format: lettres suivies de chiffres
+        pattern = r'^[A-Za-z]{3}\d{3,}$'
+        return bool(re.match(pattern, username))
+
+    @staticmethod
+    def authenticate_by_school_code(school_code, password, request=None):
+        """
+        Authentifie un utilisateur via son school_code et mot de passe.
+
+        Args:
+            school_code: Le code de l'école (ex: ECD001)
+            password: Le mot de passe de l'utilisateur
+            request: L'objet request HTTP (optionnel)
+
+        Returns:
+            User: L'utilisateur authentifié, ou None si l'authentification échoue
+        """
+        if not school_code or not password:
+            return None
+
+        try:
+            from django_school_management.institute.models import InstituteProfile
+            institute = InstituteProfile.objects.get(school_code__iexact=school_code)
+
+            # Chercher les utilisateurs de cet institut par institute
+            users_queryset = User.objects.filter(institute=institute)
+
+            for user in users_queryset:
+                if user.check_password(password):
+                    return user
+
+            return None
+
+        except InstituteProfile.DoesNotExist:
+            return None
+        except Exception:
+            return None
+
+    @staticmethod
+    def login_school_code_user(request, school_code, password):
+        """
+        Authentifie et connecte un utilisateur via school_code.
+
+        Args:
+            request: L'objet request HTTP
+            school_code: Le code de l'école
+            password: Le mot de passe
+
+        Returns:
+            tuple: (user, error_message) - user=None si échec
+        """
+        user = SchoolCodeAuthService.authenticate_by_school_code(
+            school_code, password, request
+        )
+
+        if user:
+            if user.is_active and user.approval_status == 'a':
+                login(request, user)
+                return user, None
+            else:
+                return None, "Compte inactif ou non validé"
+
+        return None, "Identifiants incorrects"
+
+    @staticmethod
+    def get_school_info(school_code):
+        """
+        Récupère les informations d'un établissement par son school_code.
+
+        Args:
+            school_code: Le code de l'école
+
+        Returns:
+            InstituteProfile: Le profil de l'institut, ou None
+        """
+        from django_school_management.institute.models import InstituteProfile
+        try:
+            return InstituteProfile.objects.get(school_code__iexact=school_code)
+        except InstituteProfile.DoesNotExist:
+            return None
 
 
 def create_profile_for_approved_account(user):

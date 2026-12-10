@@ -63,6 +63,13 @@ class EducationBoard(ExportModelOperationsMixin('education_board'), models.Model
 
 class InstituteProfile(ExportModelOperationsMixin('institute_profile'), models.Model):
 	name = models.CharField(max_length=255)
+	school_code = models.CharField(
+		max_length=20,
+		unique=True,
+		blank=True,
+		null=True,
+		help_text="Code unique d'accès à l'école (ex: ECD001)"
+	)
 	date_of_estashment = models.DateField(blank=True, null=True)
 	country = CountryField(blank=True, null=True)
 	logo = models.ImageField(upload_to='institute/')

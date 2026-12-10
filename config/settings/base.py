@@ -1,5 +1,10 @@
 import os
+import warnings
 from pathlib import Path
+
+warnings.filterwarnings(
+    'ignore', message=r'.*pkg_resources is deprecated.*', category=UserWarning
+)
 
 import environ
 import sentry_sdk
@@ -20,15 +25,36 @@ BASE_DIR = Path(__file__).parent.parent.parent
 env = environ.Env(
     # set casting, default value
     DEBUG=(bool, True),
-    USE_PAYMENT_OPTIONS=(bool, True),
+    USE_PAYMENT_OPTIONS=(bool, False),
     USE_SENTRY=(bool, False),
     USE_MAILCHIMP=(bool, False),
     SSL_ISSANDBOX=(bool, True),
     USE_STRIPE=(bool, False),
     IS_DEMO_ENV=(bool, False),
+    SECRET_KEY=(str, 'django-insecure-dev-only-change-me'),
+    DB_HOST=(str, 'localhost'),
+    DB_PORT=(int, 5432),
+    DB_NAME=(str, 'postgres'),
+    DB_USER=(str, 'postgres'),
+    DB_PASSWORD=(str, ''),
+    DB_SSLMODE=(str, ''),
+    TIME_ZONE=(str, 'UTC'),
+    EMAIL_HOST=(str, 'localhost'),
+    EMAIL_PORT=(int, 25),
+    EMAIL_HOST_USER=(str, ''),
+    EMAIL_HOST_PASSWORD=(str, ''),
+    REDIS_HOST=(str, ''),
+    REDIS_PORT=(int, 6379),
+    USE_REDIS=(bool, False),
+    CELERY_BROKER_URL=(str, ''),
+    CELERY_RESULT_BACKEND=(str, ''),
+    DEMO_SUPERUSER_USERNAME=(str, 'demosuperuser'),
+    DEMO_SUPERUSER_EMAIL=(str, 'demosuperuser@example.com'),
+    DEMO_SUPERUSER_PASSWORD=(str, ''),
 )
-# reading .env file
+# reading .env files (root .env takes precedence over envs/.env)
 env.read_env(str(BASE_DIR / "envs/.env"))
+env.read_env(str(BASE_DIR / ".env"), overwrite=True)
 
 SECRET_KEY = env('SECRET_KEY')
 
@@ -108,6 +134,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.locale.LocaleMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -150,27 +177,47 @@ DATABASES = {
         'USER': env('DB_USER'),
         'PASSWORD': env('DB_PASSWORD'),
         'HOST': env('DB_HOST'),
-        'PORT': 5432,
+        'PORT': env.int('DB_PORT'),
     }
 }
+if env('DB_SSLMODE'):
+    DATABASES['default']['OPTIONS'] = {'sslmode': env('DB_SSLMODE')}
 
-# Cache (django_prometheus backend for hit/miss/fail metrics)
-CACHES = {
-    'default': {
-        'BACKEND': 'django_prometheus.cache.backends.redis.RedisCache',
-        'LOCATION': f'redis://{env("REDIS_HOST")}:{env("REDIS_PORT")}/0',
-        'OPTIONS': {
-            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+# Cache: Redis only when explicitly enabled (USE_REDIS=True), otherwise
+# in-process cache so local dev works without a Redis server (e.g. Windows).
+_redis_host = env('REDIS_HOST').strip()
+_redis_scheme = 'redis'
+for _prefix in ('rediss://', 'redis://'):
+    if _redis_host.startswith(_prefix):
+        _redis_scheme = _prefix.rstrip('://')
+        _redis_host = _redis_host[len(_prefix):]
+        break
+_redis_host = _redis_host.split('/')[0].split(':')[0]
+REDIS_URL = f'{_redis_scheme}://{_redis_host or "127.0.0.1"}:{env.int("REDIS_PORT")}/0'
+USE_REDIS = env.bool('USE_REDIS') and bool(_redis_host)
+if USE_REDIS:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django_prometheus.cache.backends.redis.RedisCache',
+            'LOCATION': REDIS_URL,
+            'OPTIONS': {
+                'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+            },
         },
-    },
-}
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        },
+    }
 
 # Write session to the DB, only load it from the cache
 SESSION_ENGINE = 'django.contrib.sessions.backends.cached_db'
 
 # SET MYSQLDB charset for storing Bengali text
 if 'mysql' in DATABASES['default']['ENGINE']:
-    DATABASES['default']['OPTIONS'] = {'charset': 'utf8mb4'}
+    DATABASES['default'].setdefault('OPTIONS', {}).update({'charset': 'utf8mb4'})
 
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
@@ -189,20 +236,29 @@ AUTHENTICATION_BACKENDS = [
     # `allauth` specific authentication methods, such as login by e-mail
     'allauth.account.auth_backends.AuthenticationBackend',
     'django.contrib.auth.backends.ModelBackend',
+    # School Code authentication for ECOLE_PRO_AFRICA
+    'django_school_management.accounts.backends.SchoolCodeBackend',
 ]
 
 ACCOUNT_AUTHENTICATION_METHOD = "email"
 ACCOUNT_EMAIL_REQUIRED = True
 
+# Allauth forms configuration for school code support
+ACCOUNT_FORMS = {
+    'login': 'django_school_management.accounts.forms_school_code.SchoolCodeAuthenticationForm',
+}
+
 # Internationalization
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'fr'
+
+LANGUAGES = [
+    ('fr', 'Français'),
+]
 
 TIME_ZONE = env('TIME_ZONE')
 
 USE_I18N = True
-
-USE_L10N = True
 
 USE_TZ = True
 
@@ -276,7 +332,7 @@ REST_FRAMEWORK = {
         'anon': '100/hour',
         'user': '1000/hour'
     },
-    'DEFAULT_SCHEMA_CLASS': 'rest_framework.schemas.coreapi.AutoSchema',
+    'DEFAULT_SCHEMA_CLASS': 'rest_framework.schemas.openapi.AutoSchema',
     'DEFAULT_VERSIONING_CLASS': 'rest_framework.versioning.URLPathVersioning',
 }
 
@@ -332,39 +388,34 @@ TAGGIT_CASE_INSENSITIVE = True
 # =========================== PAYMENTS ===========================
 # BRAINTREE FOR HANDLING PAYMENTS
 USE_PAYMENT_OPTIONS = env('USE_PAYMENT_OPTIONS')
+BRAINTREE_MERCHANT_ID = env.str('BRAINTREE_MERCHANT_ID', default='')
+BRAINTREE_PUBLIC_KEY = env.str('BRAINTREE_PUBLIC_KEY', default='')
+BRAINTREE_PRIVATE_KEY = env.str('BRAINTREE_PRIVATE_KEY', default='')
+STORE_ID = env.str('STORE_ID', default='')
+STORE_PASS = env.str('STORE_PASS', default='')
+SSL_ISSANDBOX = env.bool('SSL_ISSANDBOX', True)
+STRIPE_PUBLISHABLE_KEY = env.str('STRIPE_PUBLISHABLE_KEY', default='')
+STRIPE_SECRET_KEY = env.str('STRIPE_SECRET_KEY', default='')
+MAILCHIMP_API_KEY = env.str('MAILCHIMP_API_KEY', default='')
+MAILCHIMP_DATA_CENTER = env.str('MAILCHIMP_DATA_CENTER', default='')
+MAILCHIMP_LIST_ID = env.str('MAILCHIMP_LIST_ID', default='')
 
 if USE_PAYMENT_OPTIONS:
-    try:
-        # Braintree
-        BRAINTREE_MERCHANT_ID = env('BRAINTREE_MERCHANT_ID')
-        BRAINTREE_PUBLIC_KEY = env('BRAINTREE_PUBLIC_KEY')
-        BRAINTREE_PRIVATE_KEY = env('BRAINTREE_PRIVATE_KEY')
-
-        # SSLCommerz
-        STORE_ID = env('STORE_ID')
-        STORE_PASS = env('STORE_PASS')
-        SSL_ISSANDBOX = env('SSL_ISSANDBOX')
-    except ImproperlyConfigured:
+    if not (BRAINTREE_MERCHANT_ID and BRAINTREE_PUBLIC_KEY and BRAINTREE_PRIVATE_KEY):
         raise ImproperlyConfigured(settings_message_constants.INCORRECT_PAYMENT_GATEWAY_SETUP_MESSAGE)
 
 USE_STRIPE = env('USE_STRIPE')
 if USE_STRIPE:
-    try:
-        STRIPE_PUBLISHABLE_KEY = env('STRIPE_PUBLISHABLE_KEY')
-        STRIPE_SECRET_KEY = env('STRIPE_SECRET_KEY')
-    except ImproperlyConfigured:
+    if not (STRIPE_PUBLISHABLE_KEY and STRIPE_SECRET_KEY):
         raise ImproperlyConfigured(settings_message_constants.INCORRECT_STRIPE_SETUP_MESSAGE)
 
-# CELERY BROKER CONFIG
-try:
-    CELERY_BROKER_URL = env('CELERY_BROKER_URL')
-    CELERY_RESULT_BACKEND = env('CELERY_RESULT_BACKEND')
-    CELERY_ACCEPT_CONTENT = ['application/json']
-    CELERY_TASK_SERIALIZER = 'json'
-    CELERY_RESULT_SERIALIZER = 'json'
-    CELERY_TIMEZONE = 'Asia/Dhaka'
-except ImproperlyConfigured:
-    raise ImproperlyConfigured(settings_message_constants.INCORRECT_CELERY_REDIS_SETUP_MESSAGE)
+# CELERY BROKER CONFIG (falls back to Redis when enabled, else in-memory)
+CELERY_BROKER_URL = env('CELERY_BROKER_URL') or (REDIS_URL if USE_REDIS else 'memory://')
+CELERY_RESULT_BACKEND = env('CELERY_RESULT_BACKEND') or (REDIS_URL if USE_REDIS else 'cache+memory://')
+CELERY_ACCEPT_CONTENT = ['application/json']
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TIMEZONE = env('TIME_ZONE')
 
 # MAILCHIMP INTEGRATION
 USE_MAILCHIMP = env('USE_MAILCHIMP')
