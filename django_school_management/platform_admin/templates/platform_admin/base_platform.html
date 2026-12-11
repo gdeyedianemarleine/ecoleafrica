@@ -1,0 +1,394 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>{% block title %}Console Super-Admin SaaS | ÉCOLE PRO AFRICA{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css">
+  <style>
+    :root {
+      --saas-navy: #0a1628;
+      --saas-navy-2: #112240;
+      --saas-blue: #2563eb;
+      --saas-blue-soft: rgba(37, 99, 235, 0.14);
+      --saas-bg: #f4f7fb;
+      --saas-border: #e2e8f0;
+      --saas-text: #0f172a;
+      --saas-muted: #64748b;
+      --saas-sidebar-w: 270px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--saas-bg);
+      color: var(--saas-text);
+      overflow-x: hidden;
+    }
+    h1, h2, h3, h4, h5, .saas-brand-title {
+      font-family: 'Baloo 2', 'Nunito', sans-serif;
+    }
+
+    /* ── SIDEBAR SAAS DÉDIÉE (SANS AUCUN MENU ÉCOLE) ── */
+    .saas-sidebar {
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      width: var(--saas-sidebar-w);
+      background: linear-gradient(180deg, var(--saas-navy) 0%, #0d1d38 100%);
+      color: #cbd5e1;
+      z-index: 1040;
+      display: flex;
+      flex-direction: column;
+      transition: transform .22s ease;
+      box-shadow: 4px 0 24px rgba(10, 22, 40, 0.18);
+    }
+    .saas-sidebar-brand {
+      padding: 18px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none !important;
+    }
+    .saas-brand-logo {
+      width: 42px; height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #2563eb, #38bdf8);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 1.2rem; flex-shrink: 0;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+    }
+    .saas-brand-title {
+      color: #fff; font-weight: 800; font-size: 1.05rem; line-height: 1.15;
+    }
+    .saas-brand-sub {
+      color: #93c5fd; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+    }
+    .saas-nav {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 12px 24px;
+    }
+    .saas-nav-label {
+      font-size: 0.68rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      padding: 12px 12px 6px;
+    }
+    .saas-nav-link {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 10px 13px;
+      margin-bottom: 3px;
+      border-radius: 10px;
+      color: #cbd5e1;
+      font-size: 0.87rem;
+      font-weight: 700;
+      text-decoration: none !important;
+      transition: all .15s ease;
+    }
+    .saas-nav-link i {
+      width: 18px;
+      text-align: center;
+      font-size: 0.92rem;
+      color: #94a3b8;
+    }
+    .saas-nav-link:hover {
+      background: rgba(255,255,255,0.07);
+      color: #fff;
+    }
+    .saas-nav-link:hover i { color: #60a5fa; }
+    .saas-nav-link.active {
+      background: var(--saas-blue);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.38);
+    }
+    .saas-nav-link.active i { color: #fff; }
+    .saas-sidebar-footer {
+      padding: 14px 16px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      font-size: 0.75rem;
+      color: #94a3b8;
+    }
+
+    /* ── MAIN CONTAINER + TOPBAR SAAS ── */
+    .saas-main {
+      margin-left: var(--saas-sidebar-w);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .saas-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 1020;
+      height: 64px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--saas-border);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .saas-topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .saas-scope-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      border-radius: 999px;
+      padding: 5px 13px;
+      font-size: 0.75rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .saas-topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .saas-user-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 12px 4px 5px;
+      border-radius: 999px;
+      background: #f8fafc;
+      border: 1px solid var(--saas-border);
+    }
+    .saas-user-avatar {
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #1d4ed8, #0ea5e9);
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.8rem;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .saas-content {
+      padding: 24px;
+      flex: 1;
+      max-width: 1500px;
+      width: 100%;
+    }
+
+    /* ── CARDS, KPI, FORMS ── */
+    .saas-card {
+      background: #fff;
+      border: 1px solid var(--saas-border);
+      border-radius: 14px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+      margin-bottom: 20px;
+    }
+    .saas-card-header {
+      padding: 15px 20px;
+      border-bottom: 1px solid var(--saas-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .saas-card-body { padding: 20px; }
+    .saas-kpi {
+      background: #fff;
+      border: 1px solid var(--saas-border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+      height: 100%;
+    }
+    .saas-kpi-label {
+      font-size: 0.74rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: var(--saas-muted);
+      letter-spacing: 0.04em;
+    }
+    .saas-kpi-val {
+      font-family: 'Baloo 2', sans-serif;
+      font-size: 1.65rem;
+      font-weight: 800;
+      color: var(--saas-text);
+      line-height: 1.2;
+      margin-top: 4px;
+    }
+    .saas-hero {
+      background: linear-gradient(135deg, #0b1f44 0%, #1d4ed8 65%, #0284c7 100%);
+      color: #fff;
+      border-radius: 16px;
+      padding: 22px 26px;
+      margin-bottom: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      box-shadow: 0 10px 26px rgba(29, 78, 216, 0.22);
+    }
+    .form-control, .custom-select {
+      width: 100%;
+      border-radius: 9px;
+      border: 1px solid #cbd5e1;
+      font-size: 0.9rem;
+    }
+    .form-control:focus {
+      border-color: var(--saas-blue);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+    .saas-mobile-btn { display: none; }
+    .saas-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(10, 22, 40, 0.5); z-index: 1035;
+    }
+
+    @media (max-width: 991.98px) {
+      .saas-sidebar { transform: translateX(-100%); }
+      .saas-sidebar.open { transform: translateX(0); }
+      .saas-backdrop.open { display: block; }
+      .saas-main { margin-left: 0; }
+      .saas-mobile-btn { display: inline-flex; }
+      .saas-content { padding: 16px; }
+    }
+  </style>
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+  <div class="saas-backdrop" id="saasBackdrop" onclick="toggleSaasSidebar()"></div>
+
+  <!-- SIDEBAR SUPER-ADMIN SAAS (STRICTEMENT INDÉPENDANTE DES ÉCOLES) -->
+  <aside class="saas-sidebar" id="saasSidebar">
+    <a href="{% url 'platform_admin:console' %}" class="saas-sidebar-brand">
+      <div class="saas-brand-logo"><i class="fas fa-crown"></i></div>
+      <div>
+        <div class="saas-brand-title">ÉCOLE PRO AFRICA</div>
+        <div class="saas-brand-sub">Super-Admin SaaS</div>
+      </div>
+    </a>
+
+    <nav class="saas-nav">
+      <div class="saas-nav-label">Supervision Plateforme</div>
+      <a href="{% url 'platform_admin:console_section' 'dashboard' %}" class="saas-nav-link {% if section == 'dashboard' %}active{% endif %}">
+        <i class="fas fa-tachometer-alt"></i> <span>Tableau de bord SaaS</span>
+      </a>
+
+      <div class="saas-nav-label">Écoles &amp; Accès</div>
+      <a href="{% url 'platform_admin:console_section' 'tenants' %}" class="saas-nav-link {% if section == 'tenants' %}active{% endif %}">
+        <i class="fas fa-school"></i> <span>Écoles &amp; Configuration</span>
+      </a>
+      <a href="{% url 'platform_admin:console_section' 'codes' %}" class="saas-nav-link {% if section == 'codes' %}active{% endif %}">
+        <i class="fas fa-key"></i> <span>Codes d'accès (4 chiffres)</span>
+      </a>
+      <a href="{% url 'platform_admin:console_section' 'accounts' %}" class="saas-nav-link {% if section == 'accounts' %}active{% endif %}">
+        <i class="fas fa-user-check"></i> <span>Comptes &amp; Activations</span>
+      </a>
+
+      <div class="saas-nav-label">Abonnements &amp; Revenus</div>
+      <a href="{% url 'platform_admin:console_section' 'plans' %}" class="saas-nav-link {% if section == 'plans' %}active{% endif %}">
+        <i class="fas fa-layer-group"></i> <span>Offres, Abonnements &amp; Quotas</span>
+      </a>
+      <a href="{% url 'platform_admin:console_section' 'finance' %}" class="saas-nav-link {% if section == 'finance' %}active{% endif %}">
+        <i class="fas fa-file-invoice-dollar"></i> <span>Facturation &amp; Paiements SaaS</span>
+      </a>
+
+      <div class="saas-nav-label">API, SMS &amp; Sécurité</div>
+      <a href="{% url 'platform_admin:console_section' 'integrations' %}" class="saas-nav-link {% if section == 'integrations' %}active{% endif %}">
+        <i class="fas fa-plug"></i> <span>API &amp; Intégrations SMS</span>
+      </a>
+      <a href="{% url 'platform_admin:console_section' 'rbac' %}" class="saas-nav-link {% if section == 'rbac' %}active{% endif %}">
+        <i class="fas fa-user-shield"></i> <span>Opérateurs &amp; Permissions</span>
+      </a>
+      <a href="{% url 'platform_admin:console_section' 'support' %}" class="saas-nav-link {% if section == 'support' %}active{% endif %}">
+        <i class="fas fa-headset"></i> <span>Assistance &amp; Grants (S)</span>
+      </a>
+      <a href="{% url 'platform_admin:console_section' 'approvals' %}" class="saas-nav-link {% if section == 'approvals' %}active{% endif %}">
+        <i class="fas fa-check-double"></i> <span>Approbations critiques</span>
+      </a>
+      <a href="{% url 'platform_admin:console_section' 'audit' %}" class="saas-nav-link {% if section == 'audit' %}active{% endif %}">
+        <i class="fas fa-shield-alt"></i> <span>Audit &amp; Confidentialité</span>
+      </a>
+      <a href="{% url 'platform_admin:console_section' 'system' %}" class="saas-nav-link {% if section == 'system' %}active{% endif %}">
+        <i class="fas fa-server"></i> <span>Sauvegardes &amp; Annonces</span>
+      </a>
+    </nav>
+
+    <div class="saas-sidebar-footer">
+      <div class="d-flex align-items-center justify-content-between">
+        <span><i class="fas fa-lock text-success mr-1"></i> Isolation SaaS active</span>
+        <span class="badge badge-primary">v2.0</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CONTENU PRINCIPAL -->
+  <div class="saas-main">
+    <header class="saas-topbar">
+      <div class="saas-topbar-left">
+        <button type="button" class="btn btn-light btn-sm border saas-mobile-btn" onclick="toggleSaasSidebar()">
+          <i class="fas fa-bars"></i>
+        </button>
+        <span class="saas-scope-pill">
+          <i class="fas fa-globe-africa"></i>
+          CONSOLE SUPER-ADMIN SAAS • AUCUNE ÉCOLE RATTACHÉE
+        </span>
+      </div>
+      <div class="saas-topbar-right">
+        <a href="/api/v1/platform/" target="_blank" class="btn btn-outline-primary btn-sm d-none d-md-inline-flex align-items-center">
+          <i class="fas fa-code mr-1"></i> API SaaS
+        </a>
+        <div class="saas-user-chip">
+          <div class="saas-user-avatar">{{ request.user.username|slice:":1"|upper }}</div>
+          <div class="d-none d-sm-block" style="line-height:1.15;">
+            <div style="font-size:0.8rem;font-weight:800;">{{ request.user.username }}</div>
+            <div style="font-size:0.68rem;color:#64748b;">Super-Administrateur</div>
+          </div>
+        </div>
+        <a href="{% url 'account_logout' %}" class="btn btn-outline-danger btn-sm" title="Déconnexion">
+          <i class="fas fa-sign-out-alt"></i>
+          <span class="d-none d-md-inline ml-1">Quitter</span>
+        </a>
+      </div>
+    </header>
+
+    <main class="saas-content">
+      {% if messages %}
+        {% for message in messages %}
+          <div class="alert {% if 'error' in message.tags %}alert-danger{% elif 'warning' in message.tags %}alert-warning{% else %}alert-success{% endif %} alert-dismissible fade show shadow-sm border-0" style="border-radius:11px;">
+            <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% else %}fa-check-circle{% endif %} mr-2"></i>
+            {{ message }}
+            <button type="button" class="close" data-dismiss="alert"><span>&times;</span></button>
+          </div>
+        {% endfor %}
+      {% endif %}
+
+      {% block platform_body %}{% endblock %}
+    </main>
+  </div>
+
+  <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    function toggleSaasSidebar() {
+      document.getElementById('saasSidebar').classList.toggle('open');
+      document.getElementById('saasBackdrop').classList.toggle('open');
+    }
+  </script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

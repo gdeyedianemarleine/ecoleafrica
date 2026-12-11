@@ -72,8 +72,16 @@ def profile_complete(request):
     login_url=AccountURLConstants.profile_complete
 )
 def dashboard(request):
+    # Séparation stricte : le Super-Admin SaaS n'est rattaché à aucune école
+    # et est redirigé vers sa console dédiée (/platform/).
+    if request.user.is_superuser and not request.session.get('selected_school_id'):
+        if getattr(request.user, 'institute_id', None) is not None:
+            request.user.institute = None
+            request.user.save(update_fields=['institute'])
+        return redirect('platform_admin:console')
+
     institute = getattr(request.user, 'institute', None)
-    if not institute:
+    if not institute and not request.user.is_superuser:
         active = InstituteProfile.objects.filter(active=True).first()
         if active:
             request.user.institute = active

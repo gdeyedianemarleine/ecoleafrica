@@ -7,6 +7,7 @@ Couvre les 16 scénarios obligatoires + configuration des coefficients MENA/DPFC
 """
 
 from datetime import timedelta
+from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
@@ -24,6 +25,7 @@ from django_school_management.accounts.views_school_auth import (
 )
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.school_modules.models import (
+    AnnualAcademicResult,
     SchoolAccessCode,
     SchoolInvitation,
     StudentExtendedProfile,
@@ -314,7 +316,7 @@ class SchoolAccessCodeSecurityTests(TestCase):
         batch = Batch.objects.create(year=sess_old, number=1, department=dept)
         adm = AdmissionStudent.objects.create(
             name="ACHIAPO YAPI ALAIN DELMAS",
-            gender="male",
+            gender="M",
             fathers_name="ACHIAPO",
             mothers_name="KOUASSI",
             current_address="ANYAMA BROFODOUME",
@@ -334,6 +336,24 @@ class SchoolAccessCodeSecurityTests(TestCase):
             batch=batch,
             guardian_mobile="0700000001",
             admitted_by=self.superuser,
+        )
+
+        # Résultat annuel officiel N-1 : MGA < seuil (10/20) + conseil clôturé + statut validé
+        # -> redoublant en Terminale (niveau terminal, redoublement autorisé par défaut).
+        self.school_a.current_session = sess_new
+        self.school_a.save(update_fields=["current_session"])
+        AnnualAcademicResult.objects.create(
+            institute=self.school_a,
+            student=st,
+            academic_session=sess_old,
+            department=dept,
+            level_code="Terminale",
+            classe_label="Tle A",
+            serie="A",
+            mga=Decimal("8.50"),
+            council_decision=AnnualAcademicResult.DECISION_REDOUBLANT,
+            council_closed=True,
+            validation_status=AnnualAcademicResult.STATUS_VALIDATED,
         )
 
         # Étape 1/2 : recherche

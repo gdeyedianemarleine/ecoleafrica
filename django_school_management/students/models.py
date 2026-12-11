@@ -192,8 +192,8 @@ class Student(ExportModelOperationsMixin('student'), TimeStampedModel):
         AdmissionStudent,
         on_delete=models.CASCADE
     )
-    roll = models.CharField(max_length=6, unique=True, blank=True, null=True)
-    registration_number = models.CharField(max_length=6, unique=True, blank=True, null=True)
+    roll = models.CharField(max_length=20, unique=True, blank=True, null=True)
+    registration_number = models.CharField(max_length=20, unique=True, blank=True, null=True)
     temp_serial = models.CharField(max_length=50, blank=True, null=True)
     temporary_id = models.CharField(max_length=50, blank=True, null=True)
     semester = models.ForeignKey(

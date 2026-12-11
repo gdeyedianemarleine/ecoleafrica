@@ -1,339 +1,1092 @@
-{% extends 'dashboard.html' %}
-{% block title %}Gouvernance Super-Admin SaaS (24 Modules) | ÉCOLE PRO AFRICA{% endblock %}
+{% extends 'platform_admin/base_platform.html' %}
 
-{% block dashboard-body %}
-<div class="space-y-6">
-  {% if messages %}
-    {% for message in messages %}
-      <div class="rounded-xl px-4 py-3 text-sm font-medium {% if 'error' in message.tags %}bg-red-50 text-red-700 border border-red-200{% else %}bg-emerald-50 text-emerald-800 border border-emerald-200{% endif %}">
-        {{ message }}
+{% block title %}Console Super-Admin SaaS — ÉCOLE PRO AFRICA{% endblock %}
+
+{% block platform_body %}
+  <!-- HERO SAAS -->
+  <div class="saas-hero">
+    <div>
+      <div class="small font-weight-bold text-uppercase" style="color:#bfdbfe;letter-spacing:0.06em;">
+        <i class="fas fa-crown mr-1"></i> Gouvernance Plateforme SaaS • {{ permissions_count }} Permissions • 24 Modules
       </div>
-    {% endfor %}
-  {% endif %}
-
-  <!-- Hero Super-Admin SaaS -->
-  <div class="acl-hero">
-    <div class="acl-hero-left">
-      <span class="acl-hero-year-tag"><i class="fas fa-crown mr-1"></i> Gouvernance Plateforme • {{ permissions_count }} Permissions • 24 Modules</span>
-      <h2 class="acl-hero-title">Console Super-Admin SaaS — ÉCOLE PRO AFRICA</h2>
-      <p class="acl-hero-sub">Administration multi-établissements, scopes G/E/A/S/X/N, facturation SaaS séparée, grants support temporaires et audit append-only.</p>
+      <h2 class="mb-1 mt-1" style="font-weight:800;font-size:1.65rem;">
+        Console Super-Admin SaaS — ÉCOLE PRO AFRICA
+      </h2>
+      <p class="mb-0" style="color:#dbeafe;font-size:0.9rem;">
+        Gestion globale indépendante des espaces écoles : établissements, codes d'accès, comptes, abonnements, paiements SaaS, API &amp; passerelles SMS.
+      </p>
     </div>
-    <div class="acl-hero-right">
-      <div class="acl-hero-icon"><i class="fas fa-shield-alt"></i></div>
-      <div class="acl-hero-right-label">API /api/v1/platform/</div>
-    </div>
-  </div>
-
-  <!-- Barre de navigation des sections SaaS -->
-  <div class="bg-white rounded-2xl border border-slate-200 p-2.5 shadow-sm flex flex-wrap gap-1.5">
-    {% for key, label, icon in sections %}
-      <a href="{% url 'platform_admin:console_section' key %}"
-         class="px-3.5 py-2 rounded-xl text-xs font-bold no-underline transition flex items-center gap-1.5 {% if section == key %}bg-blue-600 text-white shadow-sm{% else %}bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-700{% endif %}">
-        <i class="fas {{ icon }}"></i> {{ label }}
+    <div class="d-flex flex-wrap" style="gap:8px;">
+      <a href="{% url 'platform_admin:console_section' 'tenants' %}" class="btn btn-light btn-sm font-weight-bold text-primary">
+        <i class="fas fa-plus-circle mr-1"></i> Nouvelle école
       </a>
-    {% endfor %}
-    <a href="{% url 'school_modules:super_admin_hub' %}" class="px-3.5 py-2 rounded-xl text-xs font-bold no-underline bg-amber-50 text-amber-800 hover:bg-amber-100 ml-auto flex items-center gap-1.5">
-      <i class="fas fa-school"></i> Gestion Rapide Écoles
-    </a>
+      <a href="{% url 'platform_admin:console_section' 'codes' %}" class="btn btn-outline-light btn-sm font-weight-bold">
+        <i class="fas fa-key mr-1"></i> Codes d'accès
+      </a>
+      <a href="{% url 'platform_admin:console_section' 'integrations' %}" class="btn btn-outline-light btn-sm font-weight-bold">
+        <i class="fas fa-sms mr-1"></i> API &amp; SMS
+      </a>
+    </div>
   </div>
 
+  <!-- ══════════ 1. TABLEAU DE BORD SAAS ══════════ -->
   {% if section == 'dashboard' %}
-    <!-- KPIs strictement agrégés (Scope A/G — aucune donnée nominative élève) -->
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
-      <div class="stat-card kpi-blue"><div class="stat-label">Établissements actifs</div><div class="stat-value">{{ metrics.tenants.active }} / {{ metrics.tenants.total }}</div></div>
-      <div class="stat-card kpi-purple"><div class="stat-label">Élèves (agrégat A)</div><div class="stat-value">{{ metrics.population_aggregate.students_count }}</div></div>
-      <div class="stat-card kpi-amber"><div class="stat-label">Occupation Codes 0000-9999</div><div class="stat-value">{{ metrics.codes_capacity.occupancy_percent }}%</div></div>
-      <div class="stat-card kpi-green"><div class="stat-label">Revenus SaaS confirmés</div><div class="stat-value">{{ metrics.saas_finance.confirmed_revenue_xof }} F</div></div>
-      <div class="stat-card kpi-rose"><div class="stat-label">Permissions actives</div><div class="stat-value">{{ permissions_count }}</div></div>
+    <div class="row mb-3">
+      <div class="col-6 col-lg-2 mb-3">
+        <div class="saas-kpi" style="border-left:4px solid #2563eb;">
+          <div class="saas-kpi-label">Écoles actives</div>
+          <div class="saas-kpi-val text-primary">{{ metrics.tenants.active }} / {{ metrics.tenants.total }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2 mb-3">
+        <div class="saas-kpi" style="border-left:4px solid #10b981;">
+          <div class="saas-kpi-label">Abonnements actifs</div>
+          <div class="saas-kpi-val text-success">{{ active_subs_count }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2 mb-3">
+        <div class="saas-kpi" style="border-left:4px solid #f59e0b;">
+          <div class="saas-kpi-label">Comptes en attente</div>
+          <div class="saas-kpi-val text-warning">{{ pending_accounts_count }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2 mb-3">
+        <div class="saas-kpi" style="border-left:4px solid #6366f1;">
+          <div class="saas-kpi-label">Codes 0000-9999</div>
+          <div class="saas-kpi-val">{{ metrics.codes_capacity.occupancy_percent }}%</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2 mb-3">
+        <div class="saas-kpi" style="border-left:4px solid #0ea5e9;">
+          <div class="saas-kpi-label">API / SMS actifs</div>
+          <div class="saas-kpi-val text-info">{{ active_integrations_count }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2 mb-3">
+        <div class="saas-kpi" style="border-left:4px solid #16a34a;">
+          <div class="saas-kpi-label">Revenus SaaS</div>
+          <div class="saas-kpi-val text-success" style="font-size:1.3rem;">{{ metrics.saas_finance.confirmed_revenue_xof }} F</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Raccourcis d'administration SaaS -->
+    <div class="row mb-4">
+      <div class="col-md-4 mb-3">
+        <div class="saas-card h-100 mb-0">
+          <div class="saas-card-body">
+            <h5 class="font-weight-bold mb-2"><i class="fas fa-school text-primary mr-2"></i>Écoles &amp; Codes d'accès</h5>
+            <p class="small text-muted mb-3">Créez de nouveaux établissements, générez ou régénérez les codes 4 chiffres, suspendez ou réactivez un accès instantanément.</p>
+            <a href="{% url 'platform_admin:console_section' 'tenants' %}" class="btn btn-primary btn-sm mr-1">Gérer les écoles</a>
+            <a href="{% url 'platform_admin:console_section' 'codes' %}" class="btn btn-outline-primary btn-sm">Codes 4 chiffres</a>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4 mb-3">
+        <div class="saas-card h-100 mb-0">
+          <div class="saas-card-body">
+            <h5 class="font-weight-bold mb-2"><i class="fas fa-file-invoice-dollar text-success mr-2"></i>Abonnements &amp; Paiements</h5>
+            <p class="small text-muted mb-3">Définissez les offres SaaS, attribuez les licences et quotas, émettez les factures et encaissez les paiements d'abonnements.</p>
+            <a href="{% url 'platform_admin:console_section' 'plans' %}" class="btn btn-success btn-sm mr-1">Abonnements</a>
+            <a href="{% url 'platform_admin:console_section' 'finance' %}" class="btn btn-outline-success btn-sm">Paiements SaaS</a>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4 mb-3">
+        <div class="saas-card h-100 mb-0">
+          <div class="saas-card-body">
+            <h5 class="font-weight-bold mb-2"><i class="fas fa-plug text-info mr-2"></i>Comptes, API &amp; Passerelles SMS</h5>
+            <p class="small text-muted mb-3">Activez/désactivez les comptes utilisateurs, configurez les API SMS, paiements numériques et testez leur disponibilité.</p>
+            <a href="{% url 'platform_admin:console_section' 'accounts' %}" class="btn btn-info btn-sm mr-1">Comptes</a>
+            <a href="{% url 'platform_admin:console_section' 'integrations' %}" class="btn btn-outline-info btn-sm">API &amp; SMS</a>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Catalogue des 24 modules Super-Admin -->
-    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-      <h3 class="font-bold text-slate-900 text-base mb-4"><i class="fas fa-th-large text-blue-600 mr-2"></i>Catalogue des 24 modules Super-Admin SaaS</h3>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {% for mcode, mname, mdesc in platform_modules %}
-          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-blue-50/40 transition">
-            <div class="flex items-center justify-between mb-1">
-              <span class="font-mono text-[11px] font-black text-blue-700 bg-blue-50 px-2 py-0.5 rounded">{{ mcode }}</span>
-              <span class="text-[10px] font-bold text-emerald-700">10 droits</span>
+    <div class="saas-card">
+      <div class="saas-card-header">
+        <h5 class="mb-0 font-weight-bold"><i class="fas fa-th-large text-primary mr-2"></i>Catalogue des 24 modules Super-Admin SaaS</h5>
+        <span class="badge badge-light border">Agrégat population : {{ metrics.population_aggregate.students_count }} élèves • {{ metrics.population_aggregate.teachers_count }} enseignants</span>
+      </div>
+      <div class="saas-card-body">
+        <div class="row">
+          {% for mcode, mname, mdesc in platform_modules %}
+            <div class="col-sm-6 col-lg-3 mb-3">
+              <div class="p-3 rounded border bg-light h-100">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="badge badge-primary">{{ mcode }}</span>
+                  <small class="text-success font-weight-bold">10 droits</small>
+                </div>
+                <div class="font-weight-bold text-dark small">{{ mname }}</div>
+                <div class="text-muted" style="font-size:0.75rem;">{{ mdesc }}</div>
+              </div>
             </div>
-            <div class="font-bold text-slate-900 text-sm">{{ mname }}</div>
-            <div class="text-xs text-slate-500 mt-0.5">{{ mdesc }}</div>
-          </div>
-        {% endfor %}
+          {% endfor %}
+        </div>
       </div>
     </div>
 
+  <!-- ══════════ 2. ÉCOLES & CONFIGURATION ══════════ -->
   {% elif section == 'tenants' %}
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-bold text-slate-900 text-base mb-3"><i class="fas fa-sitemap text-blue-600 mr-2"></i>Créer un groupe scolaire</h3>
-        <form method="POST" class="ecole-form space-y-3">
-          {% csrf_token %}<input type="hidden" name="action" value="create_group">
-          <div><label>Nom du groupe *</label><input type="text" name="name" required placeholder="Ex: Groupe Scolaire Excellence CI"></div>
-          <div><label>Propriétaire administratif</label><input type="text" name="owner_name" placeholder="Nom du promoteur"></div>
-          <div><label>Email contact</label><input type="email" name="contact_email" placeholder="direction@groupe.ci"></div>
-          <button type="submit" class="btn btn-primary w-full">Créer le groupe</button>
-        </form>
-        <div class="mt-4 space-y-2">
-          {% for g in groups %}
-            <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs flex justify-between">
-              <strong>{{ g.name }}</strong><span class="font-mono text-slate-400">{{ g.internal_uuid }}</span>
+    <!-- CARTE D'IMPORTATION EN MASSE VIA GOOGLE SHEETS CSV -->
+    <div class="saas-card" style="border-left:4px solid #10b981;">
+      <div class="saas-card-header">
+        <div>
+          <h5 class="mb-0 font-weight-bold text-dark">
+            <i class="fas fa-file-csv text-success mr-2"></i>
+            Importer la liste complète des établissements (Google Sheets CSV)
+          </h5>
+          <small class="text-muted">
+            Importation rapide par lots, 100 % idempotente (sans doublons) — Colonnes reconnues : <code>DRENA</code>, <code>COMMUNE</code>, <code>CODE ETAB.</code>, <code>ETABLISSEMENT</code>, <code>TYPE ETAB.</code>.
+          </small>
+        </div>
+        <span class="badge badge-success px-2 py-1">Import par lots • Anti-SSRF</span>
+      </div>
+      <div class="saas-card-body">
+        <form method="POST">
+          {% csrf_token %}
+          <div class="form-group">
+            <label class="small font-weight-bold">Lien de partage web Google Sheets (format CSV) *</label>
+            <input type="url" name="sheet_url" class="form-control" required value="{{ sheet_url_value }}"
+                   placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv">
+          </div>
+          <div class="row">
+            <div class="col-md-3 form-group">
+              <label class="small font-weight-bold">Code d'accès unique</label>
+              <input type="text" class="form-control bg-light" readonly value="4 chiffres auto (distinct du Code Étab.)">
+              <input type="hidden" name="code_mode" value="auto4">
             </div>
-          {% empty %}<div class="text-xs text-slate-400">Aucun groupe scolaire enregistré.</div>{% endfor %}
+            <div class="col-md-3 form-group">
+              <label class="small font-weight-bold">Filtrer par DRENA (optionnel)</label>
+              <input type="text" name="drena_filter" class="form-control" placeholder="Ex : ABENGOUROU (vide = toutes)">
+            </div>
+            <div class="col-md-3 form-group">
+              <label class="small font-weight-bold">Type d'établissement</label>
+              <select name="type_filter" class="form-control">
+                <option value="">Tous (PUBLIC + PRIVE)</option>
+                <option value="PUBLIC">PUBLIC uniquement</option>
+                <option value="PRIVE">PRIVE uniquement</option>
+              </select>
+            </div>
+            <div class="col-md-3 form-group">
+              <label class="small font-weight-bold">Limite de lignes (vide = tout)</label>
+              <input type="number" name="limit" min="1" class="form-control" placeholder="Tout importer (ex: 3557)">
+            </div>
+          </div>
+          <div class="d-flex flex-wrap align-items-center justify-content-between pt-1" style="gap:12px;">
+            <div class="d-flex flex-wrap" style="gap:18px;">
+              <div class="custom-control custom-switch">
+                <input type="checkbox" class="custom-control-input" id="sw-imp-active" name="default_active" checked>
+                <label class="custom-control-label small font-weight-bold" for="sw-imp-active">Activer immédiatement les écoles importées</label>
+              </div>
+              <div class="custom-control custom-switch">
+                <input type="checkbox" class="custom-control-input" id="sw-imp-upd" name="update_existing" checked>
+                <label class="custom-control-label small font-weight-bold" for="sw-imp-upd">Mettre à jour les écoles déjà existantes</label>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap" style="gap:8px;">
+              <button type="submit" name="action" value="preview_google_sheet" class="btn btn-outline-primary btn-sm font-weight-bold">
+                <i class="fas fa-eye mr-1"></i> Prévisualiser le Google Sheet
+              </button>
+              <button type="submit" name="action" value="import_google_sheet" class="btn btn-success btn-sm font-weight-bold px-3"
+                      onclick="return confirm('Lancer l\'importation des établissements depuis ce Google Sheet ? Les doublons seront automatiquement évités.');">
+                <i class="fas fa-cloud-download-alt mr-1"></i> Importer les établissements
+              </button>
+            </div>
+          </div>
+        </form>
+
+        {% if sheet_import_report %}
+        <div class="alert alert-success mt-3 mb-0 border-0 shadow-sm" style="border-radius:10px;">
+          <h6 class="font-weight-bold mb-1"><i class="fas fa-check-circle mr-1"></i> Rapport d'importation Google Sheets</h6>
+          <div class="small">
+            Lignes analysées : <strong>{{ sheet_import_report.processed_count }}</strong> / {{ sheet_import_report.total_csv_rows }} •
+            <span class="badge badge-success">{{ sheet_import_report.created_count }} créé(s)</span>
+            <span class="badge badge-info">{{ sheet_import_report.updated_count }} mis à jour</span>
+            <span class="badge badge-secondary">{{ sheet_import_report.skipped_count }} inchangé(s)</span>
+          </div>
+        </div>
+        {% endif %}
+
+        {% if sheet_preview %}
+        <div class="mt-3 pt-3 border-top">
+          <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+            <strong class="small text-primary">
+              <i class="fas fa-table mr-1"></i> Aperçu ({{ sheet_preview.preview_rows|length }} sur {{ sheet_preview.matched_count }} établissement(s) filtrés — Total CSV : {{ sheet_preview.total_csv_rows }})
+            </strong>
+            <small class="text-muted">{{ sheet_preview.drenas|length }} DRENA détectées : {{ sheet_preview.drenas|slice:":8"|join:", " }}{% if sheet_preview.drenas|length > 8 %}...{% endif %}</small>
+          </div>
+          <div class="table-responsive" style="max-height:280px;overflow-y:auto;">
+            <table class="table table-sm table-bordered mb-0 small">
+              <thead class="bg-light">
+                <tr><th>#</th><th>DRENA</th><th>Commune</th><th>Code Étab.</th><th>Établissement</th><th>Type</th></tr>
+              </thead>
+              <tbody>
+                {% for r in sheet_preview.preview_rows %}
+                <tr>
+                  <td>{{ r.line }}</td>
+                  <td>{{ r.drena }}</td>
+                  <td>{{ r.commune|default:"—" }}</td>
+                  <td><code>{{ r.code_etab }}</code></td>
+                  <td class="font-weight-bold">{{ r.name }}</td>
+                  <td><span class="badge badge-light border">{{ r.type_etab }}</span></td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col-lg-5 mb-4">
+        <div class="saas-card">
+          <div class="saas-card-header">
+            <h5 class="mb-0 font-weight-bold"><i class="fas fa-plus-circle text-primary mr-2"></i>Créer un établissement</h5>
+          </div>
+          <div class="saas-card-body">
+            <form method="POST">
+              {% csrf_token %}<input type="hidden" name="action" value="create_tenant">
+              <div class="form-group">
+                <label class="small font-weight-bold">Nom de l'établissement *</label>
+                <input type="text" name="name" class="form-control" required placeholder="Ex : Collège Moderne d'Abidjan">
+              </div>
+              <div class="form-group">
+                <label class="small font-weight-bold">Devise / Slogan</label>
+                <input type="text" name="motto" class="form-control" placeholder="Discipline • Travail • Succès">
+              </div>
+              <div class="row">
+                <div class="col-md-6 form-group">
+                  <label class="small font-weight-bold">Pays (Code ISO)</label>
+                  <input type="text" name="country" class="form-control" value="CI" maxlength="2">
+                </div>
+                <div class="col-md-6 form-group">
+                  <label class="small font-weight-bold">Code 4 chiffres (optionnel)</label>
+                  <input type="text" name="custom_code" class="form-control" maxlength="12" placeholder="Auto (ex: 0421)">
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block font-weight-bold">
+                <i class="fas fa-school mr-1"></i> Créer l'école et générer son code unique
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="saas-card">
+          <div class="saas-card-header">
+            <h6 class="mb-0 font-weight-bold"><i class="fas fa-sitemap text-info mr-2"></i>Groupes scolaires &amp; Campus</h6>
+          </div>
+          <div class="saas-card-body">
+            <form method="POST" class="mb-3 pb-3 border-bottom">
+              {% csrf_token %}<input type="hidden" name="action" value="create_group">
+              <div class="form-group mb-2">
+                <input type="text" name="name" class="form-control form-control-sm" required placeholder="Nom du groupe scolaire">
+              </div>
+              <div class="row">
+                <div class="col-6 mb-2"><input type="text" name="owner_name" class="form-control form-control-sm" placeholder="Promoteur"></div>
+                <div class="col-6 mb-2"><input type="email" name="contact_email" class="form-control form-control-sm" placeholder="Email contact"></div>
+              </div>
+              <button type="submit" class="btn btn-outline-primary btn-sm btn-block">Créer le groupe</button>
+            </form>
+            <form method="POST">
+              {% csrf_token %}<input type="hidden" name="action" value="create_campus">
+              <div class="form-group mb-2">
+                <select name="institute_id" class="form-control form-control-sm" required>
+                  {% for i in institutes %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="row">
+                <div class="col-6 mb-2"><input type="text" name="campus_name" class="form-control form-control-sm" required placeholder="Nom du campus / annexe"></div>
+                <div class="col-6 mb-2"><input type="text" name="address" class="form-control form-control-sm" placeholder="Adresse"></div>
+              </div>
+              <button type="submit" class="btn btn-outline-success btn-sm btn-block">Ajouter un campus</button>
+            </form>
+          </div>
         </div>
       </div>
 
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-bold text-slate-900 text-base mb-3"><i class="fas fa-building text-emerald-600 mr-2"></i>Campus &amp; Annexes</h3>
-        <form method="POST" class="ecole-form space-y-3">
-          {% csrf_token %}<input type="hidden" name="action" value="create_campus">
-          <div><label>Établissement *</label><select name="institute_id" required>{% for i in institutes %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}</select></div>
-          <div><label>Nom du campus *</label><input type="text" name="campus_name" required placeholder="Ex: Annexe Riviera 2"></div>
-          <div><label>Adresse</label><input type="text" name="address" placeholder="Cocody, Abidjan"></div>
-          <button type="submit" class="btn btn-success w-full">Ajouter le campus</button>
-        </form>
-        <div class="mt-4 space-y-2">
-          {% for c in campuses %}
-            <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-              <strong>{{ c.institute.name }}</strong> — {{ c.name }} ({{ c.address|default:"—" }})
+      <div class="col-lg-7">
+        <div class="saas-card">
+          <div class="saas-card-header">
+            <h5 class="mb-0 font-weight-bold"><i class="fas fa-list text-primary mr-2"></i>Établissements inscrits ({{ institutes_total_count }})</h5>
+            <form method="GET" class="d-flex" style="gap:6px;">
+              <input type="text" name="sq" value="{{ school_query }}" class="form-control form-control-sm" placeholder="Nom, code, DRENA...">
+              <button type="submit" class="btn btn-sm btn-primary">Rechercher</button>
+              {% if school_query %}<a href="{% url 'platform_admin:console_section' 'tenants' %}" class="btn btn-sm btn-light border">&times;</a>{% endif %}
+            </form>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead class="bg-light">
+                <tr>
+                  <th>Établissement</th>
+                  <th>Code Étab. (MENA)</th>
+                  <th>Code d'accès (4 ch.)</th>
+                  <th>Statut</th>
+                  <th class="text-right">Actions SaaS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for inst in institutes_page %}
+                <tr>
+                  <td>
+                    <div class="font-weight-bold text-dark">{{ inst.name }}</div>
+                    <small class="text-muted">{{ inst.motto|default:"—" }} • {{ inst.country|default:"CI" }}</small>
+                  </td>
+                  <td>
+                    <code class="text-secondary">{{ inst.mena_code|default:"—" }}</code>
+                  </td>
+                  <td>
+                    <span class="badge badge-primary px-2 py-1" style="font-family:monospace;font-size:0.85rem;">
+                      {% if inst.access_code_entry %}{{ inst.access_code_entry.access_code }}{% else %}{{ inst.school_code|default:"—" }}{% endif %}
+                    </span>
+                  </td>
+                  <td>
+                    {% if inst.active %}
+                      <span class="badge badge-success">Actif</span>
+                    {% else %}
+                      <span class="badge badge-danger">Suspendu</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-right">
+                    {% if inst.active %}
+                      <form method="POST" class="d-inline">
+                        {% csrf_token %}<input type="hidden" name="action" value="suspend_tenant">
+                        <input type="hidden" name="institute_id" value="{{ inst.pk }}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Suspendre cet établissement et révoquer ses sessions actives ?');">
+                          <i class="fas fa-pause-circle"></i> Suspendre
+                        </button>
+                      </form>
+                    {% else %}
+                      <form method="POST" class="d-inline">
+                        {% csrf_token %}<input type="hidden" name="action" value="reactivate_tenant">
+                        <input type="hidden" name="institute_id" value="{{ inst.pk }}">
+                        <button type="submit" class="btn btn-sm btn-success">
+                          <i class="fas fa-play-circle"></i> Réactiver
+                        </button>
+                      </form>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-4">Aucun établissement enregistré.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% if institutes_page.has_other_pages %}
+          <div class="saas-card-body py-2 d-flex justify-content-between align-items-center border-top small">
+            <span class="text-muted">Page {{ institutes_page.number }} / {{ institutes_page.paginator.num_pages }} ({{ institutes_page.paginator.count }} résultats)</span>
+            <div>
+              {% if institutes_page.has_previous %}
+                <a href="?sq={{ school_query }}&page={{ institutes_page.previous_page_number }}" class="btn btn-sm btn-outline-primary">&laquo; Précédent</a>
+              {% endif %}
+              {% if institutes_page.has_next %}
+                <a href="?sq={{ school_query }}&page={{ institutes_page.next_page_number }}" class="btn btn-sm btn-outline-primary">Suivant &raquo;</a>
+              {% endif %}
             </div>
-          {% empty %}<div class="text-xs text-slate-400">Aucun campus enregistré.</div>{% endfor %}
+          </div>
+          {% endif %}
         </div>
       </div>
     </div>
 
+  <!-- ══════════ 3. CODES D'ACCÈS (4 CHIFFRES) ══════════ -->
   {% elif section == 'codes' %}
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-      <div class="p-4 border-b border-slate-100 flex justify-between items-center">
-        <span class="font-bold text-slate-900">Codes uniques 4 chiffres &amp; Capacité ({{ metrics.codes_capacity.used }} / 10 000)</span>
-        <a href="{% url 'school_modules:super_admin_hub' %}" class="btn btn-sm btn-primary">Gérer les codes &rarr;</a>
+    <div class="saas-card">
+      <div class="saas-card-header">
+        <div>
+          <h5 class="mb-0 font-weight-bold"><i class="fas fa-key text-primary mr-2"></i>Génération, rotation &amp; révocation des codes d'accès ({{ institutes_total_count }})</h5>
+          <small class="text-muted">Occupation : {{ metrics.codes_capacity.used }} / 10 000 codes courts • Les zéros initiaux sont strictement préservés • Zéro perte de données lors d'une rotation.</small>
+        </div>
+        <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+          <form method="POST" class="d-inline">
+            {% csrf_token %}<input type="hidden" name="action" value="normalize_4digit_codes">
+            <button type="submit" class="btn btn-sm btn-warning font-weight-bold"
+                    onclick="return confirm('Attribuer un code d\'accès unique à 4 chiffres à tous les établissements dont le code actuel n\'est pas sur 4 chiffres ? (Les Codes Étab. MENA restent intacts)');">
+              <i class="fas fa-magic mr-1"></i> Normaliser en 4 chiffres
+            </button>
+          </form>
+          <form method="GET" class="d-flex" style="gap:6px;">
+            <input type="text" name="sq" value="{{ school_query }}" class="form-control form-control-sm" placeholder="Nom, code, DRENA...">
+            <button type="submit" class="btn btn-sm btn-primary">Rechercher</button>
+          </form>
+        </div>
       </div>
       <div class="table-responsive">
-        <table class="table table-hover mb-0">
-          <thead><tr><th>Établissement</th><th>UUID interne</th><th>Code 4 chiffres</th><th>Statut</th></tr></thead>
+        <table class="table table-hover align-middle mb-0 small">
+          <thead class="bg-light">
+            <tr>
+              <th>Établissement</th>
+              <th>Code Étab. (MENA)</th>
+              <th>Code d'accès (4 chiffres)</th>
+              <th>Statut code</th>
+              <th class="text-right">Actions sur le code</th>
+            </tr>
+          </thead>
           <tbody>
-            {% for inst in institutes %}
-              <tr>
-                <td class="font-bold">{{ inst.name }}</td>
-                <td class="font-mono text-xs text-slate-500">{% if inst.access_code_entry %}{{ inst.access_code_entry.internal_uuid }}{% else %}—{% endif %}</td>
-                <td><span class="badge badge-primary font-mono text-sm">{% if inst.access_code_entry %}{{ inst.access_code_entry.access_code }}{% else %}{{ inst.school_code|default:"—" }}{% endif %}</span></td>
-                <td>{% if inst.active %}<span class="badge badge-success">Actif</span>{% else %}<span class="badge badge-warning">Suspendu</span>{% endif %}</td>
-              </tr>
+            {% for inst in institutes_page %}
+            <tr>
+              <td>
+                <div class="font-weight-bold">{{ inst.name }}</div>
+                <small class="text-muted" style="font-family:monospace;font-size:0.7rem;">
+                  UUID : {% if inst.access_code_entry %}{{ inst.access_code_entry.internal_uuid }}{% else %}—{% endif %}
+                </small>
+              </td>
+              <td><code class="text-secondary">{{ inst.mena_code|default:"—" }}</code></td>
+              <td>
+                <span class="badge badge-dark px-3 py-1" style="font-family:monospace;font-size:0.95rem;letter-spacing:0.1em;">
+                  {% if inst.access_code_entry %}{{ inst.access_code_entry.access_code }}{% else %}{{ inst.school_code|default:"Aucun" }}{% endif %}
+                </span>
+              </td>
+              <td>
+                {% if inst.access_code_entry %}
+                  {% if inst.access_code_entry.status == 'active' %}
+                    <span class="badge badge-success">Actif</span>
+                  {% elif inst.access_code_entry.status == 'suspended' %}
+                    <span class="badge badge-warning text-dark">Suspendu</span>
+                  {% else %}
+                    <span class="badge badge-danger">Révoqué</span>
+                  {% endif %}
+                {% else %}
+                  <span class="badge badge-secondary">À initialiser</span>
+                {% endif %}
+              </td>
+              <td class="text-right">
+                <form method="POST" class="d-inline">
+                  {% csrf_token %}<input type="hidden" name="action" value="rotate_code">
+                  <input type="hidden" name="institute_id" value="{{ inst.pk }}">
+                  <button type="submit" class="btn btn-sm btn-primary" title="Générer un nouveau code unique 4 chiffres">
+                    <i class="fas fa-sync-alt mr-1"></i> Générer / Régénérer
+                  </button>
+                </form>
+                <form method="POST" class="d-inline">
+                  {% csrf_token %}<input type="hidden" name="action" value="activate_code">
+                  <input type="hidden" name="institute_id" value="{{ inst.pk }}">
+                  <button type="submit" class="btn btn-sm btn-outline-success" title="Activer">Activer</button>
+                </form>
+                <form method="POST" class="d-inline">
+                  {% csrf_token %}<input type="hidden" name="action" value="suspend_code">
+                  <input type="hidden" name="institute_id" value="{{ inst.pk }}">
+                  <button type="submit" class="btn btn-sm btn-outline-warning" title="Suspendre">Suspendre</button>
+                </form>
+                <form method="POST" class="d-inline">
+                  {% csrf_token %}<input type="hidden" name="action" value="revoke_code">
+                  <input type="hidden" name="institute_id" value="{{ inst.pk }}">
+                  <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Révoquer définitivement ce code ?');">Révoquer</button>
+                </form>
+              </td>
+            </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
     </div>
 
-  {% elif section == 'rbac' %}
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <h3 class="font-bold text-slate-900 text-base mb-3">10 Sous-rôles SaaS</h3>
-        <div class="space-y-2">
-          {% for r in roles %}
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-              <div class="flex justify-between items-center">
-                <strong class="text-sm text-blue-900">{{ r.name }}</strong>
-                <span class="badge badge-info">{{ r.permissions.count }} droits</span>
+  <!-- ══════════ 4. COMPTES & ACTIVATIONS ══════════ -->
+  {% elif section == 'accounts' %}
+    <div class="row">
+      <div class="col-lg-4 mb-4">
+        <div class="saas-card">
+          <div class="saas-card-header">
+            <h6 class="mb-0 font-weight-bold"><i class="fas fa-user-plus text-primary mr-2"></i>Créer un Administrateur d'école</h6>
+          </div>
+          <div class="saas-card-body">
+            <form method="POST">
+              {% csrf_token %}<input type="hidden" name="action" value="create_school_admin">
+              <div class="form-group">
+                <label class="small font-weight-bold">Établissement *</label>
+                <select name="institute_id" class="form-control" required>
+                  {% for i in institutes %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}
+                </select>
               </div>
-              <div class="text-xs text-slate-500 mt-1">{{ r.description }}</div>
-            </div>
-          {% endfor %}
+              <div class="form-group">
+                <label class="small font-weight-bold">Nom d'utilisateur *</label>
+                <input type="text" name="username" class="form-control" required placeholder="directeur.abidjan">
+              </div>
+              <div class="form-group">
+                <label class="small font-weight-bold">Email *</label>
+                <input type="email" name="email" class="form-control" required placeholder="direction@ecole.ci">
+              </div>
+              <div class="form-group">
+                <label class="small font-weight-bold">Mot de passe provisoire *</label>
+                <input type="password" name="password" class="form-control" required placeholder="••••••••">
+              </div>
+              <div class="form-group">
+                <label class="small font-weight-bold">Rôle</label>
+                <select name="role" class="form-control">
+                  <option value="admin">Chef d'établissement / Admin école</option>
+                  <option value="teacher">Enseignant</option>
+                  <option value="accountant">Comptable</option>
+                </select>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block font-weight-bold">Créer et activer le compte</button>
+            </form>
+          </div>
         </div>
       </div>
-      <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 font-bold text-slate-900">Catalogue des permissions granulaires ({{ permissions_count }} au total — aperçu 60)</div>
-        <div class="table-responsive">
-          <table class="table table-sm mb-0">
-            <thead><tr><th>ID</th><th>Clé</th><th>Portée</th><th>Règle</th></tr></thead>
-            <tbody>
-              {% for p in permissions_list %}
+
+      <div class="col-lg-8">
+        <div class="saas-card">
+          <div class="saas-card-header">
+            <h5 class="mb-0 font-weight-bold"><i class="fas fa-users-cog text-primary mr-2"></i>Activation &amp; Désactivation des comptes</h5>
+            <form method="GET" class="d-flex" style="gap:6px;">
+              <input type="text" name="q" value="{{ account_query }}" class="form-control form-control-sm" placeholder="Nom, email ou école...">
+              <button type="submit" class="btn btn-sm btn-primary">Filtrer</button>
+            </form>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead class="bg-light">
                 <tr>
-                  <td class="font-mono text-xs font-bold">{{ p.sa_id }}</td>
-                  <td class="font-mono text-xs text-blue-700">{{ p.key }}</td>
-                  <td><span class="badge {% if p.scope == 'X' %}badge-danger{% elif p.scope == 'S' %}badge-warning{% elif p.scope == 'A' %}badge-info{% else %}badge-secondary{% endif %}">{{ p.scope }}</span></td>
-                  <td class="text-xs">{{ p.description }}</td>
+                  <th>Utilisateur</th>
+                  <th>Rôle / Périmètre</th>
+                  <th>Établissement</th>
+                  <th>Statut</th>
+                  <th class="text-right">Activation</th>
                 </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {% for u in accounts_list %}
+                <tr>
+                  <td>
+                    <div class="font-weight-bold">{{ u.username }}</div>
+                    <small class="text-muted">{{ u.email }}</small>
+                  </td>
+                  <td>
+                    {% if u.is_superuser %}
+                      <span class="badge badge-dark"><i class="fas fa-crown mr-1"></i>Super-Admin SaaS</span>
+                    {% else %}
+                      <span class="badge badge-light border">{{ u.requested_role|default:"utilisateur" }}</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if u.is_superuser %}
+                      <span class="text-muted font-italic">Plateforme globale (aucune école)</span>
+                    {% else %}
+                      {{ u.institute.name|default:"—" }}
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if u.is_active %}
+                      <span class="badge badge-success">Actif</span>
+                    {% else %}
+                      <span class="badge badge-danger">Désactivé</span>
+                    {% endif %}
+                    {% if u.approval_status == 'p' %}
+                      <span class="badge badge-warning text-dark">En attente</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-right">
+                    {% if not u.is_active or u.approval_status == 'p' %}
+                      <form method="POST" class="d-inline">
+                        {% csrf_token %}<input type="hidden" name="action" value="activate_account">
+                        <input type="hidden" name="user_id" value="{{ u.pk }}">
+                        <button type="submit" class="btn btn-sm btn-success">Activer</button>
+                      </form>
+                    {% else %}
+                      <form method="POST" class="d-inline">
+                        {% csrf_token %}<input type="hidden" name="action" value="deactivate_account">
+                        <input type="hidden" name="user_id" value="{{ u.pk }}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Désactiver ce compte ?');">Désactiver</button>
+                      </form>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-center text-muted py-4">Aucun compte trouvé.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
 
+  <!-- ══════════ 5. PLANS, ABONNEMENTS & QUOTAS ══════════ -->
   {% elif section == 'plans' %}
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-bold text-slate-900 text-base mb-3">Créer un plan commercial versionné</h3>
-        <form method="POST" class="ecole-form space-y-3">
-          {% csrf_token %}<input type="hidden" name="action" value="create_plan">
-          <div class="grid grid-cols-2 gap-3">
-            <div><label>Code *</label><input type="text" name="code" required placeholder="pro"></div>
-            <div><label>Nom *</label><input type="text" name="name" required placeholder="Offre Pro"></div>
+    <div class="row">
+      <div class="col-lg-5 mb-4">
+        <div class="saas-card">
+          <div class="saas-card-header"><h6 class="mb-0 font-weight-bold"><i class="fas fa-tags text-primary mr-2"></i>Créer une offre / tarif SaaS</h6></div>
+          <div class="saas-card-body">
+            <form method="POST">
+              {% csrf_token %}<input type="hidden" name="action" value="create_plan">
+              <div class="row">
+                <div class="col-6 form-group"><label class="small font-weight-bold">Code offre *</label><input type="text" name="code" class="form-control" required placeholder="premium"></div>
+                <div class="col-6 form-group"><label class="small font-weight-bold">Libellé *</label><input type="text" name="name" class="form-control" required placeholder="Offre Premium"></div>
+                <div class="col-6 form-group"><label class="small font-weight-bold">Tarif (FCFA)</label><input type="number" name="price_xof" class="form-control" value="75000"></div>
+                <div class="col-6 form-group"><label class="small font-weight-bold">Quota élèves</label><input type="number" name="max_students" class="form-control" value="1000"></div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block font-weight-bold">Enregistrer l'offre</button>
+            </form>
           </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div><label>Tarif (XOF) *</label><input type="number" name="price_xof" value="250000" required></div>
-            <div><label>Quota élèves *</label><input type="number" name="max_students" value="1000" required></div>
-          </div>
-          <button type="submit" class="btn btn-primary w-full">Créer &amp; publier la version</button>
-        </form>
-      </div>
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-bold text-slate-900 text-base mb-3">Attribuer un abonnement à une école</h3>
-        <form method="POST" class="ecole-form space-y-3">
-          {% csrf_token %}<input type="hidden" name="action" value="create_subscription">
-          <div><label>Établissement *</label><select name="institute_id" required>{% for i in institutes %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}</select></div>
-          <div><label>Version de plan *</label><select name="plan_version_id" required>{% for pv in plan_versions %}<option value="{{ pv.pk }}">{{ pv }}</option>{% endfor %}</select></div>
-          <div><label>Statut</label><select name="status"><option value="trial">Essai</option><option value="active">Actif</option></select></div>
-          <button type="submit" class="btn btn-success w-full">Créer l'abonnement</button>
-        </form>
-      </div>
-    </div>
+        </div>
 
-  {% elif section == 'finance' %}
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-bold text-slate-900 text-base mb-3">Émettre une facture SaaS (immuable)</h3>
-        <form method="POST" class="ecole-form space-y-3">
-          {% csrf_token %}<input type="hidden" name="action" value="create_saas_invoice">
-          <div><label>Établissement *</label><select name="institute_id" required>{% for i in institutes %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}</select></div>
-          <div><label>Montant XOF *</label><input type="number" name="amount_xof" value="250000" required></div>
-          <button type="submit" class="btn btn-primary w-full">Émettre &amp; figer la facture</button>
-        </form>
+        <div class="saas-card">
+          <div class="saas-card-header"><h6 class="mb-0 font-weight-bold"><i class="fas fa-sync-alt text-success mr-2"></i>Attribuer un abonnement à une école</h6></div>
+          <div class="saas-card-body">
+            <form method="POST">
+              {% csrf_token %}<input type="hidden" name="action" value="create_subscription">
+              <div class="form-group">
+                <label class="small font-weight-bold">Établissement *</label>
+                <select name="institute_id" class="form-control" required>{% for i in institutes %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}</select>
+              </div>
+              <div class="form-group">
+                <label class="small font-weight-bold">Offre / Version *</label>
+                <select name="plan_version_id" class="form-control" required>
+                  {% for pv in plan_versions %}<option value="{{ pv.pk }}">{{ pv }} ({{ pv.price_xof }} FCFA / {{ pv.max_students }} élèves)</option>{% endfor %}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="small font-weight-bold">Statut initial</label>
+                <select name="status" class="form-control">
+                  <option value="active">Actif</option>
+                  <option value="trial">Essai gratuit</option>
+                  <option value="suspended">Suspendu</option>
+                </select>
+              </div>
+              <button type="submit" class="btn btn-success btn-block font-weight-bold">Attribuer l'abonnement</button>
+            </form>
+          </div>
+        </div>
       </div>
-      <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div class="p-4 border-b border-slate-100 font-bold text-slate-900">Factures SaaS (séparées des frais de scolarité)</div>
-        <div class="table-responsive">
-          <table class="table table-hover mb-0">
-            <thead><tr><th>N° Facture</th><th>Établissement</th><th>Montant</th><th>Statut</th></tr></thead>
-            <tbody>
-              {% for inv in invoices %}
+
+      <div class="col-lg-7">
+        <div class="saas-card">
+          <div class="saas-card-header"><h5 class="mb-0 font-weight-bold"><i class="fas fa-layer-group text-primary mr-2"></i>Abonnements des écoles ({{ subscriptions|length }})</h5></div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead class="bg-light">
+                <tr><th>Établissement</th><th>Offre</th><th>Statut</th><th class="text-right">Action</th></tr>
+              </thead>
+              <tbody>
+                {% for s in subscriptions %}
                 <tr>
-                  <td class="font-mono font-bold">{{ inv.invoice_number }}</td>
-                  <td>{{ inv.institute.name }}</td>
-                  <td class="font-bold">{{ inv.amount_xof }} {{ inv.currency }}</td>
-                  <td><span class="badge badge-info">{{ inv.get_status_display }}</span></td>
+                  <td class="font-weight-bold">{{ s.institute.name }}</td>
+                  <td>{{ s.plan_version }} ({{ s.plan_version.price_xof }} F)</td>
+                  <td>
+                    <span class="badge {% if s.status == 'active' %}badge-success{% elif s.status == 'trial' %}badge-info{% else %}badge-danger{% endif %}">
+                      {{ s.get_status_display }}
+                    </span>
+                  </td>
+                  <td class="text-right">
+                    <form method="POST" class="d-inline">
+                      {% csrf_token %}<input type="hidden" name="action" value="toggle_subscription_status">
+                      <input type="hidden" name="subscription_id" value="{{ s.pk }}">
+                      {% if s.status == 'active' %}
+                        <input type="hidden" name="new_status" value="suspended">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Suspendre</button>
+                      {% else %}
+                        <input type="hidden" name="new_status" value="active">
+                        <button type="submit" class="btn btn-sm btn-success">Activer</button>
+                      {% endif %}
+                    </form>
+                  </td>
                 </tr>
-              {% empty %}<tr><td colspan="4" class="text-center text-slate-400 py-6">Aucune facture SaaS émise.</td></tr>{% endfor %}
-            </tbody>
-          </table>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-4">Aucun abonnement enregistré.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
 
-  {% elif section == 'support' %}
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-bold text-slate-900 text-base mb-3">Ouvrir un ticket d'assistance</h3>
-        <form method="POST" class="ecole-form space-y-3">
-          {% csrf_token %}<input type="hidden" name="action" value="create_ticket">
-          <div><label>Établissement *</label><select name="institute_id" required>{% for i in institutes %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}</select></div>
-          <div><label>Sujet *</label><input type="text" name="subject" required></div>
-          <div><label>Description *</label><textarea name="description" rows="2" required></textarea></div>
-          <button type="submit" class="btn btn-primary w-full">Créer le ticket</button>
-        </form>
-      </div>
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-        <h3 class="font-bold text-slate-900 text-base mb-3">Demander un Grant Support temporaire (Scope S — Lecture seule)</h3>
-        <form method="POST" class="ecole-form space-y-3">
-          {% csrf_token %}<input type="hidden" name="action" value="request_support_grant">
-          <div><label>Établissement cible *</label><select name="institute_id" required>{% for i in institutes %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}</select></div>
-          <div class="grid grid-cols-2 gap-3">
-            <div><label>Type ressource</label><input type="text" name="resource_type" value="student"></div>
-            <div><label>ID objet ciblé</label><input type="text" name="resource_id" placeholder="Optionnel"></div>
+  <!-- ══════════ 6. FACTURATION & PAIEMENTS SAAS ══════════ -->
+  {% elif section == 'finance' %}
+    <div class="row">
+      <div class="col-lg-5 mb-4">
+        <div class="saas-card">
+          <div class="saas-card-header"><h6 class="mb-0 font-weight-bold"><i class="fas fa-file-invoice text-primary mr-2"></i>Émettre une facture SaaS</h6></div>
+          <div class="saas-card-body">
+            <form method="POST">
+              {% csrf_token %}<input type="hidden" name="action" value="create_saas_invoice">
+              <div class="form-group">
+                <label class="small font-weight-bold">Établissement *</label>
+                <select name="institute_id" class="form-control" required>{% for i in institutes %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}</select>
+              </div>
+              <div class="form-group">
+                <label class="small font-weight-bold">Abonnement associé (optionnel)</label>
+                <select name="subscription_id" class="form-control">
+                  <option value="">-- Aucun --</option>
+                  {% for s in subscriptions %}<option value="{{ s.pk }}">{{ s.institute.name }} — {{ s.plan_version }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="small font-weight-bold">Montant (FCFA) *</label>
+                <input type="number" name="amount_xof" class="form-control" required value="75000">
+              </div>
+              <button type="submit" class="btn btn-primary btn-block font-weight-bold">Émettre la facture immuable</button>
+            </form>
           </div>
-          <div><label>Motif obligatoire *</label><input type="text" name="reason" required placeholder="Ex: Diagnostic ticket #42"></div>
-          <button type="submit" class="btn btn-warning w-full text-white font-bold">Demander accès temporaire (2h)</button>
-        </form>
+        </div>
+
+        <div class="saas-card">
+          <div class="saas-card-header"><h6 class="mb-0 font-weight-bold"><i class="fas fa-money-check-alt text-success mr-2"></i>Encaisser un paiement d'abonnement</h6></div>
+          <div class="saas-card-body">
+            <form method="POST">
+              {% csrf_token %}<input type="hidden" name="action" value="record_saas_payment">
+              <div class="form-group">
+                <label class="small font-weight-bold">Facture SaaS à régler *</label>
+                <select name="invoice_id" class="form-control" required>
+                  {% for inv in unpaid_invoices %}
+                    <option value="{{ inv.pk }}">{{ inv.invoice_number }} — {{ inv.institute.name }} ({{ inv.amount_xof }} FCFA)</option>
+                  {% empty %}
+                    <option value="" disabled>Aucune facture en attente</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="row">
+                <div class="col-6 form-group">
+                  <label class="small font-weight-bold">Mode de paiement</label>
+                  <select name="provider" class="form-control">
+                    <option value="mobile_money">Mobile Money (Orange/MTN/Wave)</option>
+                    <option value="cinetpay">CinetPay / API Paiement</option>
+                    <option value="virement">Virement bancaire</option>
+                    <option value="carte">Carte bancaire</option>
+                    <option value="especes">Espèces / Chèque</option>
+                  </select>
+                </div>
+                <div class="col-6 form-group">
+                  <label class="small font-weight-bold">Référence transaction</label>
+                  <input type="text" name="provider_reference" class="form-control" placeholder="Auto si vide">
+                </div>
+              </div>
+              <button type="submit" class="btn btn-success btn-block font-weight-bold" {% if not unpaid_invoices %}disabled{% endif %}>
+                <i class="fas fa-check-circle mr-1"></i> Confirmer le paiement &amp; activer l'abonnement
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-7">
+        <div class="saas-card">
+          <div class="saas-card-header"><h5 class="mb-0 font-weight-bold"><i class="fas fa-receipt text-primary mr-2"></i>Factures &amp; Paiements SaaS</h5></div>
+          <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0 small">
+              <thead class="bg-light"><tr><th>N° Facture</th><th>Établissement</th><th>Montant</th><th>Statut</th><th>Date</th></tr></thead>
+              <tbody>
+                {% for inv in invoices %}
+                <tr>
+                  <td class="font-weight-bold" style="font-family:monospace;">{{ inv.invoice_number }}</td>
+                  <td>{{ inv.institute.name }}</td>
+                  <td class="font-weight-bold">{{ inv.amount_xof }} FCFA</td>
+                  <td>
+                    <span class="badge {% if inv.status == 'paid' %}badge-success{% elif inv.status == 'issued' %}badge-warning text-dark{% else %}badge-secondary{% endif %}">
+                      {{ inv.get_status_display }}
+                    </span>
+                  </td>
+                  <td>{{ inv.created|date:"d/m/Y H:i" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-center text-muted py-3">Aucune facture SaaS émise.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="saas-card">
+          <div class="saas-card-header"><h6 class="mb-0 font-weight-bold"><i class="fas fa-check-double text-success mr-2"></i>Historique des paiements confirmés ({{ payments|length }})</h6></div>
+          <div class="table-responsive">
+            <table class="table table-sm mb-0 small">
+              <thead class="bg-light"><tr><th>Référence</th><th>Établissement</th><th>Canal</th><th>Montant</th><th>Date</th></tr></thead>
+              <tbody>
+                {% for p in payments %}
+                <tr>
+                  <td style="font-family:monospace;">{{ p.provider_reference }}</td>
+                  <td>{{ p.institute.name }}</td>
+                  <td><span class="badge badge-light border">{{ p.provider }}</span></td>
+                  <td class="font-weight-bold text-success">{{ p.amount_xof }} FCFA</td>
+                  <td>{{ p.created|date:"d/m/Y H:i" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-center text-muted py-3">Aucun paiement enregistré.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
 
-  {% elif section == 'approvals' %}
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-      <div class="p-4 border-b border-slate-100 font-bold text-slate-900">Approbations critiques (Scope X — Double contrôle, auto-approbation interdite)</div>
+  <!-- ══════════ 7. API & INTÉGRATIONS SMS / PAIEMENT ══════════ -->
+  {% elif section == 'integrations' %}
+    <div class="row">
+      <div class="col-lg-5 mb-4">
+        <div class="saas-card">
+          <div class="saas-card-header"><h5 class="mb-0 font-weight-bold"><i class="fas fa-plug text-primary mr-2"></i>Configurer un connecteur API / SMS</h5></div>
+          <div class="saas-card-body">
+            <form method="POST">
+              {% csrf_token %}<input type="hidden" name="action" value="upsert_integration">
+              <div class="form-group">
+                <label class="small font-weight-bold">Catégorie d'intégration *</label>
+                <select name="category" class="form-control">
+                  <option value="sms">Passerelle SMS (Orange SMS, InfoBip, Twilio, KraSMS)</option>
+                  <option value="payment">API Paiement SaaS (CinetPay, Wave, PayDunya, Orange Money)</option>
+                  <option value="email">Serveur Email / SMTP / SendGrid</option>
+                  <option value="storage">Stockage Cloud (S3 / Supabase Storage)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="small font-weight-bold">Nom du fournisseur / connecteur *</label>
+                <input type="text" name="name" class="form-control" required placeholder="Ex : Orange SMS CI / CinetPay Production">
+              </div>
+              <div class="form-group">
+                <label class="small font-weight-bold">URL Endpoint API</label>
+                <input type="url" name="endpoint_url" class="form-control" placeholder="https://api.orange.com/smsmessaging/v1/...">
+              </div>
+              <div class="row align-items-center mb-3">
+                <div class="col-6">
+                  <label class="small font-weight-bold">Environnement</label>
+                  <select name="environment" class="form-control">
+                    <option value="sandbox">Sandbox (Test)</option>
+                    <option value="production">Production</option>
+                  </select>
+                </div>
+                <div class="col-6 pt-3">
+                  <div class="custom-control custom-switch">
+                    <input type="checkbox" class="custom-control-input" id="sw-cfg" name="is_configured" checked>
+                    <label class="custom-control-label small font-weight-bold" for="sw-cfg">Connecteur actif</label>
+                  </div>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block font-weight-bold">
+                <i class="fas fa-save mr-1"></i> Enregistrer le connecteur API
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-7">
+        <div class="saas-card">
+          <div class="saas-card-header"><h5 class="mb-0 font-weight-bold"><i class="fas fa-broadcast-tower text-info mr-2"></i>Passerelles SMS &amp; Connecteurs configurés ({{ integrations|length }})</h5></div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead class="bg-light"><tr><th>Connecteur</th><th>Catégorie</th><th>Env.</th><th>Santé</th><th class="text-right">Actions</th></tr></thead>
+              <tbody>
+                {% for cfg in integrations %}
+                <tr>
+                  <td>
+                    <div class="font-weight-bold">{{ cfg.name }}</div>
+                    <small class="text-muted">{{ cfg.endpoint_url|default:"Endpoint par défaut" }}</small>
+                  </td>
+                  <td><span class="badge badge-info">{{ cfg.get_category_display }}</span></td>
+                  <td><span class="badge badge-light border">{{ cfg.environment }}</span></td>
+                  <td>
+                    <span class="badge {% if cfg.is_configured %}badge-success{% else %}badge-secondary{% endif %}">
+                      {{ cfg.last_health_status }}
+                    </span>
+                  </td>
+                  <td class="text-right">
+                    <form method="POST" class="d-inline">
+                      {% csrf_token %}<input type="hidden" name="action" value="test_integration">
+                      <input type="hidden" name="integration_id" value="{{ cfg.pk }}">
+                      <button type="submit" class="btn btn-sm btn-outline-primary">Tester</button>
+                    </form>
+                    <form method="POST" class="d-inline">
+                      {% csrf_token %}<input type="hidden" name="action" value="toggle_integration">
+                      <input type="hidden" name="integration_id" value="{{ cfg.pk }}">
+                      <button type="submit" class="btn btn-sm {% if cfg.is_configured %}btn-outline-danger{% else %}btn-success{% endif %}">
+                        {% if cfg.is_configured %}Désactiver{% else %}Activer{% endif %}
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-center text-muted py-4">Aucun connecteur API/SMS configuré. Ajoutez votre premier connecteur à gauche.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="saas-card">
+          <div class="saas-card-header"><h6 class="mb-0 font-weight-bold"><i class="fas fa-code text-primary mr-2"></i>Catalogue des API REST de la plateforme</h6></div>
+          <div class="table-responsive">
+            <table class="table table-sm mb-0 small">
+              <thead class="bg-light"><tr><th>Domaine</th><th>Endpoint</th><th>Méthodes</th><th>Description</th></tr></thead>
+              <tbody>
+                {% for dom, ep, meth, desc in saas_api_endpoints %}
+                <tr>
+                  <td><span class="badge badge-light border">{{ dom }}</span></td>
+                  <td style="font-family:monospace;"><code>{{ ep }}</code></td>
+                  <td><span class="badge badge-primary">{{ meth }}</span></td>
+                  <td class="text-muted">{{ desc }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  <!-- ══════════ 8. RBAC / PERMISSIONS ══════════ -->
+  {% elif section == 'rbac' %}
+    <div class="saas-card">
+      <div class="saas-card-header"><h5 class="mb-0 font-weight-bold"><i class="fas fa-user-shield text-primary mr-2"></i>Opérateurs SaaS &amp; 240 Permissions atomiques</h5></div>
       <div class="table-responsive">
-        <table class="table table-hover mb-0">
-          <thead><tr><th>#</th><th>Permission</th><th>Demandeur</th><th>Statut</th><th class="text-right">Actions</th></tr></thead>
+        <table class="table table-sm mb-0 small">
+          <thead class="bg-light"><tr><th>Clé permission</th><th>Module</th><th>Libellé</th><th>Scope</th></tr></thead>
           <tbody>
-            {% for ap in approvals %}
-              <tr>
-                <td>#{{ ap.pk }}</td>
-                <td class="font-mono text-xs">{{ ap.permission_key }}</td>
-                <td>{{ ap.requested_by.username }}</td>
-                <td><span class="badge badge-info">{{ ap.get_status_display }}</span></td>
-                <td class="text-right">
-                  {% if ap.status == 'pending' %}
-                    <form method="POST" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="approve_approval"><input type="hidden" name="approval_id" value="{{ ap.pk }}"><button class="btn btn-sm btn-success">Approuver</button></form>
-                  {% elif ap.status == 'approved' %}
-                    <form method="POST" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="execute_approval"><input type="hidden" name="approval_id" value="{{ ap.pk }}"><button class="btn btn-sm btn-primary">Exécuter</button></form>
-                  {% endif %}
-                </td>
-              </tr>
-            {% empty %}<tr><td colspan="5" class="text-center text-slate-400 py-6">Aucune demande d'approbation critique.</td></tr>{% endfor %}
+            {% for p in permissions_list %}
+            <tr>
+              <td><code>{{ p.key }}</code></td>
+              <td>{{ p.module_code }}</td>
+              <td>{{ p.label }}</td>
+              <td><span class="badge badge-primary">{{ p.scope }}</span></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-center text-muted py-3">Exécutez <code>python manage.py seed_platform_rbac</code> pour initialiser les 240 permissions.</td></tr>
+            {% endfor %}
           </tbody>
         </table>
       </div>
     </div>
 
-  {% elif section == 'audit' %}
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-      <div class="p-4 border-b border-slate-100 font-bold text-slate-900">Journal d'audit plateforme (Append-only — Lecture seule)</div>
+  <!-- ══════════ 9. ASSISTANCE & GRANTS ══════════ -->
+  {% elif section == 'support' %}
+    <div class="row">
+      <div class="col-lg-5 mb-4">
+        <div class="saas-card">
+          <div class="saas-card-header"><h6 class="mb-0 font-weight-bold">Nouveau ticket d'assistance</h6></div>
+          <div class="saas-card-body">
+            <form method="POST">
+              {% csrf_token %}<input type="hidden" name="action" value="create_ticket">
+              <div class="form-group"><label class="small font-weight-bold">Établissement</label><select name="institute_id" class="form-control">{% for i in institutes %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}</select></div>
+              <div class="form-group"><label class="small font-weight-bold">Objet</label><input type="text" name="subject" class="form-control" required></div>
+              <div class="form-group"><label class="small font-weight-bold">Description</label><textarea name="description" rows="2" class="form-control"></textarea></div>
+              <button type="submit" class="btn btn-primary btn-block btn-sm">Créer le ticket</button>
+            </form>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-7">
+        <div class="saas-card">
+          <div class="saas-card-header"><h6 class="mb-0 font-weight-bold">Tickets &amp; Grants support (Scope S — lecture seule)</h6></div>
+          <div class="table-responsive">
+            <table class="table table-sm mb-0 small">
+              <thead class="bg-light"><tr><th>Établissement</th><th>Objet</th><th>Priorité</th><th>Statut</th></tr></thead>
+              <tbody>
+                {% for t in tickets %}
+                <tr><td class="font-weight-bold">{{ t.institute.name }}</td><td>{{ t.subject }}</td><td>{{ t.priority }}</td><td><span class="badge badge-info">{{ t.status }}</span></td></tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-3">Aucun ticket ouvert.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  <!-- ══════════ 10. APPROBATIONS CRITIQUES ══════════ -->
+  {% elif section == 'approvals' %}
+    <div class="saas-card">
+      <div class="saas-card-header"><h5 class="mb-0 font-weight-bold"><i class="fas fa-check-double text-primary mr-2"></i>Approbations double contrôle (Scope X)</h5></div>
       <div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <thead><tr><th>Date UTC</th><th>Acteur</th><th>Action</th><th>Portée</th><th>Résultat</th><th>Motif</th></tr></thead>
+        <table class="table table-sm mb-0 small">
+          <thead class="bg-light"><tr><th>#</th><th>Action</th><th>Demandeur</th><th>Statut</th><th class="text-right">Décision</th></tr></thead>
+          <tbody>
+            {% for a in approvals %}
+            <tr>
+              <td>#{{ a.pk }}</td>
+              <td><code>{{ a.action_type }}</code></td>
+              <td>{{ a.requested_by }}</td>
+              <td><span class="badge badge-warning text-dark">{{ a.status }}</span></td>
+              <td class="text-right">
+                {% if a.status == 'pending' %}
+                <form method="POST" class="d-inline">{% csrf_token %}<input type="hidden" name="action" value="approve_approval"><input type="hidden" name="approval_id" value="{{ a.pk }}"><button class="btn btn-sm btn-success">Approuver</button></form>
+                {% elif a.status == 'approved' %}
+                <form method="POST" class="d-inline">{% csrf_token %}<input type="hidden" name="action" value="execute_approval"><input type="hidden" name="approval_id" value="{{ a.pk }}"><button class="btn btn-sm btn-primary">Exécuter</button></form>
+                {% endif %}
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-muted py-3">Aucune approbation critique en attente.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  <!-- ══════════ 11. AUDIT & CONFIDENTIALITÉ ══════════ -->
+  {% elif section == 'audit' %}
+    <div class="saas-card">
+      <div class="saas-card-header"><h5 class="mb-0 font-weight-bold"><i class="fas fa-shield-alt text-primary mr-2"></i>Journal d'audit plateforme (Append-Only)</h5></div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 small">
+          <thead class="bg-light"><tr><th>Date</th><th>Acteur</th><th>Action</th><th>Scope</th><th>Établissement</th><th>Résultat</th></tr></thead>
           <tbody>
             {% for ev in audit_events %}
-              <tr>
-                <td class="text-xs whitespace-nowrap">{{ ev.created|date:"d/m/Y H:i" }}</td>
-                <td class="text-xs font-bold">{{ ev.actor.username|default:"Système" }}</td>
-                <td class="font-mono text-xs text-blue-700">{{ ev.action }}</td>
-                <td><span class="badge badge-secondary">{{ ev.scope }}</span></td>
-                <td><span class="badge {% if ev.result == 'denied' %}badge-danger{% else %}badge-success{% endif %}">{{ ev.result }}</span></td>
-                <td class="text-xs">{{ ev.reason|default:"—" }}</td>
-              </tr>
-            {% empty %}<tr><td colspan="6" class="text-center text-slate-400 py-6">Aucun événement d'audit.</td></tr>{% endfor %}
+            <tr>
+              <td>{{ ev.created|date:"d/m/Y H:i" }}</td>
+              <td class="font-weight-bold">{{ ev.actor|default:"Système" }}</td>
+              <td><code>{{ ev.action }}</code></td>
+              <td><span class="badge badge-light border">{{ ev.scope }}</span></td>
+              <td>{{ ev.institute.name|default:"Plateforme globale" }}</td>
+              <td><span class="badge {% if ev.result == 'allowed' %}badge-success{% else %}badge-danger{% endif %}">{{ ev.result }}</span></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-muted py-3">Aucun événement d'audit.</td></tr>
+            {% endfor %}
           </tbody>
         </table>
       </div>
     </div>
 
+  <!-- ══════════ 12. SAUVEGARDES & ANNONCES ══════════ -->
   {% elif section == 'system' %}
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <h3 class="font-bold text-slate-900 text-base mb-3"><i class="fas fa-database text-blue-600 mr-2"></i>Sauvegardes</h3>
-        <form method="POST" class="mb-3">{% csrf_token %}<input type="hidden" name="action" value="trigger_backup"><button class="btn btn-primary btn-sm w-full">Déclencher sauvegarde vérifiée</button></form>
-        {% for b in backups %}
-          <div class="text-xs p-2 rounded bg-slate-50 border border-slate-200 mb-1.5">{{ b.created|date:"d/m H:i" }} — <strong>{{ b.status }}</strong> ({{ b.checksum_sha256|slice:":10" }})</div>
-        {% empty %}<div class="text-xs text-slate-400">Aucune sauvegarde déclenchée.</div>{% endfor %}
-      </div>
-
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <h3 class="font-bold text-slate-900 text-base mb-3"><i class="fas fa-plug text-emerald-600 mr-2"></i>Connecteurs externes</h3>
-        {% for cfg in integrations %}
-          <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 mb-2 flex items-center justify-between gap-2">
-            <div>
-              <div class="text-xs font-bold">{{ cfg.name }}</div>
-              <div class="text-[11px] text-slate-500">Statut : <strong>{{ cfg.last_health_status }}</strong></div>
-            </div>
-            <form method="POST">{% csrf_token %}<input type="hidden" name="action" value="test_integration"><input type="hidden" name="integration_id" value="{{ cfg.pk }}"><button class="btn btn-sm btn-outline-primary">Tester</button></form>
+    <div class="row">
+      <div class="col-lg-6 mb-4">
+        <div class="saas-card">
+          <div class="saas-card-header">
+            <h6 class="mb-0 font-weight-bold"><i class="fas fa-database text-primary mr-2"></i>Sauvegardes plateforme</h6>
+            <form method="POST">{% csrf_token %}<input type="hidden" name="action" value="trigger_backup"><button type="submit" class="btn btn-sm btn-primary">Lancer une sauvegarde</button></form>
           </div>
-        {% endfor %}
+          <div class="table-responsive">
+            <table class="table table-sm mb-0 small">
+              <thead class="bg-light"><tr><th>Date</th><th>Périmètre</th><th>Checksum</th><th>Statut</th></tr></thead>
+              <tbody>
+                {% for b in backups %}
+                <tr><td>{{ b.created|date:"d/m/Y H:i" }}</td><td>{{ b.scope }}</td><td><code>{{ b.checksum_sha256|slice:":16" }}...</code></td><td><span class="badge badge-success">{{ b.status }}</span></td></tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-3">Aucune sauvegarde enregistrée.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <h3 class="font-bold text-slate-900 text-base mb-3"><i class="fas fa-bullhorn text-amber-600 mr-2"></i>Annonces globales</h3>
-        <form method="POST" class="ecole-form space-y-2 mb-3">
-          {% csrf_token %}<input type="hidden" name="action" value="create_announcement">
-          <input type="text" name="title" placeholder="Titre de l'annonce" required>
-          <textarea name="body" rows="2" placeholder="Message aux établissements..." required></textarea>
-          <button class="btn btn-success btn-sm w-full">Publier l'annonce</button>
-        </form>
-        {% for a in announcements %}
-          <div class="text-xs p-2 rounded bg-amber-50 border border-amber-200 mb-1.5"><strong>{{ a.title }}</strong> — {{ a.body|truncatechars:70 }}</div>
-        {% endfor %}
+      <div class="col-lg-6 mb-4">
+        <div class="saas-card">
+          <div class="saas-card-header"><h6 class="mb-0 font-weight-bold"><i class="fas fa-bullhorn text-warning mr-2"></i>Annonces globales aux établissements</h6></div>
+          <div class="saas-card-body">
+            <form method="POST" class="mb-3">
+              {% csrf_token %}<input type="hidden" name="action" value="create_announcement">
+              <div class="form-group mb-2"><input type="text" name="title" class="form-control form-control-sm" required placeholder="Titre de l'annonce globale"></div>
+              <div class="form-group mb-2"><textarea name="body" rows="2" class="form-control form-control-sm" required placeholder="Message diffusé à tous les administrateurs d'écoles..."></textarea></div>
+              <button type="submit" class="btn btn-warning btn-sm font-weight-bold">Publier l'annonce</button>
+            </form>
+            {% for ann in announcements %}
+              <div class="p-2 rounded bg-light border mb-2 small">
+                <strong>{{ ann.title }}</strong> <span class="text-muted">— {{ ann.created|date:"d/m/Y" }}</span>
+                <div class="text-muted">{{ ann.body }}</div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
       </div>
     </div>
   {% endif %}
-</div>
 {% endblock %}

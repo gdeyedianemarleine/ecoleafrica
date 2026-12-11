@@ -817,7 +817,11 @@ def super_admin_login_view(request):
     admin_url = f"/{settings.DJANGO_ADMIN_URL}/"
 
     if request.user.is_authenticated and request.user.is_superuser:
-        return redirect("index_view")
+        clear_selected_school_from_session(request)
+        if getattr(request.user, "institute_id", None) is not None:
+            request.user.institute = None
+            request.user.save(update_fields=["institute"])
+        return redirect("platform_admin:console")
 
     error_message = None
     identifier_value = ""
@@ -861,6 +865,9 @@ def super_admin_login_view(request):
             else:
                 reset_rate_limit("superadmin_login", client_ip)
                 clear_selected_school_from_session(request)
+                if getattr(user, "institute_id", None) is not None:
+                    user.institute = None
+                    user.save(update_fields=["institute"])
                 login(request, user)
                 _log_audit(request, user, "SUPERADMIN_LOGIN")
                 next_url = request.POST.get("next") or request.GET.get("next") or ""
@@ -872,7 +879,7 @@ def super_admin_login_view(request):
                     return redirect(next_url)
                 if destination == "admin":
                     return redirect(admin_url)
-                return redirect("index_view")
+                return redirect("platform_admin:console")
 
     return render(
         request,

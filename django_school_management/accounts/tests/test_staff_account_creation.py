@@ -85,6 +85,13 @@ class CreateStaffAccountServiceTests(TestCase):
         )
         self.assertEqual(utilisateur.approval_status, 'p')
 
+    def test_quartier_attiekoi_accepte(self):
+        # Quartier présent dans cmpte.php.html (liste des 7 quartiers)
+        utilisateur = create_staff_account(
+            self.admin, payload(quartier='ATTIEKOI')
+        )
+        self.assertEqual(utilisateur.quartier, 'ATTIEKOI')
+
     def test_officier_ne_peut_creer_un_directeur_general(self):
         with self.assertRaises(ValidationError) as ctx:
             create_staff_account(

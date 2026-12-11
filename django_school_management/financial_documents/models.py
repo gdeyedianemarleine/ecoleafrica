@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import uuid
+from datetime import date, datetime
 from decimal import Decimal
 
 from django.conf import settings
@@ -298,6 +299,13 @@ class DocumentSequence(models.Model):
     @classmethod
     def next_document_number(cls, institute, doc_type, prefix=None, ref_date=None):
         ref_date = ref_date or timezone.localdate()
+        if isinstance(ref_date, datetime):
+            ref_date = ref_date.date()
+        elif isinstance(ref_date, str):
+            try:
+                ref_date = date.fromisoformat(ref_date.strip()[:10])
+            except ValueError:
+                ref_date = timezone.localdate()
         year = ref_date.year
         month = ref_date.month if doc_type == DOC_TYPE_PAYSLIP else 0
         default_prefix = 'BP' if doc_type == DOC_TYPE_PAYSLIP else 'REC'

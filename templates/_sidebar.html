@@ -298,34 +298,6 @@
         </ul>
       </li>
 
-      <!-- ============================================================ -->
-      <!-- 6. GOUVERNANCE SUPER-ADMIN SAAS (Superusers uniquement)      -->
-      <!-- ============================================================ -->
-      {% if user.is_superuser %}
-      <li class="nav-label" style="color: #FBBF24;"><i class="fas fa-crown mr-1"></i> Super-Admin SaaS</li>
-
-      <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
-          <span class="icon-holder"><i class="fas fa-crown" style="color: #F59E0B !important;"></i></span>
-          <span class="title">Gouvernance SaaS</span>
-          <span class="arrow"><i class="ti-angle-right"></i></span>
-        </a>
-        <ul class="dropdown-menu">
-          <li><a class="sidebar-link" href="{% url 'platform_admin:console' %}"><i class="fas fa-tachometer-alt fa-fw mr-2"></i>Tableau de bord SaaS</a></li>
-          <li><a class="sidebar-link" href="{% url 'school_modules:super_admin_hub' %}"><i class="fas fa-key fa-fw mr-2"></i>Écoles &amp; Codes 4 chiffres</a></li>
-          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'tenants' %}"><i class="fas fa-sitemap fa-fw mr-2"></i>Groupes &amp; Campus</a></li>
-          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'rbac' %}"><i class="fas fa-user-shield fa-fw mr-2"></i>Opérateurs &amp; 240 Droits</a></li>
-          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'plans' %}"><i class="fas fa-layer-group fa-fw mr-2"></i>Plans &amp; Abonnements</a></li>
-          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'finance' %}"><i class="fas fa-file-invoice-dollar fa-fw mr-2"></i>Facturation SaaS</a></li>
-          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'support' %}"><i class="fas fa-headset fa-fw mr-2"></i>Assistance &amp; Grants (S)</a></li>
-          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'approvals' %}"><i class="fas fa-check-double fa-fw mr-2"></i>Approbations (X)</a></li>
-          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'audit' %}"><i class="fas fa-shield-alt fa-fw mr-2"></i>Audit &amp; Confidentialité</a></li>
-          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'system' %}"><i class="fas fa-server fa-fw mr-2"></i>Sauvegardes &amp; Connecteurs</a></li>
-          <li><a class="sidebar-link" href="/inside/" target="_blank"><i class="fas fa-cogs fa-fw mr-2"></i>Console Django Admin</a></li>
-        </ul>
-      </li>
-      {% endif %}
-
     </ul>
   </div>
 </div>

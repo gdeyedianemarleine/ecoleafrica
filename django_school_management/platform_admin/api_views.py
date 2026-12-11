@@ -49,6 +49,10 @@ from .services import (
     test_integration_health,
     user_has_platform_permission,
 )
+from .services_import import (
+    DEFAULT_GOOGLE_SHEET_CSV_URL,
+    import_schools_from_google_sheet,
+)
 
 
 class IsPlatformOperator(permissions.BasePermission):
@@ -257,6 +261,27 @@ class PlatformTenantViewSet(viewsets.ViewSet):
             return Response(status=status.HTTP_404_NOT_FOUND)
         code_obj = rotate_school_code_atomic(request.user, inst, reason=request.data.get('reason', ''))
         return Response({'access_code': code_obj.access_code, 'uuid': str(code_obj.internal_uuid)})
+
+    @action(detail=False, methods=['post'], url_path='import-google-sheet')
+    def import_google_sheet(self, request):
+        url = (request.data.get('sheet_url') or DEFAULT_GOOGLE_SHEET_CSV_URL).strip()
+        csv_text = request.data.get('csv_text')  # optionnel pour tests/imports directs
+        try:
+            report = import_schools_from_google_sheet(
+                actor=request.user,
+                url=url,
+                csv_text=csv_text,
+                code_mode=request.data.get('code_mode') or 'official',
+                default_active=bool(request.data.get('default_active', True)),
+                update_existing=bool(request.data.get('update_existing', True)),
+                drena_filter=(request.data.get('drena_filter') or '').strip(),
+                type_filter=(request.data.get('type_filter') or '').strip(),
+                limit=request.data.get('limit'),
+                dry_run=bool(request.data.get('dry_run', False)),
+            )
+            return Response(report, status=status.HTTP_200_OK)
+        except ValidationError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class PlatformPermissionViewSet(viewsets.ReadOnlyModelViewSet):

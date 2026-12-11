@@ -2,6 +2,16 @@
 
 Toutes les modifications notables apportées à ce projet seront documentées dans ce fichier.
 
+## [Lot 1.0.3] - 2026-12-11
+### Réinscription des anciens élèves (formulaire de référence)
+
+### Corrigé
+- **`school_modules/views_reinscription.py`** — Le POST de réinscription échouait (re-render 200 au lieu de redirection 302) :
+  - Résolution du niveau cible : le formulaire de référence envoie `libelleniveau` (+ `libelleindice`) et non `target_department_id`. Le niveau demandé est désormais normalisé (`normalize_level_and_serie`) et résolu strictement parmi les classes compatibles de l'évaluation serveur — aucun contournement possible par un élève bloqué.
+  - Noms de champs du formulaire alignés : `lieunaiss`→`lieu_naissance`, `libellestatut_affecte`→`statut_affecte`, `libelleindice`→`classe_indice`, `etab_passe`→`etablissement_anterieur`, `maladie`→`maladie_chronique`, `idhandicap`→`handicap`, `idorphelin`→`statut_orphelin`, `idtypeparent`→`correspondant_type`, `telephonewh`→`whatsapp_correspondant` (les anciennes clés ne lisaient jamais la saisie).
+  - Genre : `'male'/'female'` convertis en `'M'/'F'` (`AdmissionStudent.gender` est un `CharField(max_length=1)`) — évite `StringDataRightTruncation` (DataError) sur PostgreSQL. Même correction dans `views_stats_inscription.py` (parcours inscription complète).
+- **`accounts/tests/test_school_access_code_security.py`** — `test_17` complète le scénario : `AnnualAcademicResult` N-1 validé (MGA 8.50 < seuil 10, conseil clôturé, décision Redoublant, niveau Terminale) + `school_a.current_session` défini ; vérifie la redirection 302, la bascule d'année de l'élève et la persistance de `lieu_naissance`/`statut_affecte`/`lv2`. Suite : 18/18 OK.
+
 ## [Lot 1.0.1] - 2026-12-10
 ### Authentification par School Code (Complété)
 
@@ -63,6 +73,8 @@ Toutes les modifications notables apportées à ce projet seront documentées da
 - `templates/_dashboard_header_navbar.html` : `{% url 'account_urls.profile_complete' %}` (nom littéral invalide) → variable non quotée, comme les autres occurrences.
 - `django_school_management/students/models.py` : défaut `''` sur `Enrollment.full_name` (champ non-nullable sans défaut bloquant `makemigrations`).
 - `django_school_management/school_modules/forms.py` : accolade fermante manquante dans les attributs du widget `allocations` (erreur de syntaxe bloquant le démarrage).
+- **Paie (`/documents-financiers/paie/`)** : `AttributeError: 'str' object has no attribute 'year'` — la vue passait la date POST brute (`'2026-12-11'`) en `payment_date`, retrouvée en `str` dans `DocumentSequence.next_document_number`. Correction double : parsing en `date` dans `financial_documents/views.py` et coercition défensive (`date`/`datetime`/`str` ISO) dans `financial_documents/models.py` ; test de régression ajouté.
 
 ### Tests
 - Nouveau `accounts/tests/test_staff_account_creation.py` : 15 tests (service + vue) — voir `RAPPORT_TESTS.md`.
+- Alignement `cmpte.php.html` : ajout du quartier `ATTIEKOI` oublié dans `QUARTIERS` (+ test) ; suite comptes portée à 49 tests OK.

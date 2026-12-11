@@ -79,6 +79,18 @@ class FinancialDocumentsModuleTests(TestCase):
         self.assertEqual(n2, 'REC-CH01-2026-000002')
         self.assertEqual(nb, 'REC-LE02-2026-000001')
 
+    def test_sequence_accepts_string_ref_date(self):
+        # Régression : une date POST brute ('2026-12-11') arrivait en str
+        # dans next_document_number -> AttributeError sur .year.
+        n = DocumentSequence.next_document_number(
+            self.school_a, DOC_TYPE_RECEIPT, 'REC', '2026-12-11'
+        )
+        self.assertEqual(n, 'REC-CH01-2026-000001')
+        n_payslip = DocumentSequence.next_document_number(
+            self.school_a, DOC_TYPE_PAYSLIP, 'BP', '2026-12-11'
+        )
+        self.assertEqual(n_payslip, 'BP-CH01-2026-12-0001')
+
     def test_pdf_engine_all_receipt_and_payslip_formats(self):
         tpl_r = FinancialDocumentTemplate.get_or_create_default(self.school_a, DOC_TYPE_RECEIPT)
         style_r = template_to_style_dict(tpl_r)

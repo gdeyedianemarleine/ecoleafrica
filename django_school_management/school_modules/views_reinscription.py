@@ -204,6 +204,17 @@ def reinscription_ancien_view(request, student_id=None):
         # Réinscription officielle (le backend ignore toute MGA/statut envoyé par le navigateur)
         dept_id = request.POST.get('target_department_id')
         target_dept = Department.objects.filter(pk=dept_id).first() if dept_id else None
+        if target_dept is None:
+            # Formulaire de référence : le niveau demandé est envoyé via libelleniveau (+ indice)
+            # et est résolu strictement parmi les classes compatibles de l'évaluation.
+            requested_level = (request.POST.get('libelleniveau') or '').strip()
+            if requested_level:
+                req_lvl, _ = normalize_level_and_serie(requested_level)
+                for cap in ev.compatible_departments:
+                    d_lvl, _ = normalize_level_and_serie(cap['department'].name)
+                    if d_lvl == req_lvl:
+                        target_dept = cap['department']
+                        break
 
         # Préparer les mises à jour administratives autorisées (hors résultats scolaires qui restent en lecture seule)
         nom = (request.POST.get('nom') or '').strip().upper()
@@ -222,7 +233,7 @@ def reinscription_ancien_view(request, student_id=None):
 
         sexe = request.POST.get('idsexe') or ''
         if sexe in ('M', 'F', 'male', 'female'):
-            adm.gender = 'male' if sexe in ('M', 'male') else 'female'
+            adm.gender = 'M' if sexe in ('M', 'male') else 'F'
         if request.POST.get('nom_pere') is not None:
             adm.fathers_name = (request.POST.get('nom_pere') or '').strip().upper() or adm.fathers_name
         if request.POST.get('nom_mere') is not None:
@@ -237,19 +248,24 @@ def reinscription_ancien_view(request, student_id=None):
             adm.photo = request.FILES['photo']
 
         extra_profile = {
-            'lieu_naissance': (request.POST.get('lieu_nais') or '').strip().upper() or ext.lieu_naissance,
+            'lieu_naissance': (request.POST.get('lieunaiss') or '').strip().upper() or ext.lieu_naissance,
             'nationalite': (request.POST.get('idnationalite') or '').strip().upper() or ext.nationalite,
             'lv2': (request.POST.get('idlv2') or '').strip() or ext.lv2,
             'regime_bourse': (request.POST.get('regime') or '').strip() or ext.regime_bourse,
-            'statut_affecte': (request.POST.get('statut_affecte') or '').strip() or ext.statut_affecte,
+            'statut_affecte': (request.POST.get('libellestatut_affecte') or '').strip() or ext.statut_affecte,
             'quartier': quartier or ext.quartier,
-            'whatsapp_correspondant': (request.POST.get('whatsapp_correspondant') or '').strip() or ext.whatsapp_correspondant,
+            'etablissement_anterieur': (request.POST.get('etab_passe') or '').strip() or ext.etablissement_anterieur,
+            'maladie_chronique': (request.POST.get('maladie') or '').strip() or ext.maladie_chronique,
+            'handicap': (request.POST.get('idhandicap') or '').strip() or ext.handicap,
+            'statut_orphelin': (request.POST.get('idorphelin') or '').strip() or ext.statut_orphelin,
+            'correspondant_type': (request.POST.get('idtypeparent') or '').strip() or ext.correspondant_type,
+            'whatsapp_correspondant': (request.POST.get('telephonewh') or '').strip() or ext.whatsapp_correspondant,
             'contact_pere': (request.POST.get('contact_pere') or '').strip() or ext.contact_pere,
             'contact_mere': (request.POST.get('contact_mere') or '').strip() or ext.contact_mere,
             'nom_tuteur': (request.POST.get('nom_tuteur') or '').strip().upper() or ext.nom_tuteur,
             'contact_tuteur': (request.POST.get('contact_tuteur') or '').strip() or ext.contact_tuteur,
         }
-        classe_indice = (request.POST.get('classe_indice') or '').strip()
+        classe_indice = (request.POST.get('libelleindice') or '').strip()
 
         try:
             new_enr, audit, ev_after = execute_reenrollment(

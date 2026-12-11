@@ -182,100 +182,226 @@ def statistiques_advanced_view(request):
 
 @login_required
 def inscription_complete_view(request):
-    """Fiche complète d'inscription d'un élève (inscription.php)."""
+    """Fiche complète d'inscription d'un nouvel élève (sans champ département)."""
+    import re
+    import uuid
+    from decimal import Decimal, InvalidOperation
+    from django.db import IntegrityError, transaction
+    from django.utils import timezone
+    from django.utils.text import slugify
+    from django_school_management.institute.models import InstituteProfile
+
+    NIVEAUX_SCOLAIRES = [
+        'CM2', '6ème', '5ème', '4ème', '3ème',
+        '2nde A', '2nde C', '2nde AB',
+        '1ère A', '1ère B', '1ère C', '1ère D',
+        'Tle A', 'Tle B', 'Tle C', 'Tle D',
+    ]
+    NATIONALITES = [
+        'IVOIRIENNE', 'BURKINABE', 'MALIENNE', 'BENINOISE', 'GUINEENNE',
+        'TOGOLAISE', 'GHANEENNE', 'SENEGALAISE', 'NIGERIANE', 'NIGERIENNE',
+        'LIBERIENNE', 'MAURITANIENNE', 'FRANCAISE', 'LIBANAISE', 'AUTRE',
+    ]
+    COMMUNES_CI = [
+        'ABOBO', 'ANYAMA', 'ADJAMÉ', 'ATTÉCOUBÉ', 'COCODY', 'KOUMASSI',
+        'MARCORY', 'PLATEAU', 'PORT-BOUËT', 'TREICHVILLE', 'YOPOUGON',
+        'BINGERVILLE', 'SONGON', 'AUTRE',
+    ]
+
     if request.method == 'POST':
         nom = (request.POST.get('nom') or '').strip().upper()
         prenoms = (request.POST.get('prenoms') or '').strip().upper()
         full_name = f"{nom} {prenoms}".strip()
-        dept_id = request.POST.get('department') or None
-        dept = Department.objects.filter(pk=dept_id).first() or Department.objects.first()
-        sem = Semester.objects.first()
-        sess = AcademicSession.objects.order_by('-year').first()
+        niveau_label = (request.POST.get('niveau_label') or '').strip()
 
-        if not full_name or not dept or not sem:
-            messages.error(request, "Veuillez renseigner le nom, les prénoms et vérifier qu'au moins un département et un semestre existent.")
+        if not nom or not prenoms:
+            messages.error(request, "Veuillez renseigner le nom et les prénoms de l'élève.")
             return redirect('school_modules:inscription_complete')
 
-        batch = Batch.objects.filter(department=dept).first()
-        if not batch:
-            batch = Batch.objects.create(department=dept, year=sess, number=1)
+        if not niveau_label:
+            messages.error(request, "Veuillez sélectionner le niveau actuel de l'élève.")
+            return redirect('school_modules:inscription_complete')
 
-        dob_raw = request.POST.get('date_naissance') or None
-        gender = 'F' if request.POST.get('idsexe') in ('F', '2') else 'M'
-        whatsapp = (request.POST.get('telephonewh') or '').strip()
-        contact_guardian = (
-            request.POST.get('contact_tuteur')
-            or request.POST.get('contact_pere')
-            or request.POST.get('contact_mere')
-            or whatsapp
-            or '0000000000'
-        )[:11]
+        matricule = (request.POST.get('matricule') or '').strip().upper()[:20]
+        if matricule and Student._base_manager.filter(registration_number=matricule).exists():
+            messages.error(request, f"Le matricule « {matricule} » est déjà attribué à un autre élève.")
+            return redirect('school_modules:inscription_complete')
 
-        adm = AdmissionStudent.objects.create(
-            name=full_name,
-            gender=gender,
-            date_of_birth=dob_raw,
-            fathers_name=(request.POST.get('nom_pere') or 'Non renseigné').strip().upper(),
-            mothers_name=(request.POST.get('nom_mere') or 'Non renseigné').strip().upper(),
-            email=f"{nom.lower().replace(' ', '') or 'eleve'}@ecole.local",
-            current_address=f"{request.POST.get('commune', '')} {request.POST.get('quartier', '')}".strip() or 'Abidjan',
-            permanent_address=f"{request.POST.get('commune', '')} {request.POST.get('quartier', '')}".strip() or 'Abidjan',
-            mobile_number=contact_guardian,
-            guardian_mobile_number=contact_guardian,
-            department_choice=dept,
-            choosen_department=dept,
-            admitted=True,
-            paid=True,
+        # Date de naissance : accepte YYYY-MM-DD ou jour/mois/annee
+        dob_val = None
+        dob_raw = (request.POST.get('date_naissance') or '').strip()
+        if dob_raw:
+            try:
+                dob_val = date.fromisoformat(dob_raw)
+            except ValueError:
+                dob_val = None
+        else:
+            j = (request.POST.get('jour') or '').strip()
+            m = (request.POST.get('mois') or '').strip()
+            a = (request.POST.get('annee') or '').strip()
+            if j and m and a:
+                try:
+                    dob_val = date(int(a), int(m), int(j))
+                except ValueError:
+                    dob_val = None
+
+        # Moyenne annuelle passée (tolère virgule ou vide)
+        moy_val = None
+        moy_raw = (request.POST.get('moy_passee') or '').strip().replace(',', '.')
+        if moy_raw:
+            try:
+                d_moy = Decimal(moy_raw)
+                if Decimal('0') <= d_moy <= Decimal('99.99'):
+                    moy_val = d_moy
+            except (InvalidOperation, ValueError):
+                moy_val = None
+
+        # Résolution / création automatique de l'année scolaire, du semestre, du niveau (Department) et du Batch
+        active_institute = (
+            getattr(request, 'active_institute', None)
+            or getattr(request.user, 'institute', None)
+            or InstituteProfile.objects.filter(active=True).first()
+            or InstituteProfile.objects.first()
         )
-        student = Student.objects.create(
-            admission_student=adm,
-            registration_number=(request.POST.get('matricule') or '').strip().upper() or None,
-            semester=sem,
-            ac_session=sess,
-            batch=batch,
-            guardian_mobile=contact_guardian,
-            admitted_by=request.user,
+        try:
+            with transaction.atomic():
+                sess = AcademicSession.objects.order_by('-year').first()
+                if not sess:
+                    sess = AcademicSession.objects.create(
+                        year=timezone.localdate().year,
+                        created_by=request.user,
+                    )
+
+                sem = Semester.objects.order_by('number').first()
+                if not sem:
+                    sem = Semester.objects.create(number=1, created_by=request.user)
+
+                # Le niveau actuel remplace le champ département (créé automatiquement si absent)
+                dept = Department.objects.filter(name__iexact=niveau_label).first()
+                if not dept:
+                    short_base = re.sub(r'[^A-Za-z0-9]', '', niveau_label).upper()[:5] or 'CL'
+                    next_code = (Department.objects.order_by('-code').values_list('code', flat=True).first() or 100) + 1
+                    dept = Department.objects.create(
+                        name=niveau_label,
+                        short_name=short_base,
+                        code=next_code,
+                        institute=active_institute,
+                        created_by=request.user,
+                    )
+
+                batch, _ = Batch.objects.get_or_create(
+                    department=dept,
+                    year=sess,
+                    number=1,
+                )
+
+                gender = 'F' if (request.POST.get('idsexe') or '').strip().upper() in ('F', '2', 'FEMININ') else 'M'
+                whatsapp_raw = (request.POST.get('telephonewh') or '').strip()
+                whatsapp = re.sub(r'[^0-9+]', '', whatsapp_raw)[:25]
+
+                def _clean_phone(val):
+                    return re.sub(r'[^0-9]', '', (val or '').strip())[:11]
+
+                contact_guardian = (
+                    _clean_phone(request.POST.get('contact_tuteur'))
+                    or _clean_phone(request.POST.get('contact_pere'))
+                    or _clean_phone(request.POST.get('contact_mere'))
+                    or _clean_phone(whatsapp)
+                    or '0000000000'
+                )
+
+                email_slug = slugify(nom)[:30] or 'eleve'
+                safe_email = f"{email_slug}.{uuid.uuid4().hex[:6]}@ecole.local"
+
+                commune_val = (request.POST.get('commune') or '').strip().upper()
+                quartier_val = (request.POST.get('quartier') or '').strip().upper()
+                address_val = f"{commune_val} {quartier_val}".strip() or 'ABIDJAN'
+
+                orphelin_map = {'60': 'NON', '61': 'PERE', '62': 'MERE', '63': 'DEUX'}
+                raw_orphelin = (request.POST.get('idorphelin') or 'NON').strip().upper()
+                statut_orphelin = orphelin_map.get(raw_orphelin, raw_orphelin if raw_orphelin in ('NON', 'PERE', 'MERE', 'DEUX') else 'NON')
+
+                corresp_map = {'650': 'MERE', '651': 'PERE', '652': 'TUTEUR'}
+                raw_corresp = (request.POST.get('correspondant_type') or request.POST.get('idtypeparent') or 'PERE').strip().upper()
+                correspondant_type = corresp_map.get(raw_corresp, raw_corresp if raw_corresp in ('PERE', 'MERE', 'TUTEUR') else 'PERE')
+
+                adm = AdmissionStudent.objects.create(
+                    name=full_name[:100],
+                    gender=gender,
+                    date_of_birth=dob_val,
+                    fathers_name=((request.POST.get('nom_pere') or 'Non renseigné').strip().upper())[:100],
+                    mothers_name=((request.POST.get('nom_mere') or 'Non renseigné').strip().upper())[:100],
+                    email=safe_email,
+                    current_address=address_val,
+                    permanent_address=address_val,
+                    mobile_number=contact_guardian,
+                    guardian_mobile_number=contact_guardian,
+                    department_choice=dept,
+                    choosen_department=dept,
+                    admitted=True,
+                    paid=True,
+                )
+                student = Student.objects.create(
+                    admission_student=adm,
+                    registration_number=matricule or None,
+                    semester=sem,
+                    ac_session=sess,
+                    batch=batch,
+                    guardian_mobile=contact_guardian,
+                    admitted_by=request.user,
+                )
+                StudentExtendedProfile.objects.create(
+                    student=student,
+                    lieu_naissance=((request.POST.get('lieunaiss') or '').strip().upper())[:100],
+                    nationalite=((request.POST.get('nationalite') or 'IVOIRIENNE').strip().upper())[:60],
+                    commune=commune_val[:80],
+                    quartier=quartier_val[:120],
+                    maladie_chronique=((request.POST.get('maladie') or 'Néant').strip())[:120],
+                    handicap=(request.POST.get('handicap') or 'NON')[:30],
+                    etablissement_anterieur=((request.POST.get('etab_passe') or '').strip().upper())[:150],
+                    classe_anterieure=(request.POST.get('classe_anterieure') or '')[:40],
+                    moyenne_passee=moy_val,
+                    statut_affecte=request.POST.get('statut_affecte') or 'Non Affecté',
+                    niveau_label=niveau_label[:40],
+                    classe_indice=(request.POST.get('classe_indice') or '')[:10],
+                    lv2=(request.POST.get('lv2') or '')[:20],
+                    regime_bourse=(request.POST.get('regime') or 'Non Boursier')[:25],
+                    est_redoublant=request.POST.get('est_redoublant') == 'oui',
+                    statut_orphelin=statut_orphelin,
+                    correspondant_type=correspondant_type,
+                    profession_pere=((request.POST.get('profession_pere') or '').strip().upper())[:100],
+                    lieu_service_pere=((request.POST.get('lieuservice_pere') or '').strip().upper())[:100],
+                    contact_pere=_clean_phone(request.POST.get('contact_pere'))[:20],
+                    profession_mere=((request.POST.get('profession_mere') or '').strip().upper())[:100],
+                    lieu_service_mere=((request.POST.get('lieuservice_mere') or '').strip().upper())[:100],
+                    contact_mere=_clean_phone(request.POST.get('contact_mere'))[:20],
+                    nom_tuteur=((request.POST.get('nom_tuteur') or '').strip().upper())[:150],
+                    profession_tuteur=((request.POST.get('profession_tuteur') or '').strip().upper())[:100],
+                    lieu_service_tuteur=((request.POST.get('lieuservice_tuteur') or '').strip().upper())[:100],
+                    contact_tuteur=_clean_phone(request.POST.get('contact_tuteur'))[:20],
+                    whatsapp_correspondant=whatsapp,
+                )
+        except IntegrityError as exc:
+            messages.error(request, f"Impossible d'enregistrer l'élève (doublon ou contrainte de base de données) : {exc}")
+            return redirect('school_modules:inscription_complete')
+        except Exception as exc:
+            messages.error(request, f"Erreur lors de l'inscription de l'élève : {exc}")
+            return redirect('school_modules:inscription_complete')
+
+        messages.success(
+            request,
+            f"Élève {full_name} inscrit avec succès en {niveau_label} (ID : {student.registration_number or student.temporary_id}).",
         )
-        StudentExtendedProfile.objects.create(
-            student=student,
-            lieu_naissance=(request.POST.get('lieunaiss') or '').strip().upper(),
-            nationalite=(request.POST.get('nationalite') or 'IVOIRIENNE').strip().upper(),
-            commune=(request.POST.get('commune') or '').strip().upper(),
-            quartier=(request.POST.get('quartier') or '').strip().upper(),
-            maladie_chronique=(request.POST.get('maladie') or 'Néant').strip(),
-            handicap=request.POST.get('handicap') or 'NON',
-            etablissement_anterieur=(request.POST.get('etab_passe') or '').strip().upper(),
-            classe_anterieure=request.POST.get('classe_anterieure') or '',
-            moyenne_passee=request.POST.get('moy_passee') or None,
-            statut_affecte=request.POST.get('statut_affecte') or 'Non Affecté',
-            niveau_label=request.POST.get('niveau_label') or dept.name,
-            classe_indice=request.POST.get('classe_indice') or '',
-            lv2=request.POST.get('lv2') or '',
-            regime_bourse=request.POST.get('regime') or 'Non Boursier',
-            est_redoublant=request.POST.get('est_redoublant') == 'oui',
-            statut_orphelin=request.POST.get('idorphelin') or 'NON',
-            correspondant_type=request.POST.get('correspondant_type') or 'PERE',
-            profession_pere=(request.POST.get('profession_pere') or '').strip().upper(),
-            lieu_service_pere=(request.POST.get('lieuservice_pere') or '').strip().upper(),
-            contact_pere=(request.POST.get('contact_pere') or '').strip(),
-            profession_mere=(request.POST.get('profession_mere') or '').strip().upper(),
-            lieu_service_mere=(request.POST.get('lieuservice_mere') or '').strip().upper(),
-            contact_mere=(request.POST.get('contact_mere') or '').strip(),
-            nom_tuteur=(request.POST.get('nom_tuteur') or '').strip().upper(),
-            profession_tuteur=(request.POST.get('profession_tuteur') or '').strip().upper(),
-            lieu_service_tuteur=(request.POST.get('lieuservice_tuteur') or '').strip().upper(),
-            contact_tuteur=(request.POST.get('contact_tuteur') or '').strip(),
-            whatsapp_correspondant=whatsapp,
-        )
-        messages.success(request, f"Élève {full_name} inscrit avec succès (ID : {student.registration_number or student.temporary_id}).")
         return redirect('school_modules:inscription_hub')
 
+    active_session = AcademicSession.objects.order_by('-year').first()
     return render(request, 'school_modules/inscription_complete.html', {
-        'departments': Department.objects.all(),
         'quartiers': Quartier.objects.all(),
-        'niveaux': ['6ème', '5ème', '4ème', '3ème', '2nde A', '2nde C', '1ère A', '1ère C', '1ère D', 'Tle A', 'Tle C', 'Tle D', 'CM2'],
+        'communes': COMMUNES_CI,
+        'niveaux': NIVEAUX_SCOLAIRES,
         'indices': CLASS_INDICES,
-        'nationalites': ['IVOIRIENNE', 'BURKINABE', 'MALIENNE', 'BENINOISE', 'GUINEENNE', 'TOGOLAISE', 'GHANEENNE', 'SENEGALAISE', 'NIGERIANE', 'NIGERIENNE', 'FRANCAISE', 'LIBANAISE', 'AUTRE'],
+        'nationalites': NATIONALITES,
+        'active_academic_year': str(active_session) if active_session else f"{timezone.localdate().year} - {timezone.localdate().year + 1}",
     })
 
 
@@ -406,7 +532,7 @@ def reinscription_ancien_view(request, student_id=None):
         adm.name = full_name
         sexe = request.POST.get('idsexe') or ''
         if sexe in ('M', 'F', 'male', 'female'):
-            adm.gender = 'male' if sexe in ('M', 'male') else 'female'
+            adm.gender = 'M' if sexe in ('M', 'male') else 'F'
         if request.POST.get('nom_pere') is not None:
             adm.fathers_name = (request.POST.get('nom_pere') or '').strip().upper() or adm.fathers_name
         if request.POST.get('nom_mere') is not None:

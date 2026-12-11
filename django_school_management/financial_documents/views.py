@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
@@ -231,6 +232,15 @@ def payroll_list_view(request):
                 messages.error(request, "Veuillez indiquer le nom de l'employé ou sélectionner un enseignant/personnel.")
                 return redirect('financial_documents:payroll_list')
 
+            payment_date_raw = (request.POST.get('payment_date') or '').strip()
+            try:
+                payment_date_value = (
+                    date.fromisoformat(payment_date_raw)
+                    if payment_date_raw else now
+                )
+            except ValueError:
+                payment_date_value = now
+
             entry = PayrollEntry.objects.create(
                 institute=institute,
                 teacher=teacher,
@@ -245,7 +255,7 @@ def payroll_list_view(request):
                 professional_category=(request.POST.get('professional_category') or 'À renseigner').strip(),
                 period_year=int(request.POST.get('period_year') or now.year),
                 period_month=int(request.POST.get('period_month') or now.month),
-                payment_date=request.POST.get('payment_date') or now,
+                payment_date=payment_date_value,
                 payment_method=request.POST.get('payment_method') or 'virement',
                 payment_reference=(request.POST.get('payment_reference') or '').strip(),
                 base_qty_label=(request.POST.get('base_qty_label') or '1 mois').strip(),

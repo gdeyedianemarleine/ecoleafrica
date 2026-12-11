@@ -126,8 +126,15 @@
   {% if messages %}
     <div class="space-y-2">
       {% for message in messages %}
-        <div class="rounded-xl px-4 py-3 text-sm font-semibold bg-ecole-emerald-soft text-ecole-emerald border border-teal-200 flex items-center gap-2.5">
-          <i class="fas fa-check-circle"></i>
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold border flex items-center gap-2.5
+          {% if 'error' in message.tags or 'danger' in message.tags %}
+            bg-rose-50 text-rose-700 border-rose-200
+          {% elif 'warning' in message.tags %}
+            bg-amber-50 text-amber-800 border-amber-200
+          {% else %}
+            bg-ecole-emerald-soft text-ecole-emerald border-teal-200
+          {% endif %}">
+          <i class="fas {% if 'error' in message.tags or 'danger' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
           <span>{{ message }}</span>
         </div>
       {% endfor %}
@@ -232,7 +239,12 @@
               </div>
               <div class="epa-insc-field">
                 <label for="id_commune">Commune de résidence</label>
-                <input type="text" id="id_commune" name="commune" placeholder="Ex: ABOBO, ANYAMA">
+                <input type="text" id="id_commune" name="commune" placeholder="Ex: ABOBO, ANYAMA"{% if communes %} list="communes-datalist"{% endif %} style="text-transform:uppercase;">
+                {% if communes %}
+                  <datalist id="communes-datalist">
+                    {% for c in communes %}<option value="{{ c }}">{% endfor %}
+                  </datalist>
+                {% endif %}
               </div>
               <div class="epa-insc-field">
                 <label for="id_quartier">Quartier de résidence</label>
@@ -307,19 +319,13 @@
               <div class="epa-insc-field">
                 <label for="id_statut_affecte">Statut de l'élève <span class="text-rose-600 font-extrabold">*</span></label>
                 <select id="id_statut_affecte" name="statut_affecte" required>
-                  <option value="Affecté">Affecté</option>
                   <option value="Non Affecté">Non Affecté</option>
-                </select>
-              </div>
-              <div class="epa-insc-field">
-                <label for="id_department">Filière / Département</label>
-                <select id="id_department" name="department">
-                  {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+                  <option value="Affecté">Affecté</option>
                 </select>
               </div>
               <div class="epa-insc-field">
                 <label for="niveau_label">Niveau actuel <span class="text-rose-600 font-extrabold">*</span></label>
-                <select name="niveau_label" id="niveau_label" onchange="toggleLV2(this.value)">
+                <select name="niveau_label" id="niveau_label" required onchange="toggleLV2(this.value)">
                   {% for n in niveaux %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
                 </select>
               </div>
@@ -556,7 +562,6 @@
                 </div>
                 <dl class="space-y-1.5 text-xs m-0">
                   <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Classe</dt><dd id="recap-classe" class="font-bold text-ecole-navy text-right m-0">—</dd></div>
-                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Filière</dt><dd id="recap-dept" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
                   <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Statut</dt><dd id="recap-statut" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
                   <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Régime / LV2</dt><dd id="recap-regime-lv2" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
                 </dl>
@@ -587,10 +592,10 @@
                   <i class="fas fa-undo text-xs"></i>
                   <span>Effacer</span>
                 </button>
-                <button type="submit"
+                <button type="submit" id="btn-submit-inscription"
                         class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-extrabold bg-ecole-emerald text-white hover:bg-emerald-700 shadow-sm transition cursor-pointer border-0">
                   <i class="fas fa-check-circle"></i>
-                  <span>Valider l'inscription</span>
+                  <span id="btn-submit-label">Valider l'inscription</span>
                 </button>
               </div>
             </div>
@@ -620,10 +625,6 @@
             <div class="flex items-center justify-between gap-2">
               <span class="text-slate-500 font-semibold">Classe choisie</span>
               <span id="summary-classe" class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-extrabold" style="background-color:#EFF6FF; color:#1D63ED;">—</span>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-slate-500 font-semibold">Filière</span>
-              <span id="summary-dept" class="font-semibold text-slate-700 text-right truncate max-w-[60%]">—</span>
             </div>
             <div class="flex items-center justify-between gap-2">
               <span class="text-slate-500 font-semibold">Statut</span>
@@ -694,31 +695,40 @@
 </div>
 
 <script>
-  // === FONCTIONS EXISTANTES CONSERVÉES ===
+  // === FONCTIONS DYNAMIQUES (LV2, ORPHELIN, CORRESPONDANT) ===
   function toggleLV2(niveau) {
-    var allowed = ['4ème', '3ème', '2nde A', '2nde C', '1ère A', 'Tle A'];
+    var allowed = ['4ème', '3ème', '2nde A', '2nde C', '2nde AB', '1ère A', '1ère B', 'Tle A', 'Tle B'];
     var sel = document.getElementById('lv2_select');
-    if (sel) sel.disabled = allowed.indexOf(niveau) === -1;
+    if (sel) {
+      sel.disabled = allowed.indexOf(niveau) === -1;
+      if (sel.disabled) sel.value = '';
+    }
     var hint = document.getElementById('lv2-hint');
     if (hint && sel) {
       hint.textContent = sel.disabled
-        ? 'Non applicable pour ce niveau (actif de la 4ème à la Tle A).'
+        ? 'Non applicable pour ce niveau (actif pour 4ème, 3ème, 2nde, 1ère A/B, Tle A/B).'
         : 'Sélectionnez la LV2 suivie par l\'élève.';
     }
     updateLiveSummaryAndProgress();
   }
 
+  function _setBlockDisabled(blockId, disabled) {
+    var block = document.getElementById(blockId);
+    if (!block) return;
+    block.style.opacity = disabled ? '0.45' : '1';
+    block.querySelectorAll('input, select').forEach(function (el) {
+      el.disabled = disabled;
+    });
+  }
+
   function toggleParents(val) {
-    var bp = document.getElementById('block-pere');
-    var bm = document.getElementById('block-mere');
-    if (bp) bp.style.opacity = (val === 'PERE' || val === 'DEUX') ? '0.4' : '1';
-    if (bm) bm.style.opacity = (val === 'MERE' || val === 'DEUX') ? '0.4' : '1';
+    _setBlockDisabled('block-pere', val === 'PERE' || val === 'DEUX');
+    _setBlockDisabled('block-mere', val === 'MERE' || val === 'DEUX');
     updateLiveSummaryAndProgress();
   }
 
   function toggleTuteur(val) {
-    var bt = document.getElementById('block-tuteur');
-    if (bt) bt.style.opacity = (val === 'TUTEUR') ? '1' : '0.6';
+    _setBlockDisabled('block-tuteur', val !== 'TUTEUR');
     updateLiveSummaryAndProgress();
   }
 
@@ -833,7 +843,6 @@
     var indice = getFieldVal('classe_indice');
     var classeTxt = niveau ? (indice ? niveau + ' ' + indice : niveau) : '—';
 
-    var deptTxt = getSelectText('department') || '—';
     var statutTxt = getSelectText('statut_affecte') || '—';
     var regimeTxt = getSelectText('regime') || '—';
     var lv2El = document.getElementById('lv2_select');
@@ -854,7 +863,6 @@
 
     setText('summary-student', fullName);
     setText('summary-classe', classeTxt);
-    setText('summary-dept', deptTxt);
     setText('summary-statut', statutTxt);
     setText('summary-regime', regimeTxt);
     setText('summary-whatsapp', whatsappTxt);
@@ -864,7 +872,6 @@
     setText('recap-sexe', sexeTxt);
     setText('recap-residence', residenceTxt);
     setText('recap-classe', classeTxt);
-    setText('recap-dept', deptTxt);
     setText('recap-statut', statutTxt);
     setText('recap-regime-lv2', regimeTxt + ' · LV2: ' + lv2Txt);
     setText('recap-corresp', correspTxt);
@@ -938,6 +945,7 @@
       var requiredEls = form.querySelectorAll('[required]');
       for (var i = 0; i < requiredEls.length; i++) {
         var el = requiredEls[i];
+        if (el.disabled) continue;
         if (!el.value || !el.value.trim()) {
           e.preventDefault();
           var panel = el.closest('[data-step-panel]');
@@ -953,6 +961,16 @@
           }
           return false;
         }
+      }
+      var btn = document.getElementById('btn-submit-inscription');
+      var lbl = document.getElementById('btn-submit-label');
+      if (btn) {
+        btn.disabled = true;
+        if (lbl) lbl.textContent = 'Veuillez patienter...';
+        setTimeout(function () {
+          btn.disabled = false;
+          if (lbl) lbl.textContent = "Valider l'inscription";
+        }, 6000);
       }
     });
 

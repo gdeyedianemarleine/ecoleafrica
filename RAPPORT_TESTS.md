@@ -114,3 +114,26 @@ Couverture du nouveau service : création valide par admin (approbation immédia
 Vérifications annexes : `manage.py check` OK ; migrations `accounts/0021` et `students/0038` appliquées sur Supabase (`showmigrations` : `[X]`).
 
 Points restant à confirmer manuellement dans le navigateur : saisie complète de résultats sur `/result/entry/` avec des étudiants réels, et passage de l’assistant d’établissement (aucun `InstituteProfile` actif en base à ce jour). Le serveur de développement partage le poste avec une session parallèle modifiant `school_modules` : retest live définitif à faire une fois cette session stabilisée.
+
+## Session 2026-12-11 — Lot 1.0.3 (campagne de corrections : réinscription, isolation SaaS, UI)
+
+Commande type : `manage.py test <suite> --keepdb --noinput` — exécutions **strictement séquentielles** (les lancements en parallèle corrompent la base PostgreSQL partagée).
+
+| Suite | Tests | Résultat |
+|---|---|---|
+| `accounts.tests.test_school_code_auth` | 15 | OK ✅ |
+| `accounts.tests.test_school_access_code_security` (dont `test_17_coefficients_mena_and_reinscription_ancien_flow`) | 18 | OK (434,6 s) ✅ |
+| `accounts.tests.test_staff_account_creation` | 16 | OK (200,4 s) ✅ |
+| `platform_admin` (dont `test_saas_isolation`) | 15 | OK (3264 s) ✅ |
+| `school_modules.tests_inscription_complete` (nouveau) | 2 | OK (30,4 s) ✅ |
+| `students` | 3 | OK ✅ |
+
+Correctifs validés par ces suites :
+
+- **Réinscription ancien élève (test_17)** : blocage `200 != 302` résolu en combinant (a) la création du `AnnualAcademicResult` N-1 (MGA 8,50 < seuil 10, décision « redoublant », conseil clôturé, statut validé) et le renseignement de `InstituteProfile.current_session` dans le test, (b) la résolution du département cible via `libelleniveau` parmi les départements compatibles de l'élève (un élève bloqué ne peut pas contourner), (c) l'alignement des noms de champs POST sur les attentes de la vue (`lieunaiss`, `libellestatut_affecte`, `libelleindice`, `etab_passe`, `maladie`, `idhandicap`, `idorphelin`, `idtypeparent`, `telephonewh`), (d) le sexe limité à `M`/`F` (corrigeait un `StringDataRightTruncation` psycopg2).
+- **Élargissement** de `students.roll` et `students.registration_number` à 20 caractères (migration `students/0039`).
+- **Isolation SaaS** : les superusers sans école sélectionnée sont redirigés vers la console plateforme `/platform/` (nouveau template `base_platform.html`), les espaces écoles restant sous `/dashboard/`.
+
+Vérifications annexes : `manage.py check` OK ; `makemigrations --check --dry-run` sans changement.
+
+Suites complémentaires — aucun échec. Note : un premier passage de `test_staff_account_creation` avait produit 10 erreurs (`auth_group_name_key`) — artefact d'une exécution simultanée avec `platform_admin` ; relancé seul, il passe 16/16, ce qui confirme la règle « séquentiel uniquement ».
