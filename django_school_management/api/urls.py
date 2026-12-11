@@ -37,5 +37,6 @@ urlpatterns = [
     path('v1/academics/', include('django_school_management.academics.api.urls')),
     path('v1/teachers/', include('django_school_management.teachers.api.urls')),
     path('v1/payments/', include('django_school_management.payments.api.urls')),
-    path('v1/articles/', include('django_school_management.articles.api.urls')),
+    path('v1/modules/', include('django_school_management.school_modules.api.urls')),
+    path('v1/platform/', include('django_school_management.platform_admin.api_urls')),
 ]

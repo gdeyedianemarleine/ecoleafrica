@@ -1,0 +1,411 @@
+import base64
+import csv
+import io
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.files.base import ContentFile
+from django.db.models import Avg, Q, Sum
+from django.shortcuts import get_object_or_404, redirect, render
+
+from django_school_management.academics.models import Department, Semester, Subject
+from django_school_management.result.models import Result
+from django_school_management.students.models import Student
+from django_school_management.teachers.models import Teacher
+
+from .models import (
+    CLASS_INDICES,
+    ProfesseurPrincipal,
+    SMSMessage,
+    StudentConductAbsence,
+    SubjectCoefficient,
+    TRIMESTRE_CHOICES,
+)
+from .services import (
+    calculate_sms_segments,
+    export_photos_zip_response,
+    export_tabular_response,
+)
+
+
+def _weighted_avg_for_student(student, coeff_map, trim_num=None):
+    qs = Result.objects.filter(student=student).select_related('scale_record', 'semester')
+    if trim_num is not None:
+        qs = qs.filter(semester__number=trim_num)
+    dept_id = getattr(student.admission_student, 'choosen_department_id', None)
+    total_w = 0.0
+    total_c = 0.0
+    for r in qs:
+        val = float(r.scale_record.normalized_20) if hasattr(r, 'scale_record') else float(r.total_marks or 0)
+        c = coeff_map.get((dept_id, r.subject_id), 1.0)
+        total_w += val * c
+        total_c += c
+    return round(total_w / total_c, 2) if total_c > 0 else 0.0
+
+
+# =====================================================================
+# 10. GENERATION EN EXCEL (21 EXPORTS OFFICIELS ELEVES & PERSONNELS)
+# =====================================================================
+
+@login_required
+def exports_excel_hub(request):
+    if request.method == 'POST':
+        export_type = request.POST.get('export_type', 'eleves_classe')
+        dept_id = request.POST.get('department') or None
+        indice = (request.POST.get('classe_indice') or '').strip()
+        sem_id = request.POST.get('semester') or None
+        subject_id = request.POST.get('subject') or None
+        trimestre = request.POST.get('trimestre') or '1'
+        date_start = request.POST.get('date_start') or None
+        date_end = request.POST.get('date_end') or None
+        file_format = (request.POST.get('file_format') or 'xlsx').lower()
+        ext_suffix = 'csv' if file_format == 'csv' else 'xlsx'
+
+        def _respond(base_name, headers, rows):
+            if ext_suffix == 'csv':
+                from django.http import HttpResponse
+
+                resp = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+                resp['Content-Disposition'] = f'attachment; filename="{base_name}.csv"'
+                writer = csv.writer(resp, delimiter=';')
+                writer.writerow(headers)
+                for row in rows:
+                    writer.writerow(['' if v is None else v for v in row])
+                return resp
+            return export_tabular_response(f'{base_name}.xlsx', headers, rows)
+
+        if export_type == 'personnels':
+            headers = ['ID', 'Matricule', 'Nom & Prénoms', 'Email', 'Téléphone', 'Fonction', 'Date création']
+            rows = [
+                [
+                    t.pk,
+                    getattr(t, 'employee_id', ''),
+                    t.name,
+                    getattr(t, 'email', ''),
+                    getattr(t, 'mobile', ''),
+                    str(getattr(t, 'designation', '') or ''),
+                    t.created.strftime('%Y-%m-%d') if getattr(t, 'created', None) else '',
+                ]
+                for t in Teacher.objects.select_related('designation').all()
+            ]
+            return _respond('export_personnels_enseignants', headers, rows)
+
+        if export_type == 'personnels_pp':
+            headers = ['Classe', 'Indice', 'Professeur Principal', 'Téléphone', 'Email', 'Année scolaire']
+            rows = [
+                [
+                    pp.department.name,
+                    pp.classe_indice or '—',
+                    pp.teacher.name,
+                    getattr(pp.teacher, 'mobile', ''),
+                    getattr(pp.teacher, 'email', ''),
+                    str(pp.ac_session or ''),
+                ]
+                for pp in ProfesseurPrincipal.objects.select_related('department', 'teacher', 'ac_session').all()
+            ]
+            return _respond('export_professeurs_principaux', headers, rows)
+
+        students = Student.objects.select_related(
+            'admission_student__choosen_department', 'semester', 'batch', 'ac_session', 'extended_profile'
+        ).order_by('admission_student__name')
+        if dept_id:
+            students = students.filter(admission_student__choosen_department_id=dept_id)
+        if indice:
+            students = students.filter(extended_profile__classe_indice=indice)
+        if sem_id:
+            students = students.filter(semester_id=sem_id)
+        if date_start:
+            students = students.filter(created__date__gte=date_start)
+        if date_end:
+            students = students.filter(created__date__lte=date_end)
+
+        coeff_map = {
+            (c.department_id, c.subject_id): float(c.coefficient)
+            for c in SubjectCoefficient.objects.all()
+        }
+
+        if export_type == 'contacts_whatsapp':
+            headers = ['Matricule', 'Nom Élève', 'Classe', 'Téléphone Élève', 'WhatsApp / Tuteur']
+            rows = []
+            for s in students:
+                ext = getattr(s, 'extended_profile', None)
+                cls = f"{s.admission_student.choosen_department or ''} {ext.classe_indice if ext else ''}".strip()
+                rows.append([
+                    s.registration_number or s.temporary_id,
+                    s.admission_student.name,
+                    cls,
+                    s.admission_student.mobile_number,
+                    (ext.whatsapp_correspondant if ext and ext.whatsapp_correspondant else None)
+                    or s.guardian_mobile
+                    or s.admission_student.guardian_mobile_number,
+                ])
+            return _respond('contacts_whatsapp_eleves', headers, rows)
+
+        if export_type == 'saisie_moyenne':
+            subj = Subject.objects.filter(pk=subject_id).first()
+            headers = ['matricule', 'nom_prenoms', 'classe', 'matiere', 'bareme', 'moyenne']
+            rows = [
+                [
+                    s.registration_number or s.temporary_id,
+                    s.admission_student.name,
+                    f"{s.admission_student.choosen_department or ''} {getattr(getattr(s, 'extended_profile', None), 'classe_indice', '')}".strip(),
+                    subj.name if subj else '',
+                    '20',
+                    '',
+                ]
+                for s in students
+            ]
+            return _respond(f'saisie_moyenne_T{trimestre}', headers, rows)
+
+        if export_type in ('boursiers_classe', 'boursiers_niveau'):
+            boursiers = students.filter(
+                Q(extended_profile__regime_bourse__icontains='Boursier')
+            ).exclude(extended_profile__regime_bourse__iexact='Non Boursier')
+            headers = ['Matricule', 'Nom & Prénoms', 'Sexe', 'Classe', 'Régime Bourse', 'Statut', 'Contact Parent']
+            rows = []
+            for s in boursiers:
+                ext = getattr(s, 'extended_profile', None)
+                cls = f"{s.admission_student.choosen_department or ''} {ext.classe_indice if ext else ''}".strip()
+                rows.append([
+                    s.registration_number or s.temporary_id,
+                    s.admission_student.name,
+                    s.admission_student.gender or '',
+                    cls,
+                    ext.regime_bourse if ext else 'Boursier',
+                    ext.statut_affecte if ext else '',
+                    s.guardian_mobile or s.admission_student.guardian_mobile_number,
+                ])
+            return _respond(export_type, headers, rows)
+
+        if export_type in ('moyennes_annuelles', 'rapport_annuel_classe', 'cio_fin_annee'):
+            headers = ['Matricule', 'Nom & Prénoms', 'Sexe', 'Classe', 'Moy. T1', 'Moy. T2', 'Moy. T3', 'Moy. Annuelle (/20)', 'Décision']
+            rows = []
+            for s in students:
+                ext = getattr(s, 'extended_profile', None)
+                cls = f"{s.admission_student.choosen_department or ''} {ext.classe_indice if ext else ''}".strip()
+                t1 = _weighted_avg_for_student(s, coeff_map, 1)
+                t2 = _weighted_avg_for_student(s, coeff_map, 2)
+                t3 = _weighted_avg_for_student(s, coeff_map, 3)
+                present = [v for v in (t1, t2, t3) if v > 0]
+                ann = round(sum(present) / len(present), 2) if present else _weighted_avg_for_student(s, coeff_map, None)
+                rows.append([
+                    s.registration_number or s.temporary_id,
+                    s.admission_student.name,
+                    s.admission_student.gender or '',
+                    cls,
+                    t1 or '',
+                    t2 or '',
+                    t3 or '',
+                    ann,
+                    'Passe en classe supérieure' if ann >= 10 else 'Redouble / Ajourné',
+                ])
+            return _respond(export_type, headers, rows)
+
+        if export_type in (
+            'desps_moyennes', 'transfert_desps', 'rapport_trimestriel',
+            'rapport_trim_1', 'rapport_trim_2', 'cio', 'dob_moyennes', 'dob_actu_moyenne',
+        ):
+            headers = ['Matricule', 'Nom & Prénoms', 'Genre', 'Classe', 'Statut', f'Moyenne Pondérée T{trimestre} (/20)', 'Décision']
+            rows = []
+            try:
+                t_int = int(trimestre)
+            except (TypeError, ValueError):
+                t_int = None
+            for s in students:
+                ext = getattr(s, 'extended_profile', None)
+                cls = f"{s.admission_student.choosen_department or ''} {ext.classe_indice if ext else ''}".strip()
+                avg = _weighted_avg_for_student(s, coeff_map, t_int) or _weighted_avg_for_student(s, coeff_map, None)
+                rows.append([
+                    s.registration_number or s.temporary_id,
+                    s.admission_student.name,
+                    s.admission_student.gender or '',
+                    cls,
+                    ext.statut_affecte if ext else 'Non Affecté',
+                    avg,
+                    'Admis' if avg >= 10 else 'Ajourné',
+                ])
+            return _respond(f'{export_type}_T{trimestre}', headers, rows)
+
+        if export_type == 'abs_pointeuse':
+            headers = ['Matricule', 'Nom & Prénoms', 'Classe', 'Heures Absence', 'Note Conduite', 'Trimestre']
+            rows = [
+                [
+                    a.student.registration_number or a.student.temporary_id,
+                    a.student.admission_student.name,
+                    str(a.student.admission_student.choosen_department),
+                    a.absence_hours,
+                    a.conduct_score if a.conduct_score is not None else '',
+                    a.get_trimestre_display(),
+                ]
+                for a in StudentConductAbsence.objects.select_related('student__admission_student__choosen_department').all()
+            ]
+            return _respond('fichier_abs_pointeuse', headers, rows)
+
+        # Export standard élèves (DESPS classes, par classe, par période, DFA-DPES, DOB identité)
+        headers = ['Matricule', 'IDEE', 'Nom & Prénoms', 'Genre', 'Date Naissance', 'Lieu Naissance', 'Nationalité', 'Classe', 'Statut', 'LV2', 'Téléphone Tuteur']
+        rows = []
+        for s in students:
+            ext = getattr(s, 'extended_profile', None)
+            cls = f"{s.admission_student.choosen_department or ''} {ext.classe_indice if ext else ''}".strip()
+            rows.append([
+                s.registration_number or '',
+                s.temporary_id or s.roll or '',
+                s.admission_student.name,
+                s.admission_student.gender or '',
+                s.admission_student.date_of_birth or '',
+                ext.lieu_naissance if ext else '',
+                ext.nationalite if ext else 'IVOIRIENNE',
+                cls,
+                ext.statut_affecte if ext else 'Non Affecté',
+                ext.lv2 if ext else '',
+                (ext.whatsapp_correspondant if ext and ext.whatsapp_correspondant else None)
+                or s.guardian_mobile
+                or s.admission_student.guardian_mobile_number,
+            ])
+        return _respond(export_type, headers, rows)
+
+    return render(request, 'school_modules/exports_excel_hub.html', {
+        'departments': Department.objects.all().order_by('name'),
+        'indices': CLASS_INDICES,
+        'semesters': Semester.objects.all().order_by('number'),
+        'subjects': Subject.objects.all().order_by('name'),
+        'trimestres': TRIMESTRE_CHOICES,
+    })
+
+
+# =====================================================================
+# 11. GESTION DES MESSAGES (SMS)
+# =====================================================================
+
+@login_required
+def sms_hub(request):
+    calc_result = None
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'calculate_size':
+            calc_result = calculate_sms_segments(request.POST.get('sample_text', ''))
+        elif action == 'send_sms':
+            category = request.POST.get('category', 'info')
+            phone = (request.POST.get('recipient_phone') or '').strip()
+            name = (request.POST.get('recipient_name') or '').strip()
+            body = (request.POST.get('body') or '').strip()
+            student_id = request.POST.get('student') or None
+            if student_id and not phone:
+                st = Student.objects.select_related('admission_student').filter(pk=student_id).first()
+                if st:
+                    phone = st.guardian_mobile or st.admission_student.guardian_mobile_number or st.admission_student.mobile_number
+                    name = st.admission_student.name
+            if phone and body:
+                seg = calculate_sms_segments(body)
+                SMSMessage.objects.create(
+                    direction='outbound',
+                    category=category,
+                    status='sent',
+                    recipient_phone=phone,
+                    recipient_name=name,
+                    student_id=student_id,
+                    body=body,
+                    sms_count=max(1, seg['segments']),
+                    sent_by=request.user,
+                )
+                messages.success(request, f"SMS enregistré et envoyé vers {phone} ({seg['segments']} segment(s)).")
+            else:
+                messages.error(request, 'Veuillez renseigner un numéro de téléphone et un message.')
+            return redirect('school_modules:sms_hub')
+        elif action == 'send_bulk_csv' and request.FILES.get('csv_file'):
+            decoded = request.FILES['csv_file'].read().decode('utf-8-sig', errors='ignore')
+            reader = csv.DictReader(io.StringIO(decoded), delimiter=';')
+            sent_count = 0
+            for row in reader:
+                phone = (row.get('telephone') or row.get('phone') or '').strip()
+                body = (row.get('message') or '').strip()
+                if phone and body:
+                    seg = calculate_sms_segments(body)
+                    SMSMessage.objects.create(
+                        direction='outbound',
+                        category=request.POST.get('category', 'moyenne'),
+                        status='sent',
+                        recipient_phone=phone,
+                        recipient_name=row.get('nom', ''),
+                        body=body,
+                        sms_count=max(1, seg['segments']),
+                        sent_by=request.user,
+                    )
+                    sent_count += 1
+            messages.success(request, f"{sent_count} SMS groupé(s) envoyé(s).")
+            return redirect('school_modules:sms_hub')
+
+    period_start = request.GET.get('start')
+    period_end = request.GET.get('end')
+    sent_qs = SMSMessage.objects.filter(direction='outbound', status='sent')
+    if period_start:
+        sent_qs = sent_qs.filter(created__date__gte=period_start)
+    if period_end:
+        sent_qs = sent_qs.filter(created__date__lte=period_end)
+
+    return render(request, 'school_modules/sms_hub.html', {
+        'students': Student.objects.select_related('admission_student').all()[:100],
+        'sent_messages': sent_qs[:100],
+        'pending_messages': SMSMessage.objects.filter(status__in=['pending', 'failed'])[:50],
+        'inbox_messages': SMSMessage.objects.filter(direction='inbound')[:50],
+        'total_sent_count': sent_qs.count(),
+        'total_sent_segments': sent_qs.aggregate(s=Sum('sms_count'))['s'] or 0,
+        'calc_result': calc_result,
+        'period_start': period_start or '',
+        'period_end': period_end or '',
+    })
+
+
+# =====================================================================
+# 12. PRISE DE VUE (PHOTOS)
+# =====================================================================
+
+@login_required
+def photos_hub(request):
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'upload_photo':
+            student = get_object_or_404(Student, pk=request.POST.get('student_id'))
+            if request.FILES.get('photo'):
+                student.admission_student.photo = request.FILES['photo']
+                student.admission_student.save(update_fields=['photo'])
+                messages.success(request, f"Photo enregistrée pour {student.admission_student.name}.")
+            elif request.POST.get('webcam_data'):
+                data_url = request.POST['webcam_data']
+                if ',' in data_url:
+                    _, b64 = data_url.split(',', 1)
+                    img_bytes = base64.b64decode(b64)
+                    filename = f"student_{student.pk}.jpg"
+                    student.admission_student.photo.save(filename, ContentFile(img_bytes), save=True)
+                    messages.success(request, f"Photo webcam enregistrée pour {student.admission_student.name}.")
+            return redirect('school_modules:photos_hub')
+
+        if action == 'delete_photo':
+            student = get_object_or_404(Student, pk=request.POST.get('student_id'))
+            if student.admission_student.photo:
+                student.admission_student.photo.delete(save=True)
+                messages.warning(request, f"Photo supprimée pour {student.admission_student.name}.")
+            return redirect('school_modules:photos_hub')
+
+    if request.GET.get('export') == 'zip':
+        return export_photos_zip_response(Student.objects.select_related('admission_student').all())
+
+    q = (request.GET.get('q') or '').strip()
+    all_students = Student.objects.select_related('admission_student__choosen_department')
+    if q:
+        all_students = all_students.filter(
+            Q(admission_student__name__icontains=q) | Q(registration_number__icontains=q)
+        )
+
+    with_photo = [s for s in all_students if s.admission_student.photo and s.admission_student.photo.name]
+    without_photo = [s for s in all_students if not (s.admission_student.photo and s.admission_student.photo.name)]
+
+    return render(request, 'school_modules/photos_hub.html', {
+        'students': all_students[:100],
+        'with_photo': with_photo[:60],
+        'without_photo': without_photo[:60],
+        'total_count': len(with_photo) + len(without_photo),
+        'with_photo_count': len(with_photo),
+        'without_photo_count': len(without_photo),
+        'query': q,
+    })

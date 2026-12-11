@@ -8,19 +8,19 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
         <li class="breadcrumb-item">
-            <a href="{% url 'students:students_dashboard_index' %}">Applicants</a>
+            <a href="{% url 'students:students_dashboard_index' %}">Candidats</a>
         </li>
-        <li class="breadcrumb-item active" aria-current="page">All</li>
+        <li class="breadcrumb-item active" aria-current="page">Tous</li>
     </ol>
 </nav>
 
 <div class="row">
     <div class="col-12 mb-2">
-        <h4 class="mb-1">All Applicants</h4>
+        <h4 class="mb-1">Tous les candidats</h4>
         <small class="mb-3">
-          Click on any student info to update any details.
+          Cliquez sur les informations d'un étudiant pour modifier ses données.
         </small>
     </div>
   <div class="col-12">
@@ -29,10 +29,10 @@
         <thead class="thead-light">
           <tr>
             <th scope="col">SYL</th>
-            <th scope="col">Name</th>
-            <th scope="col">Application Date</th>
-            <th scope="col">Payment Status</th>
-            <th scope="col">Status</th>
+            <th scope="col">Nom</th>
+            <th scope="col">Date de candidature</th>
+            <th scope="col">Statut de paiement</th>
+            <th scope="col">Statut</th>
             <th scope="col">Contact</th>
             <th scope="col">Actions</th>
           </tr>
@@ -53,36 +53,36 @@
             <td>{{ applicant.created }}</td>
             <td class="text-center">
               {% if applicant.paid %}
-                <img src="{% static 'images/checked.png' %}" width="16" alt="Paid">
+                <img src="{% static 'images/checked.png' %}" width="16" alt="Payé">
               {% else %}
-                <img src="{% static 'images/cross.png' %}" width="16" alt="Not paid">
+                <img src="{% static 'images/cross.png' %}" width="16" alt="Non payé">
               {% endif %}
             </td>
             <td class="text-center">
               {% if applicant.rejected %}
-                <span class="badge badge-danger">Rejected</span>
+                <span class="badge badge-danger">Rejeté</span>
               {% elif applicant.admitted %}
-                <span class="badge badge-success">Admitted</span>
+                <span class="badge badge-success">Admis</span>
               {% else %}
-                <span class="badge badge-warning">Pending</span>
+                <span class="badge badge-warning">En attente</span>
               {% endif %}
             </td>
             <td>{{ applicant.mobile_number }}</td>
             <td>
-              <a href="{% url 'students:update_online_registrant' pk=applicant.id %}" class="btn btn-sm btn-outline-primary" title="Edit">
+              <a href="{% url 'students:update_online_registrant' pk=applicant.id %}" class="btn btn-sm btn-outline-primary" title="Modifier">
                 <i class="fas fa-edit"></i>
               </a>
               {% if not applicant.rejected and not applicant.admitted %}
               <form method="post" action="{% url 'students:reject_applicant' pk=applicant.pk %}" class="d-inline"
-                    onsubmit="return confirm('Reject {{ applicant.name }}?');">
+                    onsubmit="return confirm('Rejeter {{ applicant.name }} ?');">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-danger" title="Reject">
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="Rejeter">
                   <i class="fas fa-ban"></i>
                 </button>
               </form>
               {% endif %}
               {% if not applicant.admitted and applicant.paid and not applicant.rejected %}
-              <a href="{% url 'students:admit_student' pk=applicant.pk %}" class="btn btn-sm btn-outline-success" title="Admit">
+              <a href="{% url 'students:admit_student' pk=applicant.pk %}" class="btn btn-sm btn-outline-success" title="Admettre">
                 <i class="fas fa-check"></i>
               </a>
               {% endif %}
@@ -90,7 +90,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="7" class="text-center text-muted py-4">No applicants found.</td>
+            <td colspan="7" class="text-center text-muted py-4">Aucun candidat trouvé.</td>
           </tr>
           {% endfor %}
         </tbody>

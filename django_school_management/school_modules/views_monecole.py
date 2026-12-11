@@ -1,0 +1,1052 @@
+"""
+Modules complets MonEcoleNumerique (menu.php) :
+13. CONTROLE LISTE ELEVES ET MOYENNES (choix_type_controle.php) — Croisement École vs DESPS/DECO
+14. RECHERCHE (menu_recherche.php) — 8 critères Élèves + Recherche Personnels enseignants & administratifs
+16. FICHES POUR EXAMENS (menu_fiches_examens.php) — Centres, Import DECO / Sync 3ème & Tle, Bordereaux & Étiquettes BEPC / TESTOR / BAC
+"""
+
+import csv
+import io
+from datetime import datetime
+
+from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
+from django.db.models import Avg, Q
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+
+from django_school_management.academics.models import AcademicSession, Department, Subject
+from django_school_management.institute.models import InstituteProfile
+from django_school_management.result.models import Result
+from django_school_management.students.models import Student
+from django_school_management.teachers.models import Designation, Teacher
+
+from .models import (
+    CLASS_INDICES,
+    EXAM_TYPE_CHOICES,
+    SERIE_EXAM_CHOICES,
+    DecoExamCandidate,
+    DespsCrossCheckRun,
+    ExamCenter,
+    ProfesseurPrincipal,
+)
+
+User = get_user_model()
+
+
+def _parse_tabular_upload(uploaded_file):
+    """
+    Lit un fichier CSV (séparateur ';' ou ',') ou Excel (.xlsx) et retourne une
+    liste de dictionnaires aux clés normalisées en minuscules sans accents/espaces superflus.
+    """
+    filename = (uploaded_file.name or '').lower()
+    rows = []
+
+    if filename.endswith('.xlsx'):
+        try:
+            import openpyxl
+
+            wb = openpyxl.load_workbook(uploaded_file, data_only=True)
+            ws = wb.active
+            all_rows = list(ws.iter_rows(values_only=True))
+            if not all_rows:
+                return []
+            headers = [str(h or '').strip().lower() for h in all_rows[0]]
+            for r in all_rows[1:]:
+                if not any(r):
+                    continue
+                row_dict = {}
+                for idx, h in enumerate(headers):
+                    if h:
+                        row_dict[h] = '' if r[idx] is None else str(r[idx]).strip()
+                # Conserver aussi l'accès par index de colonne (col_0..col_21) pour format DECO A-V
+                for idx, val in enumerate(r):
+                    row_dict[f'_col_{idx}'] = '' if val is None else str(val).strip()
+                rows.append(row_dict)
+            return rows
+        except Exception:
+            uploaded_file.seek(0)
+
+    raw_bytes = uploaded_file.read()
+    decoded = raw_bytes.decode('utf-8-sig', errors='ignore')
+    first_line = decoded.splitlines()[0] if decoded.splitlines() else ''
+    delimiter = ';' if first_line.count(';') >= first_line.count(',') else ','
+    reader = csv.reader(io.StringIO(decoded), delimiter=delimiter)
+    all_rows = list(reader)
+    if not all_rows:
+        return []
+    headers = [str(h or '').strip().lower() for h in all_rows[0]]
+    for r in all_rows[1:]:
+        if not any(cell.strip() for cell in r):
+            continue
+        row_dict = {}
+        for idx, h in enumerate(headers):
+            if h and idx < len(r):
+                row_dict[h] = r[idx].strip()
+        for idx, val in enumerate(r):
+            row_dict[f'_col_{idx}'] = val.strip()
+        rows.append(row_dict)
+    return rows
+
+
+def _student_avg_20(student):
+    res_list = list(Result.objects.filter(student=student).select_related('scale_record'))
+    if not res_list:
+        return None
+    vals = [
+        float(r.scale_record.normalized_20) if hasattr(r, 'scale_record') else float(r.total_marks or 0)
+        for r in res_list
+    ]
+    return round(sum(vals) / len(vals), 2)
+
+
+# =====================================================================
+# 13. CONTROLE LISTE ELEVES ET MOYENNES (DESPS / DECO)
+# =====================================================================
+
+@login_required
+def controle_desps_view(request):
+    """
+    Croisement entre la liste des élèves et/ou moyennes de l'établissement
+    et le fichier officiel de la DESPS ou DECO (choix_type_controle.php).
+    """
+    export_id = request.GET.get('export_run')
+    if export_id:
+        run_obj = get_object_or_404(DespsCrossCheckRun, pk=export_id)
+        response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+        response['Content-Disposition'] = f'attachment; filename="controle_desps_run_{run_obj.pk}.csv"'
+        writer = csv.writer(response, delimiter=';')
+        writer.writerow(['Categorie', 'Matricule', 'Nom Ecole', 'Nom DESPS/DECO', 'Classe', 'Detail / Ecart'])
+        for item in run_obj.missing_in_external:
+            writer.writerow(['Absent fichier DESPS/DECO', item.get('matricule', ''), item.get('name', ''), '', item.get('classe', ''), 'Présent à l’école uniquement'])
+        for item in run_obj.missing_in_school:
+            writer.writerow(['Absent base École', item.get('matricule', ''), '', item.get('name', ''), item.get('classe', ''), 'Présent dans DESPS/DECO uniquement'])
+        for item in run_obj.discrepancies:
+            writer.writerow(['Écart détecté', item.get('matricule', ''), item.get('school_name', ''), item.get('external_name', ''), item.get('classe', ''), item.get('details', '')])
+        return response
+
+    latest_run = DespsCrossCheckRun.objects.first()
+
+    if request.method == 'POST' and request.FILES.get('external_file'):
+        check_type = request.POST.get('check_type') or 'complet'
+        source_label = (request.POST.get('source_label') or 'DESPS / DECO').strip()
+        dept_id = request.POST.get('department') or ''
+
+        ext_rows = _parse_tabular_upload(request.FILES['external_file'])
+        school_qs = Student.objects.select_related(
+            'admission_student__choosen_department', 'extended_profile'
+        )
+        if dept_id:
+            school_qs = school_qs.filter(admission_student__choosen_department_id=dept_id)
+
+        school_by_mat = {}
+        for st in school_qs:
+            mat = (st.registration_number or st.temporary_id or '').strip().upper()
+            if not mat:
+                continue
+            ext_prof = getattr(st, 'extended_profile', None)
+            dept_name = st.admission_student.choosen_department.name if st.admission_student.choosen_department else ''
+            indice = ext_prof.classe_indice if ext_prof else ''
+            school_by_mat[mat] = {
+                'matricule': mat,
+                'name': (st.admission_student.name or '').strip().upper(),
+                'classe': f"{dept_name} {indice}".strip(),
+                'statut': (ext_prof.statut_affecte if ext_prof else 'Non Affecté'),
+                'moyenne': _student_avg_20(st),
+            }
+
+        external_by_mat = {}
+        for row in ext_rows:
+            mat = (
+                row.get('matricule')
+                or row.get('mat')
+                or row.get('n° matricule')
+                or row.get('id')
+                or row.get('_col_0')
+                or ''
+            ).strip().upper()
+            if not mat:
+                continue
+            nom = (
+                row.get('nom')
+                or row.get('nom et prenoms')
+                or row.get('nom_prenoms')
+                or row.get('eleve')
+                or row.get('_col_1')
+                or ''
+            ).strip().upper()
+            prenoms = (row.get('prenoms') or row.get('prenom') or '').strip().upper()
+            full_name = f"{nom} {prenoms}".strip()
+            moy_raw = (row.get('moyenne') or row.get('moy') or row.get('note') or '').replace(',', '.').strip()
+            try:
+                moy_val = round(float(moy_raw), 2) if moy_raw != '' else None
+            except ValueError:
+                moy_val = None
+            external_by_mat[mat] = {
+                'matricule': mat,
+                'name': full_name,
+                'classe': (row.get('classe') or row.get('niveau') or '').strip(),
+                'statut': (row.get('statut') or '').strip(),
+                'moyenne': moy_val,
+            }
+
+        missing_in_external = []
+        missing_in_school = []
+        discrepancies = []
+        matched = 0
+
+        for mat, s_info in school_by_mat.items():
+            if mat not in external_by_mat:
+                missing_in_external.append(s_info)
+                continue
+            e_info = external_by_mat[mat]
+            diffs = []
+            if check_type in ('eleves', 'complet'):
+                if e_info['name'] and s_info['name'] and e_info['name'] != s_info['name']:
+                    diffs.append(f"Nom: École « {s_info['name']} » vs Fichier « {e_info['name']} »")
+                if e_info['statut'] and e_info['statut'].lower() != s_info['statut'].lower():
+                    diffs.append(f"Statut: École « {s_info['statut']} » vs Fichier « {e_info['statut']} »")
+            if check_type in ('moyennes', 'complet'):
+                if e_info['moyenne'] is not None:
+                    if s_info['moyenne'] is None:
+                        diffs.append(f"Moyenne absente à l'école (Fichier: {e_info['moyenne']}/20)")
+                    elif abs(s_info['moyenne'] - e_info['moyenne']) > 0.05:
+                        diffs.append(f"Moyenne: École {s_info['moyenne']}/20 vs Fichier {e_info['moyenne']}/20")
+            if diffs:
+                discrepancies.append({
+                    'matricule': mat,
+                    'school_name': s_info['name'],
+                    'external_name': e_info['name'] or s_info['name'],
+                    'classe': s_info['classe'] or e_info['classe'],
+                    'school_avg': s_info['moyenne'],
+                    'external_avg': e_info['moyenne'],
+                    'details': ' | '.join(diffs),
+                })
+            else:
+                matched += 1
+
+        for mat, e_info in external_by_mat.items():
+            if mat not in school_by_mat:
+                missing_in_school.append(e_info)
+
+        latest_run = DespsCrossCheckRun.objects.create(
+            check_type=check_type,
+            source_label=source_label,
+            total_school=len(school_by_mat),
+            total_external=len(external_by_mat),
+            matched_count=matched,
+            missing_in_external=missing_in_external,
+            missing_in_school=missing_in_school,
+            discrepancies=discrepancies,
+            created_by=request.user,
+        )
+        messages.success(
+            request,
+            f"Contrôle {latest_run.get_check_type_display()} terminé : {matched} conforme(s), "
+            f"{len(discrepancies)} écart(s), {len(missing_in_external)} absent(s) DESPS/DECO, "
+            f"{len(missing_in_school)} absent(s) École.",
+        )
+        return redirect('school_modules:controle_desps')
+
+    run_id = request.GET.get('run')
+    if run_id:
+        latest_run = DespsCrossCheckRun.objects.filter(pk=run_id).first() or latest_run
+
+    return render(request, 'school_modules/controle_desps.html', {
+        'latest_run': latest_run,
+        'recent_runs': DespsCrossCheckRun.objects.all()[:10],
+        'departments': Department.objects.all().order_by('name'),
+        'check_types': DespsCrossCheckRun.CHECK_TYPE_CHOICES,
+    })
+
+
+# =====================================================================
+# 14. RECHERCHE MULTICRITÈRES (ÉLÈVES — 8 CRITÈRES & PERSONNELS)
+# =====================================================================
+
+@login_required
+def recherche_globale_view(request):
+    """
+    Zone centrale de recherche (menu_recherche.php) :
+    - Onglet Élèves (recherche_sur_eleve.php) : 8 critères officiels
+    - Onglet Personnels (recherche_sur_perso.php) : Enseignants & Administratifs
+    """
+    target = request.GET.get('target') or 'eleves'
+    criterion = request.GET.get('criterion') or 'nom'
+
+    student_results = []
+    staff_results = []
+    searched = bool(request.GET.get('searched'))
+
+    if target == 'eleves':
+        qs = Student.objects.select_related(
+            'admission_student__choosen_department', 'extended_profile', 'ac_session', 'semester'
+        ).order_by('admission_student__name')
+
+        if searched:
+            if criterion == 'nom':
+                q_nom = (request.GET.get('q_nom') or '').strip()
+                if q_nom:
+                    qs = qs.filter(admission_student__name__icontains=q_nom)
+
+            elif criterion == 'nationalite':
+                nat = request.GET.get('nat_choice') or 'LES DEUX'
+                statut = request.GET.get('statut') or 'TOUS'
+                dept_id = request.GET.get('department') or ''
+                if nat == 'IVOIRIENNE':
+                    qs = qs.filter(extended_profile__nationalite__iexact='IVOIRIENNE')
+                elif nat == 'NON IVOIRIENNE':
+                    qs = qs.exclude(extended_profile__nationalite__iexact='IVOIRIENNE')
+                if statut in ('Affecté', 'Non Affecté'):
+                    qs = qs.filter(extended_profile__statut_affecte=statut)
+                if dept_id:
+                    qs = qs.filter(admission_student__choosen_department_id=dept_id)
+
+            elif criterion == 'idee':
+                q_idee = (request.GET.get('q_idee') or '').strip()
+                if q_idee:
+                    qs = qs.filter(
+                        Q(temporary_id__icontains=q_idee)
+                        | Q(roll__icontains=q_idee)
+                        | Q(registration_number__icontains=q_idee)
+                    )
+
+            elif criterion == 'matricule':
+                q_mat = (request.GET.get('q_matricule') or '').strip()
+                if q_mat:
+                    qs = qs.filter(registration_number__icontains=q_mat)
+
+            elif criterion == 'contact_parent':
+                q_contact = (request.GET.get('q_contact') or '').strip()
+                if q_contact:
+                    qs = qs.filter(
+                        Q(guardian_mobile__icontains=q_contact)
+                        | Q(admission_student__guardian_mobile_number__icontains=q_contact)
+                        | Q(admission_student__mobile_number__icontains=q_contact)
+                        | Q(extended_profile__contact_pere__icontains=q_contact)
+                        | Q(extended_profile__contact_mere__icontains=q_contact)
+                        | Q(extended_profile__contact_tuteur__icontains=q_contact)
+                        | Q(extended_profile__whatsapp_correspondant__icontains=q_contact)
+                    )
+
+            elif criterion == 'ordre':
+                ordre = request.GET.get('ordre_enseignement') or 'TOUS'
+                niveau = (request.GET.get('niveau_label') or '').strip()
+                statut = request.GET.get('statut') or 'TOUS'
+                primaire_levels = ['CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2']
+                if ordre == 'PRIMAIRE':
+                    qs = qs.filter(
+                        Q(admission_student__choosen_department__name__in=primaire_levels)
+                        | Q(extended_profile__niveau_label__in=primaire_levels)
+                    )
+                elif ordre == 'SECONDAIRE GENERAL':
+                    qs = qs.exclude(
+                        Q(admission_student__choosen_department__name__in=primaire_levels)
+                        | Q(extended_profile__niveau_label__in=primaire_levels)
+                    )
+                if niveau:
+                    qs = qs.filter(
+                        Q(admission_student__choosen_department__name__icontains=niveau)
+                        | Q(extended_profile__niveau_label__icontains=niveau)
+                    )
+                if statut in ('Affecté', 'Non Affecté'):
+                    qs = qs.filter(extended_profile__statut_affecte=statut)
+
+            elif criterion == 'classe':
+                dept_id = request.GET.get('department') or ''
+                indice = (request.GET.get('classe_indice') or '').strip()
+                statut = request.GET.get('statut') or 'TOUS'
+                if dept_id:
+                    qs = qs.filter(admission_student__choosen_department_id=dept_id)
+                if indice:
+                    qs = qs.filter(extended_profile__classe_indice=indice)
+                if statut in ('Affecté', 'Non Affecté'):
+                    qs = qs.filter(extended_profile__statut_affecte=statut)
+
+            elif criterion == 'periode':
+                date_du = request.GET.get('date_du') or ''
+                date_au = request.GET.get('date_au') or ''
+                if date_du:
+                    qs = qs.filter(created__date__gte=date_du)
+                if date_au:
+                    qs = qs.filter(created__date__lte=date_au)
+
+            student_results = list(qs[:200])
+
+            if request.GET.get('export') == 'csv':
+                response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+                response['Content-Disposition'] = 'attachment; filename="recherche_eleves.csv"'
+                writer = csv.writer(response, delimiter=';')
+                writer.writerow(['Matricule', 'IDEE', 'Nom et Prénoms', 'Sexe', 'Classe', 'Indice', 'Nationalité', 'Statut', 'Contact Parent'])
+                for st in student_results:
+                    ext = getattr(st, 'extended_profile', None)
+                    writer.writerow([
+                        st.registration_number or '',
+                        st.temporary_id or '',
+                        st.admission_student.name,
+                        st.admission_student.gender,
+                        st.admission_student.choosen_department.name if st.admission_student.choosen_department else '',
+                        ext.classe_indice if ext else '',
+                        ext.nationalite if ext else 'IVOIRIENNE',
+                        ext.statut_affecte if ext else '',
+                        (ext.whatsapp_correspondant if ext and ext.whatsapp_correspondant else st.guardian_mobile) or '',
+                    ])
+                return response
+
+    else:
+        # Recherches sur les Personnels (Enseignants + Personnel Administratif)
+        q_staff = (request.GET.get('q_staff') or '').strip()
+        staff_type = request.GET.get('staff_type') or 'tous'  # tous, enseignants, administratifs, pp
+        subject_id = request.GET.get('subject') or ''
+        dept_id = request.GET.get('department') or ''
+        designation_id = request.GET.get('designation') or ''
+
+        pp_by_teacher = {}
+        for pp in ProfesseurPrincipal.objects.select_related('department').all():
+            pp_by_teacher.setdefault(pp.teacher_id, []).append(pp.class_label)
+
+        if staff_type in ('tous', 'enseignants', 'pp'):
+            t_qs = Teacher.objects.select_related('designation').prefetch_related(
+                'class_assignments__subject', 'class_assignments__department'
+            )
+            if q_staff:
+                t_qs = t_qs.filter(
+                    Q(name__icontains=q_staff)
+                    | Q(mobile__icontains=q_staff)
+                    | Q(email__icontains=q_staff)
+                    | Q(employee_id__icontains=q_staff)
+                )
+            if designation_id:
+                t_qs = t_qs.filter(designation_id=designation_id)
+            if subject_id:
+                t_qs = t_qs.filter(class_assignments__subject_id=subject_id).distinct()
+            if dept_id:
+                t_qs = t_qs.filter(
+                    Q(class_assignments__department_id=dept_id)
+                    | Q(classes_principales__department_id=dept_id)
+                ).distinct()
+            if staff_type == 'pp':
+                t_qs = t_qs.filter(classes_principales__isnull=False).distinct()
+
+            for t in t_qs[:150]:
+                matieres = sorted({a.subject.name for a in t.class_assignments.all() if a.subject_id})
+                classes = sorted({a.department.name for a in t.class_assignments.all() if a.department_id})
+                pp_classes = pp_by_teacher.get(t.pk, [])
+                staff_results.append({
+                    'category': 'Enseignant',
+                    'matricule': getattr(t, 'employee_id', '') or f"ENS-{t.pk}",
+                    'name': t.name,
+                    'fonction': str(t.designation) if t.designation else 'Professeur',
+                    'matieres': ', '.join(matieres) or '—',
+                    'classes': ', '.join(classes) or '—',
+                    'pp_label': ', '.join(pp_classes) if pp_classes else '',
+                    'contact': getattr(t, 'mobile', '') or '',
+                    'email': getattr(t, 'email', '') or '',
+                })
+
+        if staff_type in ('tous', 'administratifs') and not subject_id:
+            u_qs = User.objects.filter(is_active=True).exclude(requested_role__in=('student', 'subscriber'))
+            if q_staff:
+                u_qs = u_qs.filter(
+                    Q(username__icontains=q_staff)
+                    | Q(email__icontains=q_staff)
+                    | Q(first_name__icontains=q_staff)
+                    | Q(last_name__icontains=q_staff)
+                )
+            for u in u_qs[:100]:
+                full = f"{u.first_name} {u.last_name}".strip() or u.username
+                staff_results.append({
+                    'category': 'Administratif / Compte',
+                    'matricule': f"ADM-{u.pk}",
+                    'name': full,
+                    'fonction': u.get_requested_role_display() if hasattr(u, 'get_requested_role_display') else (u.requested_role or 'Personnel'),
+                    'matieres': '—',
+                    'classes': '—',
+                    'pp_label': '',
+                    'contact': '',
+                    'email': u.email or '',
+                })
+
+        if request.GET.get('export') == 'csv':
+            response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+            response['Content-Disposition'] = 'attachment; filename="recherche_personnels.csv"'
+            writer = csv.writer(response, delimiter=';')
+            writer.writerow(['Catégorie', 'Matricule', 'Nom & Prénoms', 'Fonction', 'Matières', 'Classes', 'Prof. Principal', 'Contact', 'Email'])
+            for row in staff_results:
+                writer.writerow([
+                    row['category'], row['matricule'], row['name'], row['fonction'],
+                    row['matieres'], row['classes'], row['pp_label'], row['contact'], row['email'],
+                ])
+            return response
+
+    return render(request, 'school_modules/recherche_hub.html', {
+        'target': target,
+        'criterion': criterion,
+        'searched': searched,
+        'student_results': student_results,
+        'staff_results': staff_results,
+        'departments': Department.objects.all().order_by('name'),
+        'subjects': Subject.objects.all().order_by('name'),
+        'designations': Designation.objects.all().order_by('title'),
+        'indices': CLASS_INDICES,
+        'params': request.GET,
+    })
+
+
+# =====================================================================
+# 16. FICHES POUR EXAMENS (BEPC / TESTOR / BAC — BORDEREAUX & ÉTIQUETTES)
+# =====================================================================
+
+@login_required
+def fiches_examens_view(request):
+    """
+    Gestion complète des fiches d'examens (menu_fiches_examens.php) :
+    - Centres de composition (BEPC, TESTOR, BAC)
+    - Importation du fichier officiel DECO (20 colonnes A-V) ou synchronisation 1-clic 3ème / Terminale
+    - Génération & impression des Bordereaux et Étiquettes de table BEPC / TESTOR / BAC
+    """
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        if action == 'add_center':
+            name = (request.POST.get('name') or '').strip().upper()
+            exam_type = request.POST.get('exam_type') or 'BEPC'
+            code = (request.POST.get('code') or '').strip().upper()
+            city = (request.POST.get('city') or '').strip().upper()
+            if name:
+                ExamCenter.objects.get_or_create(
+                    name=name,
+                    exam_type=exam_type,
+                    defaults={'code': code, 'city': city},
+                )
+                messages.success(request, f"Centre de composition « {name} » ({exam_type}) enregistré.")
+            return redirect('school_modules:fiches_examens')
+
+        if action == 'delete_center':
+            ExamCenter.objects.filter(pk=request.POST.get('center_id')).delete()
+            messages.info(request, 'Centre de composition supprimé.')
+            return redirect('school_modules:fiches_examens')
+
+        if action == 'add_candidate':
+            exam_type = request.POST.get('exam_type') or 'BEPC'
+            center_obj = ExamCenter.objects.filter(pk=request.POST.get('center')).first()
+            matricule = (request.POST.get('matricule') or '').strip().upper()
+            full_name = (request.POST.get('full_name') or '').strip().upper()
+            if matricule and full_name:
+                DecoExamCandidate.objects.update_or_create(
+                    exam_type=exam_type,
+                    matricule=matricule,
+                    defaults={
+                        'full_name': full_name,
+                        'center': center_obj,
+                        'center_name': center_obj.name if center_obj else (request.POST.get('center_name') or '').strip().upper(),
+                        'serie_exam': request.POST.get('serie_exam') or '',
+                        'table_number': (request.POST.get('table_number') or '').strip().upper(),
+                        'birth_date': (request.POST.get('birth_date') or '').strip(),
+                        'birth_place': (request.POST.get('birth_place') or '').strip().upper(),
+                        'gender': (request.POST.get('gender') or 'M').strip().upper(),
+                        'nationality': (request.POST.get('nationality') or 'IVOIRIENNE').strip().upper(),
+                        'lv2': (request.POST.get('lv2') or '').strip(),
+                        'eps_apte': request.POST.get('eps_apte', 'on') == 'on',
+                        'ac_session': AcademicSession.objects.order_by('-year').first(),
+                    },
+                )
+                messages.success(request, f"Candidat {full_name} ({matricule}) enregistré pour le {exam_type}.")
+            return redirect('school_modules:fiches_examens')
+
+        if action == 'delete_candidate':
+            DecoExamCandidate.objects.filter(pk=request.POST.get('candidate_id')).delete()
+            messages.info(request, 'Candidat retiré de la liste d’examen.')
+            return redirect('school_modules:fiches_examens')
+
+        if action == 'sync_from_enrolled':
+            exam_type = request.POST.get('exam_type') or 'BEPC'
+            center_obj = ExamCenter.objects.filter(pk=request.POST.get('center')).first()
+            sess = AcademicSession.objects.order_by('-year').first()
+            students_qs = Student.objects.select_related(
+                'admission_student__choosen_department', 'extended_profile'
+            )
+            if exam_type in ('BEPC', 'TESTOR'):
+                students_qs = students_qs.filter(
+                    Q(admission_student__choosen_department__name__icontains='3')
+                    | Q(extended_profile__niveau_label__icontains='3')
+                )
+            else:
+                students_qs = students_qs.filter(
+                    Q(admission_student__choosen_department__name__icontains='tle')
+                    | Q(admission_student__choosen_department__name__icontains='term')
+                    | Q(extended_profile__niveau_label__icontains='tle')
+                )
+
+            synced = 0
+            for idx, st in enumerate(students_qs.order_by('admission_student__name'), start=1):
+                adm = st.admission_student
+                ext = getattr(st, 'extended_profile', None)
+                mat = (st.registration_number or st.temporary_id or f"CAND-{st.pk}").strip().upper()
+                dept_name = (adm.choosen_department.name if adm.choosen_department else '').upper()
+                serie = ''
+                if exam_type == 'BAC':
+                    for s_code in ('A1', 'A2', 'C', 'D', 'B', 'F2', 'G1', 'G2'):
+                        if dept_name.endswith(f" {s_code}") or dept_name.endswith(s_code[-1]):
+                            serie = 'A2' if dept_name.endswith('A') else s_code
+                            break
+                    if not serie:
+                        serie = request.POST.get('default_serie') or 'D'
+                dob_str = adm.date_of_birth.strftime('%d/%m/%Y') if getattr(adm, 'date_of_birth', None) else ''
+                gender_str = 'F' if str(adm.gender).lower().startswith('f') else 'M'
+                table_num = f"{exam_type[:3]}-{idx:04d}"
+                DecoExamCandidate.objects.update_or_create(
+                    exam_type=exam_type,
+                    matricule=mat,
+                    defaults={
+                        'student': st,
+                        'full_name': (adm.name or '').upper(),
+                        'center': center_obj,
+                        'center_name': center_obj.name if center_obj else '',
+                        'serie_exam': serie,
+                        'table_number': table_num,
+                        'birth_date': dob_str,
+                        'birth_place': ext.lieu_naissance if ext else '',
+                        'gender': gender_str,
+                        'nationality': ext.nationalite if ext else 'IVOIRIENNE',
+                        'lv2': ext.lv2 if ext else '',
+                        'eps_apte': (ext.handicap != 'OUI') if ext else True,
+                        'ac_session': sess,
+                    },
+                )
+                synced += 1
+            messages.success(request, f"{synced} candidat(s) {exam_type} synchronisé(s) depuis les élèves inscrits.")
+            return redirect('school_modules:fiches_examens')
+
+        if action == 'import_deco_file' and request.FILES.get('deco_file'):
+            exam_type = request.POST.get('exam_type') or 'BEPC'
+            center_obj = ExamCenter.objects.filter(pk=request.POST.get('center')).first()
+            sess = AcademicSession.objects.order_by('-year').first()
+            rows = _parse_tabular_upload(request.FILES['deco_file'])
+            imported = 0
+            for idx, row in enumerate(rows, start=1):
+                mat = (
+                    row.get('matricule')
+                    or row.get('mat')
+                    or row.get('_col_0')
+                    or ''
+                ).strip().upper()
+                nom = (
+                    row.get('nom et prenoms')
+                    or row.get('nom_prenoms')
+                    or row.get('nom')
+                    or row.get('_col_1')
+                    or ''
+                ).strip().upper()
+                prenoms = (row.get('prenoms') or row.get('prenom') or '').strip().upper()
+                full_name = f"{nom} {prenoms}".strip()
+                if not mat or not full_name:
+                    continue
+                table_num = (
+                    row.get('numero_table')
+                    or row.get('n° table')
+                    or row.get('table')
+                    or row.get('_col_2')
+                    or f"{exam_type[:3]}-{idx:04d}"
+                ).strip().upper()
+                serie = (row.get('serie') or row.get('serie_exam') or (request.POST.get('serie_exam') or '')).strip().upper()
+                center_txt = (
+                    row.get('centre')
+                    or row.get('libellecentre')
+                    or (center_obj.name if center_obj else '')
+                ).strip().upper()
+                DecoExamCandidate.objects.update_or_create(
+                    exam_type=exam_type,
+                    matricule=mat,
+                    defaults={
+                        'full_name': full_name,
+                        'center': center_obj,
+                        'center_name': center_txt,
+                        'serie_exam': serie,
+                        'table_number': table_num,
+                        'birth_date': (row.get('date_naissance') or row.get('ne_le') or row.get('_col_3') or '').strip(),
+                        'birth_place': (row.get('lieu_naissance') or row.get('lieu') or row.get('_col_4') or '').strip().upper(),
+                        'gender': (row.get('sexe') or row.get('genre') or row.get('_col_5') or 'M').strip().upper()[:5],
+                        'nationality': (row.get('nationalite') or 'IVOIRIENNE').strip().upper(),
+                        'lv2': (row.get('lv2') or '').strip(),
+                        'eps_apte': (row.get('eps') or 'APTE').strip().upper() != 'INAPTE',
+                        'ac_session': sess,
+                    },
+                )
+                imported += 1
+            messages.success(request, f"{imported} candidat(s) {exam_type} importé(s) depuis le fichier DECO.")
+            return redirect('school_modules:fiches_examens')
+
+    centers = ExamCenter.objects.all()
+    bepc_candidates = DecoExamCandidate.objects.filter(exam_type__in=('BEPC', 'TESTOR')).select_related('center')
+    bac_candidates = DecoExamCandidate.objects.filter(exam_type='BAC').select_related('center')
+
+    return render(request, 'school_modules/fiches_examens_hub.html', {
+        'centers': centers,
+        'bepc_centers': [c for c in centers if c.exam_type in ('BEPC', 'TESTOR')],
+        'bac_centers': [c for c in centers if c.exam_type == 'BAC'],
+        'bepc_candidates': bepc_candidates[:150],
+        'bac_candidates': bac_candidates[:150],
+        'bepc_count': bepc_candidates.count(),
+        'bac_count': bac_candidates.count(),
+        'exam_types': EXAM_TYPE_CHOICES,
+        'series_choices': SERIE_EXAM_CHOICES,
+    })
+
+
+@login_required
+def print_examen_etiquettes_view(request, exam_type):
+    """
+    Vue dédiée pour l'impression des étiquettes (raccourci sans doc_kind).
+    Redirige vers print_examen_doc_view avec doc_kind='etiquettes'.
+    """
+    return print_examen_doc_view(request, 'etiquettes', exam_type)
+
+
+@login_required
+def print_examen_doc_view(request, doc_kind, exam_type):
+    """
+    Impression officielle A4 des Bordereaux d'examen ('bordereau') et
+    des Étiquettes de table ('etiquettes') pour BEPC, TESTOR et BAC.
+    """
+    exam_upper = exam_type.upper()
+    institute = InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+    center_id = request.GET.get('center') or ''
+    serie = (request.GET.get('serie') or '').strip().upper()
+
+    qs = DecoExamCandidate.objects.filter(exam_type=exam_upper).select_related('center')
+    selected_center = None
+    if center_id:
+        selected_center = ExamCenter.objects.filter(pk=center_id).first()
+        if selected_center:
+            qs = qs.filter(Q(center=selected_center) | Q(center_name__iexact=selected_center.name))
+    if serie:
+        qs = qs.filter(serie_exam__iexact=serie)
+
+    candidates = list(qs.order_by('table_number', 'full_name'))
+    template_name = (
+        'school_modules/print_examen_etiquettes.html'
+        if doc_kind == 'etiquettes'
+        else 'school_modules/print_examen_bordereau.html'
+    )
+    return render(request, template_name, {
+        'doc_kind': doc_kind,
+        'exam_type': exam_upper,
+        'institute': institute,
+        'selected_center': selected_center,
+        'serie': serie,
+        'candidates': candidates,
+        'session_year': AcademicSession.objects.order_by('-year').first(),
+    })
+
+
+# =====================================================================
+# OUTILS MÉTIER SPÉCIFIQUES (AUTRES ACTIONS & COMPTABILITÉ)
+# - Remontée automatique des moyennes vers DESPS (transferer_moyennes_vers_desps.php)
+# - Corriger une erreur image liée à une impression PDF (recherche_eleve_image_erreur.php)
+# - Modifier en masse Matricules, Indices (1..20 / A..M) et LV2 (modif_recherche_lv2.php / matricule)
+# - Fiche de renseignements digitalisée pré-paramétrage (aaa_resume_preparametrage.php)
+# =====================================================================
+
+def _compute_weighted_student_avg(student, coeff_map, semester_id=None):
+    qs = Result.objects.filter(student=student).select_related('scale_record')
+    if semester_id:
+        qs = qs.filter(semester_id=semester_id)
+    dept_id = getattr(student.admission_student, 'choosen_department_id', None)
+    total_w = 0.0
+    total_c = 0.0
+    count = 0
+    for r in qs:
+        val_20 = float(r.scale_record.normalized_20) if hasattr(r, 'scale_record') else float(r.total_marks or 0)
+        c = coeff_map.get((dept_id, r.subject_id), 1.0)
+        total_w += val_20 * c
+        total_c += c
+        count += 1
+    if total_c <= 0:
+        return None, 0
+    return round(total_w / total_c, 2), count
+
+
+@login_required
+def remontee_moyennes_desps_view(request):
+    """
+    Préparation, contrôle de conformité et remontée/export des moyennes
+    pondérées vers la plateforme DESPS (transferer_moyennes_vers_desps.php).
+    """
+    from django_school_management.academics.models import Semester
+    from .models import SubjectCoefficient
+    from .services import export_tabular_response
+
+    dept_id = request.GET.get('department') or request.POST.get('department') or ''
+    sem_id = request.GET.get('semester') or request.POST.get('semester') or ''
+    semesters = list(Semester.objects.all().order_by('number'))
+    if not sem_id and semesters:
+        sem_id = str(semesters[0].pk)
+
+    coeff_map = {
+        (c.department_id, c.subject_id): float(c.coefficient)
+        for c in SubjectCoefficient.objects.all()
+    }
+    qs = Student.objects.select_related(
+        'admission_student__choosen_department', 'extended_profile', 'ac_session'
+    ).order_by('admission_student__name')
+    if dept_id:
+        qs = qs.filter(admission_student__choosen_department_id=dept_id)
+
+    ready_rows = []
+    blocked_rows = []
+    for st in qs[:300]:
+        ext = getattr(st, 'extended_profile', None)
+        mat = (st.registration_number or '').strip().upper()
+        avg_val, nb_notes = _compute_weighted_student_avg(st, coeff_map, semester_id=sem_id or None)
+        dept_name = st.admission_student.choosen_department.name if st.admission_student.choosen_department else ''
+        indice = ext.classe_indice if ext else ''
+        row_info = {
+            'student': st,
+            'matricule': mat,
+            'idee': st.temporary_id or '',
+            'name': st.admission_student.name,
+            'classe': f"{dept_name} {indice}".strip(),
+            'statut': ext.statut_affecte if ext else 'Non Affecté',
+            'average': avg_val,
+            'nb_notes': nb_notes,
+        }
+        reasons = []
+        if not mat:
+            reasons.append('Matricule national manquant')
+        if avg_val is None:
+            reasons.append('Aucune note saisie sur la période')
+        if reasons:
+            row_info['reason'] = ' • '.join(reasons)
+            blocked_rows.append(row_info)
+        else:
+            ready_rows.append(row_info)
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action in ('export_desps', 'transmit_desps'):
+            headers = ['CODE_ETAB', 'MATRICULE', 'NOM_PRENOMS', 'CLASSE', 'STATUT', 'NB_DISCIPLINES', 'MOYENNE_SUR_20']
+            inst = InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+            code_etab = getattr(inst, 'school_code', '') or 'EPA'
+            rows = [
+                [code_etab, r['matricule'], r['name'], r['classe'], r['statut'], r['nb_notes'], r['average']]
+                for r in ready_rows
+            ]
+            if action == 'export_desps':
+                return export_tabular_response('remontee_officielle_moyennes_desps.xlsx', headers, rows)
+            messages.success(
+                request,
+                f"Lot DESPS validé et prêt pour téléversement : {len(ready_rows)} élève(s) conforme(s) "
+                f"({len(blocked_rows)} dossier(s) incomplet(s) mis en attente).",
+            )
+
+    return render(request, 'school_modules/remontee_desps.html', {
+        'departments': Department.objects.all().order_by('name'),
+        'semesters': semesters,
+        'selected_dept': str(dept_id),
+        'selected_sem': str(sem_id),
+        'ready_rows': ready_rows,
+        'blocked_rows': blocked_rows,
+    })
+
+
+@login_required
+def diagnostic_images_pdf_view(request):
+    """
+    Détecte et répare les photos élèves / logos corrompus, absents du disque,
+    en mode CMYK ou surdimensionnés qui bloquent l'impression PDF (recherche_eleve_image_erreur.php).
+    """
+    from django.core.files.base import ContentFile
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        if action == 'clear_photo':
+            st = get_object_or_404(Student.objects.select_related('admission_student'), pk=request.POST.get('student_id'))
+            st.admission_student.photo = None
+            st.admission_student.save(update_fields=['photo'])
+            messages.info(request, f"Photo erronée réinitialisée pour {st.admission_student.name}.")
+            return redirect('school_modules:diagnostic_images_pdf')
+
+        if action == 'repair_photo':
+            st = get_object_or_404(Student.objects.select_related('admission_student'), pk=request.POST.get('student_id'))
+            photo_field = st.admission_student.photo
+            if photo_field:
+                try:
+                    from PIL import Image
+
+                    photo_field.open('rb')
+                    img = Image.open(photo_field)
+                    img = img.convert('RGB')
+                    img.thumbnail((400, 400))
+                    buf = io.BytesIO()
+                    img.save(buf, format='JPEG', quality=88)
+                    clean_name = f"repaired_student_{st.pk}.jpg"
+                    st.admission_student.photo.save(clean_name, ContentFile(buf.getvalue()), save=True)
+                    messages.success(request, f"Photo convertie en RGB JPEG standard (compatible PDF) pour {st.admission_student.name}.")
+                except Exception:
+                    st.admission_student.photo = None
+                    st.admission_student.save(update_fields=['photo'])
+                    messages.warning(request, f"Fichier irrécupérable réinitialisé pour {st.admission_student.name}. Veuillez importer une nouvelle photo.")
+            return redirect('school_modules:diagnostic_images_pdf')
+
+    anomalies = []
+    valid_photos = 0
+    no_photo_count = 0
+
+    for st in Student.objects.select_related('admission_student__choosen_department').all()[:300]:
+        photo = st.admission_student.photo
+        if not photo or not photo.name:
+            no_photo_count += 1
+            continue
+        try:
+            from PIL import Image
+
+            if not photo.storage.exists(photo.name):
+                anomalies.append({
+                    'student': st,
+                    'issue': 'Fichier introuvable sur le disque',
+                    'can_repair': False,
+                })
+                continue
+            with photo.storage.open(photo.name, 'rb') as f:
+                raw = f.read()
+            img = Image.open(io.BytesIO(raw))
+            img.verify()
+            img2 = Image.open(io.BytesIO(raw))
+            issues = []
+            if img2.mode not in ('RGB', 'L'):
+                issues.append(f"Mode couleur {img2.mode} incompatible PDF (convertir en RGB)")
+            if img2.width > 1600 or img2.height > 1600 or len(raw) > 2 * 1024 * 1024:
+                issues.append(f"Image trop lourde ({img2.width}x{img2.height}px)")
+            if issues:
+                anomalies.append({
+                    'student': st,
+                    'issue': ' • '.join(issues),
+                    'can_repair': True,
+                })
+            else:
+                valid_photos += 1
+        except Exception as exc:
+            anomalies.append({
+                'student': st,
+                'issue': f"Image corrompue / illisible ({type(exc).__name__})",
+                'can_repair': False,
+            })
+
+    return render(request, 'school_modules/diagnostic_images_pdf.html', {
+        'anomalies': anomalies,
+        'valid_photos': valid_photos,
+        'no_photo_count': no_photo_count,
+    })
+
+
+@login_required
+def edition_rapide_lv2_matricules_view(request):
+    """
+    Édition groupée rapide des Matricules, Indices (1..20 / A..M), LV2 et Statuts Affecté/Non Affecté
+    (modif_recherche_matricule.php + modif_recherche_lv2.php).
+    """
+    from .models import StudentExtendedProfile
+
+    if request.method == 'POST' and request.POST.get('action') == 'save_bulk_profiles':
+        student_ids = request.POST.getlist('student_ids')
+        updated = 0
+        for sid in student_ids:
+            st = Student.objects.filter(pk=sid).first()
+            if not st:
+                continue
+            ext, _ = StudentExtendedProfile.objects.get_or_create(student=st)
+            new_mat = (request.POST.get(f'mat_{sid}') or '').strip().upper()
+            new_ind = (request.POST.get(f'ind_{sid}') or '').strip()
+            new_lv2 = (request.POST.get(f'lv2_{sid}') or '').strip()
+            new_stat = (request.POST.get(f'stat_{sid}') or '').strip()
+
+            if new_mat != (st.registration_number or ''):
+                st.registration_number = new_mat or None
+                st.save(update_fields=['registration_number'])
+
+            changed_ext = False
+            if new_ind in [''] + CLASS_INDICES and ext.classe_indice != new_ind:
+                ext.classe_indice = new_ind
+                changed_ext = True
+            if ext.lv2 != new_lv2:
+                ext.lv2 = new_lv2
+                changed_ext = True
+            if new_stat in ('Affecté', 'Non Affecté') and ext.statut_affecte != new_stat:
+                ext.statut_affecte = new_stat
+                changed_ext = True
+            if changed_ext:
+                ext.save()
+            updated += 1
+
+        messages.success(request, f"{updated} fiche(s) élève(s) mise(s) à jour (Matricules, Indices, LV2 & Statuts).")
+        return redirect(request.get_full_path())
+
+    dept_id = request.GET.get('department') or ''
+    indice = request.GET.get('indice') or ''
+    filter_mode = request.GET.get('mode') or 'tous'  # tous, sans_matricule, sans_lv2
+    q = (request.GET.get('q') or '').strip()
+
+    qs = Student.objects.select_related(
+        'admission_student__choosen_department', 'extended_profile'
+    ).order_by('admission_student__name')
+    if dept_id:
+        qs = qs.filter(admission_student__choosen_department_id=dept_id)
+    if indice:
+        qs = qs.filter(extended_profile__classe_indice=indice)
+    if filter_mode == 'sans_matricule':
+        qs = qs.filter(Q(registration_number__isnull=True) | Q(registration_number=''))
+    elif filter_mode == 'sans_lv2':
+        qs = qs.filter(Q(extended_profile__isnull=True) | Q(extended_profile__lv2=''))
+    if q:
+        qs = qs.filter(
+            Q(admission_student__name__icontains=q)
+            | Q(registration_number__icontains=q)
+            | Q(temporary_id__icontains=q)
+        )
+
+    return render(request, 'school_modules/edition_rapide_lv2_matricules.html', {
+        'students': list(qs[:100]),
+        'departments': Department.objects.all().order_by('name'),
+        'indices': CLASS_INDICES,
+        'lv2_choices': ['', 'Espagnol', 'Allemand', 'Anglais', 'Latin'],
+        'selected_dept': dept_id,
+        'selected_indice': indice,
+        'filter_mode': filter_mode,
+        'query': q,
+    })
+
+
+@login_required
+def fiche_preparametrage_view(request):
+    """
+    Fiche de renseignements digitalisée & Synthèse de pré-paramétrage établissement / caisse
+    (aaa_resume_preparametrage.php).
+    """
+    from .models import (
+        AutoReminderSchedule,
+        ClassCapacity,
+        FeeConfig,
+        GradeDeadline,
+        SchoolAccessCode,
+        SchoolModuleSettings,
+        SubjectCoefficient,
+    )
+
+    institute = InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+    access_code = SchoolAccessCode.objects.filter(institute=institute).first() if institute else None
+    return render(request, 'school_modules/fiche_preparametrage.html', {
+        'institute': institute,
+        'access_code': access_code,
+        'module_settings': SchoolModuleSettings.get_solo(),
+        'fee_configs': FeeConfig.objects.select_related('department').all(),
+        'capacities': ClassCapacity.objects.select_related('department', 'ac_session').all(),
+        'deadlines': GradeDeadline.objects.all(),
+        'professeurs_principaux': ProfesseurPrincipal.objects.select_related('department', 'teacher').all(),
+        'reminders': AutoReminderSchedule.objects.all(),
+        'total_students': Student.objects.count(),
+        'total_teachers': Teacher.objects.count(),
+        'total_coeffs': SubjectCoefficient.objects.count(),
+    })
+

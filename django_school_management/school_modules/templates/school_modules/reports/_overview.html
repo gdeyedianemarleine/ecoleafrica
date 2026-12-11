@@ -1,0 +1,140 @@
+<!-- Vue d'ensemble -->
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Répartition par type de facture</h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr><th>Type</th><th class="text-end">Nombre</th><th class="text-end">Montant total</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for item in invoice_type_data %}
+                            <tr>
+                                <td>{{ item.invoice_type }}</td>
+                                <td class="text-end">{{ item.invoice_count }}</td>
+                                <td class="text-end">{{ item.total_invoiced|floatformat:0 }} FCFA</td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="3" class="text-center text-muted">Aucune donnée</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Répartition par mode de paiement</h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr><th>Mode</th><th class="text-end">Nombre</th><th class="text-end">Montant</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for item in payment_method_report %}
+                            <tr>
+                                <td>{{ item.payment_method }}</td>
+                                <td class="text-end">{{ item.count }}</td>
+                                <td class="text-end">{{ item.total_amount|floatformat:0 }} FCFA</td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="3" class="text-center text-muted">Aucune donnée</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Top 10 élèves débiteurs</h6>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="table-light">
+                            <tr><th>Élève</th><th class="text-end">Total payé</th><th>Transactions</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for student in student_report_data|slice:":10" %}
+                            <tr>
+                                <td>{{ student.student }}</td>
+                                <td class="text-end text-danger fw-bold">{{ student.total_amount|floatformat:0 }} FCFA</td>
+                                <td>{{ student.count }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="3" class="text-center text-muted">Aucun débiteur</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h6 class="card-title mb-0">Échéances en retard</h6>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="table-light">
+                            <tr><th>Date échéance</th><th>Élève</th><th class="text-end">Montant dû</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for inst in overdue_installments %}
+                            <tr>
+                                <td>{{ inst.due_date|date:"d/m/Y" }}</td>
+                                <td>{{ inst.invoice.student.admission_student.name }}</td>
+                                <td class="text-end fw-bold text-danger">{{ inst.balance_due|floatformat:0 }} FCFA</td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="3" class="text-center text-muted">Aucune échéance en retard</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h6 class="card-title mb-0">Résumé KPIs</h6>
+    </div>
+    <div class="card-body">
+        <div class="row text-center">
+            <div class="col-md-3">
+                <div class="h4 text-primary">{{ kpis.total_invoiced }}</div>
+                <small class="text-muted">Factures totales</small>
+            </div>
+            <div class="col-md-3">
+                <div class="h4 text-success">{{ kpis.total_collected|floatformat:0 }}</div>
+                <small class="text-muted">Total encaissé</small>
+            </div>
+            <div class="col-md-3">
+                <div class="h4 text-warning">{{ kpis.total_outstanding|floatformat:0 }}</div>
+                <small class="text-muted">Impayé</small>
+            </div>
+            <div class="col-md-3">
+                <div class="h4 text-info">{{ kpis.collection_rate|floatformat:1 }}%</div>
+                <small class="text-muted">Taux recouvrement</small>
+            </div>
+        </div>
+    </div>
+</div>

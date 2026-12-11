@@ -1,108 +1,123 @@
 {% load widget_tweaks %}
+{% load static %}
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Create account</title>
-    <link
-      href="https://unpkg.com/tailwindcss@^2/dist/tailwind.min.css"
-      rel="stylesheet"
-    />
+    <title>Inscription | {{ request_institute.name|default:"ECOLE PRO AFRICA" }}</title>
+    {% include "includes/_tailwind_head.html" %}
   </head>
-  <body>
-    <div
-      class="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8"
-    >
-      <div class="max-w-md w-full space-y-8">
-        <!-- Topbar messages -->
+  <body class="min-h-screen bg-ecole-cream flex flex-col">
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12">
+      <!-- Panneau institutionnel gauche -->
+      <div class="hidden lg:flex lg:col-span-5 ecole-hero-bg text-white p-12 flex-col justify-between">
         <div>
-          <img
-            class="mx-auto h-12 w-auto"
-            src="{{ request_institute.logo.url }}"
-            alt="{{ request_institute.name }}"
-          />
-          <h2 class="mt-6 text-center text-3xl font-extrabold text-gray-900">
-            Create a new account
-          </h2>
-          <p class="mt-2 text-center text-sm text-gray-600">
-            Or
-            <a
-              href="{% url 'account_login' %}"
-              class="font-medium text-indigo-600 hover:text-indigo-500"
-            >
-              log in to your account
-            </a>
+          <a href="/" class="inline-flex items-center gap-3">
+            {% if request_institute and request_institute.logo %}
+              <img src="{{ request_institute.logo.url }}" alt="{{ request_institute.name }}" class="h-11 w-11 rounded-xl bg-white p-1.5 object-contain" />
+            {% else %}
+              <div class="h-11 w-11 rounded-xl bg-ecole-emerald flex items-center justify-center text-white">
+                <i class="fas fa-graduation-cap text-xl"></i>
+              </div>
+            {% endif %}
+            <span class="font-display font-bold text-lg tracking-tight">
+              {{ request_institute.name|default:"ECOLE PRO AFRICA" }}
+            </span>
+          </a>
+        </div>
+
+        <div class="space-y-5 max-w-md">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold uppercase tracking-wider text-ecole-gold-light">
+            <i class="fas fa-user-plus"></i> Nouveau Compte
+          </span>
+          <h1 class="font-display text-4xl font-extrabold leading-tight">
+            Rejoignez votre communauté scolaire
+          </h1>
+          <p class="text-slate-200/90 text-sm leading-relaxed">
+            Créez votre compte personnel pour suivre les cours, consulter les annonces et accéder aux services numériques de l'établissement.
           </p>
         </div>
-        <form class="mt-8 space-y-6" action="" method="POST">
-          {% csrf_token %} 
-          {% for hidden_field in form.hidden_fields %}
-            {{ hidden_field.errors }}
-            {{ hidden_field }}
-          {% endfor %}
 
-          
-          <!-- <input type="hidden" name="remember" value="true" /> -->
-          <div class="rounded-md shadow-sm -space-y-px">
-            {% for field in form.visible_fields %}
-              <div class="mb-4" style="margin-bottom: 1.5rem !important;">
-                {{ field.label_tag }}
-                <small class="text-muted text-red">{{ field.errors }}</small>
-                {% render_field field class="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm" placeholder=field.name %}
+        <div class="text-xs text-slate-400">
+          &copy; {% now "Y" %} {{ request_institute.name|default:"ECOLE PRO AFRICA" }} &mdash; Tous droits réservés.
+        </div>
+      </div>
+
+      <!-- Panneau formulaire droite -->
+      <div class="lg:col-span-7 flex items-center justify-center p-6 sm:p-10 lg:p-14">
+        <div class="w-full max-w-md space-y-6 ecole-fade-up">
+          <div class="flex items-center justify-between">
+            <a href="/" class="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-ecole-navy transition">
+              <i class="fas fa-arrow-left"></i> Retour à l'accueil
+            </a>
+            <a href="{% url 'account_login' %}" class="text-xs font-semibold text-ecole-emerald hover:underline">
+              Déjà inscrit ? Connexion &rarr;
+            </a>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-soft p-7 sm:p-9">
+            <div class="text-center mb-7">
+              <h2 class="font-display text-2xl font-extrabold text-ecole-navy">
+                Créer un compte
+              </h2>
+              <p class="mt-1.5 text-sm text-slate-500">
+                Renseignez vos informations ci-dessous
+              </p>
+            </div>
+
+            {% if form.non_field_errors %}
+              <div class="mb-5 rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-700">
+                {{ form.non_field_errors }}
               </div>
-            {% endfor %}
+            {% endif %}
+
+            <form class="ecole-form space-y-4" action="" method="POST">
+              {% csrf_token %}
+              {% for hidden_field in form.hidden_fields %}
+                {{ hidden_field.errors }}
+                {{ hidden_field }}
+              {% endfor %}
+
+              {% for field in form.visible_fields %}
+                <div>
+                  <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                  {% render_field field class="w-full" %}
+                  {% if field.errors %}
+                    <div class="text-xs text-red-600 mt-1">{{ field.errors }}</div>
+                  {% endif %}
+                </div>
+              {% endfor %}
+
+              <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-600">
+                <input type="checkbox" onclick="showMotDepasse()" class="h-4 w-4 rounded border-slate-300 text-ecole-emerald focus:ring-ecole-emerald" />
+                <span>Afficher les mots de passe</span>
+              </label>
+
+              <button
+                type="submit"
+                class="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-ecole-navy hover:bg-ecole-navy-light text-white font-semibold text-sm shadow-sm transition"
+              >
+                <i class="fas fa-user-check text-ecole-gold-light"></i>
+                S'inscrire
+              </button>
+            </form>
           </div>
-          <!-- Show password -->
-          <input class="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded" 
-          type="checkbox" onclick="showPassword()"
-          style="margin-top: 0; display: inline;">
-          <label class="block text-sm text-gray-900"
-          style="margin-top: 0; display: inline;">
-            Show Password
-          </label>
-          <!-- Submit Button -->
-          <div>
-            <button
-              type="submit"
-              class="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-            >
-              <span class="absolute left-0 inset-y-0 flex items-center pl-3">
-                <!-- Heroicon name: lock-closed -->
-                <svg
-                  class="h-5 w-5 text-indigo-500 group-hover:text-indigo-400"
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path
-                    fill-rule="evenodd"
-                    d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z"
-                    clip-rule="evenodd"
-                  />
-                </svg>
-              </span>
-              Register
-            </button>
-          </div>
-        </form>
+        </div>
       </div>
     </div>
 
     <script>
-      function showPassword() {
+      function showMotDepasse() {
         var password1 = document.getElementById("id_password1");
         var password2 = document.getElementById("id_password2");
-        if (password1.type === "password") {
-          password1.type = "text";
-          password2.type = "text";
-        } else {
-          password1.type = "password";
-          password2.type = "password";
+        if (password1) {
+          var nextType = password1.type === "password" ? "text" : "password";
+          password1.type = nextType;
+          if (password2) password2.type = nextType;
         }
-      } 
+      }
     </script>
   </body>
 </html>

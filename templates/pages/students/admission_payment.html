@@ -12,7 +12,7 @@
     <div class="container">
         <div class="row">
             <div class="col-12">
-                <h2 id="header-text">Pay $100 as Admission Fee</h2>
+                <h2 id="header-text">Payez 100 $ de frais d'admission</h2>
             </div>
         </div>
     </div>
@@ -28,8 +28,8 @@
             {% endif %}
             <div class="braintree-notifications"></div>
             <div id="braintree-dropin"></div>
-            <input style="background-color: #0783ca" id="submit-button" class="btn btn-success btn-lg btn-block" type="button" value="Pay now!" />
-            <a href="/" style="background-color: #07caa0" class="btn btn-success btn-lg btn-block">Back to website</a>
+            <input style="background-color: #0783ca" id="submit-button" class="btn btn-success btn-lg btn-block" type="button" value="Payer maintenant!" />
+            <a href="/" style="background-color: #07caa0" class="btn btn-success btn-lg btn-block">Retour au site</a>
         </form>
     </div>
 </div>
@@ -61,7 +61,7 @@
                 }).done(function (result) {
                     //do accordingly
                     button.style.display = 'none';
-                    headerText.textContent = 'We got your payment, we\'ll contact you soon'
+                    headerText.textContent = 'Nous avons bien reçu votre paiement, nous vous contacterons bientôt'
                 });
             });
         });

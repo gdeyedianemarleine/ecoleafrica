@@ -279,3 +279,47 @@ class StudentUpdateForm(forms.ModelForm):
             'guardian_mobile',
             'is_alumni', 'is_dropped'
         )
+
+
+class StudentSearchForm(forms.Form):
+    """Form for filtering students by various criteria."""
+    # Level choices for school/madrasah (1-10 classes)
+    LEVEL_CHOICES = [
+        ('1', '1'), ('2', '2'), ('3', '3'), ('4', '4'), ('5', '5'),
+        ('6', '6'), ('7', '7'), ('8', '8'), ('9', '9'), ('10', '10'),
+    ]
+
+    q = forms.CharField(required=False, label='Rechercher', widget=forms.TextInput(attrs={'placeholder': 'Nom, prénom, email...'}))
+    level = forms.ChoiceField(required=False, label='Niveau', choices=[])
+    batch = forms.ChoiceField(required=False, label='Classe', choices=[])
+    academic_session = forms.ChoiceField(required=False, label='Période', choices=[])
+    gender = forms.ChoiceField(required=False, label='Sexe', choices=[
+        ('', '---------'),
+        ('M', 'Mâle'),
+        ('F', 'Femme'),
+    ])
+    assigned_status = forms.ChoiceField(required=False, label='Statut', choices=[
+        ('', '---------'),
+        ('Y', 'Affecté'),
+        ('N', 'Non affecté'),
+    ])
+    is_alumni = forms.BooleanField(required=False, label='Ancien élève')
+    is_dropped = forms.BooleanField(required=False, label='Élève ayant quitté')
+
+    def __init__(self, *args, **kwargs):
+        self.institute = kwargs.pop('institute', None)
+        super().__init__(*args, **kwargs)
+        # Set level choices
+        self.fields['level'].choices = [('', '---------')] + self.LEVEL_CHOICES
+
+        # Set batch choices - batches are linked to institutes via department
+        from django_school_management.academics.models import Batch, AcademicSession
+        if self.institute:
+            batches = Batch.objects.filter(department__institute=self.institute).distinct().order_by('department__name', 'number')
+            self.fields['batch'].choices = [('', '---------')] + [(b.id, str(b)) for b in batches]
+            # AcademicSessions linked to batches of this institute
+            sessions = AcademicSession.objects.filter(batch__department__institute=self.institute).distinct().order_by('-year')
+            self.fields['academic_session'].choices = [('', '---------')] + [(s.id, str(s)) for s in sessions]
+        else:
+            self.fields['batch'].choices = [('', '---------')]
+            self.fields['academic_session'].choices = [('', '---------')]

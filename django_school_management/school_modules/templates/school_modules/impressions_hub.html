@@ -1,0 +1,543 @@
+{% extends 'dashboard.html' %}
+{% block title %}Impressions &amp; Bulletins | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border
+          {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200
+          {% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200
+          {% elif 'info' in message.tags %}bg-blue-50 text-blue-700 border-blue-200
+          {% else %}bg-emerald-50 text-emerald-700 border-emerald-200{% endif %}">
+          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'info' in message.tags %}fa-info-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Bannière institutionnelle Bulletins & Impressions -->
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+          <i class="fas fa-print"></i> Centre d'édition officiel A4
+        </span>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+          Bulletins de Notes &amp; États Officiels
+        </h2>
+        <p class="text-blue-100/90 text-sm mb-0">
+          Générez en un clic les bulletins individuels ou par classe, listes officielles, procès-verbaux, tableaux d'honneur, badges et attestations.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white">
+          <i class="fas fa-file-pdf text-amber-300"></i> Format A4 prêt à imprimer
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bandeau récapitulatif & Sélecteur du cycle actif -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue fade-in-up delay-1 flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Élèves disponibles</div>
+        <div class="stat-value font-display">{{ students|length }}</div>
+        <div class="text-xs font-semibold text-blue-700/80 mt-1">Dossiers prêts à éditer</div>
+      </div>
+      <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-base"
+           style="background:#DBEAFE;color:#1D63ED;">
+        <i class="fas fa-user-graduate"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-purple fade-in-up delay-2 flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Classes / Niveaux</div>
+        <div class="stat-value font-display">{{ departments|length }}</div>
+        <div class="text-xs font-semibold text-purple-700/80 mt-1">Éditions groupées par classe</div>
+      </div>
+      <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-base"
+           style="background:#EDE9FE;color:#7C3AED;">
+        <i class="fas fa-layer-group"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-green fade-in-up delay-3 flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Périodes / Trimestres</div>
+        <div class="stat-value font-display">{{ trimestres|length }}</div>
+        <div class="text-xs font-semibold text-emerald-700/80 mt-1">Bulletins &amp; résultats PV</div>
+      </div>
+      <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-base"
+           style="background:#D1FAE5;color:#059669;">
+        <i class="fas fa-calendar-alt"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-amber fade-in-up delay-4 flex flex-col justify-between gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <div class="stat-label mb-0">Cycle actif bulletins</div>
+        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold"
+              style="background:#FEF3C7;color:#B45309;">
+          {{ module_settings.get_bulletin_cycle_display }}
+        </span>
+      </div>
+      <form method="POST" class="flex items-center gap-2 mt-1">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="set_cycle">
+        <select name="cycle" class="form-control form-control-sm flex-1 text-xs font-semibold">
+          <option value="all" {% if module_settings.bulletin_cycle == 'all' %}selected{% endif %}>Réinitialiser (Tous)</option>
+          <option value="1" {% if module_settings.bulletin_cycle == '1' %}selected{% endif %}>1er Cycle</option>
+          <option value="2" {% if module_settings.bulletin_cycle == '2' %}selected{% endif %}>2nd Cycle</option>
+          <option value="9" {% if module_settings.bulletin_cycle == '9' %}selected{% endif %}>Classes d'Examen</option>
+        </select>
+        <button type="submit" class="btn btn-sm btn-primary px-3 shrink-0">Valider</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 1. Bulletins de notes : Individuel & Par classe -->
+  <div>
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h3 class="font-display text-lg font-extrabold text-ecole-navy flex items-center gap-2 m-0">
+        <span class="w-1.5 h-6 rounded-full bg-ecole-royal inline-block"></span>
+        Bulletins de notes officiels (A4)
+      </h3>
+      <span class="text-xs font-semibold text-slate-500">Édition individuelle rapide ou liasse complète par classe</span>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- Bulletin individuel -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft flex flex-col justify-between">
+        <div>
+          <div class="flex items-start justify-between gap-3 mb-4 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-lg"
+                   style="background:#EFF6FF;color:#1D63ED;">
+                <i class="fas fa-file-alt"></i>
+              </div>
+              <div>
+                <h4 class="font-display font-bold text-ecole-navy text-base mb-0">Bulletin individuel</h4>
+                <p class="text-xs text-slate-500 mb-0">Recherche par matricule/nom ou sélection directe de l'élève</p>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0"
+                  style="background:#EFF6FF;color:#1D63ED;">A4 • 1 élève</span>
+          </div>
+
+          <form method="GET" action="{% url 'school_modules:print_document' 'bulletin' %}" target="_blank" class="ecole-form space-y-3.5">
+            <div>
+              <label>N° IDEE / Matricule ou Nom de l'élève</label>
+              <input type="text" name="idee" placeholder="Ex: 1042 ou nom de l'élève" class="w-full">
+            </div>
+            <div>
+              <label>Ou sélectionner un élève</label>
+              <select name="student" class="w-full">
+                <option value="">— Choisir un élève —</option>
+                {% for s in students %}
+                  <option value="{{ s.pk }}">{{ s.admission_student.name }} ({{ s.registration_number|default:s.temporary_id|default:"N/A" }} — {{ s.admission_student.choosen_department|default:"Sans classe" }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label>Trimestre</label>
+              <select name="trimestre" class="w-full">
+                {% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="pt-1">
+              <button type="submit" class="btn btn-primary w-full sm:w-auto px-5 py-2.5 inline-flex items-center justify-center gap-2">
+                <i class="fas fa-print"></i>
+                <span>Générer le bulletin</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Bulletins par classe -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft flex flex-col justify-between">
+        <div>
+          <div class="flex items-start justify-between gap-3 mb-4 pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-lg"
+                   style="background:#FEF3C7;color:#D97706;">
+                <i class="fas fa-copy"></i>
+              </div>
+              <div>
+                <h4 class="font-display font-bold text-ecole-navy text-base mb-0">Bulletins groupés par classe</h4>
+                <p class="text-xs text-slate-500 mb-0">Liasse complète prête à imprimer (1 bulletin officiel par page A4)</p>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0"
+                  style="background:#FEF3C7;color:#B45309;">A4 • Classe</span>
+          </div>
+
+          <form method="GET" action="{% url 'school_modules:print_document' 'bulletin' %}" target="_blank" class="ecole-form space-y-3.5">
+            <div>
+              <label>Classe / Niveau</label>
+              <select name="department" class="w-full">
+                <option value="">Toutes les classes</option>
+                {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label>Trimestre</label>
+                <select name="trimestre" class="w-full">
+                  {% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}
+                </select>
+              </div>
+              <div>
+                <label>Ordre d'impression</label>
+                <select name="sort" class="w-full">
+                  <option value="merite">Ordre de mérite</option>
+                  <option value="alpha">Ordre alphabétique</option>
+                </select>
+              </div>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-xs text-slate-600 flex items-center gap-2">
+              <i class="fas fa-info-circle text-ecole-royal"></i>
+              <span>Astuce : choisissez l'ordre de mérite pour faciliter la remise en conseil de classe.</span>
+            </div>
+            <div class="pt-1">
+              <button type="submit" class="btn btn-primary w-full sm:w-auto px-5 py-2.5 inline-flex items-center justify-center gap-2">
+                <i class="fas fa-file-pdf"></i>
+                <span>Imprimer les bulletins de la classe</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. États pédagogiques & PV : Listes de classe, Résultats trimestriels & Tableau d'honneur -->
+  <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-slate-100">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-base"
+             style="background:#FEF3C7;color:#D97706;">
+          <i class="fas fa-award"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">
+            Listes de classe, Résultats trimestriels &amp; Tableaux d'honneur
+          </h3>
+          <p class="text-xs text-slate-500 mb-0">
+            Configurez la classe, le trimestre et le classement puis cliquez sur le document A4 à éditer.
+          </p>
+        </div>
+      </div>
+      <span class="px-3 py-1 rounded-full text-xs font-bold"
+            style="background:#FEF3C7;color:#B45309;">États pédagogiques &amp; PV</span>
+    </div>
+
+    <form method="GET" target="_blank" class="ecole-form space-y-5">
+      <div class="rounded-xl bg-slate-50/90 border border-slate-200/80 p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div>
+          <label for="class_dept_select">Classe / Niveau</label>
+          <select name="department" id="class_dept_select" data-filter-students="class_student_select" class="w-full">
+            <option value="">Toutes les classes</option>
+            {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="class_student_select">Élève (optionnel — diplôme individuel)</label>
+          <select name="student" id="class_student_select" class="w-full">
+            <option value="">— Toute la classe —</option>
+            {% for s in students %}
+              <option value="{{ s.pk }}" data-dept="{{ s.admission_student.choosen_department_id|default:'' }}">
+                {{ s.admission_student.name }} ({{ s.registration_number|default:s.temporary_id|default:"N/A" }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="class_trim_select">Trimestre</label>
+          <select name="trimestre" id="class_trim_select" class="w-full">
+            {% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="class_sort_select">Classement</label>
+          <select name="sort" id="class_sort_select" class="w-full">
+            <option value="merite">Ordre de mérite</option>
+            <option value="alpha">Ordre alphabétique</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <button type="submit" formaction="{% url 'school_modules:print_document' 'liste_classe' %}" formtarget="_blank"
+                class="group flex items-start gap-3.5 p-4 rounded-2xl border border-slate-200 bg-white hover:border-emerald-300 hover:shadow-soft hover:-translate-y-0.5 transition text-left cursor-pointer">
+          <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-base group-hover:scale-105 transition"
+               style="background:#ECFDF5;color:#059669;">
+            <i class="fas fa-list-ol"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-display font-bold text-ecole-navy text-sm">Liste officielle de classe</div>
+              <i class="fas fa-arrow-up-right-from-square text-[11px] text-slate-400 group-hover:text-emerald-600 transition"></i>
+            </div>
+            <div class="text-xs text-slate-500 mt-0.5">Effectif inscrit avec colonne d'émargement A4</div>
+          </div>
+        </button>
+
+        <button type="submit" formaction="{% url 'school_modules:print_document' 'resultats_trimestriels' %}" formtarget="_blank"
+                class="group flex items-start gap-3.5 p-4 rounded-2xl border border-slate-200 bg-white hover:border-blue-300 hover:shadow-soft hover:-translate-y-0.5 transition text-left cursor-pointer">
+          <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-base group-hover:scale-105 transition"
+               style="background:#EFF6FF;color:#1D63ED;">
+            <i class="fas fa-chart-bar"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-display font-bold text-ecole-navy text-sm">Résultats trimestriels (PV)</div>
+              <i class="fas fa-arrow-up-right-from-square text-[11px] text-slate-400 group-hover:text-blue-600 transition"></i>
+            </div>
+            <div class="text-xs text-slate-500 mt-0.5">Procès-verbal de délibération, rangs &amp; mentions</div>
+          </div>
+        </button>
+
+        <button type="submit" formaction="{% url 'school_modules:print_document' 'tableau_honneur' %}" formtarget="_blank"
+                class="group flex items-start gap-3.5 p-4 rounded-2xl border border-amber-200/90 bg-amber-50/30 hover:border-amber-400 hover:bg-amber-50/70 hover:shadow-soft hover:-translate-y-0.5 transition text-left cursor-pointer">
+          <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-base group-hover:scale-105 transition"
+               style="background:#FEF3C7;color:#D97706;">
+            <i class="fas fa-award"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-display font-bold text-ecole-navy text-sm">Tableau d'honneur</div>
+              <i class="fas fa-arrow-up-right-from-square text-[11px] text-amber-500 group-hover:text-amber-700 transition"></i>
+            </div>
+            <div class="text-xs text-slate-600 mt-0.5">Diplôme honorifique doré individuel ou collectif</div>
+          </div>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 3. Documents administratifs : Attestations, Certificats & Fiches officielles -->
+  <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-slate-100">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-base"
+             style="background:#ECFDF5;color:#059669;">
+          <i class="fas fa-certificate"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">
+            Attestations, Certificats &amp; Fiches d'Inscription
+          </h3>
+          <p class="text-xs text-slate-500 mb-0">
+            Sélectionnez une classe ou un élève précis puis cliquez sur le document administratif A4 à générer.
+          </p>
+        </div>
+      </div>
+      <span class="px-3 py-1 rounded-full text-xs font-bold"
+            style="background:#ECFDF5;color:#059669;">Documents administratifs officiels</span>
+    </div>
+
+    <form method="GET" target="_blank" class="ecole-form space-y-5" id="officialDocsForm">
+      <div class="rounded-xl bg-slate-50/90 border border-slate-200/80 p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label for="doc_dept_select">Filtrer par Classe / Niveau</label>
+          <select name="department" id="doc_dept_select" data-filter-students="doc_student_select" class="w-full">
+            <option value="">Toutes les classes</option>
+            {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="doc_student_select">Sélectionner un élève (recommandé)</label>
+          <select name="student" id="doc_student_select" class="w-full">
+            <option value="">— Tous les élèves du filtre —</option>
+            {% for s in students %}
+              <option value="{{ s.pk }}" data-dept="{{ s.admission_student.choosen_department_id|default:'' }}">
+                {{ s.admission_student.name }} ({{ s.registration_number|default:s.temporary_id|default:"N/A" }}){% if s.admission_student.choosen_department %} — {{ s.admission_student.choosen_department }}{% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="doc_idee_input">Ou recherche rapide (Matricule / Nom)</label>
+          <input type="text" name="idee" id="doc_idee_input" placeholder="Ex: matricule ou nom..." class="w-full">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <button type="submit" formaction="{% url 'school_modules:print_document' 'attestation_frequentation' %}" formtarget="_blank"
+                class="group flex items-start gap-3.5 p-4 rounded-2xl border border-slate-200 bg-white hover:border-emerald-300 hover:shadow-soft hover:-translate-y-0.5 transition text-left cursor-pointer">
+          <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-base group-hover:scale-105 transition"
+               style="background:#ECFDF5;color:#059669;">
+            <i class="fas fa-certificate"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-display font-bold text-ecole-navy text-sm">Attestation de fréquentation</div>
+              <i class="fas fa-arrow-up-right-from-square text-[11px] text-slate-400 group-hover:text-emerald-600 transition"></i>
+            </div>
+            <div class="text-xs text-slate-500 mt-0.5">Texte officiel prêt à signer avec cachet</div>
+          </div>
+        </button>
+
+        <button type="submit" formaction="{% url 'school_modules:print_document' 'certificat_scolarite' %}" formtarget="_blank"
+                class="group flex items-start gap-3.5 p-4 rounded-2xl border border-slate-200 bg-white hover:border-amber-300 hover:shadow-soft hover:-translate-y-0.5 transition text-left cursor-pointer">
+          <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-base group-hover:scale-105 transition"
+               style="background:#FEF3C7;color:#D97706;">
+            <i class="fas fa-scroll"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-display font-bold text-ecole-navy text-sm">Certificat de scolarité</div>
+              <i class="fas fa-arrow-up-right-from-square text-[11px] text-slate-400 group-hover:text-amber-600 transition"></i>
+            </div>
+            <div class="text-xs text-slate-500 mt-0.5">Certificat officiel de présence scolaire A4</div>
+          </div>
+        </button>
+
+        <button type="submit" formaction="{% url 'school_modules:print_document' 'fiche_inscription' %}" formtarget="_blank"
+                class="group flex items-start gap-3.5 p-4 rounded-2xl border border-slate-200 bg-white hover:border-purple-300 hover:shadow-soft hover:-translate-y-0.5 transition text-left cursor-pointer">
+          <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-base group-hover:scale-105 transition"
+               style="background:#F5F3FF;color:#7C3AED;">
+            <i class="fas fa-file-invoice"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-display font-bold text-ecole-navy text-sm">Fiche de droit d'inscription</div>
+              <i class="fas fa-arrow-up-right-from-square text-[11px] text-slate-400 group-hover:text-purple-600 transition"></i>
+            </div>
+            <div class="text-xs text-slate-500 mt-0.5">Fiche récapitulative complète du dossier élève</div>
+          </div>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 4. Badges & Cartes d'accès (prêts à découper) -->
+  <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-slate-100">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-base"
+             style="background:#F5F3FF;color:#7C3AED;">
+          <i class="fas fa-id-badge"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">
+            Badges &amp; Cartes d'accès (prêts à découper)
+          </h3>
+          <p class="text-xs text-slate-500 mb-0">
+            Format carte officielle avec repères de découpe pour les élèves, le contrôle portail et le personnel.
+          </p>
+        </div>
+      </div>
+      <span class="px-3 py-1 rounded-full text-xs font-bold"
+            style="background:#F5F3FF;color:#7C3AED;">Planche badges A4</span>
+    </div>
+
+    <form method="GET" target="_blank" class="ecole-form space-y-5">
+      <div class="rounded-xl bg-slate-50/90 border border-slate-200/80 p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label for="badge_dept_select">Classe / Niveau (badges élèves)</label>
+          <select name="department" id="badge_dept_select" data-filter-students="badge_student_select" class="w-full">
+            <option value="">Toutes les classes</option>
+            {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="badge_student_select">Élève spécifique (optionnel)</label>
+          <select name="student" id="badge_student_select" class="w-full">
+            <option value="">— Tous les élèves du filtre —</option>
+            {% for s in students %}
+              <option value="{{ s.pk }}" data-dept="{{ s.admission_student.choosen_department_id|default:'' }}">
+                {{ s.admission_student.name }} ({{ s.registration_number|default:s.temporary_id|default:"N/A" }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <button type="submit" formaction="{% url 'school_modules:print_document' 'badges_eleves' %}" formtarget="_blank"
+                class="group flex items-start gap-3 p-4 rounded-2xl border border-slate-200 bg-white hover:border-blue-300 hover:shadow-soft hover:-translate-y-0.5 transition text-left cursor-pointer">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-base group-hover:scale-105 transition"
+               style="background:#EFF6FF;color:#1D63ED;">
+            <i class="fas fa-id-badge"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="font-display font-bold text-ecole-navy text-sm">Badges élèves</div>
+            <div class="text-xs text-slate-500 mt-0.5">Cartes scolaires avec photo</div>
+          </div>
+        </button>
+
+        <button type="submit" formaction="{% url 'school_modules:print_document' 'badges_controle' %}" formtarget="_blank"
+                class="group flex items-start gap-3 p-4 rounded-2xl border border-slate-200 bg-white hover:border-amber-300 hover:shadow-soft hover:-translate-y-0.5 transition text-left cursor-pointer">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-base group-hover:scale-105 transition"
+               style="background:#FEF3C7;color:#D97706;">
+            <i class="fas fa-id-card"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="font-display font-bold text-ecole-navy text-sm">Badges de contrôle</div>
+            <div class="text-xs text-slate-500 mt-0.5">Accès portail &amp; examens</div>
+          </div>
+        </button>
+
+        <button type="submit" formaction="{% url 'school_modules:print_document' 'carte_entree' %}" formtarget="_blank"
+                class="group flex items-start gap-3 p-4 rounded-2xl border border-slate-200 bg-white hover:border-emerald-300 hover:shadow-soft hover:-translate-y-0.5 transition text-left cursor-pointer">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-base group-hover:scale-105 transition"
+               style="background:#ECFDF5;color:#059669;">
+            <i class="fas fa-door-open"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="font-display font-bold text-ecole-navy text-sm">Cartes d'entrée</div>
+            <div class="text-xs text-slate-500 mt-0.5">Contrôle d'accès établissement</div>
+          </div>
+        </button>
+
+        <a href="{% url 'school_modules:print_document' 'badges_personnel' %}" target="_blank"
+           class="group flex items-start gap-3 p-4 rounded-2xl border border-slate-200 bg-white hover:border-purple-300 hover:shadow-soft hover:-translate-y-0.5 transition no-underline">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-base group-hover:scale-105 transition"
+               style="background:#F5F3FF;color:#7C3AED;">
+            <i class="fas fa-user-tie"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="font-display font-bold text-ecole-navy text-sm">Badges personnel</div>
+            <div class="text-xs text-slate-500 mt-0.5">Enseignants &amp; administration</div>
+          </div>
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  // Synchronisation dynamique Classe -> Liste d'élèves dans les formulaires d'impression
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('select[data-filter-students]').forEach(function (deptSelect) {
+      var studentSelectId = deptSelect.getAttribute('data-filter-students');
+      var studentSelect = document.getElementById(studentSelectId);
+      if (!studentSelect) return;
+
+      var allOptions = Array.from(studentSelect.querySelectorAll('option')).slice(1);
+
+      deptSelect.addEventListener('change', function () {
+        var selectedDept = deptSelect.value;
+        studentSelect.value = '';
+        allOptions.forEach(function (opt) {
+          var optDept = opt.getAttribute('data-dept') || '';
+          if (!selectedDept || optDept === selectedDept) {
+            opt.hidden = false;
+            opt.disabled = false;
+          } else {
+            opt.hidden = true;
+            opt.disabled = true;
+          }
+        });
+      });
+    });
+  });
+</script>
+{% endblock %}

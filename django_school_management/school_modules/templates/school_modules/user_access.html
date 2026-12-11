@@ -1,0 +1,570 @@
+{% extends 'dashboard.html' %}
+{% block title %}Droits d'accès utilisateurs | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-2xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border shadow-soft {% if 'error' in message.tags %}bg-rose-50 text-rose-700 border-rose-200{% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Bannière ÉCOLE PRO AFRICA -->
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+          <i class="fas fa-user-shield"></i> Sécurité &amp; Gouvernance
+        </span>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+          Gestion des droits d'accès des utilisateurs
+        </h2>
+        <p class="text-blue-100/90 text-sm max-w-2xl mb-0">
+          Activez, révoquez ou modifiez le rôle des comptes de l'établissement en temps réel.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <a href="{% url 'school_modules:user_privileges' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold no-underline shadow-sm transition">
+          <i class="fas fa-table"></i> Matrice Privilèges
+        </a>
+        <a href="{% url 'school_modules:password_activation' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold no-underline transition">
+          <i class="fas fa-key text-amber-300"></i> Mots de passe
+        </a>
+        <a href="{% url 'school_modules:login_history' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold no-underline transition">
+          <i class="fas fa-history text-blue-200"></i> Connexions
+        </a>
+        <a href="{% url 'school_modules:parametrage_hub' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-ecole-navy hover:bg-blue-50 text-xs font-bold no-underline shadow-sm transition">
+          <i class="fas fa-arrow-left text-[11px]"></i> Paramétrage
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPIs Pastel -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue fade-in-up delay-1 flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Total comptes</div>
+        <div class="stat-value font-display" id="kpiTotalUsers">{{ users|length }}</div>
+      </div>
+      <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#DBEAFE;color:#1D63ED;">
+        <i class="fas fa-users text-base"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-green fade-in-up delay-2 flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Comptes actifs</div>
+        <div class="stat-value font-display" id="kpiActiveUsers">—</div>
+      </div>
+      <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#D1FAE5;color:#059669;">
+        <i class="fas fa-user-check text-base"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-amber fade-in-up delay-3 flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Comptes révoqués</div>
+        <div class="stat-value font-display" id="kpiRevokedUsers">—</div>
+      </div>
+      <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#FEF3C7;color:#D97706;">
+        <i class="fas fa-user-slash text-base"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-purple fade-in-up delay-4 flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Rôles disponibles</div>
+        <div class="stat-value font-display">{{ role_choices|length }}</div>
+      </div>
+      <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#EDE9FE;color:#7C3AED;">
+        <i class="fas fa-id-badge text-base"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANNEAUX COMPLETS DROIT.PHP : Création compte + Attribution granulaire des 16 modules + Archives & Retrait -->
+  <div id="privileges-panel" class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+    <!-- Attribution granulaire des droits sur les 16 modules (8 cols) -->
+    <div class="xl:col-span-8 bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">
+            <i class="fas fa-user-lock text-blue-600 mr-1.5"></i>Attribution des Droits &amp; Privilèges (16 Modules)
+          </h3>
+          <p class="text-xs text-slate-500 mb-0">Sélectionnez un utilisateur puis cochez les modules et actions autorisés (Saisie, Modification, Suppression, Impression, Export).</p>
+        </div>
+        <form method="GET" class="flex items-center gap-2">
+          <select name="edit_user" onchange="this.form.submit()" class="form-control form-control-sm w-auto font-bold" style="min-width:190px;">
+            {% for u in users %}
+              <option value="{{ u.pk }}" {% if selected_user and selected_user.pk == u.pk %}selected{% endif %}>
+                {{ u.username }} {% if u.get_full_name %}({{ u.get_full_name }}){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </form>
+      </div>
+
+      {% if selected_user %}
+        <form method="POST" data-no-double-submit class="ecole-form space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="save_privileges">
+          <input type="hidden" name="user_id" value="{{ selected_user.pk }}">
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+            <div>
+              <label>Type d'utilisateur (droit.php)</label>
+              <select name="user_type">
+                {% for code, label in user_type_choices %}
+                  <option value="{{ code }}" {% if selected_perm and selected_perm.user_type == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 pb-2">
+              <label class="inline-flex items-center gap-2 !mb-0 text-xs font-bold text-emerald-700 cursor-pointer">
+                <input type="checkbox" name="activate_user" {% if selected_user.is_active %}checked{% endif %}> Compte actif
+              </label>
+              <button type="button" onclick="document.querySelectorAll('.mod-perm-cb').forEach(c=>c.checked=true)" class="btn btn-outline-primary btn-sm">Tout cocher</button>
+              <button type="button" onclick="document.querySelectorAll('.mod-perm-cb').forEach(c=>c.checked=false)" class="btn btn-outline-secondary btn-sm">Tout décocher</button>
+            </div>
+          </div>
+
+          <!-- Matrice des 16 modules MonÉcoleNumérique -->
+          <div>
+            <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">Modules autorisés</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {% for m_code, m_label in module_choices %}
+                <label class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-blue-300 cursor-pointer !mb-0 text-xs font-semibold text-ecole-navy">
+                  <input type="checkbox" class="mod-perm-cb" name="modules" value="{{ m_code }}"
+                         {% if selected_perm and m_code in selected_perm.allowed_modules %}checked{% endif %}>
+                  <span class="truncate">{{ m_label }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+
+          <!-- Actions CRUD & Export -->
+          <div>
+            <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">Privilèges d'actions</div>
+            <div class="flex flex-wrap gap-3">
+              <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50/60 cursor-pointer !mb-0 text-xs font-bold text-emerald-800">
+                <input type="checkbox" name="can_create" {% if selected_perm.can_create %}checked{% endif %}> Saisie / Création
+              </label>
+              <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50/60 cursor-pointer !mb-0 text-xs font-bold text-sky-800">
+                <input type="checkbox" name="can_edit" {% if selected_perm.can_edit %}checked{% endif %}> Modification
+              </label>
+              <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50/60 cursor-pointer !mb-0 text-xs font-bold text-rose-800">
+                <input type="checkbox" name="can_delete" {% if selected_perm.can_delete %}checked{% endif %}> Suppression
+              </label>
+              <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 cursor-pointer !mb-0 text-xs font-bold text-indigo-800">
+                <input type="checkbox" name="can_print" {% if selected_perm.can_print %}checked{% endif %}> Impression PDF
+              </label>
+              <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-amber-200 bg-amber-50/60 cursor-pointer !mb-0 text-xs font-bold text-amber-800">
+                <input type="checkbox" name="can_export" {% if selected_perm.can_export %}checked{% endif %}> Exports Excel / DESPS
+              </label>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+            <div class="flex flex-wrap gap-2">
+              <button type="submit" name="action" value="revoke_rights" class="btn btn-outline-warning btn-sm"
+                      onclick="return confirm('Retirer tous les droits de {{ selected_user.username|escapejs }} ?');">
+                <i class="fas fa-ban mr-1"></i>Retirer tous les droits
+              </button>
+              {% if not selected_user.is_superuser and selected_user.pk != request.user.pk %}
+                <button type="submit" name="action" value="delete_user" class="btn btn-outline-danger btn-sm"
+                        onclick="return confirm('Supprimer DÉFINITIVEMENT le compte {{ selected_user.username|escapejs }} ?');">
+                  <i class="fas fa-trash-alt mr-1"></i>Suppression totale
+                </button>
+              {% endif %}
+            </div>
+            <button type="submit" class="btn btn-primary px-5">
+              <i class="fas fa-save mr-1.5"></i>Enregistrer les privilèges de {{ selected_user.username }}
+            </button>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+
+    <!-- Colonne droite (4 cols) : Créer un agent + Accès Archives -->
+    <div class="xl:col-span-4 space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-soft">
+        <h4 class="font-display font-bold text-ecole-navy text-base mb-3 pb-2 border-b border-slate-100">
+          <i class="fas fa-user-plus text-emerald-600 mr-1.5"></i>Créer un nouveau compte agent
+        </h4>
+        <form method="POST" data-no-double-submit class="ecole-form space-y-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_user">
+          <div>
+            <label>Login / Identifiant *</label>
+            <input type="text" name="username" placeholder="Ex: censeur_01" required>
+          </div>
+          <div>
+            <label>Nom &amp; Prénoms</label>
+            <input type="text" name="full_name" placeholder="Ex: KOUAME JEAN">
+          </div>
+          <div>
+            <label>Email</label>
+            <input type="email" name="email" placeholder="agent@ecole.ci">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label>Mot de passe *</label>
+              <input type="password" name="password" placeholder="6+ car." required>
+            </div>
+            <div>
+              <label>Type</label>
+              <select name="user_type">
+                {% for code, label in user_type_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-success w-full">
+            <i class="fas fa-check-circle mr-1.5"></i>Créer &amp; Activer le compte
+          </button>
+        </form>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-soft">
+        <h4 class="font-display font-bold text-ecole-navy text-base mb-3 pb-2 border-b border-slate-100">
+          <i class="fas fa-archive text-purple-600 mr-1.5"></i>Ajouter un login aux archives
+        </h4>
+        <form method="POST" class="ecole-form space-y-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="grant_archive_access">
+          <div>
+            <label>Utilisateur *</label>
+            <select name="user_id" required>
+              {% for u in users %}<option value="{{ u.pk }}">{{ u.username }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label>Année scolaire archivée *</label>
+            <input type="text" name="archive_year" placeholder="Ex: 2024 - 2025" required>
+          </div>
+          <button type="submit" class="btn btn-outline-primary w-full">
+            <i class="fas fa-key mr-1.5"></i>Accorder l'accès archive
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Barre de recherche instantanée & filtres -->
+  <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-soft">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+      <!-- Recherche par nom / email / rôle -->
+      <div class="md:col-span-5 relative">
+        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+          <i class="fas fa-search text-xs"></i>
+        </span>
+        <input
+          type="text"
+          id="userSearchInput"
+          placeholder="Rechercher par nom, email ou rôle..."
+          autocomplete="off"
+          class="w-full pl-9 pr-9 py-2 text-sm rounded-xl border border-slate-200 focus:border-ecole-royal focus:outline-none transition"
+        >
+        <button
+          type="button"
+          id="clearUserSearch"
+          class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-ecole-royal bg-transparent border-0 p-0 cursor-pointer"
+          title="Effacer la recherche"
+        >
+          <i class="fas fa-times-circle text-sm"></i>
+        </button>
+      </div>
+
+      <!-- Filtre par rôle -->
+      <div class="md:col-span-3">
+        <select id="roleFilterSelect" class="form-control form-control-sm w-full rounded-xl border-slate-200 bg-white text-sm font-semibold text-slate-700">
+          <option value="">Tous les rôles</option>
+          {% for code, label in role_choices %}
+            <option value="{{ code }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Filtre par statut -->
+      <div class="md:col-span-4 flex flex-wrap items-center justify-between md:justify-end gap-2">
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-bold" role="group">
+          <button type="button" data-status-filter="all" class="status-pill px-3 py-1.5 rounded-lg text-white border-0 cursor-pointer transition" style="background:#1D63ED;">Tous</button>
+          <button type="button" data-status-filter="active" class="status-pill px-3 py-1.5 rounded-lg bg-transparent text-slate-600 hover:text-ecole-navy border-0 cursor-pointer transition">Actifs</button>
+          <button type="button" data-status-filter="revoked" class="status-pill px-3 py-1.5 rounded-lg bg-transparent text-slate-600 hover:text-ecole-navy border-0 cursor-pointer transition">Révoqués</button>
+        </div>
+        <span id="userResultCount" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border" style="background:#EFF6FF;color:#1D63ED;border-color:#BFDBFE;">
+          {{ users|length }} compte(s)
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tableau des utilisateurs -->
+  <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2" style="background:linear-gradient(135deg,#F8FAFF 0%,#EFF6FF 100%);">
+      <div class="flex items-center gap-2.5">
+        <span class="w-1.5 h-5 rounded-full inline-block" style="background:#1D63ED;"></span>
+        <span class="font-display font-bold text-ecole-navy text-base">Liste des comptes utilisateurs</span>
+      </div>
+      <span class="text-xs font-semibold text-slate-500">Modification de rôle et statut à effet immédiat</span>
+    </div>
+
+    <div class="table-responsive border-0 rounded-none shadow-none">
+      <table class="table table-hover mb-0" id="usersAccessTable">
+        <thead>
+          <tr>
+            <th>Utilisateur</th>
+            <th>Email</th>
+            <th>Rôle attribué</th>
+            <th>Statut</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="usersTableBody">
+          {% for u in users %}
+          <tr
+            class="user-row"
+            data-search="{{ u.username|lower }} {{ u.get_full_name|lower }} {{ u.email|default:''|lower }} {{ u.requested_role|default:''|lower }} {{ u.get_requested_role_display|default:''|lower }}"
+            data-status="{% if u.is_active %}active{% else %}revoked{% endif %}"
+            data-role="{{ u.requested_role|default:'' }}"
+          >
+            <td>
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold text-xs uppercase shrink-0" {% if u.is_active %}style="background:#EFF6FF;color:#1D63ED;border:1px solid #BFDBFE;"{% else %}style="background:#F1F5F9;color:#64748B;border:1px solid #E2E8F0;"{% endif %}>
+                  {{ u.username|slice:":2" }}
+                </div>
+                <div>
+                  <div class="font-bold text-ecole-navy leading-tight">{{ u.username }}</div>
+                  {% if u.get_full_name %}
+                    <div class="text-xs text-slate-500">{{ u.get_full_name }}</div>
+                  {% endif %}
+                </div>
+              </div>
+            </td>
+            <td class="align-middle text-sm text-slate-600">{{ u.email|default:"—" }}</td>
+            <td class="align-middle">
+              <form method="POST" class="flex items-center gap-2">
+                {% csrf_token %}
+                <input type="hidden" name="user_id" value="{{ u.pk }}">
+                <input type="hidden" name="action" value="update_role">
+                <select name="requested_role" class="form-control form-control-sm rounded-xl text-xs font-semibold" style="max-width: 190px;">
+                  {% for code, label in role_choices %}
+                    <option value="{{ code }}" {% if u.requested_role == code %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-outline-primary rounded-xl" title="Enregistrer le rôle">
+                  <i class="fas fa-check"></i>
+                </button>
+              </form>
+            </td>
+            <td class="align-middle">
+              {% if u.is_active %}
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Actif
+                </span>
+              {% else %}
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                  <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Révoqué
+                </span>
+              {% endif %}
+            </td>
+            <td class="align-middle text-right">
+              <form method="POST" class="inline-block toggle-active-form" data-username="{{ u.username }}" data-is-active="{% if u.is_active %}true{% else %}false{% endif %}">
+                {% csrf_token %}
+                <input type="hidden" name="user_id" value="{{ u.pk }}">
+                <input type="hidden" name="action" value="toggle_active">
+                {% if u.is_active %}
+                  <button type="button" class="btn btn-sm btn-danger inline-flex items-center gap-1.5 btn-revoke-trigger rounded-xl" data-username="{{ u.username }}">
+                    <i class="fas fa-user-slash text-xs"></i> Révoquer
+                  </button>
+                {% else %}
+                  <button type="submit" class="btn btn-sm btn-success inline-flex items-center gap-1.5 rounded-xl">
+                    <i class="fas fa-user-check text-xs"></i> Activer
+                  </button>
+                {% endif %}
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="5" class="text-center text-slate-500 py-10">
+              <div class="text-slate-300 mb-2"><i class="fas fa-users-slash text-3xl"></i></div>
+              <div class="font-display font-bold text-ecole-navy text-sm">Aucun utilisateur enregistré</div>
+            </td>
+          </tr>
+          {% endfor %}
+          <tr id="noSearchResultsRow" class="hidden">
+            <td colspan="5" class="text-center py-10">
+              <div class="text-slate-300 mb-2"><i class="fas fa-search text-2xl"></i></div>
+              <div class="font-display font-bold text-ecole-navy text-sm">Aucun utilisateur trouvé</div>
+              <div class="text-xs text-slate-500 mt-0.5">Essayez de modifier votre recherche ou vos filtres.</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Modale de confirmation de révocation -->
+<div id="revokeConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" aria-modal="true" role="dialog">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-elevated max-w-md w-full overflow-hidden">
+    <div class="p-5 bg-rose-50 border-b border-rose-100 flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+        <i class="fas fa-exclamation-triangle"></i>
+      </div>
+      <div>
+        <h3 class="font-display font-bold text-ecole-navy text-base m-0">Confirmer la révocation du compte</h3>
+        <p class="text-xs text-rose-700 m-0">Action immédiate sur l'accès utilisateur</p>
+      </div>
+    </div>
+    <div class="p-5 text-sm text-slate-600 space-y-2">
+      <p class="m-0">
+        Voulez-vous vraiment révoquer l'accès du compte <strong id="revokeTargetName" class="text-ecole-navy"></strong> ?
+      </p>
+      <p class="text-xs text-slate-500 m-0">
+        L'utilisateur ne pourra plus se connecter à la plateforme tant que son compte ne sera pas réactivé par un administrateur.
+      </p>
+    </div>
+    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+      <button type="button" id="cancelRevokeBtn" class="btn btn-sm btn-outline-secondary rounded-xl">Annuler</button>
+      <button type="button" id="confirmRevokeBtn" class="btn btn-sm btn-danger inline-flex items-center gap-1.5 rounded-xl">
+        <i class="fas fa-user-slash text-xs"></i> Confirmer la révocation
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+  (function () {
+    const searchInput = document.getElementById('userSearchInput');
+    const clearBtn = document.getElementById('clearUserSearch');
+    const roleSelect = document.getElementById('roleFilterSelect');
+    const statusPills = document.querySelectorAll('.status-pill');
+    const rows = Array.from(document.querySelectorAll('#usersTableBody .user-row'));
+    const noResultsRow = document.getElementById('noSearchResultsRow');
+    const resultCount = document.getElementById('userResultCount');
+    const kpiActive = document.getElementById('kpiActiveUsers');
+    const kpiRevoked = document.getElementById('kpiRevokedUsers');
+
+    // Calcul des KPIs actifs / révoqués
+    let activeCount = 0;
+    let revokedCount = 0;
+    rows.forEach(function (row) {
+      if (row.getAttribute('data-status') === 'active') activeCount += 1;
+      else revokedCount += 1;
+    });
+    if (kpiActive) kpiActive.textContent = activeCount;
+    if (kpiRevoked) kpiRevoked.textContent = revokedCount;
+
+    let activeStatus = 'all';
+
+    function normalizeText(str) {
+      return (str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function applyFilters() {
+      const q = normalizeText(searchInput.value.trim());
+      const role = roleSelect.value;
+      clearBtn.classList.toggle('hidden', q.length === 0);
+
+      let visible = 0;
+      rows.forEach(function (row) {
+        const haystack = normalizeText(row.getAttribute('data-search'));
+        const rowStatus = row.getAttribute('data-status');
+        const rowRole = row.getAttribute('data-role');
+
+        const matchesQuery = !q || haystack.indexOf(q) !== -1;
+        const matchesStatus = activeStatus === 'all' || rowStatus === activeStatus;
+        const matchesRole = !role || rowRole === role;
+
+        const show = matchesQuery && matchesStatus && matchesRole;
+        row.style.display = show ? '' : 'none';
+        if (show) visible += 1;
+      });
+
+      if (noResultsRow) {
+        noResultsRow.classList.toggle('hidden', visible > 0 || rows.length === 0);
+      }
+      if (resultCount) {
+        resultCount.textContent = visible + ' / ' + rows.length + ' compte(s)';
+      }
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener('input', applyFilters);
+    }
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        searchInput.value = '';
+        searchInput.focus();
+        applyFilters();
+      });
+    }
+    if (roleSelect) {
+      roleSelect.addEventListener('change', applyFilters);
+    }
+    statusPills.forEach(function (pill) {
+      pill.addEventListener('click', function () {
+        activeStatus = pill.getAttribute('data-status-filter');
+        statusPills.forEach(function (p) {
+          p.style.background = 'transparent';
+          p.classList.remove('text-white');
+          p.classList.add('text-slate-600');
+        });
+        pill.style.background = '#1D63ED';
+        pill.classList.remove('text-slate-600');
+        pill.classList.add('text-white');
+        applyFilters();
+      });
+    });
+
+    // Confirmation avant révocation
+    const modal = document.getElementById('revokeConfirmModal');
+    const targetNameEl = document.getElementById('revokeTargetName');
+    const cancelBtn = document.getElementById('cancelRevokeBtn');
+    const confirmBtn = document.getElementById('confirmRevokeBtn');
+    let pendingForm = null;
+
+    function closeModal() {
+      modal.classList.add('hidden');
+      pendingForm = null;
+    }
+
+    document.querySelectorAll('.btn-revoke-trigger').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        pendingForm = btn.closest('form');
+        targetNameEl.textContent = btn.getAttribute('data-username') || 'cet utilisateur';
+        modal.classList.remove('hidden');
+      });
+    });
+
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+    if (confirmBtn) {
+      confirmBtn.addEventListener('click', function () {
+        if (pendingForm) pendingForm.submit();
+      });
+    }
+    if (modal) {
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) closeModal();
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modal && !modal.classList.contains('hidden')) {
+        closeModal();
+      }
+    });
+  })();
+</script>
+{% endblock %}

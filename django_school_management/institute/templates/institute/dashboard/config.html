@@ -7,12 +7,12 @@
 <div class="container">
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Institute Configuration</li>
+            <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Configuration de l'institut</li>
         </ol>
     </nav>
 
-    <h4>Institute Configuration</h4>
+    <h4>Configuration de l'institut</h4>
 
     <div class="row">
         <div class="col-md-12">
@@ -24,11 +24,11 @@
                     <div>
                         {% if request_institute %}
                         <a href="{% url 'institute:institute_config' institute_pk=request_institute.pk  %}">
-                            Edit
+                            Modifier
                         </a>
                         {% else %}
                           <a href="{% url 'institute:set_default_institute' institute_pk=instituteprofile.pk %}"
-                            class="btn btn-sm btn-light border border-success">Set Active</a>
+                            class="btn btn-sm btn-light border border-success">Définir comme actif</a>
                         {% endif %}
                     </div>
                 </div>

@@ -17,13 +17,16 @@ from .constants import ProfileApprovalStatusEnum, AccountURLConstants
 from .forms import (
     ProfileCompleteForm,
     ApprovalProfileUpdateForm,
+    StaffAccountCreationForm,
     UserChangeFormDashboard, UserCreateFormDashboard
 )
 from django_school_management.mixins.no_permission import LoginRequiredNoPermissionMixin
 from .models import CustomGroup, User
 from .services.common import map_profile_approval_status_message
+from .services.user_creation import create_staff_account
 from permission_handlers.administrative import (
     user_is_admin_or_su,
+    user_is_admin_su_or_ac_officer,
 )
 from permission_handlers.basic import user_is_verified, can_access_dashboard
 from .validators import validate_profile_image
@@ -185,6 +188,46 @@ def add_user_view(request):
         user_form = UserCreateFormDashboard()
         context['user_form'] = user_form
         return render(request, 'academics/add_user.html', context)
+
+
+@login_required(login_url=AccountURLConstants.permission_error)
+@user_passes_test(user_is_admin_su_or_ac_officer, login_url=AccountURLConstants.permission_error)
+def create_staff_account_view(request):
+    if request.method == 'POST':
+        form = StaffAccountCreationForm(request.POST)
+        if form.is_valid():
+            try:
+                utilisateur = create_staff_account(
+                    actor=request.user,
+                    data=form.cleaned_data,
+                )
+            except ValidationError as exc:
+                if hasattr(exc, 'message_dict'):
+                    for champ, messages_erreur in exc.message_dict.items():
+                        for message in messages_erreur:
+                            form.add_error(
+                                champ if champ in form.fields else None,
+                                message,
+                            )
+                else:
+                    for message in exc.messages:
+                        form.add_error(None, message)
+            except PermissionError as exc:
+                form.add_error(None, str(exc))
+            else:
+                messages.success(
+                    request,
+                    f'Compte de {utilisateur.last_name} '
+                    f'{utilisateur.first_name} créé avec succès.',
+                )
+                return redirect('account:create_staff_account')
+    else:
+        form = StaffAccountCreationForm()
+    return render(
+        request,
+        'account/create_staff_account.html',
+        {'form': form},
+    )
 
 
 class AccountListView(LoginRequiredNoPermissionMixin, UserPassesTestMixin, ListView):

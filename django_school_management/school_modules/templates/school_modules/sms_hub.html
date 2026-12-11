@@ -1,0 +1,672 @@
+{% extends 'dashboard.html' %}
+{% block title %}Gestion des Messages SMS | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-2.5 shadow-soft">
+          <i class="fas fa-check-circle text-emerald-600 shrink-0"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Bannière d'en-tête -->
+  <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+        <i class="fas fa-broadcast-tower"></i> Communication Parents &amp; Élèves
+      </span>
+      <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1 flex items-center gap-2.5">
+        <i class="fas fa-sms text-amber-300"></i>
+        <span>Menu Général des SMS</span>
+      </h2>
+      <p class="text-blue-100/90 text-sm mb-0">
+        SMS Info, Boîte de réception, Info Absence, Note de devoir, Moyenne trimestrielle, Relance scolarité &amp; Envoi groupé CSV.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2.5">
+      <a href="#sms-compose-card" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#1D63ED] hover:bg-blue-50 font-bold text-sm no-underline shadow-sm transition">
+        <i class="fas fa-paper-plane"></i> Nouveau SMS
+      </a>
+      <a href="#sms-history-card" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-semibold text-sm no-underline transition">
+        <i class="fas fa-history"></i> Historique
+      </a>
+    </div>
+  </div>
+
+  <!-- Cartes KPI Pastel -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">SMS envoyés (période)</div>
+          <div class="stat-value text-[#1D63ED]">{{ total_sent_count }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-blue-100 text-[#1D63ED] text-lg">
+          <i class="fas fa-paper-plane"></i>
+        </div>
+      </div>
+      <div class="mt-2.5 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+        <i class="fas fa-check-double text-[#1D63ED]"></i> Messages transmis avec succès
+      </div>
+    </div>
+
+    <div class="stat-card kpi-green">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Total segments SMS</div>
+          <div class="stat-value text-emerald-700">{{ total_sent_segments }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-emerald-100 text-emerald-700 text-lg">
+          <i class="fas fa-layer-group"></i>
+        </div>
+      </div>
+      <div class="mt-2.5 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+        <i class="fas fa-chart-bar text-emerald-600"></i> Volume total consommé
+      </div>
+    </div>
+
+    <div class="stat-card kpi-amber">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">En attente / Non envoyés</div>
+          <div class="stat-value text-amber-700">{{ pending_messages|length }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-amber-100 text-amber-700 text-lg">
+          <i class="fas fa-hourglass-half"></i>
+        </div>
+      </div>
+      <div class="mt-2.5 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+        <i class="fas fa-exclamation-circle text-amber-600"></i> File d'attente ou échecs
+      </div>
+    </div>
+
+    <div class="stat-card kpi-purple">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Boîte de réception</div>
+          <div class="stat-value text-violet-700">{{ inbox_messages|length }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-violet-100 text-violet-700 text-lg">
+          <i class="fas fa-inbox"></i>
+        </div>
+      </div>
+      <div class="mt-2.5 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+        <i class="fas fa-reply text-violet-600"></i> Réponses parents reçues
+      </div>
+    </div>
+  </div>
+
+  <!-- Envoi SMS + Outils (Calculateur & Import CSV) -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Formulaire d'envoi SMS -->
+    <div id="sms-compose-card" class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
+      <div class="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-50 text-[#1D63ED] flex items-center justify-center text-base shrink-0">
+            <i class="fas fa-paper-plane"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-extrabold text-ecole-navy text-lg m-0 leading-tight">Envoyer un SMS</h3>
+            <p class="text-xs text-slate-500 m-0">Sélectionnez un élève ou saisissez manuellement le destinataire.</p>
+          </div>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-[#1D63ED] border border-blue-100">
+          Envoi unitaire
+        </span>
+      </div>
+
+      <form method="POST" class="ecole-form space-y-4" id="sms-compose-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="send_sms">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="sms-category">Type de message</label>
+            <select name="category" id="sms-category" class="w-full">
+              <option value="info">SMS Info (envoi simple)</option>
+              <option value="absence">Info Absence (heures d'absence mensuelles)</option>
+              <option value="devoir">Info Note de devoir</option>
+              <option value="moyenne">Info Moyenne trimestrielle</option>
+              <option value="relance">Relance scolarité SMS</option>
+            </select>
+          </div>
+          <div>
+            <label for="sms-student">Élève concerné (auto-remplit le numéro tuteur)</label>
+            <select name="student" id="sms-student" class="w-full">
+              <option value="">— Saisie manuelle —</option>
+              {% for s in students %}
+                <option
+                  value="{{ s.pk }}"
+                  data-name="{{ s.admission_student.name }}"
+                  data-phone="{{ s.guardian_mobile|default:s.admission_student.guardian_mobile_number|default:s.admission_student.mobile_number }}"
+                >
+                  {{ s.admission_student.name }} ({{ s.guardian_mobile|default:s.admission_student.guardian_mobile_number }})
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="sms-phone">Téléphone destinataire</label>
+            <input type="text" name="recipient_phone" id="sms-phone" class="w-full" placeholder="+225 07...">
+          </div>
+          <div>
+            <label for="sms-name">Nom destinataire</label>
+            <input type="text" name="recipient_name" id="sms-name" class="w-full" placeholder="Parent / Correspondant">
+          </div>
+        </div>
+
+        <!-- Modèles de messages pré-remplissables en 1 clic -->
+        <div class="rounded-xl bg-slate-50/90 border border-slate-200/80 p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-ecole-navy flex items-center gap-1.5">
+              <i class="fas fa-magic text-[#1D63ED]"></i> Modèles rapides (1 clic)
+            </span>
+            <button type="button" id="sms-clear-btn" class="text-xs font-semibold text-slate-500 hover:text-red-600 transition bg-transparent border-0 cursor-pointer">
+              <i class="fas fa-eraser mr-1"></i>Effacer
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="sms-tpl-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition cursor-pointer" data-template="absence">
+              <i class="fas fa-user-clock mr-1"></i>Info Absence
+            </button>
+            <button type="button" class="sms-tpl-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-[#1D63ED] border border-blue-200 hover:bg-blue-100 transition cursor-pointer" data-template="devoir">
+              <i class="fas fa-clipboard-check mr-1"></i>Info Note
+            </button>
+            <button type="button" class="sms-tpl-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100 transition cursor-pointer" data-template="relance">
+              <i class="fas fa-coins mr-1"></i>Relance Scolarité
+            </button>
+            <button type="button" class="sms-tpl-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer" data-template="moyenne">
+              <i class="fas fa-chart-line mr-1"></i>Info Moyenne
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label for="sms-body">Contenu du message</label>
+          <textarea name="body" id="sms-body" rows="4" class="w-full" required placeholder="Votre message SMS..."></textarea>
+
+          <!-- Jauge compteur temps réel JS (caractères, encodage GSM-7 vs Unicode, segments SMS) -->
+          <div id="sms-live-counter" class="mt-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-3">
+                <span class="text-slate-600 font-medium">
+                  <strong id="sms-char-count" class="text-ecole-navy text-sm">0</strong> caractère(s)
+                  <span class="text-slate-400">(<span id="sms-remaining">160</span> restant(s))</span>
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="sms-encoding-badge" class="px-2.5 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">GSM-7 (Standard)</span>
+                <span class="px-2.5 py-0.5 rounded-full font-extrabold bg-[#1D63ED] text-white">
+                  <span id="sms-segment-count">0</span> SMS
+                </span>
+              </div>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+              <div id="sms-progress-bar" class="h-full bg-[#1D63ED] transition-all duration-150 rounded-full" style="width: 0%;"></div>
+            </div>
+            <div id="sms-encoding-hint" class="text-[11px] text-slate-500">
+              Limite standard GSM-7 : 160 car. / 1 SMS, puis 153 car. / segment.
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-full py-2.5 text-sm font-bold shadow-sm">
+          <i class="fas fa-paper-plane mr-1.5"></i> Envoyer le SMS
+        </button>
+      </form>
+    </div>
+
+    <!-- Colonne droite : Envoi groupé CSV & Calculateur de taille -->
+    <div class="lg:col-span-5 space-y-6">
+      <!-- Envoi groupé via Excel / CSV -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
+        <div class="flex items-center gap-3 pb-3.5 mb-4 border-b border-slate-100">
+          <div class="w-10 h-10 rounded-xl bg-blue-50 text-[#1D63ED] flex items-center justify-center text-base shrink-0">
+            <i class="fas fa-file-csv"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-extrabold text-ecole-navy text-base m-0 leading-tight">Envoi groupé (CSV)</h3>
+            <p class="text-xs text-slate-500 m-0">Moyennes trimestrielles ou relances en masse.</p>
+          </div>
+        </div>
+        <div class="mb-3.5 px-3 py-2.5 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-slate-700">
+          <i class="fas fa-info-circle text-[#1D63ED] mr-1"></i>
+          Colonnes attendues (séparateur <code class="font-bold text-[#1D63ED]">;</code>) :
+          <code class="px-1.5 py-0.5 rounded bg-white border border-blue-200 text-ecole-navy font-semibold">nom;telephone;message</code>
+        </div>
+        <form method="POST" enctype="multipart/form-data" class="ecole-form space-y-3.5">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="send_bulk_csv">
+          <input type="hidden" name="category" value="moyenne">
+          <div class="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-3.5 hover:border-[#1D63ED]/50 transition">
+            <label for="sms-csv-file" class="text-xs font-bold text-slate-700 mb-1.5">Fichier CSV (.csv)</label>
+            <input type="file" name="csv_file" id="sms-csv-file" accept=".csv" required class="w-full text-xs text-slate-600">
+          </div>
+          <button type="submit" class="btn btn-primary w-full py-2 text-sm font-bold">
+            <i class="fas fa-upload mr-1.5"></i> Lancer l'envoi groupé
+          </button>
+        </form>
+      </div>
+
+      <!-- Calculateur de taille d'un message -->
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
+        <div class="flex items-center gap-3 pb-3.5 mb-4 border-b border-slate-100">
+          <div class="w-10 h-10 rounded-xl bg-violet-50 text-violet-700 flex items-center justify-center text-base shrink-0">
+            <i class="fas fa-calculator"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-extrabold text-ecole-navy text-base m-0 leading-tight">Calculateur de taille SMS</h3>
+            <p class="text-xs text-slate-500 m-0">Estimez le nombre de segments avant un envoi.</p>
+          </div>
+        </div>
+        <form method="POST" class="ecole-form space-y-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="calculate_size">
+          <textarea name="sample_text" rows="2" class="w-full" placeholder="Collez votre texte ici pour calculer le nombre de SMS..."></textarea>
+          <button type="submit" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-[#1D63ED] text-[#1D63ED] hover:bg-[#1D63ED] hover:text-white font-bold text-xs transition cursor-pointer bg-white">
+            <i class="fas fa-ruler-horizontal"></i> Calculer le nombre de SMS
+          </button>
+        </form>
+        {% if calc_result %}
+          <div class="mt-3.5 p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-xs grid grid-cols-3 gap-2 text-center">
+            <div class="bg-white rounded-lg p-2 border border-blue-100">
+              <div class="text-slate-500 text-[11px]">Caractères</div>
+              <div class="font-extrabold text-ecole-navy text-sm">{{ calc_result.length }}</div>
+            </div>
+            <div class="bg-white rounded-lg p-2 border border-blue-100">
+              <div class="text-slate-500 text-[11px]">Encodage</div>
+              <div class="font-extrabold text-ecole-navy text-sm">{{ calc_result.encoding }}</div>
+            </div>
+            <div class="bg-white rounded-lg p-2 border border-blue-100">
+              <div class="text-slate-500 text-[11px]">Segments</div>
+              <div class="font-extrabold text-[#1D63ED] text-sm">{{ calc_result.segments }} SMS</div>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Historique : Envoyés / En attente / Boîte de réception -->
+  <div id="sms-history-card" class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+    <div class="px-5 pt-4 pb-0 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/80">
+      <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Historique des SMS">
+        <button
+          type="button"
+          role="tab"
+          aria-selected="true"
+          data-sms-tab="sent"
+          class="sms-tab-btn px-4 py-2.5 text-sm font-display font-bold rounded-t-xl border-b-2 border-[#1D63ED] bg-white text-[#1D63ED] transition cursor-pointer"
+        >
+          <i class="fas fa-check-circle mr-1.5"></i>Envoyés
+          <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-blue-100 text-[#1D63ED] font-extrabold">{{ sent_messages|length }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected="false"
+          data-sms-tab="pending"
+          class="sms-tab-btn px-4 py-2.5 text-sm font-display font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-[#1D63ED] transition cursor-pointer bg-transparent"
+        >
+          <i class="fas fa-hourglass-half text-amber-500 mr-1.5"></i>En attente
+          <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800 font-extrabold">{{ pending_messages|length }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected="false"
+          data-sms-tab="inbox"
+          class="sms-tab-btn px-4 py-2.5 text-sm font-display font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-[#1D63ED] transition cursor-pointer bg-transparent"
+        >
+          <i class="fas fa-inbox text-violet-600 mr-1.5"></i>Boîte de réception
+          <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-violet-100 text-violet-800 font-extrabold">{{ inbox_messages|length }}</span>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5 pb-3">
+        <!-- Recherche instantanée dans le tableau actif -->
+        <div class="relative">
+          <i class="fas fa-search text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input
+            type="search"
+            id="sms-history-search"
+            data-table-filter="#sms-table-sent"
+            placeholder="Filtrer destinataire, tél, message..."
+            class="form-control form-control-sm pl-8 pr-3 text-xs"
+            style="min-width: 220px;"
+          >
+        </div>
+
+        <form method="GET" class="flex flex-wrap items-center gap-2" id="sms-period-filter">
+          <input type="date" name="start" value="{{ period_start }}" class="form-control form-control-sm text-xs" title="Date de début">
+          <input type="date" name="end" value="{{ period_end }}" class="form-control form-control-sm text-xs" title="Date de fin">
+          <button type="submit" class="btn btn-sm btn-primary px-3">
+            <i class="fas fa-filter mr-1"></i>Filtrer
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Panneau 1 : Envoyés -->
+    <div id="sms-panel-sent" class="sms-tab-panel">
+      <div class="table-responsive">
+        <table id="sms-table-sent" class="table table-hover mb-0">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Destinataire</th>
+              <th>Téléphone</th>
+              <th>Message</th>
+              <th>SMS</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in sent_messages %}
+              <tr>
+                <td>
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-[#1D63ED] border border-blue-200">
+                    {{ m.get_category_display }}
+                  </span>
+                </td>
+                <td class="font-bold text-ecole-navy">{{ m.recipient_name|default:"—" }}</td>
+                <td class="font-mono text-xs text-slate-600">{{ m.recipient_phone }}</td>
+                <td class="text-xs text-slate-700">{{ m.body|truncatechars:70 }}</td>
+                <td>
+                  <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-xs font-bold bg-slate-100 text-ecole-navy">
+                    {{ m.sms_count }}
+                  </span>
+                </td>
+                <td class="text-xs text-slate-500 whitespace-nowrap">{{ m.created|date:"d/m/Y H:i" }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="6" class="text-center text-slate-500 py-8 text-sm">
+                  <i class="fas fa-paper-plane text-slate-300 text-2xl mb-2 block"></i>
+                  Aucun SMS envoyé sur cette période.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Panneau 2 : En attente / Non envoyés -->
+    <div id="sms-panel-pending" class="sms-tab-panel hidden">
+      <div class="table-responsive">
+        <table id="sms-table-pending" class="table table-hover mb-0">
+          <thead>
+            <tr>
+              <th>Statut</th>
+              <th>Type</th>
+              <th>Destinataire</th>
+              <th>Téléphone</th>
+              <th>Message</th>
+              <th>SMS</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in pending_messages %}
+              <tr>
+                <td>
+                  {% if m.status == 'failed' %}
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                      <i class="fas fa-times-circle text-[10px]"></i>{{ m.get_status_display }}
+                    </span>
+                  {% else %}
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                      <i class="fas fa-clock text-[10px]"></i>{{ m.get_status_display }}
+                    </span>
+                  {% endif %}
+                </td>
+                <td>
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-[#1D63ED] border border-blue-200">
+                    {{ m.get_category_display }}
+                  </span>
+                </td>
+                <td class="font-bold text-ecole-navy">{{ m.recipient_name|default:"—" }}</td>
+                <td class="font-mono text-xs text-slate-600">{{ m.recipient_phone }}</td>
+                <td class="text-xs text-slate-700">{{ m.body|truncatechars:70 }}</td>
+                <td>
+                  <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-xs font-bold bg-slate-100 text-ecole-navy">
+                    {{ m.sms_count }}
+                  </span>
+                </td>
+                <td class="text-xs text-slate-500 whitespace-nowrap">{{ m.created|date:"d/m/Y H:i" }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="7" class="text-center text-slate-500 py-8 text-sm">
+                  <i class="fas fa-check-circle text-emerald-300 text-2xl mb-2 block"></i>
+                  Aucun SMS en attente ou en échec.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Panneau 3 : Boîte de réception -->
+    <div id="sms-panel-inbox" class="sms-tab-panel hidden">
+      <div class="table-responsive">
+        <table id="sms-table-inbox" class="table table-hover mb-0">
+          <thead>
+            <tr>
+              <th>Expéditeur</th>
+              <th>Téléphone</th>
+              <th>Type</th>
+              <th>Message reçu</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in inbox_messages %}
+              <tr>
+                <td class="font-bold text-ecole-navy">{{ m.recipient_name|default:"—" }}</td>
+                <td class="font-mono text-xs text-slate-600">{{ m.recipient_phone }}</td>
+                <td>
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200">
+                    {{ m.get_category_display }}
+                  </span>
+                </td>
+                <td class="text-xs text-slate-700">{{ m.body|truncatechars:90 }}</td>
+                <td class="text-xs text-slate-500 whitespace-nowrap">{{ m.created|date:"d/m/Y H:i" }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="5" class="text-center text-slate-500 py-8 text-sm">
+                  <i class="fas fa-inbox text-slate-300 text-2xl mb-2 block"></i>
+                  Aucun message dans la boîte de réception.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var bodyEl = document.getElementById('sms-body');
+  var categoryEl = document.getElementById('sms-category');
+  var studentEl = document.getElementById('sms-student');
+  var phoneEl = document.getElementById('sms-phone');
+  var nameEl = document.getElementById('sms-name');
+  var charCountEl = document.getElementById('sms-char-count');
+  var remainingEl = document.getElementById('sms-remaining');
+  var encodingBadgeEl = document.getElementById('sms-encoding-badge');
+  var segmentCountEl = document.getElementById('sms-segment-count');
+  var progressBarEl = document.getElementById('sms-progress-bar');
+  var encodingHintEl = document.getElementById('sms-encoding-hint');
+  var clearBtn = document.getElementById('sms-clear-btn');
+
+  function isGsm7(text) {
+    for (var i = 0; i < text.length; i++) {
+      if (text.charCodeAt(i) >= 128) return false;
+    }
+    return true;
+  }
+
+  function updateSmsCounter() {
+    if (!bodyEl) return;
+    var text = bodyEl.value || '';
+    var length = text.length;
+    var ascii = isGsm7(text);
+    var singleLimit = ascii ? 160 : 70;
+    var multiLimit = ascii ? 153 : 67;
+
+    var segments = 0;
+    var remaining = singleLimit;
+    var pct = 0;
+
+    if (length === 0) {
+      segments = 0;
+      remaining = singleLimit;
+      pct = 0;
+    } else if (length <= singleLimit) {
+      segments = 1;
+      remaining = singleLimit - length;
+      pct = Math.min(100, Math.round((length / singleLimit) * 100));
+    } else {
+      segments = Math.ceil(length / multiLimit);
+      var usedInCurrent = length - (segments - 1) * multiLimit;
+      remaining = multiLimit - usedInCurrent;
+      pct = Math.min(100, Math.round((usedInCurrent / multiLimit) * 100));
+    }
+
+    charCountEl.textContent = length;
+    remainingEl.textContent = remaining;
+    segmentCountEl.textContent = segments;
+    progressBarEl.style.width = pct + '%';
+
+    if (ascii) {
+      encodingBadgeEl.textContent = 'GSM-7 (Standard)';
+      encodingBadgeEl.className = 'px-2.5 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800';
+      progressBarEl.className = 'h-full bg-[#1D63ED] transition-all duration-150 rounded-full';
+      encodingHintEl.textContent = 'Limite standard GSM-7 : 160 car. / 1 SMS, puis 153 car. / segment.';
+    } else {
+      encodingBadgeEl.textContent = 'Unicode (Accents / Spéciaux)';
+      encodingBadgeEl.className = 'px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800';
+      progressBarEl.className = 'h-full bg-amber-500 transition-all duration-150 rounded-full';
+      encodingHintEl.textContent = 'Mode Unicode détecté (accents ou symboles) : 70 car. / 1 SMS, puis 67 car. / segment.';
+    }
+  }
+
+  if (bodyEl) {
+    bodyEl.addEventListener('input', updateSmsCounter);
+    updateSmsCounter();
+  }
+
+  // Auto-remplissage téléphone & nom lors du choix d'un élève
+  if (studentEl) {
+    studentEl.addEventListener('change', function() {
+      var opt = studentEl.options[studentEl.selectedIndex];
+      if (opt && opt.value) {
+        if (phoneEl && opt.dataset.phone) phoneEl.value = opt.dataset.phone;
+        if (nameEl && opt.dataset.name) nameEl.value = opt.dataset.name;
+      }
+    });
+  }
+
+  // Modèles de messages pré-remplissables en 1 clic
+  var templates = {
+    absence: {
+      category: 'absence',
+      build: function(studentName) {
+        return 'ECOLE PRO AFRICA - Info Absence : Cher parent, votre enfant ' + studentName + ' totalise [X] heure(s) d\'absence ce mois. Merci de contacter la scolarite.';
+      }
+    },
+    devoir: {
+      category: 'devoir',
+      build: function(studentName) {
+        return 'ECOLE PRO AFRICA - Info Note : Votre enfant ' + studentName + ' a obtenu la note de [Note]/20 en [Matiere] (devoir du [Date]).';
+      }
+    },
+    relance: {
+      category: 'relance',
+      build: function(studentName) {
+        return 'ECOLE PRO AFRICA - Relance Scolarite : Cher parent, nous vous rappelons le solde de scolarite de ' + studentName + ' ([Montant] FCFA). Merci de regulariser a la caisse.';
+      }
+    },
+    moyenne: {
+      category: 'moyenne',
+      build: function(studentName) {
+        return 'ECOLE PRO AFRICA - Info Moyenne : La moyenne trimestrielle de ' + studentName + ' est de [Moyenne]/20 (Rang : [Rang]). Bulletin disponible a l\'administration.';
+      }
+    }
+  };
+
+  document.querySelectorAll('.sms-tpl-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var key = btn.getAttribute('data-template');
+      var tpl = templates[key];
+      if (!tpl) return;
+      var studentName = '[Nom Eleve]';
+      if (studentEl && studentEl.value) {
+        var opt = studentEl.options[studentEl.selectedIndex];
+        if (opt && opt.dataset.name) studentName = opt.dataset.name;
+      }
+      if (categoryEl) categoryEl.value = tpl.category;
+      if (bodyEl) {
+        bodyEl.value = tpl.build(studentName);
+        updateSmsCounter();
+        bodyEl.focus();
+      }
+    });
+  });
+
+  if (clearBtn && bodyEl) {
+    clearBtn.addEventListener('click', function() {
+      bodyEl.value = '';
+      updateSmsCounter();
+      bodyEl.focus();
+    });
+  }
+
+  // Gestion des onglets Envoyés / En attente / Boîte de réception + synchronisation filtre tableau
+  var tabBtns = document.querySelectorAll('.sms-tab-btn');
+  var tabPanels = document.querySelectorAll('.sms-tab-panel');
+  var periodFilter = document.getElementById('sms-period-filter');
+  var historySearch = document.getElementById('sms-history-search');
+
+  tabBtns.forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var target = btn.getAttribute('data-sms-tab');
+      tabBtns.forEach(function(b) {
+        var active = b.getAttribute('data-sms-tab') === target;
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+        b.classList.toggle('border-[#1D63ED]', active);
+        b.classList.toggle('bg-white', active);
+        b.classList.toggle('text-[#1D63ED]', active);
+        b.classList.toggle('border-transparent', !active);
+        b.classList.toggle('bg-transparent', !active);
+        b.classList.toggle('text-slate-500', !active);
+      });
+      tabPanels.forEach(function(panel) {
+        panel.classList.toggle('hidden', panel.id !== 'sms-panel-' + target);
+      });
+      if (periodFilter) {
+        periodFilter.classList.toggle('hidden', target !== 'sent');
+      }
+      if (historySearch) {
+        historySearch.setAttribute('data-table-filter', '#sms-table-' + target);
+        historySearch.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

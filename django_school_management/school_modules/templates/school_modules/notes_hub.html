@@ -1,0 +1,1143 @@
+{% extends 'dashboard.html' %}
+{% block title %}Saisie des Notes &amp; Moyennes | ECOLE PRO AFRICA{% endblock %}
+
+{% block extra_header %}
+<style>
+  .notes-tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    padding: 0.5rem;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  }
+  .notes-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.625rem 1rem;
+    border-radius: 0.75rem;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #475569;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .notes-tab-btn:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+  }
+  .notes-tab-btn.is-active {
+    background: #1D63ED;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(29, 99, 237, 0.25);
+  }
+  .notes-tab-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.4rem;
+    height: 1.4rem;
+    padding: 0 0.4rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: #e2e8f0;
+    color: #334155;
+  }
+  .notes-tab-btn.is-active .notes-tab-badge {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
+  .notes-tab-panel {
+    display: none;
+  }
+  .notes-tab-panel.is-active {
+    display: block;
+    animation: notesFadeIn 0.18s ease-out;
+  }
+  @keyframes notesFadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Validation visuelle 0-20 */
+  .grade-input {
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .grade-input.grade-invalid {
+    border-color: #dc2626 !important;
+    background-color: #fef2f2 !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15) !important;
+  }
+  .grade-input.grade-low {
+    border-color: #e11d48 !important;
+    background-color: #fff1f2 !important;
+  }
+  .grade-input.grade-pass {
+    border-color: #d97706 !important;
+    background-color: #fffbeb !important;
+  }
+  .grade-input.grade-good {
+    border-color: #0284c7 !important;
+    background-color: #f0f9ff !important;
+  }
+  .grade-input.grade-excellent {
+    border-color: #059669 !important;
+    background-color: #ecfdf5 !important;
+  }
+
+  .grade-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .grade-pill-neutral { background: #f1f5f9; color: #64748b; }
+  .grade-pill-invalid { background: #fee2e2; color: #b91c1c; }
+  .grade-pill-low { background: #ffe4e6; color: #be123c; }
+  .grade-pill-pass { background: #fef3c7; color: #b45309; }
+  .grade-pill-good { background: #e0f2fe; color: #0369a1; }
+  .grade-pill-excellent { background: #d1fae5; color: #047857; }
+
+  .csv-dropzone {
+    border: 2px dashed #cbd5e1;
+    border-radius: 1rem;
+    padding: 1.5rem;
+    background: #f8fafc;
+    text-align: center;
+    transition: border-color 0.18s ease, background-color 0.18s ease;
+  }
+  .csv-dropzone:hover, .csv-dropzone.is-dragover {
+    border-color: #0f766e;
+    background: #f0fdfa;
+  }
+</style>
+{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-medium flex items-center gap-2.5
+          {% if 'warning' in message.tags %}bg-amber-50 text-amber-800 border border-amber-200
+          {% elif 'error' in message.tags %}bg-rose-50 text-rose-800 border border-rose-200
+          {% else %}bg-ecole-emerald-soft text-ecole-emerald border border-teal-200{% endif %}">
+          <i class="fas {% if 'warning' in message.tags %}fa-exclamation-triangle{% elif 'error' in message.tags %}fa-times-circle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- En-tête -->
+  <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h2 class="font-display text-2xl font-extrabold text-white mb-1">
+        <i class="fas fa-pen-alt text-ecole-gold-light mr-2"></i>Saisie des Moyennes &amp; Notes
+      </h2>
+      <p class="text-slate-200 text-sm mb-3">
+        Saisie individuelle, saisie rapide classe par classe, import CSV, gestion des moyennes et historique.
+      </p>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-white/15 text-white font-semibold">
+          <i class="fas fa-users mr-1 text-ecole-gold-light"></i>{{ class_students|length }} élève(s) en grille
+        </span>
+        <span class="px-2.5 py-1 rounded-full bg-white/15 text-white font-semibold">
+          <i class="fas fa-clipboard-check mr-1 text-ecole-gold-light"></i>{{ results|length }} moyenne(s) saisie(s)
+        </span>
+        <span class="px-2.5 py-1 rounded-full bg-white/15 text-white font-semibold">
+          <i class="fas fa-history mr-1 text-ecole-gold-light"></i>{{ deleted_logs|length }} suppression(s)
+        </span>
+      </div>
+    </div>
+    <a href="{% url 'school_modules:conduite_absences' %}" class="px-4 py-2.5 rounded-xl bg-ecole-gold hover:bg-ecole-gold-light text-white font-semibold text-sm no-underline shadow-sm">
+      <i class="fas fa-user-clock mr-1.5"></i> Conduite &amp; Absences
+    </a>
+  </div>
+
+  <!-- Barre d'onglets (Saisie /10 /20 /40 + 5 vues EcoleMedia Notation) -->
+  <div class="notes-tab-bar" role="tablist" aria-label="Navigation saisie des notes">
+    <button type="button" class="notes-tab-btn is-active" role="tab" data-tab-target="tab-single" aria-selected="true">
+      <i class="fas fa-user-edit"></i>
+      <span>Saisie individuelle (/10, /20, /40)</span>
+    </button>
+    <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-bulk" aria-selected="false">
+      <i class="fas fa-table"></i>
+      <span>Saisie classe par classe</span>
+      <span class="notes-tab-badge">{{ class_students|length }}</span>
+    </button>
+    <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-ungraded" aria-selected="false">
+      <i class="fas fa-user-slash"></i>
+      <span>Non classés par matière</span>
+      <span class="notes-tab-badge">{{ ungraded_students|length }}</span>
+    </button>
+    <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-annual" aria-selected="false">
+      <i class="fas fa-calendar-check"></i>
+      <span>Vue annuelle</span>
+    </button>
+    <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-lock" aria-selected="false">
+      <i class="fas fa-lock"></i>
+      <span>Verrouiller notes</span>
+    </button>
+    <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-import" aria-selected="false">
+      <i class="fas fa-file-csv"></i>
+      <span>Import Excel / CSV</span>
+    </button>
+    <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-results" aria-selected="false">
+      <i class="fas fa-list-ul"></i>
+      <span>Moyennes saisies</span>
+      <span class="notes-tab-badge">{{ results|length }}</span>
+    </button>
+    <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-deleted" aria-selected="false">
+      <i class="fas fa-trash-restore"></i>
+      <span>Suppressions</span>
+      <span class="notes-tab-badge">{{ deleted_logs|length }}</span>
+    </button>
+  </div>
+
+  <!-- ONGLET 1 : Saisie individuelle (/10, /20, /40) -->
+  <section id="tab-single" class="notes-tab-panel is-active" role="tabpanel">
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-100">
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Saisie / Modification de note sur /10, /20 ou /40</h3>
+          <p class="text-xs text-slate-500 mb-0">Choisissez le barème (/10, /20 ou /40). La note est contrôlée et convertie automatiquement sur <strong>/20</strong>.</p>
+        </div>
+        <span id="singleTotalPreview" class="grade-pill grade-pill-neutral">
+          <i class="fas fa-calculator"></i> Équivalent : — / 20
+        </span>
+      </div>
+
+      <form method="POST" id="singleGradeForm" class="ecole-form space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_single">
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div>
+            <label for="singleStudent">Élève *</label>
+            <select id="singleStudent" name="student" required>
+              <option value="">Choisir un élève...</option>
+              {% for s in students %}
+                <option value="{{ s.pk }}">{{ s.admission_student.name }}{% if s.registration_number %} ({{ s.registration_number }}){% endif %}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="singleSemester">Trimestre / Semestre *</label>
+            <select id="singleSemester" name="semester" required>
+              {% for sem in semesters %}<option value="{{ sem.pk }}">{{ sem }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="singleSubject">Matière *</label>
+            <select id="singleSubject" name="subject" required>
+              {% for sub in subjects %}<option value="{{ sub.pk }}">{{ sub.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="singleScale">Barème de notation *</label>
+            <select id="singleScale" name="scale" required>
+              <option value="10">Sur 10 (/10)</option>
+              <option value="20" selected>Sur 20 (/20)</option>
+              <option value="40">Sur 40 (/40)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="singleTheory" id="singleTheoryLabel" class="mb-0">Note obtenue (/20)</label>
+              <span id="singleTheoryStatus" class="grade-pill grade-pill-neutral">0 – 20</span>
+            </div>
+            <input type="number" id="singleTheory" name="raw_score" min="0" max="20" step="0.25" required placeholder="Ex: 14.5" class="grade-input" data-grade-input data-status-target="singleTheoryStatus">
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="singlePractical" class="mb-0">Bonus / Pratique (optionnel)</label>
+              <span id="singlePracticalStatus" class="grade-pill grade-pill-neutral">Optionnel</span>
+            </div>
+            <input type="number" id="singlePractical" name="practical_marks" min="0" max="40" step="0.25" value="0" class="grade-input">
+          </div>
+        </div>
+
+        <div id="singleRangeAlert" class="hidden rounded-xl px-4 py-2.5 text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+          <i class="fas fa-exclamation-circle mr-1"></i>
+          Attention : la note saisie dépasse le barème sélectionné (<strong id="singleMaxLabel">0 à 20</strong>).
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <div class="text-xs text-slate-500">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-500 mr-1"></span>&lt; 10/20 Insuffisant
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-500 ml-3 mr-1"></span>10–11.9 Passable
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-500 ml-3 mr-1"></span>12–13.9 Assez bien
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-600 ml-3 mr-1"></span>&ge; 14 Bien / Très bien
+          </div>
+          <button type="submit" id="singleSubmitBtn" class="btn btn-primary px-5">
+            <i class="fas fa-save mr-1.5"></i>Enregistrer la note
+          </button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ONGLET 2 : Saisie classe par classe (/10, /20, /40) -->
+  <section id="tab-bulk" class="notes-tab-panel" role="tabpanel">
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Saisie de notes classe par classe (/10, /20 ou /40)</h3>
+          <p class="text-xs text-slate-500 mb-0">Astuce : appuyez sur <kbd class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-[11px]">Entrée</kbd> dans une note pour passer automatiquement à l'élève suivant.</p>
+        </div>
+        <form method="GET" class="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="tab" value="bulk">
+          <select id="bulkDeptSelect" name="department" class="form-control form-control-sm" style="min-width: 170px;" onchange="this.form.submit()">
+            <option value="">Tous les niveaux</option>
+            {% for d in departments %}
+              <option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+            {% endfor %}
+          </select>
+          <select id="bulkIndiceSelect" name="indice" class="form-control form-control-sm" style="min-width: 130px;" onchange="this.form.submit()">
+            <option value="">Tous indices (1..20 / A..M)</option>
+            {% for idx in indices %}
+              <option value="{{ idx }}" {% if selected_indice == idx %}selected{% endif %}>Indice {{ idx }}</option>
+            {% endfor %}
+          </select>
+        </form>
+      </div>
+
+      <!-- Barre de statistiques temps réel -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+          <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Notes saisies</div>
+          <div class="text-lg font-extrabold text-ecole-navy"><span id="bulkFilledCount">0</span> <span class="text-xs font-medium text-slate-400">/ {{ class_students|length }}</span></div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+          <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Moyenne ramenée /20</div>
+          <div class="text-lg font-extrabold text-ecole-emerald" id="bulkAvgDisplay">—</div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+          <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Admis (&ge; 10/20)</div>
+          <div class="text-lg font-extrabold text-sky-700" id="bulkPassCount">0</div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+          <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Hors barème</div>
+          <div class="text-lg font-extrabold text-rose-600" id="bulkInvalidCount">0</div>
+        </div>
+      </div>
+
+      <form method="POST" id="bulkGradeForm" class="ecole-form space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_class_bulk">
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <div>
+            <label for="bulkSemester">Trimestre / Semestre</label>
+            <select id="bulkSemester" name="semester" required>
+              {% for sem in semesters %}<option value="{{ sem.pk }}">{{ sem }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="bulkSubject">Matière</label>
+            <select id="bulkSubject" name="subject" required>
+              {% for sub in subjects %}<option value="{{ sub.pk }}">{{ sub.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="bulkScale">Barème de saisie</label>
+            <select id="bulkScale" name="scale" required>
+              <option value="10">Barème /10</option>
+              <option value="20" selected>Barème /20</option>
+              <option value="40">Barème /40</option>
+            </select>
+          </div>
+          <div>
+            <label for="bulkStudentSearch">Filtrer la liste d'élèves</label>
+            <input type="search" id="bulkStudentSearch" placeholder="Nom ou matricule..." autocomplete="off">
+          </div>
+        </div>
+
+        <div id="bulkRangeAlert" class="hidden rounded-xl px-4 py-2.5 text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+          <i class="fas fa-exclamation-triangle mr-1"></i>
+          Certaines notes dépassent le barème sélectionné (<strong id="bulkMaxLabel">0 à 20</strong>). Corrigez les champs en rouge avant d'enregistrer.
+        </div>
+
+        <div class="table-responsive rounded-xl border border-slate-200">
+          <table class="table table-hover mb-0" id="bulkGradeTable">
+            <thead class="bg-slate-50">
+              <tr>
+                <th style="width: 150px;">Matricule</th>
+                <th>Élève</th>
+                <th style="width: 180px;" id="bulkScoreHeader">Note (/20)</th>
+                <th style="width: 180px;">Équivalent /20 &amp; Mention</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for st in class_students %}
+                <tr class="bulk-student-row" data-search="{{ st.admission_student.name|lower }} {{ st.registration_number|default:st.temporary_id|lower }}">
+                  <td class="text-xs font-mono text-slate-600 align-middle">{{ st.registration_number|default:st.temporary_id }}</td>
+                  <td class="font-semibold text-ecole-navy align-middle">{{ st.admission_student.name }}</td>
+                  <td class="align-middle">
+                    <input
+                      type="number"
+                      step="0.25"
+                      min="0"
+                      max="20"
+                      name="mark_{{ st.pk }}"
+                      placeholder="Ex: 14"
+                      class="grade-input bulk-mark-input"
+                      data-grade-input
+                      data-status-target="bulkStatus_{{ st.pk }}"
+                    >
+                  </td>
+                  <td class="align-middle">
+                    <span id="bulkStatus_{{ st.pk }}" class="grade-pill grade-pill-neutral">Non saisi</span>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="4" class="text-center text-slate-500 py-5">Aucun élève dans cette classe.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <button type="button" id="bulkClearBtn" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-eraser mr-1"></i>Vider les notes saisies
+          </button>
+          <button type="submit" id="bulkSubmitBtn" class="btn btn-primary px-5">
+            <i class="fas fa-check-double mr-1.5"></i>Enregistrer toutes les notes saisies
+          </button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ONGLET 2B : Non classés par matière (Notation EcoleMedia) -->
+  <section id="tab-ungraded" class="notes-tab-panel" role="tabpanel">
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Élèves non classés par matière</h3>
+          <p class="text-xs text-slate-500 mb-0">Identifiez instantanément les élèves n'ayant aucune note saisie pour la matière et la période sélectionnées.</p>
+        </div>
+        <span class="grade-pill {% if ungraded_students %}grade-pill-low{% else %}grade-pill-excellent{% endif %}">
+          {{ ungraded_students|length }} non classé(s)
+        </span>
+      </div>
+
+      <form method="GET" class="ecole-form grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+        <input type="hidden" name="tab" value="ungraded">
+        <div>
+          <label>Niveau / Classe</label>
+          <select name="department">
+            <option value="">Toutes les classes</option>
+            {% for d in departments %}
+              <option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Trimestre</label>
+          <select name="nc_semester">
+            {% for sem in semesters %}
+              <option value="{{ sem.pk }}" {% if nc_sem_id == sem.pk|stringformat:"s" %}selected{% endif %}>{{ sem }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Matière</label>
+          <select name="nc_subject">
+            {% for sub in subjects %}
+              <option value="{{ sub.pk }}" {% if nc_subj_id == sub.pk|stringformat:"s" %}selected{% endif %}>{{ sub.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <button type="submit" class="btn btn-primary w-full">
+            <i class="fas fa-filter mr-1.5"></i>Vérifier les non classés
+          </button>
+        </div>
+      </form>
+
+      <div class="table-responsive rounded-xl border border-slate-200">
+        <table class="table table-hover mb-0">
+          <thead class="bg-slate-50">
+            <tr>
+              <th>Matricule</th>
+              <th>Élève</th>
+              <th>Niveau / Indice</th>
+              <th class="text-right">Statut</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for st in ungraded_students %}
+              <tr>
+                <td class="font-mono text-xs text-slate-600">{{ st.registration_number|default:st.temporary_id }}</td>
+                <td class="font-semibold text-ecole-navy">{{ st.admission_student.name }}</td>
+                <td class="text-xs text-slate-600">
+                  {{ st.admission_student.choosen_department|default:"—" }}
+                  {% if st.extended_profile and st.extended_profile.classe_indice %}{{ st.extended_profile.classe_indice }}{% endif %}
+                </td>
+                <td class="text-right">
+                  <span class="grade-pill grade-pill-low"><i class="fas fa-exclamation-circle"></i> Note manquante</span>
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="4" class="text-center text-emerald-700 font-semibold py-6">
+                  <i class="fas fa-check-circle mr-1.5"></i>Tous les élèves sélectionnés ont une note enregistrée pour cette matière.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ONGLET 2C : Vue annuelle T1 / T2 / T3 -->
+  <section id="tab-annual" class="notes-tab-panel" role="tabpanel">
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Vue annuelle des moyennes (/20)</h3>
+          <p class="text-xs text-slate-500 mb-0">Synthèse consolidée des moyennes sur /20 des 3 trimestres et moyenne annuelle par élève.</p>
+        </div>
+        <span class="grade-pill grade-pill-good">{{ annual_rows|length }} élève(s)</span>
+      </div>
+
+      <div class="table-responsive rounded-xl border border-slate-200">
+        <table class="table table-hover mb-0">
+          <thead class="bg-slate-50">
+            <tr>
+              <th>Matricule</th>
+              <th>Élève</th>
+              <th class="text-center">Trim. 1 (/20)</th>
+              <th class="text-center">Trim. 2 (/20)</th>
+              <th class="text-center">Trim. 3 (/20)</th>
+              <th class="text-center">Moyenne Annuelle (/20)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in annual_rows %}
+              <tr>
+                <td class="font-mono text-xs text-slate-600">{{ row.student.registration_number|default:row.student.temporary_id }}</td>
+                <td class="font-semibold text-ecole-navy">{{ row.student.admission_student.name }}</td>
+                <td class="text-center font-semibold">{% if row.t1 is not None %}{{ row.t1 }}{% else %}—{% endif %}</td>
+                <td class="text-center font-semibold">{% if row.t2 is not None %}{{ row.t2 }}{% else %}—{% endif %}</td>
+                <td class="text-center font-semibold">{% if row.t3 is not None %}{{ row.t3 }}{% else %}—{% endif %}</td>
+                <td class="text-center">
+                  {% if row.annual_avg is not None %}
+                    <span class="grade-pill {% if row.annual_avg >= 14 %}grade-pill-excellent{% elif row.annual_avg >= 12 %}grade-pill-good{% elif row.annual_avg >= 10 %}grade-pill-pass{% else %}grade-pill-low{% endif %}">
+                      {{ row.annual_avg }} / 20
+                    </span>
+                  {% else %}
+                    <span class="text-xs text-slate-400">—</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="6" class="text-center text-slate-500 py-6">Aucun élève à afficher.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ONGLET 2D : Verrouiller notes par trimestre -->
+  <section id="tab-lock" class="notes-tab-panel" role="tabpanel">
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Verrouillage de la saisie des notes</h3>
+          <p class="text-xs text-slate-500 mb-0">Bloquez ou autorisez la saisie et la modification des notes trimestre par trimestre.</p>
+        </div>
+        <a href="{% url 'school_modules:grade_deadlines' %}" class="btn btn-outline-primary btn-sm">
+          <i class="fas fa-calendar-alt mr-1.5"></i>Configurer les dates limites
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {% for num, label, dl in deadlines_rows %}
+          <div class="rounded-2xl border {% if dl and dl.is_locked %}border-rose-200 bg-rose-50/40{% else %}border-emerald-200 bg-emerald-50/40{% endif %} p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-display font-bold text-ecole-navy text-base">{{ label }}</span>
+                {% if dl and dl.is_locked %}
+                  <span class="grade-pill grade-pill-invalid"><i class="fas fa-lock"></i> Verrouillé</span>
+                {% else %}
+                  <span class="grade-pill grade-pill-excellent"><i class="fas fa-lock-open"></i> Ouvert</span>
+                {% endif %}
+              </div>
+              <p class="text-xs text-slate-600 mb-0">
+                Date limite : <strong>{% if dl and dl.entry_deadline %}{{ dl.entry_deadline|date:"d/m/Y H:i" }}{% else %}Non définie{% endif %}</strong>
+              </p>
+            </div>
+            <form method="POST">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="toggle_lock_trimestre">
+              <input type="hidden" name="trimestre" value="{{ num }}">
+              <button type="submit" class="btn {% if dl and dl.is_locked %}btn-outline-success{% else %}btn-danger{% endif %} btn-sm w-full">
+                <i class="fas {% if dl and dl.is_locked %}fa-unlock{% else %}fa-lock{% endif %} mr-1.5"></i>
+                {% if dl and dl.is_locked %}Déverrouiller {{ label }}{% else %}Verrouiller {{ label }}{% endif %}
+              </button>
+            </form>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- ONGLET 3 : Import Excel / CSV -->
+  <section id="tab-import" class="notes-tab-panel" role="tabpanel">
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Importation de moyennes via Excel / CSV</h3>
+          <p class="text-xs text-slate-500 mb-0">Fichier CSV (séparateur <code>;</code>) avec les colonnes <code>matricule;moyenne</code>.</p>
+        </div>
+        <button type="button" id="downloadCsvTemplateBtn" class="btn btn-outline-primary btn-sm">
+          <i class="fas fa-download mr-1.5"></i>Télécharger un modèle CSV
+        </button>
+      </div>
+
+      <form method="POST" enctype="multipart/form-data" class="ecole-form space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="import_grades_csv">
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label for="csvSemester">Trimestre / Semestre</label>
+            <select id="csvSemester" name="semester" required>
+              {% for sem in semesters %}<option value="{{ sem.pk }}">{{ sem }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="csvSubject">Matière</label>
+            <select id="csvSubject" name="subject" required>
+              {% for sub in subjects %}<option value="{{ sub.pk }}">{{ sub.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="csvScale">Barème du fichier (/10, /20 ou /40)</label>
+            <select id="csvScale" name="scale" required>
+              <option value="10">Sur 10 (/10)</option>
+              <option value="20" selected>Sur 20 (/20)</option>
+              <option value="40">Sur 40 (/40)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="csv-dropzone" id="csvDropzone">
+          <i class="fas fa-file-csv text-3xl text-ecole-emerald mb-2"></i>
+          <div class="font-semibold text-sm text-ecole-navy mb-1">Sélectionnez ou déposez votre fichier CSV</div>
+          <p class="text-xs text-slate-500 mb-3" id="csvFileLabel">Format accepté : <code>.csv</code> encodé en UTF-8, séparateur point-virgule (<code>;</code>).</p>
+          <input type="file" id="csvFileInput" name="csv_file" accept=".csv" required class="mx-auto" style="max-width: 340px;">
+        </div>
+
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-600">
+          <div class="font-semibold text-ecole-navy mb-1"><i class="fas fa-info-circle text-ecole-emerald mr-1"></i>Exemple de contenu CSV attendu :</div>
+          <pre class="mb-0 bg-white border border-slate-200 rounded-lg p-2.5 text-xs text-slate-700">matricule;moyenne
+2026-001;14.5
+2026-002;11
+2026-003;16.5</pre>
+        </div>
+
+        <div class="flex justify-end">
+          <button type="submit" class="btn btn-primary px-5">
+            <i class="fas fa-file-upload mr-1.5"></i>Importer les moyennes
+          </button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ONGLET 4 : Moyennes saisies & Suppression -->
+  <section id="tab-results" class="notes-tab-panel" role="tabpanel">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+      <div class="p-4 border-b border-slate-100 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Moyennes saisies</h3>
+            <p class="text-xs text-slate-500 mb-0">Recherchez instantanément par élève, matière ou trimestre, et supprimez si nécessaire (archivé automatiquement).</p>
+          </div>
+          <span class="grade-pill grade-pill-neutral" id="resultsCountPill">
+            {{ results|length }} / {{ results|length }} affichée(s)
+          </span>
+        </div>
+
+        <!-- Barre de filtre rapide -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 ecole-form">
+          <div>
+            <input type="search" id="resultsSearchInput" placeholder="Rechercher un élève, une matière, un trimestre..." autocomplete="off">
+          </div>
+          <div>
+            <select id="resultsSubjectFilter">
+              <option value="">Toutes les matières</option>
+              {% for sub in subjects %}
+                <option value="{{ sub.name|lower }}">{{ sub.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <select id="resultsLevelFilter">
+              <option value="">Toutes les notes</option>
+              <option value="pass">Admis (&ge; 10 / 20)</option>
+              <option value="fail">Sous la moyenne (&lt; 10 / 20)</option>
+              <option value="excellent">Excellents (&ge; 15 / 20)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-hover mb-0" id="resultsTable">
+          <thead class="bg-slate-50">
+            <tr>
+              <th>Élève</th>
+              <th>Matière</th>
+              <th>Trimestre / Sem.</th>
+              <th>Note brute</th>
+              <th>Note (/20)</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in results %}
+              <tr
+                class="result-row"
+                data-search="{{ r.student.admission_student.name|lower }} {{ r.subject.name|lower }} {{ r.semester|lower }}"
+                data-subject="{{ r.subject.name|lower }}"
+                data-score="{% if r.scale_record %}{{ r.scale_record.normalized_20 }}{% else %}{{ r.total_marks }}{% endif %}"
+              >
+                <td class="font-semibold text-ecole-navy align-middle">{{ r.student.admission_student.name }}</td>
+                <td class="align-middle">{{ r.subject.name }}</td>
+                <td class="text-xs text-slate-600 align-middle">{{ r.semester }}</td>
+                <td class="text-xs font-bold text-slate-700 align-middle">
+                  {% if r.scale_record %}
+                    {{ r.scale_record.raw_score }} / {{ r.scale_record.scale }}
+                  {% else %}
+                    {{ r.total_marks }} / 20
+                  {% endif %}
+                </td>
+                <td class="align-middle">
+                  <span class="grade-pill {% if r.total_marks >= 14 %}grade-pill-excellent{% elif r.total_marks >= 12 %}grade-pill-good{% elif r.total_marks >= 10 %}grade-pill-pass{% else %}grade-pill-low{% endif %}">
+                    {% if r.scale_record %}{{ r.scale_record.normalized_20 }}{% else %}{{ r.total_marks }}{% endif %} / 20
+                  </span>
+                </td>
+                <td class="text-right align-middle">
+                  <form method="POST" style="display:inline;" onsubmit="return confirm('Supprimer la moyenne de {{ r.student.admission_student.name|escapejs }} en {{ r.subject.name|escapejs }} ({{ r.total_marks }}/20) ?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_grade">
+                    <input type="hidden" name="result_id" value="{{ r.pk }}">
+                    <button type="submit" class="btn btn-sm btn-danger">
+                      <i class="fas fa-trash-alt mr-1"></i>Supprimer
+                    </button>
+                  </form>
+                </td>
+              </tr>
+            {% empty %}
+              <tr class="empty-static-row">
+                <td colspan="5" class="text-center text-slate-500 py-5">Aucune moyenne saisie.</td>
+              </tr>
+            {% endfor %}
+            <tr id="resultsNoMatchRow" class="hidden">
+              <td colspan="5" class="text-center text-slate-500 py-5">Aucune moyenne ne correspond à vos critères de recherche.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ONGLET 5 : Historique des moyennes supprimées -->
+  <section id="tab-deleted" class="notes-tab-panel" role="tabpanel">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+      <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Moyennes supprimées (Historique)</h3>
+          <p class="text-xs text-slate-500 mb-0">Journal d'audit des notes supprimées avec valeur précédente, motif et date.</p>
+        </div>
+        <div class="ecole-form" style="min-width: 240px;">
+          <input type="search" id="deletedSearchInput" placeholder="Filtrer l'historique..." autocomplete="off">
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-hover mb-0" id="deletedTable">
+          <thead class="bg-slate-50">
+            <tr>
+              <th>Élève</th>
+              <th>Matière</th>
+              <th>Trimestre</th>
+              <th>Ancienne note</th>
+              <th>Motif / Auteur</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for log in deleted_logs %}
+              <tr class="deleted-row" data-search="{{ log.student_name|lower }} {{ log.subject_name|lower }} {{ log.semester_label|lower }} {{ log.reason|lower }}">
+                <td class="font-semibold text-ecole-navy align-middle">{{ log.student_name }}</td>
+                <td class="align-middle">{{ log.subject_name }}</td>
+                <td class="text-xs text-slate-600 align-middle">{{ log.semester_label|default:"—" }}</td>
+                <td class="align-middle"><span class="grade-pill grade-pill-invalid">{{ log.previous_marks }}</span></td>
+                <td class="text-xs text-slate-600 align-middle">
+                  {{ log.reason|default:"Suppression manuelle" }}
+                  {% if log.deleted_by %}<span class="text-slate-400">&bull; {{ log.deleted_by.username }}</span>{% endif %}
+                </td>
+                <td class="text-xs text-slate-500 align-middle">{{ log.created|date:"d/m/Y H:i" }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="6" class="text-center text-slate-500 py-5">Aucune suppression enregistrée.</td>
+              </tr>
+            {% endfor %}
+            <tr id="deletedNoMatchRow" class="hidden">
+              <td colspan="6" class="text-center text-slate-500 py-5">Aucune entrée ne correspond à votre recherche.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  // -------------------------------------------------------------------
+  // 1. Système d'onglets léger avec persistance URL (?tab= / #tab-)
+  // -------------------------------------------------------------------
+  const tabBtns = document.querySelectorAll('.notes-tab-btn');
+  const tabPanels = document.querySelectorAll('.notes-tab-panel');
+  const validTabs = ['tab-single', 'tab-bulk', 'tab-ungraded', 'tab-annual', 'tab-lock', 'tab-import', 'tab-results', 'tab-deleted'];
+
+  function activateTab(tabId, updateUrl) {
+    if (!validTabs.includes(tabId)) tabId = 'tab-single';
+    tabBtns.forEach((btn) => {
+      const active = btn.dataset.tabTarget === tabId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    tabPanels.forEach((panel) => {
+      panel.classList.toggle('is-active', panel.id === tabId);
+    });
+    if (updateUrl && window.history && window.history.replaceState) {
+      const url = new URL(window.location.href);
+      url.hash = tabId;
+      window.history.replaceState(null, '', url.toString());
+    }
+  }
+
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => activateTab(btn.dataset.tabTarget, true));
+  });
+
+  // Détection initiale de l'onglet (?tab=bulk, ?department=..., ou #tab-...)
+  const params = new URLSearchParams(window.location.search);
+  const queryTab = params.get('tab');
+  const hashTab = window.location.hash ? window.location.hash.replace('#', '') : '';
+  if (queryTab && validTabs.includes('tab-' + queryTab)) {
+    activateTab('tab-' + queryTab, false);
+  } else if (hashTab && validTabs.includes(hashTab)) {
+    activateTab(hashTab, false);
+  } else if (params.get('department') !== null) {
+    activateTab('tab-bulk', false);
+  }
+
+  // -------------------------------------------------------------------
+  // 2. Validation visuelle dynamique sur /10, /20 ou /40 + conversion /20
+  // -------------------------------------------------------------------
+  function evaluateGrade(raw, scale) {
+    const maxScale = parseInt(scale || 20, 10) || 20;
+    if (raw === '' || raw === null || raw === undefined) {
+      return { state: 'neutral', inputClass: '', pillClass: 'grade-pill-neutral', label: 'Non saisi', valid: true, value: null, norm20: null };
+    }
+    const num = parseFloat(String(raw).replace(',', '.'));
+    if (Number.isNaN(num) || num < 0 || num > maxScale) {
+      return { state: 'invalid', inputClass: 'grade-invalid', pillClass: 'grade-pill-invalid', label: 'Hors barème (0–' + maxScale + ')', valid: false, value: num, norm20: null };
+    }
+    const norm20 = Math.round(((num / maxScale) * 20) * 100) / 100;
+    const prefix = maxScale !== 20 ? (norm20.toFixed(2) + '/20 • ') : '';
+    if (norm20 < 10) {
+      return { state: 'low', inputClass: 'grade-low', pillClass: 'grade-pill-low', label: prefix + 'Insuffisant', valid: true, value: num, norm20: norm20 };
+    }
+    if (norm20 < 12) {
+      return { state: 'pass', inputClass: 'grade-pass', pillClass: 'grade-pill-pass', label: prefix + 'Passable', valid: true, value: num, norm20: norm20 };
+    }
+    if (norm20 < 14) {
+      return { state: 'good', inputClass: 'grade-good', pillClass: 'grade-pill-good', label: prefix + 'Assez bien', valid: true, value: num, norm20: norm20 };
+    }
+    if (norm20 < 16) {
+      return { state: 'excellent', inputClass: 'grade-excellent', pillClass: 'grade-pill-excellent', label: prefix + 'Bien', valid: true, value: num, norm20: norm20 };
+    }
+    return { state: 'excellent', inputClass: 'grade-excellent', pillClass: 'grade-pill-excellent', label: prefix + 'Très bien', valid: true, value: num, norm20: norm20 };
+  }
+
+  function applyGradeVisual(input, scale) {
+    const info = evaluateGrade(input.value.trim(), scale);
+    input.classList.remove('grade-invalid', 'grade-low', 'grade-pass', 'grade-good', 'grade-excellent');
+    if (info.inputClass) input.classList.add(info.inputClass);
+
+    const statusId = input.dataset.statusTarget;
+    if (statusId) {
+      const badge = document.getElementById(statusId);
+      if (badge) {
+        badge.className = 'grade-pill ' + info.pillClass;
+        badge.textContent = info.label;
+      }
+    }
+    return info;
+  }
+
+  // Saisie individuelle : validation /10, /20, /40 + conversion /20 en direct
+  const singleScale = document.getElementById('singleScale');
+  const singleTheory = document.getElementById('singleTheory');
+  const singleTheoryLabel = document.getElementById('singleTheoryLabel');
+  const singlePractical = document.getElementById('singlePractical');
+  const singleTotalPreview = document.getElementById('singleTotalPreview');
+  const singleRangeAlert = document.getElementById('singleRangeAlert');
+  const singleMaxLabel = document.getElementById('singleMaxLabel');
+  const singleSubmitBtn = document.getElementById('singleSubmitBtn');
+
+  function updateSinglePreview() {
+    if (!singleTheory) return;
+    const scaleVal = singleScale ? parseInt(singleScale.value, 10) || 20 : 20;
+    singleTheory.max = String(scaleVal);
+    if (singleTheoryLabel) singleTheoryLabel.textContent = 'Note obtenue (/' + scaleVal + ')';
+    if (singleMaxLabel) singleMaxLabel.textContent = '0 à ' + scaleVal;
+
+    const rawVal = singleTheory.value.trim();
+    const pracVal = singlePractical && singlePractical.value.trim() ? parseFloat(singlePractical.value) || 0 : 0;
+    const combinedStr = rawVal === '' ? '' : String((parseFloat(rawVal.replace(',', '.')) || 0) + pracVal);
+    const tInfo = evaluateGrade(combinedStr, scaleVal);
+    singleTheory.classList.remove('grade-invalid', 'grade-low', 'grade-pass', 'grade-good', 'grade-excellent');
+    if (tInfo.inputClass) singleTheory.classList.add(tInfo.inputClass);
+    const statusBadge = document.getElementById('singleTheoryStatus');
+    if (statusBadge) {
+      statusBadge.className = 'grade-pill ' + tInfo.pillClass;
+      statusBadge.textContent = rawVal === '' ? ('0 – ' + scaleVal) : tInfo.label;
+    }
+
+    const hasInvalid = !tInfo.valid;
+    if (tInfo.value === null) {
+      singleTotalPreview.className = 'grade-pill grade-pill-neutral';
+      singleTotalPreview.innerHTML = '<i class="fas fa-calculator"></i> Équivalent : — / 20';
+    } else if (hasInvalid) {
+      singleTotalPreview.className = 'grade-pill grade-pill-invalid';
+      singleTotalPreview.innerHTML = '<i class="fas fa-exclamation-triangle"></i> Hors barème /' + scaleVal;
+    } else {
+      singleTotalPreview.className = 'grade-pill ' + tInfo.pillClass;
+      singleTotalPreview.innerHTML = '<i class="fas fa-calculator"></i> ' + tInfo.value + '/' + scaleVal + ' &rarr; ' + tInfo.norm20.toFixed(2) + ' / 20';
+    }
+    if (singleRangeAlert) singleRangeAlert.classList.toggle('hidden', !hasInvalid);
+    if (singleSubmitBtn) singleSubmitBtn.disabled = hasInvalid;
+  }
+
+  if (singleTheory) {
+    singleTheory.addEventListener('input', updateSinglePreview);
+    if (singlePractical) singlePractical.addEventListener('input', updateSinglePreview);
+    if (singleScale) singleScale.addEventListener('change', updateSinglePreview);
+  }
+
+  // -------------------------------------------------------------------
+  // 3. Saisie classe par classe (/10, /20, /40) : KPI temps réel, Entrée -> suivant
+  // -------------------------------------------------------------------
+  const bulkScale = document.getElementById('bulkScale');
+  const bulkScoreHeader = document.getElementById('bulkScoreHeader');
+  const bulkMaxLabel = document.getElementById('bulkMaxLabel');
+  const bulkInputs = Array.from(document.querySelectorAll('.bulk-mark-input'));
+  const bulkFilledCount = document.getElementById('bulkFilledCount');
+  const bulkAvgDisplay = document.getElementById('bulkAvgDisplay');
+  const bulkPassCount = document.getElementById('bulkPassCount');
+  const bulkInvalidCount = document.getElementById('bulkInvalidCount');
+  const bulkRangeAlert = document.getElementById('bulkRangeAlert');
+  const bulkSubmitBtn = document.getElementById('bulkSubmitBtn');
+
+  function updateBulkStats() {
+    const scaleVal = bulkScale ? parseInt(bulkScale.value, 10) || 20 : 20;
+    if (bulkScoreHeader) bulkScoreHeader.textContent = 'Note (/' + scaleVal + ')';
+    if (bulkMaxLabel) bulkMaxLabel.textContent = '0 à ' + scaleVal;
+    let filled = 0;
+    let sum20 = 0;
+    let pass = 0;
+    let invalid = 0;
+    bulkInputs.forEach((inp) => {
+      inp.max = String(scaleVal);
+      const info = applyGradeVisual(inp, scaleVal);
+      if (info.value !== null) {
+        if (!info.valid) {
+          invalid++;
+        } else {
+          filled++;
+          sum20 += info.norm20;
+          if (info.norm20 >= 10) pass++;
+        }
+      }
+    });
+    if (bulkFilledCount) bulkFilledCount.textContent = filled;
+    if (bulkAvgDisplay) bulkAvgDisplay.textContent = filled > 0 ? (sum20 / filled).toFixed(2) + ' / 20' : '—';
+    if (bulkPassCount) bulkPassCount.textContent = pass;
+    if (bulkInvalidCount) bulkInvalidCount.textContent = invalid;
+    if (bulkRangeAlert) bulkRangeAlert.classList.toggle('hidden', invalid === 0);
+    if (bulkSubmitBtn) bulkSubmitBtn.disabled = invalid > 0;
+  }
+
+  if (bulkScale) bulkScale.addEventListener('change', updateBulkStats);
+
+  bulkInputs.forEach((inp, idx) => {
+    inp.addEventListener('input', updateBulkStats);
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        // Aller au prochain champ visible
+        for (let next = idx + 1; next < bulkInputs.length; next++) {
+          const row = bulkInputs[next].closest('tr');
+          if (!row || !row.classList.contains('hidden')) {
+            bulkInputs[next].focus();
+            bulkInputs[next].select();
+            break;
+          }
+        }
+      }
+    });
+  });
+
+  const bulkClearBtn = document.getElementById('bulkClearBtn');
+  if (bulkClearBtn) {
+    bulkClearBtn.addEventListener('click', () => {
+      bulkInputs.forEach((inp) => { inp.value = ''; });
+      updateBulkStats();
+    });
+  }
+
+  const bulkStudentSearch = document.getElementById('bulkStudentSearch');
+  if (bulkStudentSearch) {
+    bulkStudentSearch.addEventListener('input', () => {
+      const q = bulkStudentSearch.value.trim().toLowerCase();
+      document.querySelectorAll('.bulk-student-row').forEach((row) => {
+        const hay = row.dataset.search || '';
+        row.classList.toggle('hidden', q !== '' && !hay.includes(q));
+      });
+    });
+  }
+
+  // -------------------------------------------------------------------
+  // 4. Import CSV : aperçu fichier + téléchargement modèle
+  // -------------------------------------------------------------------
+  const csvFileInput = document.getElementById('csvFileInput');
+  const csvFileLabel = document.getElementById('csvFileLabel');
+  const csvDropzone = document.getElementById('csvDropzone');
+  const downloadCsvTemplateBtn = document.getElementById('downloadCsvTemplateBtn');
+
+  if (csvFileInput && csvFileLabel) {
+    csvFileInput.addEventListener('change', () => {
+      const f = csvFileInput.files && csvFileInput.files[0];
+      csvFileLabel.innerHTML = f
+        ? 'Fichier sélectionné : <strong>' + f.name + '</strong> (' + Math.max(1, Math.round(f.size / 1024)) + ' Ko)'
+        : 'Format accepté : <code>.csv</code> encodé en UTF-8, séparateur point-virgule (<code>;</code>).';
+    });
+  }
+  if (csvDropzone) {
+    ['dragenter', 'dragover'].forEach((ev) => csvDropzone.addEventListener(ev, () => csvDropzone.classList.add('is-dragover')));
+    ['dragleave', 'drop'].forEach((ev) => csvDropzone.addEventListener(ev, () => csvDropzone.classList.remove('is-dragover')));
+  }
+  if (downloadCsvTemplateBtn) {
+    downloadCsvTemplateBtn.addEventListener('click', () => {
+      const csvContent = 'matricule;moyenne\n2026-001;14.5\n2026-002;11\n2026-003;16.5\n';
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'modele_import_moyennes.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  // -------------------------------------------------------------------
+  // 5. Filtre rapide sur les moyennes saisies
+  // -------------------------------------------------------------------
+  const resultsSearchInput = document.getElementById('resultsSearchInput');
+  const resultsSubjectFilter = document.getElementById('resultsSubjectFilter');
+  const resultsLevelFilter = document.getElementById('resultsLevelFilter');
+  const resultsRows = Array.from(document.querySelectorAll('.result-row'));
+  const resultsCountPill = document.getElementById('resultsCountPill');
+  const resultsNoMatchRow = document.getElementById('resultsNoMatchRow');
+
+  function filterResults() {
+    const q = (resultsSearchInput ? resultsSearchInput.value : '').trim().toLowerCase();
+    const subj = (resultsSubjectFilter ? resultsSubjectFilter.value : '').trim().toLowerCase();
+    const level = resultsLevelFilter ? resultsLevelFilter.value : '';
+    let visible = 0;
+
+    resultsRows.forEach((row) => {
+      const hay = row.dataset.search || '';
+      const rowSubj = row.dataset.subject || '';
+      const score = parseFloat(row.dataset.score || '0');
+
+      let ok = true;
+      if (q && !hay.includes(q)) ok = false;
+      if (ok && subj && rowSubj !== subj) ok = false;
+      if (ok && level === 'pass' && score < 10) ok = false;
+      if (ok && level === 'fail' && score >= 10) ok = false;
+      if (ok && level === 'excellent' && score < 15) ok = false;
+
+      row.classList.toggle('hidden', !ok);
+      if (ok) visible++;
+    });
+
+    if (resultsCountPill) {
+      resultsCountPill.textContent = visible + ' / ' + resultsRows.length + ' affichée(s)';
+    }
+    if (resultsNoMatchRow && resultsRows.length > 0) {
+      resultsNoMatchRow.classList.toggle('hidden', visible > 0);
+    }
+  }
+
+  if (resultsSearchInput) resultsSearchInput.addEventListener('input', filterResults);
+  if (resultsSubjectFilter) resultsSubjectFilter.addEventListener('change', filterResults);
+  if (resultsLevelFilter) resultsLevelFilter.addEventListener('change', filterResults);
+
+  // -------------------------------------------------------------------
+  // 6. Filtre rapide sur l'historique des suppressions
+  // -------------------------------------------------------------------
+  const deletedSearchInput = document.getElementById('deletedSearchInput');
+  const deletedRows = Array.from(document.querySelectorAll('.deleted-row'));
+  const deletedNoMatchRow = document.getElementById('deletedNoMatchRow');
+
+  if (deletedSearchInput) {
+    deletedSearchInput.addEventListener('input', () => {
+      const q = deletedSearchInput.value.trim().toLowerCase();
+      let visible = 0;
+      deletedRows.forEach((row) => {
+        const ok = q === '' || (row.dataset.search || '').includes(q);
+        row.classList.toggle('hidden', !ok);
+        if (ok) visible++;
+      });
+      if (deletedNoMatchRow && deletedRows.length > 0) {
+        deletedNoMatchRow.classList.toggle('hidden', visible > 0);
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

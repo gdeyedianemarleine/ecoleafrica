@@ -1,0 +1,632 @@
+{% extends 'dashboard.html' %}
+{% load static %}
+
+{% block dashboard-body %}
+<div class="container-fluid py-3">
+  <!-- En-tête de page -->
+  <div class="epa-page-header d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="mb-1" style="font-weight:800; color:#0b2a66;">
+        <i class="fas fa-user-check text-primary mr-2"></i>
+        Réinscription intelligente des anciens élèves
+      </h2>
+      <p class="text-muted mb-0">
+        Calcul automatique du niveau autorisé à partir de la Moyenne Générale Annuelle (MGA) officielle
+        {% if previous_session and active_session %}
+          — Passage <strong>{{ previous_session }}</strong> <i class="fas fa-arrow-right mx-1"></i> <strong>{{ active_session }}</strong>
+        {% endif %}
+        {% if promo_config %}
+          <span class="badge badge-light border ml-2">Seuil MGA : {{ promo_config.passing_threshold }}/20</span>
+        {% endif %}
+      </p>
+    </div>
+    <div class="d-flex flex-wrap" style="gap:8px;">
+      <a href="{% url 'school_modules:reinscription_collective' %}" class="btn btn-primary btn-sm">
+        <i class="fas fa-users mr-1"></i> Réinscription collective
+      </a>
+      <a href="{% url 'school_modules:reinscription_admin' %}" class="btn btn-outline-primary btn-sm">
+        <i class="fas fa-sliders-h mr-1"></i> Règles, MGA &amp; Audit
+      </a>
+      <a href="{% url 'school_modules:inscription_hub' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-arrow-left mr-1"></i> Retour Inscriptions
+      </a>
+    </div>
+  </div>
+
+  {% if step == 1 %}
+  <!-- ══════════ ÉTAPE 1/2 : RECHERCHE INSTANTANÉE ══════════ -->
+  <div class="card shadow-sm border-0 mb-4" style="border-radius:14px;">
+    <div class="card-body">
+      <form method="get" class="row align-items-end">
+        <div class="col-md-9 mb-2">
+          <label class="font-weight-bold small text-uppercase text-muted">
+            Rechercher un ancien élève (Matricule national, Matricule interne, Nom ou Prénom)
+          </label>
+          <input type="text" name="q" value="{{ query }}" id="instant-search-input"
+                 class="form-control" style="width:100%;"
+                 placeholder="Ex : KOFFI, 12345678A, IDEE...">
+        </div>
+        <div class="col-md-3 mb-2 d-flex" style="gap:8px;">
+          <button type="submit" class="btn btn-primary btn-block">
+            <i class="fas fa-search mr-1"></i> Rechercher
+          </button>
+          {% if query %}
+          <a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-light border" title="Réinitialiser">
+            <i class="fas fa-times"></i>
+          </a>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-0" style="border-radius:14px;">
+    <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center py-3">
+      <h5 class="mb-0 font-weight-bold text-dark">
+        <i class="fas fa-list-ul text-primary mr-2"></i>
+        Anciens élèves éligibles et statuts automatiques ({{ student_rows|length }})
+      </h5>
+      <div class="d-flex flex-wrap" style="gap:6px;">
+        <span class="badge badge-success px-2 py-1">ADMIS</span>
+        <span class="badge badge-danger px-2 py-1">REDOUBLANT</span>
+        <span class="badge badge-warning text-dark px-2 py-1">EN ATTENTE</span>
+        <span class="badge badge-secondary px-2 py-1">FIN DE CYCLE / BLOQUÉ</span>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0" id="returning-students-table">
+        <thead class="bg-light">
+          <tr>
+            <th>Élève</th>
+            <th>Matricule</th>
+            <th>Ancien niveau</th>
+            <th>MGA</th>
+            <th>Statut automatique</th>
+            <th>Niveau autorisé</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in student_rows %}
+          {% with st=row.student ev=row.ev %}
+          <tr class="student-search-row" data-search="{{ st.admission_student.name|lower }} {{ st.registration_number|default:''|lower }} {{ st.temporary_id|default:''|lower }}">
+            <td>
+              <div class="d-flex align-items-center">
+                {% if st.admission_student.photo %}
+                  <img src="{{ st.admission_student.photo.url }}" alt="" class="rounded-circle mr-2 border" style="width:36px;height:36px;object-fit:cover;">
+                {% else %}
+                  <div class="rounded-circle bg-light text-primary d-flex align-items-center justify-content-center mr-2 border" style="width:36px;height:36px;font-weight:700;">
+                    {{ st.admission_student.name|slice:":1"|upper }}
+                  </div>
+                {% endif %}
+                <div>
+                  <div class="font-weight-bold text-dark">{{ st.admission_student.name }}</div>
+                  <small class="text-muted">{{ ev.previous_classe|default:"—" }}</small>
+                </div>
+              </div>
+            </td>
+            <td>
+              <code>{{ st.registration_number|default:st.temporary_id|default:"—" }}</code>
+            </td>
+            <td>{{ ev.previous_level|default:"—" }}</td>
+            <td>
+              {% if ev.mga is not None %}
+                <span class="font-weight-bold {% if ev.mga >= ev.threshold %}text-success{% else %}text-danger{% endif %}">
+                  {{ ev.mga }} / 20
+                </span>
+              {% else %}
+                <span class="text-muted">Indisponible</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if ev.status_badge == 'ADMIS' %}
+                <span class="badge badge-success px-2 py-1"><i class="fas fa-check-circle mr-1"></i>{{ ev.status_label }}</span>
+              {% elif ev.status_badge == 'REDOUBLANT' %}
+                <span class="badge badge-danger px-2 py-1"><i class="fas fa-redo mr-1"></i>{{ ev.status_label }}</span>
+              {% elif ev.status_badge == 'EN_ATTENTE' %}
+                <span class="badge badge-warning text-dark px-2 py-1"><i class="fas fa-clock mr-1"></i>{{ ev.status_label }}</span>
+              {% else %}
+                <span class="badge badge-secondary px-2 py-1"><i class="fas fa-ban mr-1"></i>{{ ev.status_label }}</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if ev.authorized_level %}
+                <span class="font-weight-bold text-primary">{{ ev.authorized_level }}</span>
+                {% if ev.authorized_serie %}<span class="badge badge-info ml-1">Série {{ ev.authorized_serie }}</span>{% endif %}
+              {% else %}
+                <span class="text-muted small">{{ ev.blocking_reason|truncatechars:55 }}</span>
+              {% endif %}
+            </td>
+            <td class="text-right">
+              <a href="{% url 'school_modules:reinscription_ancien_detail' st.pk %}" class="btn btn-sm {% if ev.can_reenroll %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+                <i class="fas fa-folder-open mr-1"></i>
+                {% if ev.is_already_reenrolled %}Voir dossier{% elif ev.can_reenroll %}Réinscrire{% else %}Consulter{% endif %}
+              </a>
+            </td>
+          </tr>
+          {% endwith %}
+          {% empty %}
+          <tr>
+            <td colspan="7" class="text-center py-4 text-muted">
+              Aucun ancien élève trouvé pour cette recherche.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+  (function() {
+    var input = document.getElementById('instant-search-input');
+    if (!input) return;
+    input.addEventListener('input', function() {
+      var val = (this.value || '').toLowerCase().trim();
+      document.querySelectorAll('.student-search-row').forEach(function(tr) {
+        var hay = tr.getAttribute('data-search') || '';
+        tr.style.display = (!val || hay.indexOf(val) !== -1) ? '' : 'none';
+      });
+    });
+  })();
+  </script>
+
+  {% else %}
+  <!-- ══════════ ÉTAPE 2/2 : FICHE RÉCAPITULATIVE & VALIDATION SÉCURISÉE ══════════ -->
+  <div class="mb-3">
+    <a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-light border btn-sm">
+      <i class="fas fa-arrow-left mr-1"></i> Changer d'élève
+    </a>
+  </div>
+
+  <!-- Alerte de blocage ou avertissements -->
+  {% if not ev.can_reenroll %}
+  <div class="alert {% if ev.status_badge == 'EN_ATTENTE' %}alert-warning{% else %}alert-danger{% endif %} border-0 shadow-sm mb-4" style="border-radius:12px;">
+    <div class="d-flex align-items-start">
+      <i class="fas fa-shield-alt fa-lg mr-3 mt-1"></i>
+      <div>
+        <h6 class="font-weight-bold mb-1">
+          Réinscription bloquée — {{ ev.status_label }}
+          {% if ev.blocking_code %}<span class="badge badge-dark ml-2">{{ ev.blocking_code }}</span>{% endif %}
+        </h6>
+        <p class="mb-0">{{ ev.blocking_reason }}</p>
+      </div>
+    </div>
+  </div>
+  {% elif ev.status_badge == 'REDOUBLANT' %}
+  <div class="alert alert-danger border-0 shadow-sm mb-4" style="border-radius:12px;">
+    <div class="d-flex align-items-start">
+      <i class="fas fa-exclamation-triangle fa-lg mr-3 mt-1"></i>
+      <div>
+        <h6 class="font-weight-bold mb-1">Élève REDOUBLANT — Maintien obligatoire en {{ ev.authorized_level }}</h6>
+        <p class="mb-0">
+          La moyenne générale annuelle ({{ ev.mga }}/20) est strictement inférieure au seuil de passage ({{ ev.threshold }}/20).
+          Les classes des niveaux supérieurs sont automatiquement désactivées et interdites par le serveur.
+          Vous pouvez réinscrire l'élève dans une classe disponible de son niveau <strong>{{ ev.authorized_level }}</strong>.
+        </p>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% for warn in ev.warnings %}
+  <div class="alert alert-info border-0 shadow-sm mb-3" style="border-radius:10px;">
+    <i class="fas fa-info-circle mr-2"></i> {{ warn }}
+  </div>
+  {% endfor %}
+
+  <div class="row">
+    <!-- COLONNE GAUCHE : Fiche récapitulative + Carte résultats annuels (LECTURE SEULE) -->
+    <div class="col-lg-5 mb-4">
+      <!-- Identité permanente -->
+      <div class="card shadow-sm border-0 mb-3" style="border-radius:14px;">
+        <div class="card-body">
+          <div class="d-flex align-items-center mb-3">
+            {% if adm.photo %}
+              <img src="{{ adm.photo.url }}" alt="{{ adm.name }}" class="rounded-circle border mr-3" style="width:72px;height:72px;object-fit:cover;">
+            {% else %}
+              <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center mr-3" style="width:72px;height:72px;font-size:1.8rem;font-weight:800;">
+                {{ adm.name|slice:":1"|upper }}
+              </div>
+            {% endif %}
+            <div>
+              <h5 class="font-weight-bold mb-1 text-dark">{{ adm.name }}</h5>
+              <div class="mb-1">
+                {% if ev.status_badge == 'ADMIS' %}
+                  <span class="badge badge-success px-3 py-1" style="font-size:.85rem;"><i class="fas fa-check-circle mr-1"></i>ADMIS</span>
+                {% elif ev.status_badge == 'REDOUBLANT' %}
+                  <span class="badge badge-danger px-3 py-1" style="font-size:.85rem;"><i class="fas fa-redo mr-1"></i>REDOUBLANT</span>
+                {% elif ev.status_badge == 'EN_ATTENTE' %}
+                  <span class="badge badge-warning text-dark px-3 py-1" style="font-size:.85rem;"><i class="fas fa-clock mr-1"></i>EN ATTENTE</span>
+                {% else %}
+                  <span class="badge badge-secondary px-3 py-1" style="font-size:.85rem;"><i class="fas fa-ban mr-1"></i>{{ ev.status_label }}</span>
+                {% endif %}
+              </div>
+              <small class="text-muted">ID Permanent : #{{ student.pk }} (aucun doublon créé)</small>
+            </div>
+          </div>
+
+          <div class="row small">
+            <div class="col-6 mb-2">
+              <span class="text-muted d-block">Matricule national</span>
+              <strong>{{ student.registration_number|default:"Non attribué" }}</strong>
+            </div>
+            <div class="col-6 mb-2">
+              <span class="text-muted d-block">Matricule interne</span>
+              <strong>{{ student.temporary_id|default:"—" }}</strong>
+            </div>
+            <div class="col-6 mb-2">
+              <span class="text-muted d-block">Date de naissance</span>
+              <strong>{{ adm.date_of_birth|date:"d/m/Y"|default:"—" }}</strong>
+            </div>
+            <div class="col-6 mb-2">
+              <span class="text-muted d-block">Sexe</span>
+              <strong>{% if adm.gender == 'female' %}Féminin{% else %}Masculin{% endif %}</strong>
+            </div>
+            <div class="col-6 mb-2">
+              <span class="text-muted d-block">Statut Affectation</span>
+              <span class="badge badge-light border">{{ ext.statut_affecte|default:"Non Affecté" }}</span>
+            </div>
+            <div class="col-6 mb-2">
+              <span class="text-muted d-block">Nombre de redoublements</span>
+              <strong>{{ ev.repeat_count }}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Carte des résultats annuels (STRICTEMENT LECTURE SEULE) -->
+      <div class="card shadow-sm border-0 mb-3" style="border-radius:14px;">
+        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+          <h6 class="mb-0 font-weight-bold text-dark">
+            <i class="fas fa-award text-warning mr-2"></i>
+            Résultats annuels officiels (Lecture seule)
+          </h6>
+          {% if ev.annual_result %}
+            <span class="badge badge-light border">v{{ ev.annual_result.version }}</span>
+          {% endif %}
+        </div>
+        <div class="card-body">
+          <div class="row small mb-3">
+            <div class="col-6 mb-2">
+              <span class="text-muted d-block">Année précédente</span>
+              <strong>{{ ev.previous_session|default:"—" }}</strong>
+            </div>
+            <div class="col-6 mb-2">
+              <span class="text-muted d-block">Ancien niveau / Classe</span>
+              <strong>{{ ev.previous_level|default:"—" }}</strong>
+              {% if ev.previous_classe %}<small class="text-muted">({{ ev.previous_classe }})</small>{% endif %}
+            </div>
+            <div class="col-6 mb-2">
+              <span class="text-muted d-block">Ancienne série</span>
+              <strong>{{ ev.previous_serie|default:"Aucune" }}</strong>
+            </div>
+            <div class="col-6 mb-2">
+              <span class="text-muted d-block">Effectif / Rang annuel</span>
+              <strong>
+                {% if ev.annual_rank %}{{ ev.annual_rank }}e{% else %}—{% endif %}
+                / {{ ev.class_size|default:"—" }}
+              </strong>
+            </div>
+          </div>
+
+          <div class="row text-center mb-3">
+            <div class="col-4">
+              <div class="p-2 rounded bg-light border">
+                <small class="text-muted d-block">Trim. 1</small>
+                <strong>{{ ev.avg_t1|default:"—" }}</strong>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded bg-light border">
+                <small class="text-muted d-block">Trim. 2</small>
+                <strong>{{ ev.avg_t2|default:"—" }}</strong>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded bg-light border">
+                <small class="text-muted d-block">Trim. 3</small>
+                <strong>{{ ev.avg_t3|default:"—" }}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded text-center mb-3" style="background:{% if ev.status_badge == 'ADMIS' %}#eafaf1;border:1px solid #a9dfbf{% elif ev.status_badge == 'REDOUBLANT' %}#fdedec;border:1px solid #f5b7b1{% else %}#fef9e7;border:1px solid #f9e79f{% endif %};">
+            <div class="small text-uppercase text-muted font-weight-bold">Moyenne Générale Annuelle (MGA)</div>
+            <div style="font-size:1.8rem;font-weight:800;color:#0b2a66;">
+              {% if ev.mga is not None %}{{ ev.mga }} / 20{% else %}Indisponible{% endif %}
+            </div>
+            <div class="small mt-1">
+              Décision du conseil :
+              <strong>
+                {% if ev.annual_result %}{{ ev.annual_result.get_council_decision_display }}{% else %}Non renseignée{% endif %}
+              </strong>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center small pt-2 border-top">
+            <span class="text-muted">Niveau autorisé {{ ev.active_session }} :</span>
+            <strong class="text-primary" style="font-size:1rem;">
+              {{ ev.authorized_level|default:"Aucun (bloqué)" }}
+              {% if ev.authorized_serie %} — Série {{ ev.authorized_serie }}{% endif %}
+            </strong>
+          </div>
+          {% if ev.rule_applied %}
+          <div class="text-muted mt-1" style="font-size:0.75rem;">
+            <i class="fas fa-lock mr-1"></i> Règle serveur : <code>{{ ev.rule_applied }}</code>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Historique des inscriptions -->
+      <div class="card shadow-sm border-0" style="border-radius:14px;">
+        <div class="card-header bg-white border-bottom py-2">
+          <h6 class="mb-0 font-weight-bold text-dark">
+            <i class="fas fa-history text-secondary mr-2"></i>
+            Historique des inscriptions ({{ ev.enrollment_history|length }})
+          </h6>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm mb-0 small">
+            <thead class="bg-light">
+              <tr>
+                <th>Année</th>
+                <th>Classe</th>
+                <th>MGA</th>
+                <th>Statut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for h in ev.enrollment_history %}
+              <tr>
+                <td>{{ h.academic_session }}</td>
+                <td>{{ h.department.name|default:h.get_level_display }}</td>
+                <td>{{ h.gpa|default:"—" }}</td>
+                <td><span class="badge badge-light border">{{ h.get_status_display }}</span></td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="4" class="text-center text-muted py-2">Aucun historique d'inscription.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- COLONNE DROITE : Formulaire de réinscription + Aperçu + Dérogation -->
+    <div class="col-lg-7">
+      <div class="card shadow-sm border-0 mb-4" style="border-radius:14px;">
+        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+          <h5 class="mb-0 font-weight-bold text-dark">
+            <i class="fas fa-clipboard-check text-primary mr-2"></i>
+            Nouvelle inscription annuelle — {{ ev.active_session }}
+          </h5>
+          <span class="badge badge-primary px-2 py-1">Validation serveur atomique</span>
+        </div>
+        <div class="card-body">
+          <form method="post" enctype="multipart/form-data" id="smart-reenroll-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="reenroll">
+
+            <!-- Niveau autorisé (présélectionné et verrouillé) -->
+            <div class="row mb-3">
+              <div class="col-md-6 mb-2">
+                <label class="font-weight-bold small">Niveau autorisé (calculé automatiquement)</label>
+                <input type="text" class="form-control font-weight-bold bg-light" readonly
+                       value="{{ ev.authorized_level|default:'Non autorisé' }}{% if ev.authorized_serie %} (Série {{ ev.authorized_serie }}){% endif %}">
+              </div>
+              <div class="col-md-6 mb-2">
+                <label class="font-weight-bold small">Classe / Filière compatible *</label>
+                <select name="target_department_id" id="target-dept-select" class="form-control" style="width:100%;" {% if not ev.can_reenroll %}disabled{% endif %} required>
+                  <optgroup label="Classes autorisées ({{ ev.authorized_level }})">
+                    {% for item in ev.compatible_departments %}
+                      <option value="{{ item.department.pk }}" {% if item.is_full %}disabled{% endif %}>
+                        {{ item.department.name }} — {{ item.enrolled }}/{{ item.capacity }} élèves{% if item.is_full %} (COMPLET){% endif %}
+                      </option>
+                    {% endfor %}
+                  </optgroup>
+                  {% if ev.incompatible_departments %}
+                  <optgroup label="Classes interdites (niveau incompatible)">
+                    {% for item in ev.incompatible_departments %}
+                      <option value="{{ item.department.pk }}" disabled>
+                        🔒 {{ item.department.name }} — Non autorisé ({{ ev.status_label }})
+                      </option>
+                    {% endfor %}
+                  </optgroup>
+                  {% endif %}
+                </select>
+              </div>
+            </div>
+
+            <div class="row mb-3">
+              <div class="col-md-4 mb-2">
+                <label class="font-weight-bold small">Indice de classe</label>
+                <select name="classe_indice" id="classe-indice-select" class="form-control" style="width:100%;" {% if not ev.can_reenroll %}disabled{% endif %}>
+                  <option value="">-- Indice --</option>
+                  {% for idx in indices %}
+                    <option value="{{ idx }}" {% if ext.classe_indice == idx %}selected{% endif %}>{{ idx }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-4 mb-2">
+                <label class="font-weight-bold small">Statut Affectation</label>
+                <select name="statut_affecte" class="form-control" style="width:100%;" {% if not ev.can_reenroll %}disabled{% endif %}>
+                  <option value="Affecté" {% if ext.statut_affecte == 'Affecté' %}selected{% endif %}>Affecté</option>
+                  <option value="Non Affecté" {% if ext.statut_affecte != 'Affecté' %}selected{% endif %}>Non Affecté</option>
+                </select>
+              </div>
+              <div class="col-md-4 mb-2">
+                <label class="font-weight-bold small">Langue Vivante 2 (LV2)</label>
+                <select name="idlv2" class="form-control" style="width:100%;" {% if not ev.can_reenroll %}disabled{% endif %}>
+                  <option value="">Aucune</option>
+                  <option value="ESPAGNOL" {% if ext.lv2 == 'ESPAGNOL' %}selected{% endif %}>ESPAGNOL</option>
+                  <option value="ALLEMAND" {% if ext.lv2 == 'ALLEMAND' %}selected{% endif %}>ALLEMAND</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Actualisation facultative de l'état civil / contacts -->
+            <hr>
+            <h6 class="font-weight-bold text-muted small text-uppercase mb-3">
+              <i class="fas fa-address-card mr-1"></i> Vérification des coordonnées (facultatif)
+            </h6>
+            <div class="row mb-3">
+              <div class="col-md-6 mb-2">
+                <label class="small font-weight-bold">Nom</label>
+                <input type="text" name="nom" class="form-control" value="{{ nom_initial }}" {% if not ev.can_reenroll %}disabled{% endif %}>
+              </div>
+              <div class="col-md-6 mb-2">
+                <label class="small font-weight-bold">Prénoms</label>
+                <input type="text" name="prenoms" class="form-control" value="{{ prenoms_initial }}" {% if not ev.can_reenroll %}disabled{% endif %}>
+              </div>
+              <div class="col-md-6 mb-2">
+                <label class="small font-weight-bold">Contact Père / Tuteur</label>
+                <input type="text" name="contact_pere" class="form-control" value="{{ ext.contact_pere|default:student.guardian_mobile }}" {% if not ev.can_reenroll %}disabled{% endif %}>
+              </div>
+              <div class="col-md-6 mb-2">
+                <label class="small font-weight-bold">WhatsApp Correspondant</label>
+                <input type="text" name="whatsapp_correspondant" class="form-control" value="{{ ext.whatsapp_correspondant }}" {% if not ev.can_reenroll %}disabled{% endif %}>
+              </div>
+            </div>
+
+            <!-- Aperçu dynamique de la nouvelle inscription -->
+            <div class="p-3 rounded bg-light border mb-3" id="reenroll-preview-box">
+              <div class="small font-weight-bold text-uppercase text-primary mb-1">
+                <i class="fas fa-eye mr-1"></i> Aperçu de la nouvelle inscription
+              </div>
+              <div class="small text-dark">
+                <strong>{{ adm.name }}</strong> sera réinscrit(e) pour l'année <strong>{{ ev.active_session }}</strong>
+                en niveau <strong>{{ ev.authorized_level|default:"—" }}</strong>
+                (Classe : <strong id="preview-dept-name">—</strong> <strong id="preview-indice"></strong>)
+                avec le statut <strong>{{ ev.status_label }}</strong> (MGA {{ ev.mga|default:"—" }}/20).
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-end" style="gap:10px;">
+              <a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-light border">Annuler</a>
+              <button type="submit" class="btn btn-success font-weight-bold px-4"
+                      {% if not ev.can_reenroll %}disabled title="{{ ev.blocking_reason }}"{% endif %}>
+                <i class="fas fa-check-circle mr-1"></i> Valider la réinscription officielle
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Circuit distinct de demande de dérogation (uniquement si activé dans la config) -->
+      {% if promo_config and promo_config.allow_derogations and not ev.is_already_reenrolled %}
+      <div class="card shadow-sm border-warning mb-4" style="border-radius:14px;">
+        <div class="card-header bg-warning text-dark py-2">
+          <h6 class="mb-0 font-weight-bold">
+            <i class="fas fa-gavel mr-2"></i> Circuit de dérogation officielle (soumis à approbation)
+          </h6>
+        </div>
+        <div class="card-body">
+          <p class="small text-muted">
+            Une dérogation nécessite une justification, une référence de décision officielle et une validation par la direction.
+            Elle ne modifie jamais la MGA originale ({{ ev.mga|default:"—" }}/20).
+          </p>
+          <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="request_derogation">
+            <div class="row">
+              <div class="col-md-5 mb-2">
+                <label class="small font-weight-bold">Niveau demandé *</label>
+                <select name="derogation_level" class="form-control" required>
+                  {% for code, label in canonical_levels %}
+                    <option value="{{ code }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-7 mb-2">
+                <label class="small font-weight-bold">Référence décision officielle</label>
+                <input type="text" name="official_reference" class="form-control" placeholder="Ex : PV Conseil N° 2026-042">
+              </div>
+              <div class="col-12 mb-2">
+                <label class="small font-weight-bold">Motif détaillé *</label>
+                <textarea name="derogation_reason" rows="2" class="form-control" required placeholder="Justifiez la demande de dérogation..."></textarea>
+              </div>
+              <div class="col-md-8 mb-2">
+                <label class="small font-weight-bold">Pièce justificative (PDF / Image)</label>
+                <input type="file" name="supporting_document" class="form-control-file">
+              </div>
+              <div class="col-md-4 mb-2 d-flex align-items-end">
+                <button type="submit" class="btn btn-warning btn-block font-weight-bold">
+                  <i class="fas fa-paper-plane mr-1"></i> Soumettre
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Journal des tentatives récentes pour cet élève -->
+      {% if recent_audits %}
+      <div class="card shadow-sm border-0" style="border-radius:14px;">
+        <div class="card-header bg-white border-bottom py-2">
+          <h6 class="mb-0 font-weight-bold text-dark">
+            <i class="fas fa-shield-alt text-primary mr-2"></i> Traçabilité des tentatives de réinscription
+          </h6>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm small mb-0">
+            <thead class="bg-light">
+              <tr>
+                <th>Date</th>
+                <th>Passage</th>
+                <th>MGA</th>
+                <th>Résultat</th>
+                <th>Détail</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for a in recent_audits %}
+              <tr>
+                <td>{{ a.created|date:"d/m/Y H:i" }}</td>
+                <td>{{ a.previous_level }} &rarr; {{ a.requested_level|default:"—" }}</td>
+                <td>{{ a.mga_used|default:"—" }}</td>
+                <td>
+                  {% if a.outcome == 'approved' %}
+                    <span class="badge badge-success">Validée</span>
+                  {% elif a.outcome == 'refused' %}
+                    <span class="badge badge-danger">Refusée</span>
+                  {% else %}
+                    <span class="badge badge-warning text-dark">Bloquée</span>
+                  {% endif %}
+                </td>
+                <td class="text-muted">{{ a.refusal_reason|default:a.rule_applied|truncatechars:70 }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <script>
+  (function() {
+    var deptSel = document.getElementById('target-dept-select');
+    var idxSel = document.getElementById('classe-indice-select');
+    var pDept = document.getElementById('preview-dept-name');
+    var pIdx = document.getElementById('preview-indice');
+    function syncPreview() {
+      if (deptSel && pDept) {
+        var opt = deptSel.options[deptSel.selectedIndex];
+        pDept.textContent = opt ? opt.text.split('—')[0].trim() : '—';
+      }
+      if (idxSel && pIdx) {
+        pIdx.textContent = idxSel.value || '';
+      }
+    }
+    if (deptSel) deptSel.addEventListener('change', syncPreview);
+    if (idxSel) idxSel.addEventListener('change', syncPreview);
+    syncPreview();
+  })();
+  </script>
+  {% endif %}
+</div>
+{% endblock %}

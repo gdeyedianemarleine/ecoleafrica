@@ -60,8 +60,8 @@
 
 {% block onboarding_content %}
 <div class="onboarding-card">
-  <h2>Academic Structure</h2>
-  <p class="subtitle">Set up your {{ department_label|lower }}s and the current academic session.</p>
+  <h2>Structure académique</h2>
+  <p class="subtitle">Configurez vos {{ department_label|lower }}s et la session académique actuelle.</p>
 
   <form method="post">
     {% csrf_token %}
@@ -69,7 +69,7 @@
     {% if existing_departments %}
     <div style="margin-bottom: 20px;">
       <label style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);">
-        Current {{ department_label }}s
+        {{ department_label }}s actuels
       </label>
       <div>
         {% for dept in existing_departments %}
@@ -81,30 +81,30 @@
 
     <label style="font-weight: 600; margin-bottom: 12px; display: block;">
       <i class="fas fa-plus-circle" style="color: var(--primary); margin-right: 6px;"></i>
-      Add New {{ department_label }}s
+      Ajouter de nouveaux {{ department_label }}s
     </label>
     <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 12px;">
-      Leave blank if you don't need to add more departments right now.
+      Laissez vide si vous n'avez pas besoin d'ajouter d'autres départements pour le moment.
     </p>
 
     {{ dept_formset.management_form }}
     <div id="dept-forms">
       {% for dept_form in dept_formset %}
       <div class="dept-row dept-form-row">
-        <button type="button" class="remove-btn" onclick="this.parentElement.remove();" title="Remove">
+        <button type="button" class="remove-btn" onclick="this.parentElement.remove();" title="Retirer">
           <i class="fas fa-times"></i>
         </button>
         <div class="row">
           <div class="col-md-5">
             <div class="form-group mb-2">
-              <label class="mb-1">Name</label>
+              <label class="mb-1">Nom</label>
               {{ dept_form.name }}
               {{ dept_form.name.errors }}
             </div>
           </div>
           <div class="col-md-3">
             <div class="form-group mb-2">
-              <label class="mb-1">Short Name</label>
+              <label class="mb-1">Nom abrégé</label>
               {{ dept_form.short_name }}
               {{ dept_form.short_name.errors }}
             </div>
@@ -122,21 +122,21 @@
     </div>
 
     <button type="button" class="add-dept-btn" id="add-dept">
-      <i class="fas fa-plus" style="margin-right: 6px;"></i> Add Another Department
+      <i class="fas fa-plus" style="margin-right: 6px;"></i> Ajouter un autre département
     </button>
 
     <div class="section-divider">
       <label style="font-weight: 600; margin-bottom: 12px; display: block;">
         <i class="fas fa-calendar-alt" style="color: var(--primary); margin-right: 6px;"></i>
-        Academic Session
+        Session académique
       </label>
       <div class="row">
         <div class="col-md-6">
           <div class="form-group">
-            <label for="{{ session_form.year.id_for_label }}">Starting Year *</label>
+            <label for="{{ session_form.year.id_for_label }}">Année de début *</label>
             {{ session_form.year }}
             {{ session_form.year.errors }}
-            <small class="helptext">e.g. 2026 for the 2026-2027 session.</small>
+            <small class="helptext">par ex. 2026 pour la session 2026-2027.</small>
           </div>
         </div>
       </div>
@@ -144,10 +144,10 @@
 
     <div class="onboarding-actions">
       <a href="{% url 'institute:onboarding_step1' %}" class="btn-onboard btn-onboard-secondary">
-        <i class="fas fa-arrow-left"></i> Back
+        <i class="fas fa-arrow-left"></i> Retour
       </a>
       <button type="submit" class="btn-onboard btn-onboard-primary">
-        Continue <i class="fas fa-arrow-right"></i>
+        Continuer <i class="fas fa-arrow-right"></i>
       </button>
     </div>
   </form>

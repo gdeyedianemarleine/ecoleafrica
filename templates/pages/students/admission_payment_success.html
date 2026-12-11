@@ -6,8 +6,8 @@
         <div class="container">
             <div class="row mt-5">
                 <div class="col-12">
-                    <h2 class="text-light">Payment Successful</h2>
-                    <p class="text-light">Your admission fee has been received.</p>
+                    <h2 class="text-light">Paiement réussi</h2>
+                    <p class="text-light">Vos frais d'admission ont bien été reçus.</p>
                 </div>
             </div>
         </div>
@@ -22,22 +22,22 @@
                             <div class="mb-4">
                                 <span style="font-size: 4rem; color: #28a745;">&#10003;</span>
                             </div>
-                            <h4 class="card-title mb-3">Thank You, {{ registrant.name }}!</h4>
+                            <h4 class="card-title mb-3">Merci, {{ registrant.name }} !</h4>
                             <p class="text-muted">
-                                Your admission payment has been processed successfully.
-                                A confirmation email will be sent to <strong>{{ registrant.email }}</strong>.
+                                Votre paiement d'admission a été traité avec succès.
+                                Un e-mail de confirmation sera envoyé à <strong>{{ registrant.email }}</strong>.
                             </p>
 
                             {% if registrant.choosen_department %}
                             <p class="text-muted">
-                                Department: <strong>{{ registrant.choosen_department }}</strong>
+                                Département : <strong>{{ registrant.choosen_department }}</strong>
                             </p>
                             {% endif %}
 
                             <hr>
 
                             <a href="{% url 'pages:landing' %}" class="btn btn-primary btn-lg">
-                                Back to Home
+                                Retour à l'accueil
                             </a>
                         </div>
                     </div>

@@ -8,18 +8,18 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Subject groups</li>
+    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Groupes de matières</li>
   </ol>
 </nav>
 
-<h4>Subject groups</h4>
-<p class="text-muted mb-3">Subject groups define which subjects are used for result entry per {{ department_label|lower }} and {{ semester_label|lower }}. Create a group for each {{ department_label|lower }}–{{ semester_label|lower }} combination.</p>
+<h4>Groupes de matières</h4>
+<p class="text-muted mb-3">Les groupes de matières définissent quelles matières sont utilisées pour la saisie des résultats par {{ department_label|lower }} et {{ semester_label|lower }}. Créez un groupe pour chaque combinaison {{ department_label|lower }}–{{ semester_label|lower }}.</p>
 
 <div class="row">
   <div class="col-12">
     <div class="d-flex justify-content-end mb-3">
-      <a href="{% url 'result:create_subject_group' %}" class="btn btn-primary">Create subject group</a>
+      <a href="{% url 'result:create_subject_group' %}" class="btn btn-primary">Créer un groupe de matières</a>
     </div>
     <div class="table-responsive">
       <table class="table table-bordered table-hover" id="subjectGroupDataTable">
@@ -27,7 +27,7 @@
           <tr>
             <th scope="col">{{ department_label }}</th>
             <th scope="col">{{ semester_label }}</th>
-            <th scope="col">Subjects</th>
+            <th scope="col">Matières</th>
           </tr>
         </thead>
         <tbody>
@@ -44,9 +44,9 @@
           {% empty %}
           <tr>
             <td colspan="3" class="text-center text-muted py-5">
-              <p class="mb-2">No subject groups yet.</p>
-              <p class="small">Create subject groups to define which subjects apply for result entry per {{ department_label|lower }} and {{ semester_label|lower }}.</p>
-              <a href="{% url 'result:create_subject_group' %}" class="btn btn-primary mt-2">Create subject group</a>
+              <p class="mb-2">Aucun groupe de matières pour l'instant.</p>
+              <p class="small">Créez des groupes de matières pour définir quelles matières s'appliquent pour la saisie des résultats par {{ department_label|lower }} et {{ semester_label|lower }}.</p>
+              <a href="{% url 'result:create_subject_group' %}" class="btn btn-primary mt-2">Créer un groupe de matières</a>
             </td>
           </tr>
           {% endfor %}

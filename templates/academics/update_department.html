@@ -4,19 +4,19 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Update Department</li>
+    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Modifier le département</li>
   </ol>
 </nav>
 
-<h4>Update Department</h4>
+<h4>Modifier le département</h4>
 <hr>
 <div class="card">
   <div class="card-body">
     <form action="." method="post" enctype="multipart/form-data">
         {% csrf_token %}
         {{ form|crispy }}
-        <input type="submit" value="Update" class="btn btn-primary">
+        <input type="submit" value="Modifier" class="btn btn-primary">
     </form>
   </div>
 </div>

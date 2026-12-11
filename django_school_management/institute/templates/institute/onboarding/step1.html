@@ -2,21 +2,21 @@
 
 {% block onboarding_content %}
 <div class="onboarding-card">
-  <h2>Institute Profile</h2>
-  <p class="subtitle">Tell us about your institution. You can update these details later from settings.</p>
+  <h2>Profil de l'institut</h2>
+  <p class="subtitle">Parlez-nous de votre établissement. Vous pourrez modifier ces informations plus tard dans les paramètres.</p>
 
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
 
     <div class="form-group">
-      <label for="{{ form.institute_type.id_for_label }}">Type of institution *</label>
+      <label for="{{ form.institute_type.id_for_label }}">Type d'établissement *</label>
       {{ form.institute_type }}
       {{ form.institute_type.errors }}
-      <small class="helptext">Choose School, Madrasah, or Polytechnic. This affects terminology (e.g. Group vs Department) and admission flow.</small>
+      <small class="helptext">Choisissez École, Madrasah ou Polytechnique. Cela influe sur la terminologie (par ex. Groupe ou Département) et sur le processus d'admission.</small>
     </div>
 
     <div class="form-group">
-      <label for="{{ form.name.id_for_label }}">Institute Name *</label>
+      <label for="{{ form.name.id_for_label }}">Nom de l'institut *</label>
       {{ form.name }}
       {{ form.name.errors }}
     </div>
@@ -24,15 +24,15 @@
     <div class="row">
       <div class="col-md-6">
         <div class="form-group">
-          <label for="{{ form.country.id_for_label }}">Country</label>
+          <label for="{{ form.country.id_for_label }}">Pays</label>
           {{ form.country }}
           {{ form.country.errors }}
-          <small class="helptext">Sets the default city/district list for student forms.</small>
+          <small class="helptext">Définit la liste par défaut des villes/districts dans les formulaires étudiants.</small>
         </div>
       </div>
       <div class="col-md-6">
         <div class="form-group">
-          <label for="{{ form.date_of_estashment.id_for_label }}">Date of Establishment</label>
+          <label for="{{ form.date_of_estashment.id_for_label }}">Date de création</label>
           {{ form.date_of_estashment }}
           {{ form.date_of_estashment.errors }}
         </div>
@@ -40,10 +40,10 @@
     </div>
 
     <div class="form-group">
-      <label for="{{ form.logo.id_for_label }}">Institute Logo *</label>
+      <label for="{{ form.logo.id_for_label }}">Logo de l'institut *</label>
       {% if form.instance.logo %}
         <div style="margin-bottom: 8px;">
-          <img src="{{ form.instance.logo.url }}" alt="Current logo"
+          <img src="{{ form.instance.logo.url }}" alt="Logo actuel"
                style="max-height: 60px; border-radius: 8px; border: 1px solid var(--border);">
         </div>
       {% endif %}
@@ -52,7 +52,7 @@
     </div>
 
     <div class="form-group">
-      <label for="{{ form.motto.id_for_label }}">Motto</label>
+      <label for="{{ form.motto.id_for_label }}">Devise</label>
       {{ form.motto }}
       {{ form.motto.errors }}
     </div>
@@ -66,7 +66,7 @@
     <div class="onboarding-actions">
       <span></span>
       <button type="submit" class="btn-onboard btn-onboard-primary">
-        Continue <i class="fas fa-arrow-right"></i>
+        Continuer <i class="fas fa-arrow-right"></i>
       </button>
     </div>
   </form>

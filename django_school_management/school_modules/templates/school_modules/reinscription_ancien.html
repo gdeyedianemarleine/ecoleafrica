@@ -1,0 +1,380 @@
+{% extends 'dashboard.html' %}
+{% block title %}Réinscription d'un ancien élève | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    {% for message in messages %}
+      <div class="rounded-xl px-4 py-3 text-sm font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+
+  <!-- En-tête -->
+  <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-2">
+        <i class="fas fa-user-check"></i> Réinscription — Étape {{ step }}/2
+      </span>
+      <h2 class="text-2xl font-black text-white mb-1">Réinscription d'un ancien élève</h2>
+      <p class="text-blue-100 text-sm mb-0">
+        {% if step == 1 %}
+          Recherchez un élève inscrit l'année scolaire précédente par IDEE, matricule ou nom afin de pré-remplir sa fiche.
+        {% else %}
+          Complétez et validez les informations pré-remplies de l'élève pour la nouvelle année scolaire.
+        {% endif %}
+      </p>
+    </div>
+    <div class="flex gap-2">
+      {% if step == 2 %}
+        <a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-sm bg-white/15 text-white border border-white/20 rounded-xl px-3 py-2 no-underline">&larr; Changer d'élève</a>
+      {% endif %}
+      <a href="{% url 'school_modules:inscription_hub' %}" class="btn btn-sm bg-white text-blue-900 font-bold rounded-xl px-3 py-2 no-underline">&larr; Menu Inscription</a>
+    </div>
+  </div>
+
+  {% if step == 1 %}
+  <!-- ÉTAPE 1/2 : Recherche de l'ancien élève -->
+  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+    <form method="GET" class="ecole-form flex flex-wrap gap-3 mb-5">
+      <div class="flex-1" style="min-width:260px;">
+        <input type="text" name="q" value="{{ query }}" placeholder="Rechercher par IDEE, Matricule ou Nom & Prénoms..." />
+      </div>
+      <button type="submit" class="btn btn-primary px-5"><i class="fas fa-search mr-1.5"></i> Rechercher</button>
+    </form>
+
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead>
+          <tr>
+            <th>IDEE</th>
+            <th>Matricule</th>
+            <th>Nom & Prénoms</th>
+            <th>Classe antérieure</th>
+            <th>Année scolaire</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for st in students %}
+            <tr>
+              <td class="font-mono font-bold text-blue-800">{{ st.temporary_id|default:st.pk }}</td>
+              <td class="font-mono">{{ st.registration_number|default:"—" }}</td>
+              <td class="font-bold text-slate-900">{{ st.admission_student.name }}</td>
+              <td>{{ st.extended_profile.niveau_label|default:st.admission_student.choosen_department.name|default:"—" }}</td>
+              <td><span class="badge badge-light">{{ st.ac_session|default:"—" }}</span></td>
+              <td class="text-right">
+                <a href="{% url 'school_modules:reinscription_ancien_detail' st.pk %}" class="btn btn-sm btn-primary">
+                  <i class="fas fa-redo mr-1"></i> Réinscrire (Étape 2/2)
+                </a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="text-center text-slate-500 py-8">Aucun ancien élève trouvé.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% else %}
+  <!-- ÉTAPE 2/2 : Formulaire complet pré-rempli (resul_reinscription.php) -->
+  <div class="rounded-xl px-4 py-3 text-sm bg-amber-50 text-amber-900 border border-amber-200 flex items-center gap-2">
+    <i class="fas fa-info-circle text-amber-600"></i>
+    <span><strong>Important :</strong> Les informations affichées sur l'élève proviennent de son dossier précédent et sont à vérifier / compléter pour la nouvelle année scolaire.</span>
+  </div>
+
+  <form method="POST" id="reinscriptionForm" class="ecole-form space-y-6">
+    {% csrf_token %}
+
+    <!-- SECTION 1 : ÉTAT CIVIL DE L'ÉLÈVE -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
+        <h3 class="font-bold text-lg text-slate-900 m-0"><i class="fas fa-id-card text-blue-600 mr-2"></i>1. État civil de l'élève</h3>
+        <span class="px-3 py-1 rounded-lg bg-blue-50 border border-blue-200 font-mono font-black text-blue-900 text-base">
+          IDEE : {{ student.temporary_id|default:student.pk }}
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label>Matricule</label>
+          <input type="text" name="matricule" maxlength="20" value="{{ student.registration_number|default:'' }}" style="text-transform:uppercase;" placeholder="Ex: 15046840E" />
+        </div>
+        <div>
+          <label>Nom <span class="text-red-500">*</span></label>
+          <input type="text" name="nom" required value="{{ nom_initial }}" style="text-transform:uppercase;" />
+        </div>
+        <div>
+          <label>Prénoms <span class="text-red-500">*</span></label>
+          <input type="text" name="prenoms" required value="{{ prenoms_initial }}" style="text-transform:uppercase;" />
+        </div>
+
+        <div>
+          <label>Date de naissance (JJ / MM / AAAA) <span class="text-red-500">*</span></label>
+          <div class="grid grid-cols-3 gap-2">
+            <input type="text" name="jour" maxlength="2" placeholder="JJ" value="{% if dob %}{{ dob|date:'d' }}{% endif %}" required />
+            <input type="text" name="mois" maxlength="2" placeholder="MM" value="{% if dob %}{{ dob|date:'m' }}{% endif %}" required />
+            <input type="text" name="annee" maxlength="4" placeholder="AAAA" value="{% if dob %}{{ dob|date:'Y' }}{% endif %}" required />
+          </div>
+        </div>
+        <div>
+          <label>Lieu de naissance <span class="text-red-500">*</span></label>
+          <input type="text" name="lieunaiss" required value="{{ ext.lieu_naissance|default:'' }}" style="text-transform:uppercase;" />
+        </div>
+        <div>
+          <label>Sexe <span class="text-red-500">*</span></label>
+          <select name="idsexe" required>
+            <option value="">— Choisir —</option>
+            <option value="M" {% if adm.gender == 'male' or adm.gender == 'M' %}selected{% endif %}>MASCULIN</option>
+            <option value="F" {% if adm.gender == 'female' or adm.gender == 'F' %}selected{% endif %}>FÉMININ</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Nationalité <span class="text-red-500">*</span></label>
+          <select name="idnationalite" required>
+            {% for nat in nationalites %}
+              <option value="{{ nat }}" {% if ext.nationalite == nat %}selected{% endif %}>{{ nat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Commune de résidence <span class="text-red-500">*</span></label>
+          <select name="idcommune" required>
+            <option value="">— Choisir —</option>
+            {% for c in communes %}
+              <option value="{{ c }}" {% if ext.commune == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Quartier de résidence <span class="text-red-500">*</span></label>
+          <input type="text" name="idquartier" list="quartiersList" value="{{ ext.quartier|default:'' }}" style="text-transform:uppercase;" required placeholder="Saisir ou choisir un quartier" />
+          <datalist id="quartiersList">
+            {% for q in quartiers %}<option value="{{ q.nom }}">{{ q.commune }}</option>{% endfor %}
+          </datalist>
+        </div>
+
+        <div>
+          <label>Maladie chronique</label>
+          <input type="text" name="maladie" value="{{ ext.maladie_chronique|default:'NEANT' }}" style="text-transform:uppercase;" />
+        </div>
+        <div>
+          <label>Handicap ?</label>
+          <select name="idhandicap">
+            <option value="NON" {% if ext.handicap == 'NON' or not ext.handicap %}selected{% endif %}>NON</option>
+            <option value="HANDICAP PHYSIQUE" {% if ext.handicap == 'HANDICAP PHYSIQUE' %}selected{% endif %}>HANDICAP PHYSIQUE</option>
+            <option value="MALENTENDANT" {% if ext.handicap == 'MALENTENDANT' %}selected{% endif %}>MALENTENDANT</option>
+            <option value="MALVOYANT" {% if ext.handicap == 'MALVOYANT' %}selected{% endif %}>MALVOYANT</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION 2 : SCOLARITÉ -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+      <h3 class="font-bold text-lg text-slate-900 pb-3 mb-4 border-b border-slate-100">
+        <i class="fas fa-graduation-cap text-blue-600 mr-2"></i>2. Scolarité &amp; Affectation de la nouvelle année
+      </h3>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="md:col-span-2">
+          <label>Établissement antérieur <span class="text-red-500">*</span></label>
+          <input type="text" name="etab_passe" required value="{{ ext.etablissement_anterieur|default:request_institute.name|default:'' }}" style="text-transform:uppercase;" />
+        </div>
+        <div>
+          <label>Nouvelle année scolaire <span class="text-red-500">*</span></label>
+          <select name="ac_session" required>
+            {% for sess in sessions %}
+              <option value="{{ sess.pk }}" {% if student.ac_session_id == sess.pk %}selected{% endif %}>{{ sess }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label>Classe antérieure</label>
+          <input type="text" name="libelleniveau2" readonly value="{{ ext.niveau_label|default:adm.choosen_department.name|default:'' }}" style="background:#F1F5F9;font-weight:700;" />
+        </div>
+        <div>
+          <label>Moyenne annuelle passée</label>
+          <input type="text" name="moy_passee" value="{{ ext.moyenne_passee|default:'' }}" placeholder="Ex: 11.50" />
+        </div>
+        <div>
+          <label>Statut de l'élève <span class="text-red-500">*</span></label>
+          <select name="libellestatut_affecte" required>
+            <option value="Non Affecté" {% if ext.statut_affecte == 'Non Affecté' %}selected{% endif %}>Non Affecté</option>
+            <option value="Affecté" {% if ext.statut_affecte == 'Affecté' %}selected{% endif %}>Affecté</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Niveau actuel <span class="text-red-500">*</span></label>
+          <select name="libelleniveau" id="libelleniveau" onchange="languevivante(this)" required>
+            <option value="">— Choisir —</option>
+            {% for n in niveaux %}
+              <option value="{{ n }}" {% if ext.niveau_label == n %}selected{% endif %}>{{ n }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Indice (Classe)</label>
+          <select name="libelleindice">
+            <option value="">— Choisir —</option>
+            {% for ind in indices %}
+              <option value="{{ ind }}" {% if ext.classe_indice == ind %}selected{% endif %}>{{ ind }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Série (Si Terminale)</label>
+          <select name="serie_exam" id="serie_exam">
+            <option value="">— Aucune —</option>
+            {% for s in series %}
+              <option value="{{ s }}">{{ s }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label>Langue Vivante 2 (LV2)</label>
+          <select name="idlv2" id="idlv2">
+            <option value="">— Aucune —</option>
+            <option value="Allemand" {% if ext.lv2 == 'Allemand' %}selected{% endif %}>Allemand</option>
+            <option value="Espagnol" {% if ext.lv2 == 'Espagnol' %}selected{% endif %}>Espagnol</option>
+            <option value="Anglais" {% if ext.lv2 == 'Anglais' %}selected{% endif %}>Anglais</option>
+            <option value="Latin" {% if ext.lv2 == 'Latin' %}selected{% endif %}>Latin</option>
+          </select>
+        </div>
+        <div>
+          <label>Régime / Boursier ? <span class="text-red-500">*</span></label>
+          <select name="regime" required>
+            <option value="Non Boursier" {% if ext.regime_bourse == 'Non Boursier' %}selected{% endif %}>Non Boursier</option>
+            <option value="Demi-Boursier" {% if ext.regime_bourse == 'Demi-Boursier' %}selected{% endif %}>Demi-Boursier</option>
+            <option value="Boursier" {% if ext.regime_bourse == 'Boursier' %}selected{% endif %}>Boursier</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION 3 : CORRESPONDANCE (PÈRE / MÈRE / TUTEUR / WHATSAPP) -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+      <h3 class="font-bold text-lg text-slate-900 pb-3 mb-4 border-b border-slate-100">
+        <i class="fas fa-users text-blue-600 mr-2"></i>3. Correspondance &amp; Parents
+      </h3>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
+        <div>
+          <label>L'élève est-il orphelin ? <span class="text-red-500">*</span></label>
+          <select name="idorphelin" id="idorphelin" onchange="fonctOrphelin(this)" required>
+            <option value="NON" {% if ext.statut_orphelin == 'NON' or not ext.statut_orphelin %}selected{% endif %}>NON</option>
+            <option value="OUI, DU PERE" {% if ext.statut_orphelin == 'OUI, DU PERE' %}selected{% endif %}>OUI, DU PÈRE</option>
+            <option value="OUI, DE LA MERE" {% if ext.statut_orphelin == 'OUI, DE LA MERE' %}selected{% endif %}>OUI, DE LA MÈRE</option>
+            <option value="OUI, DES DEUX PARENTS" {% if ext.statut_orphelin == 'OUI, DES DEUX PARENTS' %}selected{% endif %}>OUI, DES DEUX PARENTS</option>
+          </select>
+        </div>
+        <div>
+          <label>Qui est le correspondant ? <span class="text-red-500">*</span></label>
+          <select name="idtypeparent" id="idtypeparent" onchange="toggleCorrespondant(this)" required>
+            <option value="PERE" {% if ext.correspondant_type == 'PERE' %}selected{% endif %}>PÈRE</option>
+            <option value="MERE" {% if ext.correspondant_type == 'MERE' %}selected{% endif %}>MÈRE</option>
+            <option value="TUTEUR" {% if ext.correspondant_type == 'TUTEUR' %}selected{% endif %}>TUTEUR</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-emerald-700"><i class="fab fa-whatsapp"></i> N° WhatsApp du correspondant (+225) <span class="text-red-500">*</span></label>
+          <input type="text" name="telephonewh" maxlength="14" value="{{ ext.whatsapp_correspondant|default:'' }}" placeholder="Ex: 0700000000" required />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Père -->
+        <div class="p-4 rounded-xl bg-blue-50/50 border border-blue-100 space-y-3">
+          <div class="font-bold text-blue-900 text-sm uppercase">Le Père</div>
+          <div><label>Nom du père</label><input type="text" name="nom_pere" id="nom_pere" value="{{ adm.fathers_name|default:'' }}" style="text-transform:uppercase;" /></div>
+          <div><label>Profession</label><input type="text" name="profession_pere" id="profession_pere" value="{{ ext.profession_pere|default:'' }}" style="text-transform:uppercase;" /></div>
+          <div><label>Lieu de service</label><input type="text" name="lieuservice_pere" id="lieuservice_pere" value="{{ ext.lieu_service_pere|default:'' }}" style="text-transform:uppercase;" /></div>
+          <div><label>Contact</label><input type="text" name="contact_pere" id="contact_pere" maxlength="10" value="{{ ext.contact_pere|default:'' }}" /></div>
+        </div>
+
+        <!-- Mère -->
+        <div class="p-4 rounded-xl bg-purple-50/50 border border-purple-100 space-y-3">
+          <div class="font-bold text-purple-900 text-sm uppercase">La Mère</div>
+          <div><label>Nom de la mère</label><input type="text" name="nom_mere" id="nom_mere" value="{{ adm.mothers_name|default:'' }}" style="text-transform:uppercase;" /></div>
+          <div><label>Profession</label><input type="text" name="profession_mere" id="profession_mere" value="{{ ext.profession_mere|default:'' }}" style="text-transform:uppercase;" /></div>
+          <div><label>Lieu de service</label><input type="text" name="lieuservice_mere" id="lieuservice_mere" value="{{ ext.lieu_service_mere|default:'' }}" style="text-transform:uppercase;" /></div>
+          <div><label>Contact</label><input type="text" name="contact_mere" id="contact_mere" maxlength="10" value="{{ ext.contact_mere|default:'' }}" /></div>
+        </div>
+
+        <!-- Tuteur -->
+        <div class="p-4 rounded-xl bg-amber-50/50 border border-amber-100 space-y-3">
+          <div class="font-bold text-amber-900 text-sm uppercase">Le Tuteur</div>
+          <div><label>Nom du tuteur</label><input type="text" name="nom_tuteur" id="nom_tuteur" value="{{ ext.nom_tuteur|default:'NEANT' }}" style="text-transform:uppercase;" /></div>
+          <div><label>Profession</label><input type="text" name="profession_tuteur" id="profession_tuteur" value="{{ ext.profession_tuteur|default:'' }}" style="text-transform:uppercase;" /></div>
+          <div><label>Lieu de service</label><input type="text" name="lieuservice_tuteur" id="lieuservice_tuteur" value="{{ ext.lieu_service_tuteur|default:'' }}" style="text-transform:uppercase;" /></div>
+          <div><label>Contact</label><input type="text" name="contact_tuteur" id="contact_tuteur" maxlength="10" value="{{ ext.contact_tuteur|default:'' }}" /></div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-100">
+        <button type="reset" class="btn btn-outline-secondary px-4">Effacer</button>
+        <button type="submit" id="submitReinsBtn" class="btn btn-primary px-6">
+          <i class="fas fa-check-circle mr-1.5"></i> Valider la réinscription
+        </button>
+      </div>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+  function setDisabled(ids, disabled) {
+    ids.forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) el.disabled = disabled;
+    });
+  }
+
+  function fonctOrphelin(sel) {
+    const val = sel.value;
+    const pereIds = ['nom_pere', 'profession_pere', 'lieuservice_pere', 'contact_pere'];
+    const mereIds = ['nom_mere', 'profession_mere', 'lieuservice_mere', 'contact_mere'];
+    setDisabled(pereIds, val === 'OUI, DU PERE' || val === 'OUI, DES DEUX PARENTS');
+    setDisabled(mereIds, val === 'OUI, DE LA MERE' || val === 'OUI, DES DEUX PARENTS');
+  }
+
+  function toggleCorrespondant(sel) {
+    const tuteurIds = ['nom_tuteur', 'profession_tuteur', 'lieuservice_tuteur', 'contact_tuteur'];
+    setDisabled(tuteurIds, sel.value !== 'TUTEUR');
+  }
+
+  function languevivante(sel) {
+    const lvl = sel.value;
+    const lv2EnabledLevels = ['4ème', '3ème', '2nde A', '2nde C', '2nde AB', '1ère A', '1ère B', 'Tle A', 'Tle B'];
+    const serieEnabledLevels = ['Tle A', 'Tle B', 'Tle C', 'Tle D'];
+    const lv2El = document.getElementById('idlv2');
+    const serieEl = document.getElementById('serie_exam');
+    if (lv2El) lv2El.disabled = !lv2EnabledLevels.includes(lvl);
+    if (serieEl) serieEl.disabled = !serieEnabledLevels.includes(lvl);
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const orph = document.getElementById('idorphelin');
+    const corr = document.getElementById('idtypeparent');
+    const niv = document.getElementById('libelleniveau');
+    if (orph) fonctOrphelin(orph);
+    if (corr) toggleCorrespondant(corr);
+    if (niv) languevivante(niv);
+
+    const form = document.getElementById('reinscriptionForm');
+    const btn = document.getElementById('submitReinsBtn');
+    if (form && btn) {
+      form.addEventListener('submit', function () {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1.5"></i> Veuillez patienter...';
+      });
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,109 @@
+{% extends 'dashboard.html' %}
+{% block title %}Privilèges &amp; Droits des Utilisateurs | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+          <i class="fas fa-user-shield"></i> Audit des Habilitations (voir_droits_privileges)
+        </span>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+          Privilèges &amp; Droits Attribués aux Utilisateurs
+        </h2>
+        <p class="text-blue-100/90 text-sm mb-0">
+          Vue consolidée des modules autorisés, des actions (Saisie, Modif, Suppression, Impression, Export) et des archives par agent.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2 shrink-0">
+        <a href="{% url 'school_modules:user_access' %}" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-xs no-underline shadow-sm">
+          <i class="fas fa-sliders-h mr-1.5"></i>Gérer les droits d'accès
+        </a>
+        <button type="button" onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs cursor-pointer border-0">
+          <i class="fas fa-print mr-1.5"></i>Imprimer la matrice
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+    <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <h3 class="font-display font-bold text-ecole-navy text-base mb-0">
+        Matrice des privilèges ({{ rows|length }} compte(s))
+      </h3>
+      <input type="search" data-table-filter="#privilegesMatrixTable" placeholder="Filtrer par login, rôle ou module..." class="form-control form-control-sm" style="max-width:260px;">
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover mb-0" id="privilegesMatrixTable">
+        <thead class="bg-slate-50">
+          <tr>
+            <th>Login / Agent</th>
+            <th>Type &amp; Statut</th>
+            <th>Modules autorisés (sur 16)</th>
+            <th>Actions</th>
+            <th>Archives</th>
+            <th class="text-right">Modifier</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td class="align-middle">
+                <div class="font-bold text-ecole-navy">{{ row.user.username }}</div>
+                <div class="text-xs text-slate-500">{{ row.user.get_full_name|default:row.user.email }}</div>
+              </td>
+              <td class="align-middle">
+                <div class="text-xs font-bold text-blue-800">
+                  {% if row.user.is_superuser %}Super Administrateur{% elif row.perm %}{{ row.perm.get_user_type_display }}{% else %}{{ row.user.get_requested_role_display|default:"Utilisateur" }}{% endif %}
+                </div>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold mt-1 {% if row.user.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+                  {% if row.user.is_active %}Actif{% else %}Révoqué{% endif %}
+                </span>
+              </td>
+              <td class="align-middle">
+                {% if row.is_full_access %}
+                  <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">
+                    <i class="fas fa-crown mr-1"></i>Accès complet (16/16 modules)
+                  </span>
+                {% elif row.allowed_names %}
+                  <div class="flex flex-wrap gap-1">
+                    {% for m in row.allowed_names %}
+                      <span class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[11px] font-bold border border-blue-100">{{ m }}</span>
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <span class="text-xs text-slate-400 italic">Aucun module attribué</span>
+                {% endif %}
+              </td>
+              <td class="align-middle text-xs">
+                {% if row.user.is_superuser %}
+                  <span class="font-bold text-emerald-700">Tous droits (CRUD + Export)</span>
+                {% elif row.perm %}
+                  <div class="flex flex-wrap gap-1">
+                    {% if row.perm.can_create %}<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">Saisie</span>{% endif %}
+                    {% if row.perm.can_edit %}<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-bold">Modif.</span>{% endif %}
+                    {% if row.perm.can_delete %}<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-bold">Suppr.</span>{% endif %}
+                    {% if row.perm.can_print %}<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold">Impr.</span>{% endif %}
+                    {% if row.perm.can_export %}<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold">Excel</span>{% endif %}
+                  </div>
+                {% else %}—{% endif %}
+              </td>
+              <td class="align-middle text-xs font-mono">
+                {% if row.perm and row.perm.archive_sessions %}
+                  {{ row.perm.archive_sessions|join:", " }}
+                {% else %}—{% endif %}
+              </td>
+              <td class="text-right align-middle">
+                <a href="{% url 'school_modules:user_access' %}?edit_user={{ row.user.pk }}#privileges-panel" class="btn btn-outline-primary btn-sm">
+                  <i class="fas fa-edit mr-1"></i>Configurer
+                </a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

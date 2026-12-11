@@ -1,0 +1,334 @@
+{% extends 'dashboard.html' %}
+{% block title %}Espace du Personnel | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border
+          {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200
+          {% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200
+          {% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Bannière institutionnelle -->
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+          <i class="fas fa-id-badge"></i> Portail interne
+        </span>
+        <h2 class="font-display text-2xl font-extrabold text-white mb-1">
+          <i class="fas fa-user-tie text-amber-300 mr-2"></i>Espace du Personnel
+        </h2>
+        <p class="text-blue-100/90 text-sm mb-0">
+          Espaces réservés aux personnels enseignants (secondaire &amp; primaire) et administratifs.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 shrink-0">
+        <div class="px-4 py-2 rounded-xl bg-white/15 border border-white/20 text-white text-xs font-semibold">
+          <span class="text-blue-100">Effectif enseignants :</span>
+          <strong class="text-amber-300 text-sm ml-1">{{ teachers_count|default:0 }}</strong>
+        </div>
+        <a href="{% url 'school_modules:profs_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-ecole-navy hover:bg-blue-50 font-bold text-xs sm:text-sm no-underline shadow-soft transition">
+          <i class="fas fa-chalkboard-teacher" style="color:#1D63ED;"></i> Gestion des profs
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cartes KPI pastel -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Enseignants</div>
+          <div class="stat-value font-display">{{ teachers_count|default:0 }}</div>
+        </div>
+        <div class="stat-icon blue"><i class="fas fa-chalkboard-teacher"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-users mr-1" style="color:#1D63ED;"></i> Corps professoral</div>
+    </div>
+
+    <div class="stat-card kpi-purple">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Affect. Secondaire</div>
+          <div class="stat-value font-display">{{ secondary_assignments|length }}</div>
+        </div>
+        <div class="stat-icon" style="background:rgba(124,58,237,0.12);color:#7C3AED;"><i class="fas fa-graduation-cap"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-book mr-1" style="color:#7C3AED;"></i> Matières attribuées</div>
+    </div>
+
+    <div class="stat-card kpi-green">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Affect. Primaire</div>
+          <div class="stat-value font-display">{{ primary_assignments|length }}</div>
+        </div>
+        <div class="stat-icon green"><i class="fas fa-book-reader"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-school mr-1" style="color:#059669;"></i> Encadrement primaire</div>
+    </div>
+
+    <div class="stat-card kpi-amber">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Administratifs</div>
+          <div class="stat-value font-display">{{ admin_users|length }}</div>
+        </div>
+        <div class="stat-icon warning"><i class="fas fa-building"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-user-shield mr-1" style="color:#D97706;"></i> Membres enregistrés</div>
+    </div>
+  </div>
+
+  <!-- Les 3 espaces : Secondaire, Primaire, Administratif -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+    <!-- 1. Secondaire -->
+    <div class="acl-card accent-blue">
+      <div class="acl-card-body flex flex-col">
+        <div class="flex items-start justify-between gap-3 mb-3">
+          <div class="acl-card-icon" style="background:#EFF6FF;color:#1D63ED;">
+            <i class="fas fa-chalkboard-teacher"></i>
+          </div>
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold" style="background:#EFF6FF;color:#1D63ED;">
+            {{ secondary_assignments|length }} affectation(s)
+          </span>
+        </div>
+        <h3 class="font-display font-bold text-ecole-navy text-lg mb-1">Personnel Enseignant Secondaire</h3>
+        <p class="text-xs text-slate-500 mb-4">Saisie des notes trimestrielles, moyennes de classe et suivi pédagogique du secondaire général.</p>
+
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 flex-1">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Affectations récentes</div>
+          {% if secondary_assignments %}
+            <ul class="list-none p-0 m-0 space-y-1.5 text-xs">
+              {% for item in secondary_assignments|slice:":4" %}
+                <li class="flex items-center justify-between gap-2 text-slate-700">
+                  <span class="font-semibold truncate"><i class="fas fa-user mr-1.5" style="color:#1D63ED;"></i>{{ item.teacher.name }}</span>
+                  <span class="text-slate-500 shrink-0">{{ item.subject.name }}</span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="text-xs text-slate-400 italic mb-0">Aucune affectation secondaire active.</p>
+          {% endif %}
+        </div>
+      </div>
+      <div class="acl-card-footer">
+        <a href="{% url 'school_modules:notes_hub' %}" class="btn btn-primary btn-sm w-full">
+          <i class="fas fa-pen-to-square mr-1.5"></i>Accéder à la saisie des notes
+        </a>
+      </div>
+    </div>
+
+    <!-- 2. Primaire -->
+    <div class="acl-card accent-green">
+      <div class="acl-card-body flex flex-col">
+        <div class="flex items-start justify-between gap-3 mb-3">
+          <div class="acl-card-icon" style="background:#ECFDF5;color:#059669;">
+            <i class="fas fa-book-reader"></i>
+          </div>
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold" style="background:#ECFDF5;color:#059669;">
+            {{ primary_assignments|length }} affectation(s)
+          </span>
+        </div>
+        <h3 class="font-display font-bold text-ecole-navy text-lg mb-1">Personnel Enseignant Primaire</h3>
+        <p class="text-xs text-slate-500 mb-4">Encadrement des classes du primaire, suivi quotidien de la conduite et des absences élèves.</p>
+
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 flex-1">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Affectations récentes</div>
+          {% if primary_assignments %}
+            <ul class="list-none p-0 m-0 space-y-1.5 text-xs">
+              {% for item in primary_assignments|slice:":4" %}
+                <li class="flex items-center justify-between gap-2 text-slate-700">
+                  <span class="font-semibold truncate"><i class="fas fa-user mr-1.5" style="color:#059669;"></i>{{ item.teacher.name }}</span>
+                  <span class="text-slate-500 shrink-0">{{ item.subject.name }}</span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="text-xs text-slate-400 italic mb-0">Aucune affectation primaire active.</p>
+          {% endif %}
+        </div>
+      </div>
+      <div class="acl-card-footer">
+        <a href="{% url 'school_modules:conduite_absences' %}" class="btn btn-success btn-sm w-full">
+          <i class="fas fa-clipboard-check mr-1.5"></i>Suivi conduite &amp; absences
+        </a>
+      </div>
+    </div>
+
+    <!-- 3. Administratif -->
+    <div class="acl-card accent-gold">
+      <div class="acl-card-body flex flex-col">
+        <div class="flex items-start justify-between gap-3 mb-3">
+          <div class="acl-card-icon" style="background:#FFFBEB;color:#D97706;">
+            <i class="fas fa-building"></i>
+          </div>
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold" style="background:#FEF3C7;color:#D97706;">
+            {{ admin_users|length }} membre(s)
+          </span>
+        </div>
+        <h3 class="font-display font-bold text-ecole-navy text-lg mb-1">Personnel Administratif</h3>
+        <p class="text-xs text-slate-500 mb-4">Gestion administrative, contrôle de présence et pointage quotidien des arrivées et sorties.</p>
+
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 flex-1">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Membres enregistrés</div>
+          {% if admin_users %}
+            <ul class="list-none p-0 m-0 space-y-1.5 text-xs">
+              {% for u in admin_users|slice:":4" %}
+                <li class="flex items-center justify-between gap-2 text-slate-700">
+                  <span class="font-semibold truncate"><i class="fas fa-user-shield mr-1.5" style="color:#D97706;"></i>{{ u.get_full_name|default:u.username }}</span>
+                  <span class="text-slate-500 shrink-0">@{{ u.username }}</span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="text-xs text-slate-400 italic mb-0">Aucun membre administratif enregistré.</p>
+          {% endif %}
+        </div>
+      </div>
+      <div class="acl-card-footer">
+        <a href="{% url 'school_modules:staff_attendance' %}" class="btn btn-primary btn-sm w-full">
+          <i class="fas fa-clock mr-1.5"></i>Pointage arrivées / sorties
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Annuaire filtrable du personnel & affectations -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+    <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:#EFF6FF;color:#1D63ED;">
+          <i class="fas fa-address-book"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Annuaire du personnel &amp; affectations</h3>
+          <p class="text-xs text-slate-500 mb-0">Recherchez rapidement un enseignant, une matière ou un membre administratif.</p>
+        </div>
+      </div>
+      <input type="search" data-table-filter="#personnelDirectoryTable" class="form-control form-control-sm" style="min-width: 240px;" placeholder="Filtrer par nom, rôle ou matière..." autocomplete="off">
+    </div>
+
+    <div class="table-responsive" style="border:0;border-radius:0;box-shadow:none;max-height:320px;overflow-y:auto;">
+      <table class="table table-hover mb-0" id="personnelDirectoryTable">
+        <thead>
+          <tr>
+            <th>Nom</th>
+            <th>Pôle</th>
+            <th>Matière / Identifiant</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in secondary_assignments %}
+            <tr>
+              <td class="font-semibold text-ecole-navy">{{ item.teacher.name }}</td>
+              <td><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:#EFF6FF;color:#1D63ED;">Secondaire</span></td>
+              <td class="text-slate-600">{{ item.subject.name }}</td>
+            </tr>
+          {% endfor %}
+          {% for item in primary_assignments %}
+            <tr>
+              <td class="font-semibold text-ecole-navy">{{ item.teacher.name }}</td>
+              <td><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:#ECFDF5;color:#059669;">Primaire</span></td>
+              <td class="text-slate-600">{{ item.subject.name }}</td>
+            </tr>
+          {% endfor %}
+          {% for u in admin_users %}
+            <tr>
+              <td class="font-semibold text-ecole-navy">{{ u.get_full_name|default:u.username }}</td>
+              <td><span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:#FEF3C7;color:#D97706;">Administratif</span></td>
+              <td class="font-mono text-xs text-slate-600">@{{ u.username }}</td>
+            </tr>
+          {% endfor %}
+          {% if not secondary_assignments and not primary_assignments and not admin_users %}
+            <tr>
+              <td colspan="3" class="text-center text-slate-400 text-xs py-5">Aucun membre ou affectation disponible pour le moment.</td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Voir / Modifier mes infos personnelles -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-3">
+      <!-- Carte profil en lecture -->
+      <div class="p-6 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-3.5 mb-4">
+            <div class="w-14 h-14 rounded-2xl text-white flex items-center justify-center font-display font-extrabold text-xl uppercase shrink-0 shadow-sm" style="background:linear-gradient(135deg,#061B44 0%,#1D63ED 100%);">
+              {{ request.user.first_name|default:request.user.username|slice:":1" }}{{ request.user.last_name|slice:":1" }}
+            </div>
+            <div class="min-w-0">
+              <div class="font-display font-bold text-ecole-navy text-base truncate">
+                {{ request.user.get_full_name|default:request.user.username }}
+              </div>
+              <div class="text-xs text-slate-500 truncate">@{{ request.user.username }}</div>
+            </div>
+          </div>
+          <div class="space-y-2 text-xs text-slate-600">
+            <div class="flex items-center justify-between py-1.5 border-b border-slate-200/70">
+              <span class="text-slate-500">Email actuel</span>
+              <span class="font-semibold text-ecole-navy truncate ml-2">{{ request.user.email|default:"Non renseigné" }}</span>
+            </div>
+            <div class="flex items-center justify-between py-1.5 border-b border-slate-200/70">
+              <span class="text-slate-500">Statut du compte</span>
+              <span class="inline-flex items-center gap-1.5 text-emerald-700 font-bold">
+                <span class="epa-online-dot" style="margin-right:0;"></span> Actif
+              </span>
+            </div>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400 mb-0">
+          <i class="fas fa-lock mr-1"></i>Votre identifiant de connexion (@{{ request.user.username }}) reste inchangé lors de la mise à jour.
+        </p>
+      </div>
+
+      <!-- Formulaire de modification -->
+      <div class="p-6 lg:col-span-2">
+        <div class="flex items-center gap-3 mb-4 pb-3 border-b border-slate-100">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:#EFF6FF;color:#1D63ED;">
+            <i class="fas fa-user-edit"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Voir et/ou modifier mes infos personnelles</h3>
+            <p class="text-xs text-slate-500 mb-0">Mettez à jour votre nom complet et votre adresse email professionnelle.</p>
+          </div>
+        </div>
+        <form method="POST" data-no-double-submit class="ecole-form grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="update_my_info">
+          <div>
+            <label for="myInfoFirstName">Prénom</label>
+            <input type="text" id="myInfoFirstName" name="first_name" value="{{ request.user.first_name }}" placeholder="Votre prénom" class="w-full">
+          </div>
+          <div>
+            <label for="myInfoLastName">Nom</label>
+            <input type="text" id="myInfoLastName" name="last_name" value="{{ request.user.last_name }}" placeholder="Votre nom" class="w-full">
+          </div>
+          <div class="sm:col-span-2">
+            <label for="myInfoEmail">Adresse email</label>
+            <input type="email" id="myInfoEmail" name="email" value="{{ request.user.email }}" placeholder="prenom.nom@ecole.ci" class="w-full">
+          </div>
+          <div class="sm:col-span-2 flex justify-end pt-2 border-t border-slate-100">
+            <button type="submit" class="btn btn-primary px-5">
+              <i class="fas fa-save mr-1.5"></i>Mettre à jour mes informations
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

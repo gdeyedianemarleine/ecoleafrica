@@ -1,0 +1,968 @@
+{% extends 'dashboard.html' %}
+{% block title %}Nouvelle inscription d'un élève | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<style>
+  .epa-insc-wrap {
+    font-family: 'Nunito', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .epa-insc-wrap .font-display {
+    font-family: 'Baloo 2', 'Nunito', ui-sans-serif, sans-serif;
+  }
+  .epa-insc-field label {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: #1E293B;
+    margin-bottom: 0.375rem;
+  }
+  .epa-insc-field input[type="text"],
+  .epa-insc-field input[type="date"],
+  .epa-insc-field input[type="number"],
+  .epa-insc-field select {
+    width: 100%;
+    height: 42px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #0F172A;
+    background-color: #FFFFFF;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 0.625rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    outline: none;
+  }
+  .epa-insc-field input::placeholder {
+    color: #94A3B8;
+    font-weight: 500;
+  }
+  .epa-insc-field input:focus,
+  .epa-insc-field select:focus {
+    border-color: #1D63ED;
+    box-shadow: 0 0 0 3px rgba(29, 99, 237, 0.14);
+  }
+  .epa-insc-field select:disabled,
+  .epa-insc-field input:disabled {
+    background-color: #F1F5F9;
+    color: #94A3B8;
+    cursor: not-allowed;
+  }
+  .epa-insc-card-header {
+    background-color: #EFF6FF;
+    border-bottom: 1px solid #DBEAFE;
+  }
+  .epa-step-pill {
+    transition: all 0.2s ease;
+  }
+  .epa-step-pill[data-state="active"] {
+    background-color: #EFF6FF;
+    border-color: #1D63ED;
+    color: #061B44;
+    box-shadow: 0 2px 10px -2px rgba(29, 99, 237, 0.18);
+  }
+  .epa-step-pill[data-state="active"] .epa-step-num {
+    background-color: #1D63ED;
+    color: #FFFFFF;
+  }
+  .epa-step-pill[data-state="done"] {
+    background-color: #ECFDF5;
+    border-color: #A7F3D0;
+    color: #065F46;
+  }
+  .epa-step-pill[data-state="done"] .epa-step-num {
+    background-color: #059669;
+    color: #FFFFFF;
+  }
+  .epa-step-pill[data-state="idle"] {
+    background-color: #FFFFFF;
+    border-color: #E2E8F0;
+    color: #475569;
+  }
+  .epa-step-pill[data-state="idle"] .epa-step-num {
+    background-color: #E2E8F0;
+    color: #475569;
+  }
+  .epa-parent-card {
+    transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+</style>
+
+<div class="epa-insc-wrap space-y-6 pb-8">
+  <!-- EN-TÊTE PROPRE -->
+  <div class="bg-white rounded-2xl border border-slate-200 px-6 py-5 shadow-soft flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-4">
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style="background-color:#EFF6FF; color:#1D63ED;">
+        <i class="fas fa-user-graduate text-xl"></i>
+      </div>
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="font-display text-2xl md:text-3xl font-extrabold text-ecole-navy leading-tight m-0">
+            Nouvelle inscription d'un élève
+          </h1>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" style="background-color:#EFF6FF; color:#1D63ED;">
+            {{ active_academic_year|default:"2025 - 2026" }}
+          </span>
+        </div>
+        <p class="text-sm text-slate-500 mt-1 mb-0">
+          Renseignez l'état civil, la scolarité (LV2, statut affecté, bourse, redoublant) ainsi que les parents et le correspondant.
+        </p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2.5">
+      <button type="button" id="btn-toggle-all" onclick="toggleShowAllSteps()"
+              class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+        <i class="fas fa-layer-group text-ecole-royal"></i>
+        <span id="btn-toggle-all-label">Tout voir</span>
+      </button>
+      <a href="{% url 'school_modules:inscription_hub' %}"
+         class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold border border-slate-200 bg-white text-ecole-navy hover:bg-slate-50 transition no-underline">
+        <i class="fas fa-arrow-left text-xs"></i>
+        <span>Retour Inscription</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- MESSAGES DJANGO -->
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold bg-ecole-emerald-soft text-ecole-emerald border border-teal-200 flex items-center gap-2.5">
+          <i class="fas fa-check-circle"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- STEPPER VISUEL 4 ÉTAPES CLIQUABLE -->
+  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-soft">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" role="tablist" aria-label="Étapes d'inscription">
+      <button type="button" class="epa-step-pill flex items-center gap-3 px-3.5 py-3 rounded-xl border text-left cursor-pointer"
+              data-step-btn="1" data-state="active" onclick="goToStep(1)">
+        <span class="epa-step-num w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0">1</span>
+        <div class="min-w-0">
+          <div class="text-[11px] uppercase tracking-wider font-bold opacity-70">Étape 1</div>
+          <div class="font-display font-bold text-sm truncate">Identité</div>
+        </div>
+      </button>
+
+      <button type="button" class="epa-step-pill flex items-center gap-3 px-3.5 py-3 rounded-xl border text-left cursor-pointer"
+              data-step-btn="2" data-state="idle" onclick="goToStep(2)">
+        <span class="epa-step-num w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0">2</span>
+        <div class="min-w-0">
+          <div class="text-[11px] uppercase tracking-wider font-bold opacity-70">Étape 2</div>
+          <div class="font-display font-bold text-sm truncate">Scolarité</div>
+        </div>
+      </button>
+
+      <button type="button" class="epa-step-pill flex items-center gap-3 px-3.5 py-3 rounded-xl border text-left cursor-pointer"
+              data-step-btn="3" data-state="idle" onclick="goToStep(3)">
+        <span class="epa-step-num w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0">3</span>
+        <div class="min-w-0">
+          <div class="text-[11px] uppercase tracking-wider font-bold opacity-70">Étape 3</div>
+          <div class="font-display font-bold text-sm truncate">Parents &amp; Correspondant</div>
+        </div>
+      </button>
+
+      <button type="button" class="epa-step-pill flex items-center gap-3 px-3.5 py-3 rounded-xl border text-left cursor-pointer"
+              data-step-btn="4" data-state="idle" onclick="goToStep(4)">
+        <span class="epa-step-num w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0">4</span>
+        <div class="min-w-0">
+          <div class="text-[11px] uppercase tracking-wider font-bold opacity-70">Étape 4</div>
+          <div class="font-display font-bold text-sm truncate">Validation</div>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- FORMULAIRE + MISE EN PAGE 2 COLONNES RESPONSIVE -->
+  <form method="POST" id="inscription-form" class="ecole-form" novalidate>
+    {% csrf_token %}
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- COLONNE GAUCHE (8/12) : ÉTAPES DU FORMULAIRE -->
+      <div class="lg:col-span-8 space-y-6">
+
+        <!-- ÉTAPE 1 : ÉTAT CIVIL / IDENTITÉ -->
+        <section class="epa-step-panel bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden" data-step-panel="1">
+          <div class="epa-insc-card-header px-6 py-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="w-9 h-9 rounded-xl bg-white text-ecole-royal border border-blue-100 flex items-center justify-center font-bold shadow-sm">
+                <i class="fas fa-id-card"></i>
+              </span>
+              <div>
+                <h3 class="font-display font-extrabold text-ecole-navy text-lg m-0 leading-snug">1. Identité &amp; État civil de l'élève</h3>
+                <p class="text-xs text-slate-500 m-0">Informations personnelles, résidence et santé</p>
+              </div>
+            </div>
+            <span class="text-xs font-bold text-slate-500"><span class="text-rose-600">*</span> Obligatoire</span>
+          </div>
+
+          <div class="p-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div class="epa-insc-field">
+                <label for="id_nom">Nom <span class="text-rose-600 font-extrabold">*</span></label>
+                <input type="text" id="id_nom" name="nom" required placeholder="Ex: KOUASSI" style="text-transform:uppercase;">
+              </div>
+              <div class="epa-insc-field md:col-span-1 lg:col-span-2">
+                <label for="id_prenoms">Prénoms <span class="text-rose-600 font-extrabold">*</span></label>
+                <input type="text" id="id_prenoms" name="prenoms" required placeholder="Ex: JEAN MARC" style="text-transform:uppercase;">
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_date_naissance">Date de naissance <span class="text-rose-600 font-extrabold">*</span></label>
+                <input type="date" id="id_date_naissance" name="date_naissance">
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_lieunaiss">Lieu de naissance</label>
+                <input type="text" id="id_lieunaiss" name="lieunaiss" placeholder="Ex: ABIDJAN" style="text-transform:uppercase;">
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_idsexe">Sexe <span class="text-rose-600 font-extrabold">*</span></label>
+                <select id="id_idsexe" name="idsexe" required>
+                  <option value="M">Masculin</option>
+                  <option value="F">Féminin</option>
+                </select>
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_nationalite">Nationalité</label>
+                <select id="id_nationalite" name="nationalite">
+                  {% for n in nationalites %}<option value="{{ n }}" {% if n == 'IVOIRIENNE' %}selected{% endif %}>{{ n }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_commune">Commune de résidence</label>
+                <input type="text" id="id_commune" name="commune" placeholder="Ex: ABOBO, ANYAMA">
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_quartier">Quartier de résidence</label>
+                <input type="text" id="id_quartier" name="quartier" placeholder="Ex: ABOBO BELLEVILLE"{% if quartiers %} list="quartiers-datalist"{% endif %}>
+                {% if quartiers %}
+                  <datalist id="quartiers-datalist">
+                    {% for q in quartiers %}<option value="{{ q }}">{% endfor %}
+                  </datalist>
+                {% endif %}
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_maladie">Maladie chronique</label>
+                <input type="text" id="id_maladie" name="maladie" value="Néant">
+              </div>
+              <div class="epa-insc-field md:col-span-2">
+                <label for="id_handicap">Handicap</label>
+                <select id="id_handicap" name="handicap">
+                  <option value="NON">NON</option>
+                  <option value="HANDICAP PHYSIQUE">Handicap physique</option>
+                  <option value="MALENTENDANT">Malentendant</option>
+                  <option value="MALVOYANT">Malvoyant</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="epa-step-nav flex items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-100">
+              <button type="button" onclick="goToStep(2)"
+                      class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-ecole-royal text-white hover:bg-ecole-royal-hover transition cursor-pointer border-0">
+                <span>Suivant : Scolarité</span>
+                <i class="fas fa-arrow-right text-xs"></i>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ÉTAPE 2 : SCOLARITÉ -->
+        <section class="epa-step-panel bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden hidden" data-step-panel="2">
+          <div class="epa-insc-card-header px-6 py-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="w-9 h-9 rounded-xl bg-white text-ecole-royal border border-blue-100 flex items-center justify-center font-bold shadow-sm">
+                <i class="fas fa-graduation-cap"></i>
+              </span>
+              <div>
+                <h3 class="font-display font-extrabold text-ecole-navy text-lg m-0 leading-snug">2. Scolarité &amp; Affectation</h3>
+                <p class="text-xs text-slate-500 m-0">Parcours antérieur, niveau actuel, classe, LV2 et régime boursier</p>
+              </div>
+            </div>
+            <span class="text-xs font-bold text-slate-500"><span class="text-rose-600">*</span> Obligatoire</span>
+          </div>
+
+          <div class="p-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div class="epa-insc-field">
+                <label for="id_matricule">Matricule</label>
+                <input type="text" id="id_matricule" name="matricule" placeholder="Ex: 25CI0012" style="text-transform:uppercase;">
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_etab_passe">Établissement antérieur</label>
+                <input type="text" id="id_etab_passe" name="etab_passe" placeholder="Ex: Collège Moderne...">
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_classe_anterieure">Classe antérieure</label>
+                <select id="id_classe_anterieure" name="classe_anterieure">
+                  <option value="Neant">Néant</option>
+                  {% for n in niveaux %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_moy_passee">Moyenne annuelle passée</label>
+                <input type="number" id="id_moy_passee" step="0.01" name="moy_passee" placeholder="Ex: 12.50">
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_statut_affecte">Statut de l'élève <span class="text-rose-600 font-extrabold">*</span></label>
+                <select id="id_statut_affecte" name="statut_affecte" required>
+                  <option value="Affecté">Affecté</option>
+                  <option value="Non Affecté">Non Affecté</option>
+                </select>
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_department">Filière / Département</label>
+                <select id="id_department" name="department">
+                  {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="epa-insc-field">
+                <label for="niveau_label">Niveau actuel <span class="text-rose-600 font-extrabold">*</span></label>
+                <select name="niveau_label" id="niveau_label" onchange="toggleLV2(this.value)">
+                  {% for n in niveaux %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_classe_indice">Indice (Classe : 1 à 20 ou A à M)</label>
+                <select id="id_classe_indice" name="classe_indice">
+                  <option value="">— Sans indice —</option>
+                  {% for idx in indices %}
+                    <option value="{{ idx }}">{{ idx }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="epa-insc-field">
+                <label for="lv2_select">Langue Vivante 2 (LV2)</label>
+                <select name="lv2" id="lv2_select">
+                  <option value="">Aucune</option>
+                  <option value="Espagnol">Espagnol</option>
+                  <option value="Allemand">Allemand</option>
+                  <option value="Anglais">Anglais</option>
+                  <option value="Latin">Latin</option>
+                </select>
+                <p id="lv2-hint" class="text-[11px] text-slate-400 mt-1 mb-0">Actif dès la 4ème (4ème, 3ème, 2nde, 1ère A, Tle A).</p>
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_regime">Régime boursier</label>
+                <select id="id_regime" name="regime">
+                  <option value="Non Boursier">Non Boursier</option>
+                  <option value="Demi-Boursier">Demi-Boursier</option>
+                  <option value="Boursier">Boursier</option>
+                </select>
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_est_redoublant">Redoublant ?</label>
+                <select id="id_est_redoublant" name="est_redoublant">
+                  <option value="non">Non</option>
+                  <option value="oui">Oui</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="epa-step-nav flex items-center justify-between gap-3 mt-6 pt-4 border-t border-slate-100">
+              <button type="button" onclick="goToStep(1)"
+                      class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+                <i class="fas fa-arrow-left text-xs"></i>
+                <span>Précédent</span>
+              </button>
+              <button type="button" onclick="goToStep(3)"
+                      class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-ecole-royal text-white hover:bg-ecole-royal-hover transition cursor-pointer border-0">
+                <span>Suivant : Parents &amp; Correspondant</span>
+                <i class="fas fa-arrow-right text-xs"></i>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ÉTAPE 3 : PARENTS & CORRESPONDANT -->
+        <section class="epa-step-panel bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden hidden" data-step-panel="3">
+          <div class="epa-insc-card-header px-6 py-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="w-9 h-9 rounded-xl bg-white text-ecole-royal border border-blue-100 flex items-center justify-center font-bold shadow-sm">
+                <i class="fas fa-users"></i>
+              </span>
+              <div>
+                <h3 class="font-display font-extrabold text-ecole-navy text-lg m-0 leading-snug">3. Parents &amp; Correspondant</h3>
+                <p class="text-xs text-slate-500 m-0">Situation familiale, contact WhatsApp principal et coordonnées des responsables</p>
+              </div>
+            </div>
+            <span class="text-xs font-bold text-slate-500"><span class="text-rose-600">*</span> Obligatoire</span>
+          </div>
+
+          <div class="p-6 space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div class="epa-insc-field">
+                <label for="id_idorphelin">L'élève est-il orphelin ?</label>
+                <select id="id_idorphelin" name="idorphelin" onchange="toggleParents(this.value)">
+                  <option value="NON">Non</option>
+                  <option value="PERE">Oui, du père</option>
+                  <option value="MERE">Oui, de la mère</option>
+                  <option value="DEUX">Oui, des deux parents</option>
+                </select>
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_correspondant_type">Qui est le correspondant ?</label>
+                <select id="id_correspondant_type" name="correspondant_type" onchange="toggleTuteur(this.value)">
+                  <option value="PERE">Père</option>
+                  <option value="MERE">Mère</option>
+                  <option value="TUTEUR">Tuteur</option>
+                </select>
+              </div>
+              <div class="epa-insc-field">
+                <label for="id_telephonewh">N° WhatsApp du correspondant (+225) <span class="text-rose-600 font-extrabold">*</span></label>
+                <input type="text" id="id_telephonewh" name="telephonewh" placeholder="0700000000" required>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5 pt-4 border-t border-slate-100">
+              <!-- PÈRE -->
+              <div class="epa-parent-card rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3" id="block-pere">
+                <div class="flex items-center gap-2 pb-2 border-b border-slate-200/80">
+                  <span class="w-7 h-7 rounded-lg bg-ecole-navy text-white flex items-center justify-center text-xs">
+                    <i class="fas fa-user-tie"></i>
+                  </span>
+                  <div class="font-display font-bold text-sm uppercase tracking-wide text-ecole-navy">Le Père</div>
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Nom du père</label>
+                  <input type="text" name="nom_pere" placeholder="Nom complet du père">
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Profession du père</label>
+                  <input type="text" name="profession_pere" placeholder="Profession">
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Lieu de service du père</label>
+                  <input type="text" name="lieuservice_pere" placeholder="Lieu de service">
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Contact du père</label>
+                  <input type="text" name="contact_pere" placeholder="Contact téléphonique">
+                </div>
+              </div>
+
+              <!-- MÈRE -->
+              <div class="epa-parent-card rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3" id="block-mere">
+                <div class="flex items-center gap-2 pb-2 border-b border-slate-200/80">
+                  <span class="w-7 h-7 rounded-lg bg-ecole-emerald text-white flex items-center justify-center text-xs">
+                    <i class="fas fa-user"></i>
+                  </span>
+                  <div class="font-display font-bold text-sm uppercase tracking-wide text-ecole-emerald">La Mère</div>
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Nom de la mère</label>
+                  <input type="text" name="nom_mere" placeholder="Nom complet de la mère">
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Profession de la mère</label>
+                  <input type="text" name="profession_mere" placeholder="Profession">
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Lieu de service de la mère</label>
+                  <input type="text" name="lieuservice_mere" placeholder="Lieu de service">
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Contact de la mère</label>
+                  <input type="text" name="contact_mere" placeholder="Contact téléphonique">
+                </div>
+              </div>
+
+              <!-- TUTEUR -->
+              <div class="epa-parent-card rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3" id="block-tuteur">
+                <div class="flex items-center gap-2 pb-2 border-b border-slate-200/80">
+                  <span class="w-7 h-7 rounded-lg bg-ecole-gold text-white flex items-center justify-center text-xs">
+                    <i class="fas fa-user-shield"></i>
+                  </span>
+                  <div class="font-display font-bold text-sm uppercase tracking-wide text-ecole-gold">Le Tuteur</div>
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Nom du tuteur</label>
+                  <input type="text" name="nom_tuteur" placeholder="Nom complet du tuteur">
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Profession du tuteur</label>
+                  <input type="text" name="profession_tuteur" placeholder="Profession">
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Lieu de service du tuteur</label>
+                  <input type="text" name="lieuservice_tuteur" placeholder="Lieu de service">
+                </div>
+                <div class="epa-insc-field">
+                  <label class="sr-only">Contact du tuteur</label>
+                  <input type="text" name="contact_tuteur" placeholder="Contact téléphonique">
+                </div>
+              </div>
+            </div>
+
+            <div class="epa-step-nav flex items-center justify-between gap-3 mt-6 pt-4 border-t border-slate-100">
+              <button type="button" onclick="goToStep(2)"
+                      class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+                <i class="fas fa-arrow-left text-xs"></i>
+                <span>Précédent</span>
+              </button>
+              <button type="button" onclick="goToStep(4)"
+                      class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-ecole-royal text-white hover:bg-ecole-royal-hover transition cursor-pointer border-0">
+                <span>Suivant : Validation</span>
+                <i class="fas fa-arrow-right text-xs"></i>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ÉTAPE 4 : VALIDATION & RÉCAPITULATIF FINAL -->
+        <section class="epa-step-panel bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden hidden" data-step-panel="4">
+          <div class="epa-insc-card-header px-6 py-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="w-9 h-9 rounded-xl bg-white text-ecole-emerald border border-blue-100 flex items-center justify-center font-bold shadow-sm">
+                <i class="fas fa-clipboard-check"></i>
+              </span>
+              <div>
+                <h3 class="font-display font-extrabold text-ecole-navy text-lg m-0 leading-snug">4. Vérification &amp; Validation</h3>
+                <p class="text-xs text-slate-500 m-0">Relisez les informations saisies avant d'enregistrer définitivement l'élève</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-6 space-y-5">
+            <!-- Alerte champs obligatoires manquants (dynamique) -->
+            <div id="validation-alert" class="hidden rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 font-semibold flex items-start gap-2.5">
+              <i class="fas fa-exclamation-triangle mt-0.5"></i>
+              <div>
+                <div class="font-bold">Certains champs obligatoires ne sont pas encore remplis :</div>
+                <div id="validation-alert-list" class="text-xs mt-1 font-normal"></div>
+              </div>
+            </div>
+
+            <!-- Cartes de récapitulatif -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div class="rounded-xl border border-slate-200 p-4 bg-slate-50/60">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-ecole-royal">1. Identité</span>
+                  <button type="button" onclick="goToStep(1)" class="text-xs font-bold text-slate-500 hover:text-ecole-royal bg-transparent border-0 cursor-pointer">Modifier</button>
+                </div>
+                <dl class="space-y-1.5 text-xs m-0">
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Élève</dt><dd id="recap-nom" class="font-bold text-ecole-navy text-right m-0">—</dd></div>
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Naissance</dt><dd id="recap-naiss" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Sexe</dt><dd id="recap-sexe" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Résidence</dt><dd id="recap-residence" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
+                </dl>
+              </div>
+
+              <div class="rounded-xl border border-slate-200 p-4 bg-slate-50/60">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-ecole-royal">2. Scolarité</span>
+                  <button type="button" onclick="goToStep(2)" class="text-xs font-bold text-slate-500 hover:text-ecole-royal bg-transparent border-0 cursor-pointer">Modifier</button>
+                </div>
+                <dl class="space-y-1.5 text-xs m-0">
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Classe</dt><dd id="recap-classe" class="font-bold text-ecole-navy text-right m-0">—</dd></div>
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Filière</dt><dd id="recap-dept" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Statut</dt><dd id="recap-statut" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Régime / LV2</dt><dd id="recap-regime-lv2" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
+                </dl>
+              </div>
+
+              <div class="rounded-xl border border-slate-200 p-4 bg-slate-50/60">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-ecole-royal">3. Correspondant</span>
+                  <button type="button" onclick="goToStep(3)" class="text-xs font-bold text-slate-500 hover:text-ecole-royal bg-transparent border-0 cursor-pointer">Modifier</button>
+                </div>
+                <dl class="space-y-1.5 text-xs m-0">
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Responsable</dt><dd id="recap-corresp" class="font-bold text-ecole-navy text-right m-0">—</dd></div>
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">WhatsApp</dt><dd id="recap-whatsapp" class="font-bold text-ecole-emerald text-right m-0">—</dd></div>
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Orphelin</dt><dd id="recap-orphelin" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
+                </dl>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
+              <button type="button" onclick="goToStep(3)"
+                      class="epa-step-nav inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+                <i class="fas fa-arrow-left text-xs"></i>
+                <span>Précédent</span>
+              </button>
+              <div class="flex items-center gap-3 ml-auto">
+                <button type="reset"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition cursor-pointer">
+                  <i class="fas fa-undo text-xs"></i>
+                  <span>Effacer</span>
+                </button>
+                <button type="submit"
+                        class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-extrabold bg-ecole-emerald text-white hover:bg-emerald-700 shadow-sm transition cursor-pointer border-0">
+                  <i class="fas fa-check-circle"></i>
+                  <span>Valider l'inscription</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- COLONNE DROITE (4/12) : RÉSUMÉ, AVANCEMENT & BON À SAVOIR -->
+      <aside class="lg:col-span-4 space-y-5 lg:sticky lg:top-6">
+
+        <!-- 1. RÉSUMÉ DE L'INSCRIPTION -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+          <div class="epa-insc-card-header px-5 py-3.5 flex items-center gap-2.5">
+            <i class="fas fa-file-signature text-ecole-royal"></i>
+            <h4 class="font-display font-extrabold text-ecole-navy text-base m-0">Résumé de l'inscription</h4>
+          </div>
+          <div class="p-5 space-y-3.5 text-sm">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+              <span class="text-slate-500 font-semibold text-xs uppercase tracking-wide">Année scolaire</span>
+              <span class="font-extrabold text-ecole-navy">{{ active_academic_year|default:"2025 - 2026" }}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-500 font-semibold">Élève</span>
+              <span id="summary-student" class="font-bold text-ecole-navy text-right truncate max-w-[60%]">Non renseigné</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-500 font-semibold">Classe choisie</span>
+              <span id="summary-classe" class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-extrabold" style="background-color:#EFF6FF; color:#1D63ED;">—</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-500 font-semibold">Filière</span>
+              <span id="summary-dept" class="font-semibold text-slate-700 text-right truncate max-w-[60%]">—</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-500 font-semibold">Statut</span>
+              <span id="summary-statut" class="font-semibold text-slate-700">—</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-500 font-semibold">Régime</span>
+              <span id="summary-regime" class="font-semibold text-slate-700">—</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+              <span class="text-slate-500 font-semibold">WhatsApp</span>
+              <span id="summary-whatsapp" class="font-bold text-ecole-emerald">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. ÉTAT D'AVANCEMENT -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-soft space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h4 class="font-display font-extrabold text-ecole-navy text-base m-0 flex items-center gap-2">
+              <i class="fas fa-chart-line text-ecole-emerald"></i>
+              <span>État d'avancement</span>
+            </h4>
+            <span id="progress-percent" class="font-display font-extrabold text-lg text-ecole-emerald">0%</span>
+          </div>
+          <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+            <div id="progress-bar" class="h-full rounded-full transition-all duration-300" style="width: 0%; background-color: #059669;"></div>
+          </div>
+          <div class="flex items-center justify-between text-xs text-slate-500 font-semibold">
+            <span id="progress-detail">0 champ rempli</span>
+            <span id="progress-required" class="text-slate-600">Obligatoires : 0/5</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
+            <div class="rounded-lg bg-slate-50 py-2 px-1">
+              <div class="text-[10px] font-bold uppercase text-slate-400">Identité</div>
+              <div id="prog-step-1" class="text-xs font-extrabold text-ecole-navy">0%</div>
+            </div>
+            <div class="rounded-lg bg-slate-50 py-2 px-1">
+              <div class="text-[10px] font-bold uppercase text-slate-400">Scolarité</div>
+              <div id="prog-step-2" class="text-xs font-extrabold text-ecole-navy">0%</div>
+            </div>
+            <div class="rounded-lg bg-slate-50 py-2 px-1">
+              <div class="text-[10px] font-bold uppercase text-slate-400">Parents</div>
+              <div id="prog-step-3" class="text-xs font-extrabold text-ecole-navy">0%</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. ENCART BLEU PÂLE : BON À SAVOIR -->
+        <div class="rounded-2xl p-5 border space-y-2.5" style="background-color:#EFF6FF; border-color:#BFDBFE;">
+          <div class="flex items-center gap-2.5 text-ecole-navy">
+            <span class="w-8 h-8 rounded-xl bg-white text-ecole-royal flex items-center justify-center shadow-sm shrink-0">
+              <i class="fas fa-lightbulb"></i>
+            </span>
+            <h4 class="font-display font-extrabold text-base m-0">Bon à savoir</h4>
+          </div>
+          <ul class="text-xs text-slate-700 space-y-2 pl-4 m-0 list-disc leading-relaxed">
+            <li>Les champs marqués d'un astérisque rouge (<span class="text-rose-600 font-bold">*</span>) sont indispensables pour finaliser l'inscription.</li>
+            <li>La <strong>Langue Vivante 2 (LV2)</strong> s'active automatiquement à partir de la <strong>4ème</strong> jusqu'en <strong>Tle A</strong>.</li>
+            <li>Le numéro <strong>WhatsApp du correspondant (+225)</strong> servira aux notifications de scolarité, absences et bulletins.</li>
+            <li>Vous pouvez naviguer librement entre les étapes ou cliquer sur <strong>Tout voir</strong> pour afficher tout le formulaire.</li>
+          </ul>
+        </div>
+
+      </aside>
+    </div>
+  </form>
+</div>
+
+<script>
+  // === FONCTIONS EXISTANTES CONSERVÉES ===
+  function toggleLV2(niveau) {
+    var allowed = ['4ème', '3ème', '2nde A', '2nde C', '1ère A', 'Tle A'];
+    var sel = document.getElementById('lv2_select');
+    if (sel) sel.disabled = allowed.indexOf(niveau) === -1;
+    var hint = document.getElementById('lv2-hint');
+    if (hint && sel) {
+      hint.textContent = sel.disabled
+        ? 'Non applicable pour ce niveau (actif de la 4ème à la Tle A).'
+        : 'Sélectionnez la LV2 suivie par l\'élève.';
+    }
+    updateLiveSummaryAndProgress();
+  }
+
+  function toggleParents(val) {
+    var bp = document.getElementById('block-pere');
+    var bm = document.getElementById('block-mere');
+    if (bp) bp.style.opacity = (val === 'PERE' || val === 'DEUX') ? '0.4' : '1';
+    if (bm) bm.style.opacity = (val === 'MERE' || val === 'DEUX') ? '0.4' : '1';
+    updateLiveSummaryAndProgress();
+  }
+
+  function toggleTuteur(val) {
+    var bt = document.getElementById('block-tuteur');
+    if (bt) bt.style.opacity = (val === 'TUTEUR') ? '1' : '0.6';
+    updateLiveSummaryAndProgress();
+  }
+
+  // === STEPPER & MODE TOUT VOIR ===
+  var currentStep = 1;
+  var showAllMode = false;
+
+  function goToStep(step) {
+    currentStep = step;
+    if (showAllMode) {
+      showAllMode = false;
+      updateToggleAllButton();
+    }
+    renderSteps();
+    updateLiveSummaryAndProgress();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function toggleShowAllSteps() {
+    showAllMode = !showAllMode;
+    updateToggleAllButton();
+    renderSteps();
+    updateLiveSummaryAndProgress();
+  }
+
+  function updateToggleAllButton() {
+    var lbl = document.getElementById('btn-toggle-all-label');
+    if (lbl) lbl.textContent = showAllMode ? 'Mode étapes' : 'Tout voir';
+  }
+
+  function renderSteps() {
+    var panels = document.querySelectorAll('[data-step-panel]');
+    var btns = document.querySelectorAll('[data-step-btn]');
+    var navs = document.querySelectorAll('.epa-step-nav');
+
+    panels.forEach(function (panel) {
+      var s = parseInt(panel.getAttribute('data-step-panel'), 10);
+      if (showAllMode || s === currentStep) {
+        panel.classList.remove('hidden');
+      } else {
+        panel.classList.add('hidden');
+      }
+    });
+
+    navs.forEach(function (nav) {
+      if (showAllMode) {
+        nav.classList.add('hidden');
+      } else {
+        nav.classList.remove('hidden');
+      }
+    });
+
+    btns.forEach(function (btn) {
+      var s = parseInt(btn.getAttribute('data-step-btn'), 10);
+      if (showAllMode) {
+        btn.setAttribute('data-state', 'active');
+      } else if (s === currentStep) {
+        btn.setAttribute('data-state', 'active');
+      } else if (s < currentStep) {
+        btn.setAttribute('data-state', 'done');
+      } else {
+        btn.setAttribute('data-state', 'idle');
+      }
+    });
+  }
+
+  // === RÉSUMÉ EN DIRECT & CALCUL DU % D'AVANCEMENT ===
+  function getFieldVal(name) {
+    var el = document.querySelector('#inscription-form [name="' + name + '"]');
+    return el ? (el.value || '').trim() : '';
+  }
+
+  function getSelectText(name) {
+    var el = document.querySelector('#inscription-form select[name="' + name + '"]');
+    if (!el || el.selectedIndex < 0) return '';
+    return (el.options[el.selectedIndex].text || '').trim();
+  }
+
+  function isFieldFilled(el) {
+    if (!el || el.disabled || el.type === 'hidden') return false;
+    var v = (el.value || '').trim();
+    if (!v) return false;
+    if (el.name === 'classe_anterieure' && v === 'Neant') return false;
+    return true;
+  }
+
+  function computePanelProgress(stepNum) {
+    var panel = document.querySelector('[data-step-panel="' + stepNum + '"]');
+    if (!panel) return { filled: 0, total: 0, pct: 0 };
+    var fields = panel.querySelectorAll('input[name], select[name]');
+    var total = 0;
+    var filled = 0;
+    fields.forEach(function (el) {
+      if (el.disabled) return;
+      total += 1;
+      if (isFieldFilled(el)) filled += 1;
+    });
+    return {
+      filled: filled,
+      total: total,
+      pct: total > 0 ? Math.round((filled / total) * 100) : 0
+    };
+  }
+
+  function updateLiveSummaryAndProgress() {
+    // 1. Résumé latéral & récap étape 4
+    var nom = getFieldVal('nom').toUpperCase();
+    var prenoms = getFieldVal('prenoms').toUpperCase();
+    var fullName = (nom + ' ' + prenoms).trim() || 'Non renseigné';
+
+    var niveau = getSelectText('niveau_label') || getFieldVal('niveau_label');
+    var indice = getFieldVal('classe_indice');
+    var classeTxt = niveau ? (indice ? niveau + ' ' + indice : niveau) : '—';
+
+    var deptTxt = getSelectText('department') || '—';
+    var statutTxt = getSelectText('statut_affecte') || '—';
+    var regimeTxt = getSelectText('regime') || '—';
+    var lv2El = document.getElementById('lv2_select');
+    var lv2Txt = (lv2El && !lv2El.disabled && lv2El.value) ? lv2El.value : 'Aucune';
+    var whatsappTxt = getFieldVal('telephonewh') || '—';
+    var sexeTxt = getSelectText('idsexe') || '—';
+    var naissDate = getFieldVal('date_naissance');
+    var naissLieu = getFieldVal('lieunaiss').toUpperCase();
+    var naissTxt = [naissDate, naissLieu].filter(Boolean).join(' à ') || '—';
+    var residenceTxt = [getFieldVal('commune'), getFieldVal('quartier')].filter(Boolean).join(' / ') || '—';
+    var correspTxt = getSelectText('correspondant_type') || '—';
+    var orphelinTxt = getSelectText('idorphelin') || '—';
+
+    var setText = function (id, txt) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    };
+
+    setText('summary-student', fullName);
+    setText('summary-classe', classeTxt);
+    setText('summary-dept', deptTxt);
+    setText('summary-statut', statutTxt);
+    setText('summary-regime', regimeTxt);
+    setText('summary-whatsapp', whatsappTxt);
+
+    setText('recap-nom', fullName);
+    setText('recap-naiss', naissTxt);
+    setText('recap-sexe', sexeTxt);
+    setText('recap-residence', residenceTxt);
+    setText('recap-classe', classeTxt);
+    setText('recap-dept', deptTxt);
+    setText('recap-statut', statutTxt);
+    setText('recap-regime-lv2', regimeTxt + ' · LV2: ' + lv2Txt);
+    setText('recap-corresp', correspTxt);
+    setText('recap-whatsapp', whatsappTxt);
+    setText('recap-orphelin', orphelinTxt);
+
+    // 2. Calcul du % d'avancement global et par étape
+    var p1 = computePanelProgress(1);
+    var p2 = computePanelProgress(2);
+    var p3 = computePanelProgress(3);
+    var totalFilled = p1.filled + p2.filled + p3.filled;
+    var totalFields = p1.total + p2.total + p3.total;
+    var globalPct = totalFields > 0 ? Math.round((totalFilled / totalFields) * 100) : 0;
+
+    setText('progress-percent', globalPct + '%');
+    var bar = document.getElementById('progress-bar');
+    if (bar) bar.style.width = globalPct + '%';
+    setText('progress-detail', totalFilled + ' / ' + totalFields + ' champs renseignés');
+    setText('prog-step-1', p1.pct + '%');
+    setText('prog-step-2', p2.pct + '%');
+    setText('prog-step-3', p3.pct + '%');
+
+    // 3. Vérification des champs obligatoires
+    var requiredDefs = [
+      { name: 'nom', label: 'Nom', step: 1 },
+      { name: 'prenoms', label: 'Prénoms', step: 1 },
+      { name: 'idsexe', label: 'Sexe', step: 1 },
+      { name: 'statut_affecte', label: 'Statut de l\'élève', step: 2 },
+      { name: 'telephonewh', label: 'N° WhatsApp du correspondant', step: 3 }
+    ];
+    var missing = [];
+    requiredDefs.forEach(function (item) {
+      if (!getFieldVal(item.name)) missing.push(item);
+    });
+    var reqDone = requiredDefs.length - missing.length;
+    setText('progress-required', 'Obligatoires : ' + reqDone + '/' + requiredDefs.length);
+
+    var alertBox = document.getElementById('validation-alert');
+    var alertList = document.getElementById('validation-alert-list');
+    if (alertBox && alertList) {
+      if (missing.length > 0) {
+        alertBox.classList.remove('hidden');
+        alertList.textContent = missing.map(function (m) {
+          return m.label + ' (Étape ' + m.step + ')';
+        }).join(' · ');
+      } else {
+        alertBox.classList.add('hidden');
+        alertList.textContent = '';
+      }
+    }
+  }
+
+  // === VALIDATION À LA SOUMISSION (REDIRECTION VERS L'ÉTAPE MANQUANTE) ===
+  (function initInscriptionForm() {
+    var form = document.getElementById('inscription-form');
+    if (!form) return;
+
+    form.addEventListener('input', updateLiveSummaryAndProgress);
+    form.addEventListener('change', updateLiveSummaryAndProgress);
+    form.addEventListener('reset', function () {
+      setTimeout(function () {
+        var niv = document.getElementById('niveau_label');
+        if (niv) toggleLV2(niv.value);
+        toggleParents('NON');
+        toggleTuteur('PERE');
+        updateLiveSummaryAndProgress();
+      }, 20);
+    });
+
+    form.addEventListener('submit', function (e) {
+      var requiredEls = form.querySelectorAll('[required]');
+      for (var i = 0; i < requiredEls.length; i++) {
+        var el = requiredEls[i];
+        if (!el.value || !el.value.trim()) {
+          e.preventDefault();
+          var panel = el.closest('[data-step-panel]');
+          if (panel) {
+            var s = parseInt(panel.getAttribute('data-step-panel'), 10);
+            if (!showAllMode && s !== currentStep) {
+              goToStep(s);
+            }
+          }
+          el.focus();
+          if (typeof el.reportValidity === 'function') {
+            el.reportValidity();
+          }
+          return false;
+        }
+      }
+    });
+
+    // Initialisation des états JS existants + stepper
+    var nivInit = document.getElementById('niveau_label');
+    if (nivInit) toggleLV2(nivInit.value);
+    toggleParents(getFieldVal('idorphelin') || 'NON');
+    toggleTuteur(getFieldVal('correspondant_type') || 'PERE');
+    renderSteps();
+    updateLiveSummaryAndProgress();
+  })();
+</script>
+{% endblock %}

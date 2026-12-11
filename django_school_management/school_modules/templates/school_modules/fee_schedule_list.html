@@ -1,0 +1,116 @@
+{% extends "school_modules/base.html" %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1 class="h3">Calendriers Tarifaires</h1>
+            <p class="text-muted">Gestion des grilles tarifaires par niveau, classe et statut d'affectation</p>
+        </div>
+        <div class="col-md-6 text-end">
+            <a href="{% url 'school_modules:fee_schedule_create' %}" class="btn btn-primary">
+                <i class="bi bi-plus-circle me-1"></i> Nouveau tarif
+            </a>
+        </div>
+    </div>
+
+    <!-- Filtres -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label">Recherche</label>
+                    <input type="text" name="q" class="form-control" value="{{ query }}" placeholder="Niveau, classe...">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Statut</label>
+                    <select name="status" class="form-select">
+                        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Tous</option>
+                        <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Actifs</option>
+                        <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactifs</option>
+                        <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archivés</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button type="submit" class="btn btn-outline-primary w-100">Filtrer</button>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <a href="{% url 'school_modules:fee_schedule_list' %}" class="btn btn-outline-secondary w-100">Réinitialiser</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tableau des tarifs -->
+    <div class="card">
+        <div class="card-body">
+            {% if fee_schedules %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Version</th>
+                            <th>Niveau</th>
+                            <th>Classe</th>
+                            <th>Statut affectation</th>
+                            <th>Session</th>
+                            <th>Période validité</th>
+                            <th>Frais (FCFA)</th>
+                            <th>Total</th>
+                            <th>Statut</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fs in fee_schedules %}
+                        <tr>
+                            <td><strong>v{{ fs.version }}</strong></td>
+                            <td>{{ fs.get_level_display }}</td>
+                            <td>{{ fs.batch.name|default:"—" }}</td>
+                            <td>
+                                <span class="badge bg-{% if fs.assignment_status == 'assigned' %}success{% else %}warning{% endif %}">
+                                    {{ fs.get_assignment_status_display }}
+                                </span>
+                            </td>
+                            <td>{{ fs.academic_session.year }}</td>
+                            <td>
+                                {{ fs.valid_from|date:"d/m/Y" }}
+                                {% if fs.valid_to %} - {{ fs.valid_to|date:"d/m/Y" }}{% else %} - {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <small>
+                                    Ins: {{ fs.registration_fee|floatformat:0 }}<br>
+                                    Sco: {{ fs.tuition_fee|floatformat:0 }}<br>
+                                    Can: {{ fs.canteen_fee|floatformat:0 }}<br>
+                                    Tra: {{ fs.transport_fee|floatformat:0 }}<br>
+                                    Uni: {{ fs.uniform_fee|floatformat:0 }}<br>
+                                    Aut: {{ fs.other_fees|floatformat:0 }}
+                                </small>
+                            </td>
+                            <td class="text-end fw-bold">{{ fs.total_fees|floatformat:0 }} FCFA</td>
+                            <td>
+                                <span class="badge bg-{% if fs.status == 'active' %}success{% elif fs.status == 'inactive' %}secondary{% else %}dark{% endif %}">
+                                    {{ fs.get_status_display }}
+                                </span>
+                            </td>
+                            <td>
+                                <a href="{% url 'school_modules:fee_schedule_update' fs.pk %}" class="btn btn-sm btn-outline-primary" title="Modifier">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-5">
+                <i class="bi bi-table display-1 text-muted"></i>
+                <p class="text-muted mt-3">Aucun calendrier tarifaire trouvé</p>
+                <a href="{% url 'school_modules:fee_schedule_create' %}" class="btn btn-primary">Créer le premier</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

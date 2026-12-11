@@ -1,0 +1,69 @@
+{% extends 'dashboard.html' %}
+{% block title %}Actualisation élèves & Contrôle qualité DESPS | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  <div class="acl-hero">
+    <div class="acl-hero-left">
+      <span class="acl-hero-year-tag"><span class="acl-new-badge mr-2">★ NOUVEAU</span> Contrôle Qualité DESPS</span>
+      <h2 class="acl-hero-title">Actualisation élèves</h2>
+      <p class="acl-hero-sub">Vérification automatique de conformité des dossiers élèves (matricules, doublons, photos, LV2, dates de naissance, contacts).</p>
+    </div>
+    <div class="acl-hero-right">
+      <div class="acl-hero-icon"><i class="fas fa-sync-alt"></i></div>
+      <div class="acl-hero-right-label">{{ taux_conformite }}% CONFORME</div>
+    </div>
+  </div>
+
+  <!-- KPIs qualité -->
+  <div class="grid grid-cols-2 lg:grid-cols-6 gap-3">
+    <div class="stat-card kpi-blue"><div class="stat-label">Total élèves</div><div class="stat-value">{{ stats.total }}</div></div>
+    <div class="stat-card kpi-green"><div class="stat-label">Dossiers conformes</div><div class="stat-value">{{ conformes }}</div></div>
+    <div class="stat-card kpi-rose"><div class="stat-label">Sans matricule</div><div class="stat-value">{{ stats.missing_matricule }}</div></div>
+    <div class="stat-card kpi-amber"><div class="stat-label">Doublons</div><div class="stat-value">{{ stats.duplicate_matricule }}</div></div>
+    <div class="stat-card kpi-purple"><div class="stat-label">Sans photo</div><div class="stat-value">{{ stats.missing_photo }}</div></div>
+    <div class="stat-card kpi-amber"><div class="stat-label">Sans WhatsApp</div><div class="stat-value">{{ stats.missing_whatsapp }}</div></div>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+      <span class="font-bold text-slate-900"><i class="fas fa-exclamation-triangle text-amber-500 mr-2"></i>Anomalies détectées ({{ anomalies|length }})</span>
+      <a href="{% url 'school_modules:modif_inscription' %}" class="btn btn-sm btn-primary">Corriger les dossiers &rarr;</a>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead>
+          <tr>
+            <th>Matricule</th>
+            <th>Élève</th>
+            <th>Niveau</th>
+            <th>Anomalies relevées</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in anomalies %}
+            <tr>
+              <td class="font-mono">{{ item.student.registration_number|default:"—" }}</td>
+              <td class="font-bold">{{ item.student.admission_student.name }}</td>
+              <td>{{ item.niveau }}</td>
+              <td>
+                {% for iss in item.issues %}
+                  <span class="badge badge-warning mr-1">{{ iss }}</span>
+                {% endfor %}
+              </td>
+              <td class="text-right">
+                <a href="{% url 'school_modules:reinscription_ancien_detail' item.student.pk %}" class="btn btn-sm btn-outline-primary">
+                  <i class="fas fa-edit"></i> Compléter
+                </a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="text-center text-emerald-700 font-bold py-8"><i class="fas fa-check-circle mr-1"></i> Tous les dossiers élèves sont 100 % conformes !</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

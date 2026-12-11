@@ -4,12 +4,12 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Accounts</li>
+    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Comptes</li>
   </ol>
 </nav>
 
-<h4>Accounts</h4>
+<h4>Comptes</h4>
 
 <div class="row">
     <div class="col-md-9">
@@ -17,7 +17,7 @@
             <table class="table border">
                 <thead>
                     <tr>
-                        <th scope="col">Username</th>
+                        <th scope="col">Utilisateurname</th>
                         <th scope="col">First Name</th>
                         <th scope="col">Email</th>
                         <th scope="col">Role</th>
@@ -35,18 +35,18 @@
                                         {{ group }}
                                     </span>
                                 {% empty %}
-                                    general user
+                                    utilisateur général
                                 {% endfor %}
                                 <sup>
-                                    <a href="{% url account_urls.user_change pk=account.pk %}">
-                                        change
+                                    <a href="{% url account_urls.user_modifier pk=account.pk %}">
+                                        modifier
                                     </a>
                                 </sup>
                             </td>
                         </tr>
                     {% empty %}
                         <tr>
-                            <td colspan="4" class="text-center text-muted py-4">No accounts found.</td>
+                            <td colspan="4" class="text-center text-muted py-4">Aucun compte trouvé.</td>
                         </tr>
                     {% endfor %}
                 </tbody>
@@ -56,7 +56,7 @@
     <div class="col-md-3">
         <ul class="list-group">
             <li class="list-group-item">
-                <a href="{% url account_urls.add_user %}">add new user</a>
+                <a href="{% url account_urls.add_user %}">ajouter un nouvel utilisateur</a>
             </li>
         </ul>
     </div>

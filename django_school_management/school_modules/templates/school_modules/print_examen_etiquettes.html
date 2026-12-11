@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Étiquettes de Table {{ exam_type }} | {{ institute.name|default:"ECOLE PRO AFRICA" }}</title>
+  {% include "includes/_tailwind_head.html" %}
+  <style>
+    @page { size: A4 portrait; margin: 8mm 10mm; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    .sticker-card {
+      border: 2px dashed #475569;
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #ffffff;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; padding: 0 !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 p-6 font-sans text-slate-900">
+  <div class="no-print max-w-5xl mx-auto mb-4 bg-white rounded-2xl border border-slate-200 px-5 py-3 flex items-center justify-between">
+    <div class="text-sm font-bold text-ecole-navy">
+      Planche d'Étiquettes de Table — {{ exam_type }} {% if serie %}(Série {{ serie }}){% endif %} &bull; {{ candidates|length }} étiquette(s)
+    </div>
+    <button onclick="window.print()" class="px-5 py-2 rounded-xl bg-emerald-600 text-white font-bold text-sm cursor-pointer border-0">
+      <i class="fas fa-print mr-1.5"></i>Imprimer les étiquettes (A4)
+    </button>
+  </div>
+
+  <div class="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-3">
+    {% for c in candidates %}
+      <div class="sticker-card">
+        <div class="flex items-center justify-between border-b border-slate-300 pb-1.5 mb-2">
+          <div>
+            <div class="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">MENA &bull; DECO Côte d'Ivoire</div>
+            <div class="text-xs font-extrabold text-ecole-navy uppercase">{{ exam_type }} {% if c.serie_exam %}— SÉRIE {{ c.serie_exam }}{% endif %}</div>
+          </div>
+          <div class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-mono text-sm font-extrabold">
+            {{ c.table_number|default:"N° TABLE" }}
+          </div>
+        </div>
+        <div class="space-y-1 text-xs">
+          <div class="font-display font-extrabold text-sm text-slate-900 uppercase">{{ c.full_name }}</div>
+          <div class="flex justify-between text-[11px]">
+            <span>Matricule : <strong class="font-mono">{{ c.matricule }}</strong></span>
+            <span>Sexe : <strong>{{ c.gender|default:"M" }}</strong></span>
+          </div>
+          <div class="text-[11px] text-slate-700">
+            Né(e) : <strong>{{ c.birth_date|default:"—" }}</strong> {% if c.birth_place %}à <strong>{{ c.birth_place }}</strong>{% endif %}
+          </div>
+          <div class="flex justify-between text-[10px] text-slate-600 pt-1 border-t border-slate-200">
+            <span>Centre : <strong>{{ c.center.name|default:c.center_name|default:institute.name }}</strong></span>
+            <span>EPS : <strong>{% if c.eps_apte %}APTE{% else %}INAPTE{% endif %}</strong></span>
+          </div>
+        </div>
+      </div>
+    {% empty %}
+      <div class="col-span-2 bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500">
+        Aucune étiquette à générer pour ce filtre.
+      </div>
+    {% endfor %}
+  </div>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!-- Par classe -->
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-striped table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Classe</th>
+                        <th class="text-end">Transactions</th>
+                        <th class="text-end">Total encaissé</th>
+                        <th class="text-end">Moyenne / élève</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in class_report_data %}
+                    <tr>
+                        <td>{{ item.batch_name }}</td>
+                        <td class="text-end">{{ item.student_count }}</td>
+                        <td class="text-end text-success fw-bold">{{ item.total_invoiced|floatformat:0 }} FCFA</td>
+                        <td class="text-end">{% if item.student_count > 0 %}{{ item.total_invoiced|floatformat:0 }}{% else %}—{% endif %} FCFA</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="text-center text-muted py-4">Aucune donnée</td></tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light fw-bold">
+                    <tr>
+                        <td>TOTAL</td>
+                        <td class="text-end">{{ class_totals.invoice_count }}</td>
+                        <td class="text-end text-success">{{ class_totals.total_invoiced|floatformat:0 }} FCFA</td>
+                        <td class="text-end">—</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,82 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Activation de compte — ÉCOLE PRO AFRICA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    * { box-sizing: border-box; font-family: 'Nunito', ui-sans-serif, system-ui, sans-serif; }
+    h1, h2, h3 { font-family: 'Baloo 2', 'Nunito', ui-sans-serif, sans-serif; }
+    body {
+      margin: 0; min-height: 100vh;
+      background: linear-gradient(135deg, #061B44 0%, #0A2463 55%, #1D63ED 100%);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .card {
+      background: #fff; border-radius: 18px; max-width: 510px; width: 100%;
+      padding: 32px; box-shadow: 0 24px 60px rgba(6, 27, 68, 0.35);
+    }
+    .badge-school {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: #EFF6FF; color: #1D63ED; border: 1px solid #BFDBFE;
+      padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
+    }
+    h1 { font-size: 22px; color: #0A2463; margin: 14px 0 6px; font-weight: 900; }
+    p.sub { color: #64748B; font-size: 14px; margin: 0 0 22px; }
+    label { display: block; font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 6px; }
+    input {
+      width: 100%; padding: 11px 14px; border: 1.5px solid #CBD5E1; border-radius: 10px;
+      font-size: 14px; margin-bottom: 14px; outline: none; transition: border-color .15s;
+    }
+    input:focus { border-color: #1D63ED; box-shadow: 0 0 0 3px rgba(29,99,237,.15); }
+    .btn {
+      width: 100%; padding: 12px; border: 0; border-radius: 10px;
+      background: #1D63ED; color: #fff; font-weight: 700; font-size: 15px; cursor: pointer;
+    }
+    .btn:hover { background: #154EC2; }
+    .alert {
+      background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA;
+      padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 16px;
+    }
+    .meta {
+      background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px;
+      padding: 12px 14px; margin-bottom: 18px; font-size: 13px; color: #334155;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge-school"><i class="fas fa-school"></i> {{ invitation.institute.name }}</span>
+    <h1>Activation de votre compte</h1>
+    <p class="sub">Complétez vos identifiants pour accéder à votre espace ÉCOLE PRO AFRICA.</p>
+
+    <div class="meta">
+      <div><strong>Email invité :</strong> {{ invitation.email }}</div>
+      <div><strong>Rôle attribué :</strong> {{ invitation.get_role_display }}</div>
+    </div>
+
+    {% if error_message %}
+      <div class="alert"><i class="fas fa-exclamation-triangle"></i> {{ error_message }}</div>
+    {% endif %}
+
+    <form method="post">
+      {% csrf_token %}
+      <label for="id_username">Nom d'utilisateur</label>
+      <input type="text" id="id_username" name="username" required placeholder="ex. j.kouassi" />
+
+      <label for="id_password">Mot de passe (min. 8 caractères)</label>
+      <input type="password" id="id_password" name="password" required minlength="8" placeholder="Choisissez un mot de passe sécurisé" />
+
+      <label for="id_password_confirm">Confirmer le mot de passe</label>
+      <input type="password" id="id_password_confirm" name="password_confirm" required minlength="8" placeholder="Confirmez votre mot de passe" />
+
+      <button type="submit" class="btn"><i class="fas fa-check-circle"></i> Activer mon compte</button>
+    </form>
+  </div>
+</body>
+</html>

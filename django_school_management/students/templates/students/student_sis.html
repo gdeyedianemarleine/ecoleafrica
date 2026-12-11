@@ -4,9 +4,9 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-    <li class="breadcrumb-item"><a href="{% url 'students:all_student' %}">Students</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Student Information</li>
+    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'students:all_student' %}">Étudiants</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Informations de l'étudiant</li>
   </ol>
 </nav>
 
@@ -26,16 +26,16 @@
           {{ student.admission_student.choosen_department }} · {{ student.semester }} · Session {{ student.ac_session }}
         </p>
         <p class="mb-0 small">
-          {% if student.temporary_id %}ID: {{ student.temporary_id }}{% endif %}
-          {% if student.roll %} · Roll: {{ student.roll }}{% endif %}
-          {% if student.registration_number %} · Reg: {{ student.registration_number }}{% endif %}
+          {% if student.temporary_id %}ID : {{ student.temporary_id }}{% endif %}
+          {% if student.roll %} · N° d'ordre : {{ student.roll }}{% endif %}
+          {% if student.registration_number %} · N° d'enregistrement : {{ student.registration_number }}{% endif %}
           {% if student.admission_student.mobile_number %} · {{ student.admission_student.mobile_number }}{% endif %}
         </p>
       </div>
       <div class="col-auto">
-        {% if is_teacher_view %}<span class="badge badge-secondary mr-2">View only</span>{% endif %}
+        {% if is_teacher_view %}<span class="badge badge-secondary mr-2">Lecture seule</span>{% endif %}
         {% for act in action_items %}
-        <a href="{{ act.url }}" class="btn btn-sm {% if act.danger %}btn-outline-danger{% else %}btn-outline-primary{% endif %} mb-1" {% if act.danger %}onclick="return confirm('Delete this student?');"{% endif %}>
+        <a href="{{ act.url }}" class="btn btn-sm {% if act.danger %}btn-outline-danger{% else %}btn-outline-primary{% endif %} mb-1" {% if act.danger %}onclick="return confirm('Supprimer cet étudiant ?');"{% endif %}>
           <i class="{{ act.icon }}"></i> {{ act.label }}
         </a>
         {% endfor %}
@@ -44,17 +44,17 @@
   </div>
 </div>
 
-<h5 class="mb-3">Student Information System</h5>
+<h5 class="mb-3">Système d'information de l'étudiant</h5>
 <div class="row mb-4">
   <div class="col-md-6 col-lg-4 mb-3">
     <div class="card h-100">
       <div class="card-header d-flex align-items-center">
         <i class="fas fa-wallet text-primary mr-2"></i>
-        Payments &amp; fees
+        Paiements et frais
       </div>
       <div class="card-body">
-        <p class="text-muted small mb-0">Track admission, exam fees, and dues. Coming soon.</p>
-        <div class="mt-2 text-muted small"><i class="fas fa-clock mr-1"></i> Placeholder</div>
+        <p class="text-muted small mb-0">Suivez l'admission, les frais d'examen et les montants dus. Bientôt disponible.</p>
+        <div class="mt-2 text-muted small"><i class="fas fa-clock mr-1"></i> Espace réservé</div>
       </div>
     </div>
   </div>
@@ -62,18 +62,18 @@
     <div class="card h-100">
       <div class="card-header d-flex align-items-center">
         <i class="fas fa-chart-line text-success mr-2"></i>
-        Results (exams / years)
+        Résultats (examens / années)
       </div>
       <div class="card-body">
         {% if results %}
-        <p class="small mb-2">Latest results:</p>
+        <p class="small mb-2">Derniers résultats :</p>
         <ul class="list-unstyled small mb-0">
           {% for r in results|slice:":5" %}
           <li>{{ r.subject.name }}: {{ r.total_marks|default:"—" }} ({{ r.semester }})</li>
           {% endfor %}
         </ul>
         {% else %}
-        <p class="text-muted small mb-0">No results yet. Use <strong>Add / edit result</strong> above.</p>
+        <p class="text-muted small mb-0">Aucun résultat pour le moment. Utilisez <strong>Ajouter / modifier un résultat</strong> ci-dessus.</p>
         {% endif %}
       </div>
     </div>
@@ -82,11 +82,11 @@
     <div class="card h-100">
       <div class="card-header d-flex align-items-center">
         <i class="fas fa-arrow-up text-info mr-2"></i>
-        Progression / demotion
+        Progression / rétrogradation
       </div>
       <div class="card-body">
-        <p class="text-muted small mb-0">Class/semester history and promotions. Coming soon.</p>
-        <div class="mt-2 text-muted small"><i class="fas fa-clock mr-1"></i> Placeholder</div>
+        <p class="text-muted small mb-0">Historique des classes/semestres et promotions. Bientôt disponible.</p>
+        <div class="mt-2 text-muted small"><i class="fas fa-clock mr-1"></i> Espace réservé</div>
       </div>
     </div>
   </div>
@@ -94,11 +94,11 @@
     <div class="card h-100">
       <div class="card-header d-flex align-items-center">
         <i class="fas fa-th-large text-warning mr-2"></i>
-        Subject heatmap
+        Carte thermique des matières
       </div>
       <div class="card-body">
-        <p class="text-muted small mb-0">Performance by subject across terms. Coming soon.</p>
-        <div class="mt-2 text-muted small"><i class="fas fa-clock mr-1"></i> Placeholder</div>
+        <p class="text-muted small mb-0">Performances par matière sur les périodes. Bientôt disponible.</p>
+        <div class="mt-2 text-muted small"><i class="fas fa-clock mr-1"></i> Espace réservé</div>
       </div>
     </div>
   </div>
@@ -106,11 +106,11 @@
     <div class="card h-100">
       <div class="card-header d-flex align-items-center">
         <i class="fas fa-lightbulb text-secondary mr-2"></i>
-        Insights
+        Analyses
       </div>
       <div class="card-body">
-        <p class="text-muted small mb-0">Attendance, alerts, and recommendations. Coming soon.</p>
-        <div class="mt-2 text-muted small"><i class="fas fa-clock mr-1"></i> Placeholder</div>
+        <p class="text-muted small mb-0">Présence, alertes et recommandations. Bientôt disponible.</p>
+        <div class="mt-2 text-muted small"><i class="fas fa-clock mr-1"></i> Espace réservé</div>
       </div>
     </div>
   </div>
@@ -118,7 +118,7 @@
     <div class="card h-100">
       <div class="card-header d-flex align-items-center">
         <i class="fas fa-book-open mr-2"></i>
-        Enrolled subjects
+        Matières suivies
       </div>
       <div class="card-body">
         {% if subjects_list %}
@@ -128,7 +128,7 @@
           {% endfor %}
         </ul>
         {% else %}
-        <p class="text-muted small mb-0">No subject group for this {{ department_label|lower }}/{{ semester_label|lower }}.</p>
+        <p class="text-muted small mb-0">Aucun groupe de matières pour ce {{ department_label|lower }}/{{ semester_label|lower }}.</p>
         {% endif %}
       </div>
     </div>
@@ -137,16 +137,16 @@
 
 {% if results %}
 <div class="card">
-  <div class="card-header">Result board</div>
+  <div class="card-header">Tableau des résultats</div>
   <div class="table-responsive">
     <table class="table table-bordered table-striped mb-0">
       <thead>
         <tr>
-          <th>Subject</th>
-          <th>Semester</th>
-          <th>Exam</th>
-          <th>Theory</th>
-          <th>Practical</th>
+          <th>Matière</th>
+          <th>Semestre</th>
+          <th>Examen</th>
+          <th>Théorie</th>
+          <th>Travaux pratiques</th>
           <th>Total</th>
         </tr>
       </thead>

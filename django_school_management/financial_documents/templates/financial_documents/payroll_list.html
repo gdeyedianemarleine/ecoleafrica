@@ -1,0 +1,328 @@
+{% extends 'dashboard.html' %}
+{% block title %}Bulletins de Paie du Personnel | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="container-fluid px-0">
+  {% include 'financial_documents/_nav.html' with active_tab='payroll' %}
+
+  <div class="row">
+    <!-- Formulaire de création d'une fiche de paie -->
+    <div class="col-lg-5 mb-4">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header text-white font-weight-bold" style="background: #163A50;">
+          <i class="fas fa-plus-circle mr-2"></i>Nouveau bulletin de paie
+        </div>
+        <div class="card-body">
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_payroll">
+
+            <div class="form-row">
+              <div class="form-group col-md-6">
+                <label class="small font-weight-bold">Enseignant (auto-remplissage)</label>
+                <select name="teacher_id" class="form-control form-control-sm">
+                  <option value="">— Saisie manuelle —</option>
+                  {% for t in teachers %}
+                    <option value="{{ t.pk }}">{{ t.name }} ({{ t.employee_id }})</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="form-group col-md-6">
+                <label class="small font-weight-bold">Ou compte personnel</label>
+                <select name="employee_user_id" class="form-control form-control-sm">
+                  <option value="">— Aucun —</option>
+                  {% for u in staff_users %}
+                    <option value="{{ u.pk }}">{{ u.get_full_name|default:u.username }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-md-7">
+                <label class="small font-weight-bold">Nom et prénoms du salarié</label>
+                <input type="text" name="employee_name" class="form-control form-control-sm" placeholder="Ex: KONÉ Awa">
+              </div>
+              <div class="form-group col-md-5">
+                <label class="small font-weight-bold">Matricule interne</label>
+                <input type="text" name="employee_matricule" class="form-control form-control-sm" placeholder="EMP-00042">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-md-6">
+                <label class="small font-weight-bold">Fonction</label>
+                <input type="text" name="job_title" value="Enseignant(e)" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-6">
+                <label class="small font-weight-bold">Catégorie professionnelle</label>
+                <input type="text" name="professional_category" value="À renseigner" class="form-control form-control-sm">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-md-4">
+                <label class="small font-weight-bold">N° CNPS salarié</label>
+                <input type="text" name="employee_cnps" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-4">
+                <label class="small font-weight-bold">Email salarié</label>
+                <input type="email" name="employee_email" class="form-control form-control-sm" placeholder="envoi sécurisé">
+              </div>
+              <div class="form-group col-md-4">
+                <label class="small font-weight-bold">Adresse</label>
+                <input type="text" name="employee_address" value="Abidjan" class="form-control form-control-sm">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-md-4">
+                <label class="small font-weight-bold">Mois</label>
+                <select name="period_month" class="form-control form-control-sm">
+                  {% for m_num, m_label in months %}
+                    <option value="{{ m_num }}" {% if m_num == current_month %}selected{% endif %}>{{ m_label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="form-group col-md-3">
+                <label class="small font-weight-bold">Année</label>
+                <input type="number" name="period_year" value="{{ current_year }}" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-5">
+                <label class="small font-weight-bold">Date paiement</label>
+                <input type="date" name="payment_date" value="{{ today_iso }}" class="form-control form-control-sm">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-md-6">
+                <label class="small font-weight-bold">Mode de règlement</label>
+                <select name="payment_method" class="form-control form-control-sm">
+                  {% for code, label in payment_methods %}
+                    <option value="{{ code }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="form-group col-md-6">
+                <label class="small font-weight-bold">Référence paiement</label>
+                <input type="text" name="payment_reference" class="form-control form-control-sm" placeholder="VIR-2026-042">
+              </div>
+            </div>
+
+            <h6 class="font-weight-bold text-uppercase small mt-2 mb-2 px-2 py-1 rounded text-white" style="background: #008073;">A. Gains (F CFA)</h6>
+            <div class="form-row">
+              <div class="form-group col-md-4">
+                <label class="small">Salaire de base</label>
+                <input type="number" name="base_salary" value="220000" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-4">
+                <label class="small">Primes</label>
+                <input type="number" name="primes" value="0" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-4">
+                <label class="small">Indemnités</label>
+                <input type="number" name="indemnites" value="0" class="form-control form-control-sm">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group col-md-4">
+                <label class="small">Heures sup. (libellé)</label>
+                <input type="text" name="overtime_hours" value="0 h" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-4">
+                <label class="small">Montant H. sup.</label>
+                <input type="number" name="overtime_amount" value="0" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-4">
+                <label class="small">Avantages nature</label>
+                <input type="number" name="benefits_in_kind" value="0" class="form-control form-control-sm">
+              </div>
+            </div>
+
+            <h6 class="font-weight-bold text-uppercase small mt-2 mb-2 px-2 py-1 rounded text-white" style="background: #008073;">B. Retenues salariales (F CFA)</h6>
+            <div class="form-row">
+              <div class="form-group col-md-4">
+                <label class="small">CNPS salarié</label>
+                <input type="number" name="cnps_employee" value="0" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-4">
+                <label class="small">ITS</label>
+                <input type="number" name="its_tax" value="0" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-4">
+                <label class="small">CMU</label>
+                <input type="number" name="cmu_employee" value="1000" class="form-control form-control-sm">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group col-md-6">
+                <label class="small">Avance sur salaire</label>
+                <input type="number" name="salary_advance" value="0" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-6">
+                <label class="small">Autres retenues autorisées</label>
+                <input type="number" name="other_deductions" value="0" class="form-control form-control-sm">
+              </div>
+            </div>
+
+            <h6 class="font-weight-bold text-uppercase small mt-2 mb-2 px-2 py-1 rounded bg-light text-dark border">C. Charges patronales (à titre informatif)</h6>
+            <div class="form-row">
+              <div class="form-group col-md-6">
+                <label class="small">CNPS patronale</label>
+                <input type="number" name="cnps_employer" value="0" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-6">
+                <label class="small">Autres charges patronales</label>
+                <input type="number" name="other_employer_charges" value="0" class="form-control form-control-sm">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="small">Observations / régularisations</label>
+              <input type="text" name="observations" class="form-control form-control-sm" placeholder="Optionnel">
+            </div>
+
+            <div class="custom-control custom-checkbox mb-1">
+              <input type="checkbox" class="custom-control-input" id="validate_immediately" name="validate_immediately" value="1" checked>
+              <label class="custom-control-label small font-weight-bold" for="validate_immediately">Valider, verrouiller et émettre le bulletin officiel immédiatement</label>
+            </div>
+            <div class="custom-control custom-checkbox mb-3">
+              <input type="checkbox" class="custom-control-input" id="record_expense" name="record_expense" value="1" checked>
+              <label class="custom-control-label small text-muted" for="record_expense">Enregistrer automatiquement la dépense salaire en Comptabilité</label>
+            </div>
+
+            <button type="submit" class="btn btn-block text-white font-weight-bold" style="background: #163A50;">
+              <i class="fas fa-save mr-1"></i>Enregistrer le bulletin de paie
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Liste des bulletins & Génération collective mensuelle -->
+    <div class="col-lg-7 mb-4">
+      <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body py-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <form method="get" class="form-inline">
+              <select name="month" class="form-control form-control-sm mr-2">
+                <option value="0">Tous les mois</option>
+                {% for m_num, m_label in months %}
+                  <option value="{{ m_num }}" {% if m_num == sel_month %}selected{% endif %}>{{ m_label }}</option>
+                {% endfor %}
+              </select>
+              <input type="number" name="year" value="{{ sel_year }}" class="form-control form-control-sm mr-2" style="width: 90px;">
+              <button type="submit" class="btn btn-sm btn-outline-primary">Filtrer</button>
+            </form>
+
+            <form method="get" action="{% url 'financial_documents:bulk_payslips_pdf' %}" target="_blank" class="form-inline">
+              <input type="hidden" name="year" value="{{ sel_year }}">
+              <input type="hidden" name="month" value="{% if sel_month %}{{ sel_month }}{% else %}{{ current_month }}{% endif %}">
+              <select name="format" class="form-control form-control-sm mr-1">
+                <option value="A4_PORTRAIT">A4 Portrait</option>
+                <option value="A4_LANDSCAPE">A4 Paysage</option>
+                <option value="A5_LANDSCAPE">A5 Paysage</option>
+              </select>
+              <button type="submit" class="btn btn-sm btn-success">
+                <i class="fas fa-file-pdf mr-1"></i>Lot Mensuel PDF
+              </button>
+            </form>
+          </div>
+          <div class="mt-2 small text-muted">
+            Masse nette affichée : <strong class="text-dark">{{ total_net }} F CFA</strong> &bull;
+            Coût total employeur indicatif : <strong class="text-dark">{{ total_cost }} F CFA</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
+          <span class="font-weight-bold" style="color: #163A50;">Fiches de paie ({{ rows|length }})</span>
+          <a href="{% url 'financial_documents:preview_pdf' %}?type=payslip&format=A4_PORTRAIT&blank=1" target="_blank" class="btn btn-xs btn-outline-info py-0 px-2">Modèle vierge A4</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover table-sm mb-0">
+            <thead class="thead-light">
+              <tr>
+                <th>Salarié</th>
+                <th>Période</th>
+                <th class="text-right">Brut</th>
+                <th class="text-right">Net à payer</th>
+                <th>Statut</th>
+                <th>PDF &amp; Envoi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in rows %}
+                {% with e=item.entry issued=item.issued %}
+                <tr>
+                  <td>
+                    <div class="font-weight-bold">{{ e.employee_name }}</div>
+                    <div class="small text-muted">{{ e.job_title }} {% if e.employee_matricule %}&bull; {{ e.employee_matricule }}{% endif %}</div>
+                  </td>
+                  <td class="small">{{ e.period_label }}</td>
+                  <td class="text-right small">{{ e.gross_salary }} F</td>
+                  <td class="text-right font-weight-bold" style="color: #163A50;">{{ e.net_to_pay }} F</td>
+                  <td>
+                    {% if e.is_locked %}
+                      <span class="badge badge-success"><i class="fas fa-lock mr-1"></i>{{ e.get_status_display }}</span>
+                    {% else %}
+                      <form method="post" action="{% url 'financial_documents:payroll_validate' e.pk %}" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-xs btn-warning py-0 px-2">Valider &amp; Verrouiller</button>
+                      </form>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <div class="btn-group btn-group-sm">
+                      <a href="{% url 'financial_documents:payslip_pdf' e.pk %}?format=A4_PORTRAIT" target="_blank" class="btn btn-outline-primary py-0 px-2" title="A4 Portrait">A4P</a>
+                      <a href="{% url 'financial_documents:payslip_pdf' e.pk %}?format=A4_LANDSCAPE" target="_blank" class="btn btn-outline-primary py-0 px-2" title="A4 Paysage">A4L</a>
+                      <a href="{% url 'financial_documents:payslip_pdf' e.pk %}?format=A5_LANDSCAPE" target="_blank" class="btn btn-outline-secondary py-0 px-2" title="A5 Compact">A5L</a>
+                    </div>
+                    {% if issued %}
+                      <button type="button" class="btn btn-xs btn-info py-0 px-2 ml-1" data-toggle="modal" data-target="#payMail{{ issued.pk }}" title="Envoyer par email sécurisé">
+                        <i class="fas fa-envelope"></i>
+                      </button>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endwith %}
+              {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-4">Aucune fiche de paie enregistrée pour cette période.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="alert alert-light border mt-3 small text-muted">
+        <i class="fas fa-info-circle mr-1 text-info"></i>
+        <strong>Mention réglementaire (Côte d'Ivoire) :</strong> Conformément à l'article 32.5 du Code du travail, un bulletin individuel est délivré lors du paiement du salaire. Les taux CNPS, ITS et CMU doivent être validés selon les barèmes en vigueur.
+      </div>
+    </div>
+  </div>
+
+  {% for item in rows %}
+    {% if item.issued %}
+      <div class="modal fade" id="payMail{{ item.issued.pk }}" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-sm" role="document">
+          <form method="post" action="{% url 'financial_documents:send_email' item.issued.pk %}" class="modal-content">
+            {% csrf_token %}
+            <div class="modal-header">
+              <h6 class="modal-title font-weight-bold">Envoi confidentiel — {{ item.issued.document_number }}</h6>
+              <button type="button" class="close" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body">
+              <label class="small font-weight-bold">Email du salarié</label>
+              <input type="email" name="recipient_email" value="{{ item.issued.recipient_email }}" required class="form-control form-control-sm">
+            </div>
+            <div class="modal-footer py-2">
+              <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-lock mr-1"></i>Envoyer le bulletin</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endblock %}

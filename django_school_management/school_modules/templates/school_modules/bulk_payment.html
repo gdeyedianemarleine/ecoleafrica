@@ -1,0 +1,252 @@
+{% extends "school_modules/base.html" %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1 class="h3">{{ title }}</h1>
+            <p class="text-muted">Enregistrer plusieurs paiements en une seule opération</p>
+        </div>
+        <div class="col-md-6 text-end">
+            <a href="{% url 'school_modules:fee_invoice_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i> Retour
+            </a>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h5 class="card-title mb-0">Paiement groupé</h5>
+        </div>
+        <div class="card-body">
+            <form method="POST" novalidate id="bulkPaymentForm">
+                {% csrf_token %}
+
+                <!-- Informations communes -->
+                <div class="row g-3 mb-4">
+                    <div class="col-12">
+                        <h6 class="text-muted mb-3">Informations communes à tous les paiements</h6>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="{{ form.payment_date.id_for_label }}" class="form-label">{{ form.payment_date.label }} <span class="text-danger">*</span></label>
+                        {{ form.payment_date }}
+                        {% if form.payment_date.errors %}
+                        <div class="text-danger small">{{ form.payment_date.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="{{ form.payment_method.id_for_label }}" class="form-label">{{ form.payment_method.label }} <span class="text-danger">*</span></label>
+                        {{ form.payment_method }}
+                        {% if form.payment_method.errors %}
+                        <div class="text-danger small">{{ form.payment_method.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="{{ form.received_by.id_for_label }}" class="form-label">{{ form.received_by.label }}</label>
+                        {{ form.received_by }}
+                        {% if form.received_by.errors %}
+                        <div class="text-danger small">{{ form.received_by.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="{{ form.cash_session.id_for_label }}" class="form-label">{{ form.cash_session.label }}</label>
+                        {{ form.cash_session }}
+                        {% if form.cash_session.errors %}
+                        <div class="text-danger small">{{ form.cash_session.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-12">
+                        <label for="{{ form.notes.id_for_label }}" class="form-label">{{ form.notes.label }}</label>
+                        {{ form.notes }}
+                        {% if form.notes.errors %}
+                        <div class="text-danger small">{{ form.notes.errors }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Sélection des factures -->
+                <div class="row g-3 mb-4">
+                    <div class="col-12">
+                        <h6 class="text-muted mb-3">Sélectionner les factures à payer</h6>
+                        <div class="form-text mb-3">
+                            Cochez les factures et saisissez le montant pour chacune. Le total ne doit pas dépasser le solde restant.
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover align-middle" id="bulkPaymentTable">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width: 40px;"><input type="checkbox" id="selectAll" class="form-check-input"></th>
+                                        <th>N° Facture</th>
+                                        <th>Élève</th>
+                                        <th>Type</th>
+                                        <th>Total</th>
+                                        <th>Payé</th>
+                                        <th>Solde</th>
+                                        <th>Statut</th>
+                                        <th>Montant à payer <span class="text-danger">*</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for invoice in invoices %}
+                                    <tr data-invoice-id="{{ invoice.id }}" data-balance="{{ invoice.balance_due }}">
+                                        <td>
+                                            <input type="checkbox" class="form-check-input invoice-checkbox"
+                                                name="invoice_ids" value="{{ invoice.id }}"
+                                                data-balance="{{ invoice.balance_due }}">
+                                        </td>
+                                        <td>{{ invoice.invoice_number }}</td>
+                                        <td>{{ invoice.student.get_full_name }}</td>
+                                        <td>{{ invoice.get_invoice_type_display }}</td>
+                                        <td>{{ invoice.total_amount }} FCFA</td>
+                                        <td>{{ invoice.paid_amount }} FCFA</td>
+                                        <td class="fw-bold text-{% if invoice.balance_due > 0 %}danger{% else %}success{% endif %}">{{ invoice.balance_due }} FCFA</td>
+                                        <td>
+                                            <span class="badge bg-{% if invoice.status == 'paid' %}success{% elif invoice.status == 'partial' %}warning{% else %}danger{% endif %}">
+                                                {{ invoice.get_status_display }}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <input type="number" class="form-control form-control-sm invoice-amount"
+                                                name="amount_{{ invoice.id }}"
+                                                min="1"
+                                                max="{{ invoice.balance_due }}"
+                                                step="1"
+                                                placeholder="0"
+                                                disabled>
+                                        </td>
+                                    </tr>
+                                    {% empty %}
+                                    <tr>
+                                        <td colspan="9" class="text-center text-muted py-4">Aucune facture en attente de paiement</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                                <tfoot class="table-light">
+                                    <tr>
+                                        <td colspan="8" class="text-end fw-bold">Total à payer :</td>
+                                        <td id="totalAmount" class="fw-bold text-primary">0 FCFA</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <hr class="my-4">
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-primary" id="submitBulkBtn" disabled>
+                        <i class="bi bi-cash-stack me-1"></i> Enregistrer les paiements groupés
+                    </button>
+                    <a href="{% url 'school_modules:fee_invoice_list' %}" class="btn btn-outline-secondary">Annuler</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const selectAll = document.getElementById('selectAll');
+    const invoiceCheckboxes = document.querySelectorAll('.invoice-checkbox');
+    const invoiceAmounts = document.querySelectorAll('.invoice-amount');
+    const totalAmountEl = document.getElementById('totalAmount');
+    const submitBtn = document.getElementById('submitBulkBtn');
+
+    // Sélectionner/désélectionner toutes les factures
+    selectAll.addEventListener('change', function() {
+        invoiceCheckboxes.forEach(checkbox => {
+            checkbox.checked = this.checked;
+            toggleAmountInput(checkbox);
+        });
+        updateTotal();
+    });
+
+    // Gestion individuelle des checkboxes
+    invoiceCheckboxes.forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+            toggleAmountInput(this);
+            updateSelectAllState();
+            updateTotal();
+        });
+    });
+
+    // Mise à jour des montants
+    invoiceAmounts.forEach(input => {
+        input.addEventListener('input', function() {
+            validateAmount(this);
+            updateTotal();
+        });
+    });
+
+    function toggleAmountInput(checkbox) {
+        const row = checkbox.closest('tr');
+        const amountInput = row.querySelector('.invoice-amount');
+
+        if (checkbox.checked) {
+            amountInput.disabled = false;
+            amountInput.focus();
+        } else {
+            amountInput.disabled = true;
+            amountInput.value = '';
+        }
+    }
+
+    function validateAmount(input) {
+        const row = input.closest('tr');
+        const max = parseFloat(row.dataset.balance) || 0;
+        const value = parseFloat(input.value) || 0;
+
+        if (value > max) {
+            input.value = max;
+            input.classList.add('is-invalid');
+        } else if (value < 0) {
+            input.value = 0;
+            input.classList.add('is-invalid');
+        } else {
+            input.classList.remove('is-invalid');
+        }
+    }
+
+    function updateSelectAllState() {
+        const checkedCount = document.querySelectorAll('.invoice-checkbox:checked').length;
+        const totalCount = invoiceCheckboxes.length;
+
+        if (checkedCount === 0) {
+            selectAll.indeterminate = false;
+            selectAll.checked = false;
+        } else if (checkedCount === totalCount) {
+            selectAll.indeterminate = false;
+            selectAll.checked = true;
+        } else {
+            selectAll.indeterminate = true;
+        }
+    }
+
+    function updateTotal() {
+        let total = 0;
+        let hasValidSelection = false;
+
+        invoiceAmounts.forEach(input => {
+            if (!input.disabled && input.value) {
+                const value = parseFloat(input.value) || 0;
+                if (value > 0) {
+                    total += value;
+                    hasValidSelection = true;
+                }
+            }
+        });
+
+        totalAmountEl.textContent = total.toLocaleString() + ' FCFA';
+        submitBtn.disabled = !hasValidSelection;
+    }
+});
+</script>
+{% endblock %}

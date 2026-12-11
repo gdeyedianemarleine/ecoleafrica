@@ -1,0 +1,309 @@
+{% extends 'dashboard.html' %}
+{% block title %}Dates d'expiration par Professeur | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  <!-- Bannière institutionnelle -->
+  <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+        <i class="fas fa-user-clock"></i> Échéances Enseignants
+      </span>
+      <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+        Dates d'expiration de saisie (Professeurs)
+      </h2>
+      <p class="text-blue-100 text-sm mb-0">
+        Définissez une échéance individuelle ou appliquez une date commune à l'ensemble du corps enseignant.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'school_modules:grade_deadlines' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold text-sm no-underline transition">
+        <i class="fas fa-calendar-check"></i> Trimestres
+      </a>
+      <a href="{% url 'school_modules:parametrage_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-ecole-navy hover:bg-blue-50 font-bold text-sm no-underline shadow-sm transition">
+        <i class="fas fa-arrow-left"></i> Retour Paramétrage
+      </a>
+    </div>
+  </div>
+
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200{% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- KPIs pastel -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Professeurs actifs</div>
+          <div class="stat-value font-display">{{ teachers|length }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#1D63ED;">
+          <i class="fas fa-chalkboard-teacher"></i>
+        </div>
+      </div>
+    </div>
+    <div class="stat-card kpi-green">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Échéances saisies</div>
+          <div class="stat-value font-display text-emerald-700">{{ deadlines|length }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#059669;">
+          <i class="fas fa-calendar-check"></i>
+        </div>
+      </div>
+    </div>
+    <div class="stat-card kpi-purple">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Trimestres</div>
+          <div class="stat-value font-display text-violet-700">{{ trimestres|length }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#7C3AED;">
+          <i class="fas fa-layer-group"></i>
+        </div>
+      </div>
+    </div>
+    <div class="stat-card kpi-amber">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Affichées</div>
+          <div class="stat-value font-display text-amber-700" id="kpiTeacherVisible">{{ deadlines|length }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#D97706;">
+          <i class="fas fa-filter"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Formulaires Individuel & Groupé -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Saisie individuelle -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
+      <div class="flex items-center gap-3 mb-5 pb-3 border-b border-slate-100">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:#EFF6FF;color:#1D63ED;">
+          <i class="fas fa-user-edit"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-base m-0">Saisie individuelle par professeur</h3>
+          <p class="text-xs text-slate-500 m-0">Attribuer ou prolonger la date limite d'un enseignant précis</p>
+        </div>
+      </div>
+
+      <form method="POST" class="ecole-form space-y-4" data-no-double-submit>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="single">
+        <div>
+          <label>Professeur <span class="text-rose-500">*</span></label>
+          <select name="teacher" class="w-full" required>
+            {% for t in teachers %}
+              <option value="{{ t.pk }}">{{ t.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label>Trimestre</label>
+            <select name="trimestre" class="w-full">
+              {% for num, label in trimestres %}
+                <option value="{{ num }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label>Date limite <span class="text-rose-500">*</span></label>
+            <input type="date" name="deadline_date" class="w-full" required>
+          </div>
+        </div>
+        <div class="pt-2">
+          <button type="submit" class="btn btn-primary px-5 py-2 font-bold inline-flex items-center gap-2">
+            <i class="fas fa-save"></i> Enregistrer pour ce professeur
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Saisie groupée -->
+    <div class="bg-white rounded-2xl border border-amber-200 p-6 shadow-soft">
+      <div class="flex items-center gap-3 mb-5 pb-3 border-b border-amber-100">
+        <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+          <i class="fas fa-users-cog"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-base m-0">Saisie groupée pour tous les professeurs</h3>
+          <p class="text-xs text-slate-500 m-0">Appliquer une date commune aux {{ teachers|length }} enseignant(s) actif(s)</p>
+        </div>
+      </div>
+
+      <form method="POST" class="ecole-form space-y-4" id="bulkTeacherDeadlineForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="bulk_all">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label>Trimestre</label>
+            <select name="trimestre" id="bulkTrimestreSelect" class="w-full">
+              {% for num, label in trimestres %}
+                <option value="{{ num }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label>Date limite commune <span class="text-rose-500">*</span></label>
+            <input type="date" name="deadline_date" id="bulkDeadlineDate" class="w-full" required>
+          </div>
+        </div>
+        <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 m-0">
+          <i class="fas fa-exclamation-triangle mr-1.5"></i>
+          Cette action mettra à jour la date limite du trimestre sélectionné pour tous les professeurs.
+        </p>
+        <div class="pt-1">
+          <button type="submit" class="btn btn-warning text-white font-bold px-5 py-2 rounded-lg inline-flex items-center gap-2">
+            <i class="fas fa-broadcast-tower"></i> Appliquer à tous les profs
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Tableau consultatif filtrable -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="font-display font-bold text-ecole-navy text-base">Dates d'expiration saisies</span>
+        <span id="teacherDeadlineCount" class="px-2.5 py-0.5 rounded-full text-xs font-bold border" style="background:#EFF6FF;color:#1D63ED;border-color:#BFDBFE;">
+          {{ deadlines|length }} entrée(s)
+        </span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="relative">
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+            <i class="fas fa-search text-xs"></i>
+          </span>
+          <input
+            type="search"
+            id="teacherDeadlineSearch"
+            data-table-filter="#teacherDeadlinesTable"
+            placeholder="Rechercher un professeur..."
+            autocomplete="off"
+            class="form-control form-control-sm pl-8"
+            style="min-width: 220px;"
+          >
+        </div>
+        <select id="teacherTrimestreFilter" class="form-control form-control-sm" style="width:auto;min-width:170px;">
+          <option value="">Tous les trimestres</option>
+          {% for num, label in trimestres %}
+            <option value="{{ num }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover mb-0" id="teacherDeadlinesTable">
+        <thead>
+          <tr>
+            <th>Professeur</th>
+            <th>Trimestre</th>
+            <th class="text-right">Date limite</th>
+          </tr>
+        </thead>
+        <tbody id="teacherDeadlinesBody">
+          {% for d in deadlines %}
+            <tr class="td-row" data-name="{{ d.teacher.name|lower }}" data-trimestre="{{ d.trimestre }}">
+              <td class="align-middle">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded-lg text-white flex items-center justify-center font-display font-bold text-xs uppercase shrink-0" style="background:#1D63ED;">
+                    {{ d.teacher.name|slice:":2" }}
+                  </div>
+                  <span class="font-bold text-ecole-navy">{{ d.teacher.name }}</span>
+                </div>
+              </td>
+              <td class="align-middle">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:#EFF6FF;color:#1D63ED;">
+                  {{ d.get_trimestre_display }}
+                </span>
+              </td>
+              <td class="align-middle text-right">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs">
+                  <i class="far fa-calendar-alt"></i> {{ d.deadline_date|date:"d/m/Y" }}
+                </span>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="3" class="text-center text-slate-500 py-8">
+                <div class="text-slate-300 mb-1"><i class="fas fa-user-clock text-2xl"></i></div>
+                Aucune date d'expiration saisie pour le moment.
+              </td>
+            </tr>
+          {% endfor %}
+          <tr id="tdNoMatchRow" data-epa-filter-empty="true" class="hidden" style="display:none;">
+            <td colspan="3" class="text-center text-slate-500 py-6 text-sm">Aucun professeur ne correspond à votre filtre.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+  (function () {
+    const bulkForm = document.getElementById('bulkTeacherDeadlineForm');
+    if (bulkForm) {
+      bulkForm.addEventListener('submit', function (e) {
+        const trimSelect = document.getElementById('bulkTrimestreSelect');
+        const dateInput = document.getElementById('bulkDeadlineDate');
+        const trimText = trimSelect ? trimSelect.options[trimSelect.selectedIndex].text : '';
+        const dateVal = dateInput ? dateInput.value : '';
+        if (!window.confirm("Confirmer l'application de la date limite (" + dateVal + ") pour " + trimText + " à TOUS les professeurs ?")) {
+          e.preventDefault();
+        }
+      });
+    }
+
+    const searchInput = document.getElementById('teacherDeadlineSearch');
+    const trimFilter = document.getElementById('teacherTrimestreFilter');
+    const rows = Array.from(document.querySelectorAll('#teacherDeadlinesBody .td-row'));
+    const noMatchRow = document.getElementById('tdNoMatchRow');
+    const countBadge = document.getElementById('teacherDeadlineCount');
+    const kpiVisible = document.getElementById('kpiTeacherVisible');
+
+    function filterTable() {
+      const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      const trim = trimFilter ? trimFilter.value : '';
+      let visible = 0;
+      rows.forEach(function (row) {
+        const name = row.getAttribute('data-name') || '';
+        const rTrim = row.getAttribute('data-trimestre') || '';
+        const show = (!q || name.indexOf(q) !== -1) && (!trim || rTrim === trim);
+        row.style.display = show ? '' : 'none';
+        if (show) visible += 1;
+      });
+      if (noMatchRow) {
+        var showEmpty = rows.length > 0 && visible === 0;
+        noMatchRow.classList.toggle('hidden', !showEmpty);
+        noMatchRow.style.display = showEmpty ? '' : 'none';
+      }
+      if (countBadge) countBadge.textContent = visible + ' / ' + rows.length + ' entrée(s)';
+      if (kpiVisible) kpiVisible.textContent = String(visible);
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener('input', function () { window.setTimeout(filterTable, 0); });
+      searchInput.addEventListener('search', function () { window.setTimeout(filterTable, 0); });
+    }
+    if (trimFilter) trimFilter.addEventListener('change', filterTable);
+  })();
+</script>
+{% endblock %}

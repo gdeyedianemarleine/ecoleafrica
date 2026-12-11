@@ -4,32 +4,32 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Academic Sessions</li>
+        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Années académiques</li>
     </ol>
 </nav>
 
-<h4>Academic Sessions</h4>
-<p class="text-muted mb-3">Manage academic years and set the current session for admissions and reports.</p>
+<h4>Années académiques</h4>
+<p class="text-muted mb-3">Gérez les années académiques et définissez l'année en cours pour les admissions et les rapports.</p>
 
 <div class="row">
     <div class="col-md-9">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <span class="text-muted small">
                 {% if request_institute.current_session %}
-                    Current session: <strong>{{ request_institute.current_session }}</strong>
+                    Année en cours : <strong>{{ request_institute.current_session }}</strong>
                 {% else %}
-                    <span class="text-warning">No current session set.</span>
+                    <span class="text-warning">Aucune année en cours définie.</span>
                 {% endif %}
             </span>
-            <a href="{% url academic_urls.create_academic_session %}" class="btn btn-primary">Add session</a>
+            <a href="{% url academic_urls.create_academic_session %}" class="btn btn-primary">Ajouter une année</a>
         </div>
         <div class="table-responsive">
             <table class="table border">
                 <thead>
                     <tr>
-                        <th scope="col">Academic Session</th>
-                        <th scope="col">Status</th>
+                        <th scope="col">Année académique</th>
+                        <th scope="col">Statut</th>
                         <th scope="col">Actions</th>
                     </tr>
                 </thead>
@@ -39,23 +39,23 @@
                         <td>{{ academic_session }}</td>
                         <td>
                             {% if request_institute.current_session_id == academic_session.pk %}
-                                <span class="badge badge-success">Current</span>
+                                <span class="badge badge-success">En cours</span>
                             {% else %}
-                                <a href="{% url academic_urls.set_academic_session_current pk=academic_session.pk %}" class="badge badge-light text-primary">Set as current</a>
+                                <a href="{% url academic_urls.set_academic_session_current pk=academic_session.pk %}" class="badge badge-light text-primary">Définir comme en cours</a>
                             {% endif %}
                         </td>
                         <td>
-                            <a href="{% url academic_urls.update_academic_session pk=academic_session.pk %}" class="btn btn-sm btn-primary">Edit</a>
+                            <a href="{% url academic_urls.update_academic_session pk=academic_session.pk %}" class="btn btn-sm btn-primary">Modifier</a>
                             <a href="{% url academic_urls.delete_academic_session pk=academic_session.pk %}" class="btn btn-sm btn-danger"
-                               onclick="return confirm('Delete this session?');">Delete</a>
+                               onclick="return confirm('Supprimer cette année ?');">Supprimer</a>
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
                         <td colspan="3" class="text-center text-muted py-5">
-                            <p class="mb-2">No academic sessions yet.</p>
-                            <p class="small">Add your first session to organize batches and admissions.</p>
-                            <a href="{% url academic_urls.create_academic_session %}" class="btn btn-primary mt-2">Add session</a>
+                            <p class="mb-2">Aucune année académique pour le moment.</p>
+                            <p class="small">Ajoutez votre première année pour organiser les promotions et les admissions.</p>
+                            <a href="{% url academic_urls.create_academic_session %}" class="btn btn-primary mt-2">Ajouter une année</a>
                         </td>
                     </tr>
                     {% endfor %}
@@ -66,17 +66,17 @@
     <div class="col-md-3">
         <div class="card">
             <div class="card-body">
-                <h6 class="card-title">Quick add</h6>
-                <p class="small text-muted mb-2">Or add a session here without leaving the page.</p>
-                <a href="" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#addSessionModal">Add new session</a>
+                <h6 class="card-title">Ajout rapide</h6>
+                <p class="small text-muted mb-2">Ou ajoutez une année ici sans quitter la page.</p>
+                <a href="" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#addSessionModal">Ajouter une année</a>
             </div>
         </div>
         <div class="modal fade" id="addSessionModal" tabindex="-1" role="dialog" aria-labelledby="addSessionModalLabel" aria-hidden="true">
             <div class="modal-dialog" role="document">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title" id="addSessionModalLabel">Add New Session</h5>
-                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <h5 class="modal-title" id="addSessionModalLabel">Nouvelle année</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
                             <span aria-hidden="true">&times;</span>
                         </button>
                     </div>
@@ -84,7 +84,7 @@
                         <form action="" method="post">
                             {% csrf_token %}
                             {{ form|crispy }}
-                            <button type="submit" class="btn btn-primary">Create Session</button>
+                            <button type="submit" class="btn btn-primary">Créer l'année</button>
                         </form>
                     </div>
                 </div>

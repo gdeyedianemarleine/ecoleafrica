@@ -1,0 +1,370 @@
+{% extends 'dashboard.html' %}
+{% block title %}Archives des années antérieures | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<style>
+  @media print {
+    .no-print,
+    aside,
+    nav,
+    header,
+    .sidebar,
+    .navbar,
+    .welcome-banner {
+      display: none !important;
+    }
+    .print-only-header {
+      display: block !important;
+    }
+    #archives-printable-card {
+      border: none !important;
+      box-shadow: none !important;
+    }
+    table {
+      width: 100% !important;
+      border-collapse: collapse !important;
+      font-size: 11px !important;
+    }
+    th, td {
+      border: 1px solid #cbd5e1 !important;
+      padding: 6px 8px !important;
+    }
+  }
+</style>
+
+<div class="space-y-6">
+  <!-- Bannière Archives (ÉCOLE PRO AFRICA) -->
+  <div class="welcome-banner no-print fade-in-up">
+    <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2.5">
+          <i class="fas fa-history"></i> Conservation &amp; Historique
+        </span>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+          <i class="fas fa-archive text-amber-300 mr-2"></i>Archives des Années Antérieures
+        </h2>
+        <p class="text-blue-100/90 text-sm max-w-2xl mb-0">
+          Consultez, filtrez et imprimez les effectifs et dossiers des années académiques précédentes.
+        </p>
+      </div>
+      {% if selected_session %}
+      <div class="flex flex-wrap gap-2 shrink-0">
+        <button type="button" onclick="window.print()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs sm:text-sm font-bold cursor-pointer transition">
+          <i class="fas fa-print text-amber-300"></i> Imprimer l'archive
+        </button>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Cartes KPI pastel des années archivées -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
+    <div class="stat-card kpi-blue">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Années archivées</div>
+          <div class="stat-value font-display">{{ sessions|length }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#DBEAFE;color:#1D63ED;">
+          <i class="fas fa-calendar-alt text-base"></i>
+        </div>
+      </div>
+      <div class="text-xs font-semibold text-slate-500 mt-2.5">Sessions académiques enregistrées</div>
+    </div>
+
+    <div class="stat-card kpi-purple">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Session consultée</div>
+          <div class="stat-value font-display text-xl">{{ selected_session|default:"—" }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#EDE9FE;color:#7C3AED;">
+          <i class="fas fa-folder-open text-base"></i>
+        </div>
+      </div>
+      <div class="text-xs font-semibold text-slate-500 mt-2.5">Année scolaire actuellement active</div>
+    </div>
+
+    <div class="stat-card kpi-green">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Dossiers affichés</div>
+          <div class="stat-value font-display">{{ archived_students|length }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#D1FAE5;color:#059669;">
+          <i class="fas fa-user-graduate text-base"></i>
+        </div>
+      </div>
+      <div class="text-xs font-semibold text-slate-500 mt-2.5">Élèves archivés pour la session</div>
+    </div>
+
+    <div class="stat-card kpi-amber">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">État de consultation</div>
+          <div class="stat-value font-display text-xl">Lecture seule</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#FEF3C7;color:#D97706;">
+          <i class="fas fa-lock text-base"></i>
+        </div>
+      </div>
+      <div class="text-xs font-semibold text-slate-500 mt-2.5">Données historiques protégées</div>
+    </div>
+  </div>
+
+  <!-- Sélecteur d'année scolaire fluide -->
+  <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft p-4 no-print">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+      <div class="flex items-center gap-2">
+        <span class="w-1.5 h-5 rounded-full inline-block" style="background:#1D63ED;"></span>
+        <h3 class="font-display font-bold text-ecole-navy text-base m-0">Sélectionner une année académique</h3>
+      </div>
+      <span class="text-xs font-semibold text-slate-500">{{ sessions|length }} session(s) disponible(s)</span>
+    </div>
+
+    <div class="flex flex-wrap gap-2.5">
+      {% for sess in sessions %}
+        <a
+          href="?session={{ sess.pk }}"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-display font-bold text-sm no-underline transition-all border {% if selected_session and selected_session.pk == sess.pk %}text-white shadow-sm{% else %}bg-slate-50 border-slate-200 text-ecole-navy hover:bg-blue-50 hover:border-blue-300{% endif %}"
+          {% if selected_session and selected_session.pk == sess.pk %}style="background:#1D63ED;border-color:#1D63ED;"{% endif %}
+        >
+          <i class="fas fa-calendar-check {% if selected_session and selected_session.pk == sess.pk %}text-amber-300{% else %}text-blue-600{% endif %}"></i>
+          <span>Année {{ sess }}</span>
+          {% if selected_session and selected_session.pk == sess.pk %}
+            <span class="w-2 h-2 rounded-full bg-amber-300"></span>
+          {% endif %}
+        </a>
+      {% empty %}
+        <div class="w-full rounded-xl bg-slate-50 border border-dashed border-slate-300 p-5 text-center text-sm text-slate-500">
+          <i class="fas fa-folder-minus text-slate-400 mr-1.5"></i>Aucune année académique enregistrée.
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if selected_session %}
+  <div id="archives-printable-card" class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+    <!-- En-tête réservé à l'impression -->
+    <div class="print-only-header hidden p-4 border-b border-slate-300 text-center">
+      <div class="font-bold text-lg">ECOLE PRO AFRICA</div>
+      <div class="text-sm font-semibold">Liste des élèves archivés &mdash; Année académique {{ selected_session }}</div>
+    </div>
+
+    <!-- Barre d'outils : titre, filtre dynamique data-table-filter et impression -->
+    <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 no-print" style="background:linear-gradient(135deg,#F8FAFF 0%,#F3F6FB 100%);">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background:#EFF6FF;color:#1D63ED;">
+          <i class="fas fa-list-ul text-sm"></i>
+        </div>
+        <div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-tight">
+            Élèves archivés &mdash; Année {{ selected_session }}
+          </div>
+          <div class="text-xs text-slate-500">Recherche instantanée par matricule, nom, classe ou semestre</div>
+        </div>
+        <span id="archive-count-badge" class="px-3 py-1 rounded-full text-xs font-bold border" style="background:#ECFDF5;color:#059669;border-color:#A7F3D0;">
+          {{ archived_students|length }} dossier(s)
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="relative">
+          <i class="fas fa-search text-slate-400 text-xs absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input
+            type="search"
+            id="archive-search-input"
+            data-table-filter="#archives-table"
+            placeholder="Filtrer par matricule, nom, classe..."
+            class="form-control form-control-sm rounded-xl border-slate-300 bg-white pl-9 pr-8 py-2 text-sm"
+            style="min-width: 260px;"
+            autocomplete="off"
+          >
+          <button
+            type="button"
+            id="archive-search-clear"
+            class="hidden text-slate-400 hover:text-slate-700 text-xs absolute right-2.5 top-1/2 -translate-y-1/2 bg-transparent border-0 cursor-pointer"
+            title="Effacer le filtre"
+          >
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+
+        <button type="button" onclick="window.print()" class="btn btn-sm btn-primary rounded-xl px-3.5 py-2 font-bold inline-flex items-center gap-1.5">
+          <i class="fas fa-print"></i> Imprimer la liste
+        </button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover mb-0" id="archives-table">
+        <thead>
+          <tr>
+            <th>Matricule</th>
+            <th>Nom &amp; Prénoms</th>
+            <th>Niveau / Classe</th>
+            <th>Semestre</th>
+          </tr>
+        </thead>
+        <tbody id="archives-tbody">
+          {% for st in archived_students %}
+            <tr class="archive-row">
+              <td>
+                <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold" style="background:#EFF6FF;color:#1D63ED;">
+                  {{ st.registration_number|default:st.temporary_id }}
+                </span>
+              </td>
+              <td class="font-bold text-ecole-navy">{{ st.admission_student.name }}</td>
+              <td>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                  <i class="fas fa-chalkboard text-[10px] text-slate-400"></i>
+                  {{ st.admission_student.choosen_department }}
+                </span>
+              </td>
+              <td>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:#F5F3FF;color:#7C3AED;">
+                  {{ st.semester }}
+                </span>
+              </td>
+            </tr>
+          {% empty %}
+            <tr id="archive-empty-initial">
+              <td colspan="4" class="text-center text-slate-500 py-8">
+                <i class="fas fa-inbox text-slate-300 text-2xl block mb-2"></i>
+                Aucun dossier archivé pour cette année.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Versements archivés & Gestion des logins d'accès aux archives (ajout_login_nouveau_archives_passees.php) -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print">
+    <!-- Comptabilité archivée -->
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+      <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-base mb-0">
+            <i class="fas fa-coins text-amber-600 mr-1.5"></i>Versements archivés ({{ selected_session|default:"—" }})
+          </h3>
+          <p class="text-xs text-slate-500 mb-0">Total encaissé sur la session : <strong>{{ total_archived_paid }} FCFA</strong></p>
+        </div>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800">{{ archived_payments|length }}</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="bg-slate-50">
+            <tr><th>Reçu</th><th>Élève</th><th>Montant</th><th>Date</th></tr>
+          </thead>
+          <tbody>
+            {% for p in archived_payments %}
+              <tr>
+                <td class="font-mono text-xs font-bold">{{ p.receipt_number }}</td>
+                <td class="font-semibold text-ecole-navy text-xs">{{ p.student.admission_student.name }}</td>
+                <td class="font-mono text-xs font-bold text-emerald-700">{{ p.amount }} FCFA</td>
+                <td class="text-xs text-slate-500">{{ p.created|date:"d/m/Y" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-center text-slate-400 text-xs py-6">Aucun versement archivé sur cette session.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Ajout d'un nouveau login dans les archives + Création session -->
+    <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft space-y-5">
+      <div class="pb-3 border-b border-slate-100">
+        <h3 class="font-display font-bold text-ecole-navy text-base mb-0.5">
+          <i class="fas fa-user-lock text-purple-600 mr-1.5"></i>Ajout d'un nouveau login d'accès aux archives
+        </h3>
+        <p class="text-xs text-slate-500 mb-0">Créez ou habilitez un compte utilisateur dédié à la consultation des années antérieures.</p>
+      </div>
+
+      <form method="POST" data-no-double-submit class="ecole-form grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_archive_login">
+        <div>
+          <label>Login / Identifiant *</label>
+          <input type="text" name="username" placeholder="Ex: archive_censeur" required>
+        </div>
+        <div>
+          <label>Mot de passe (min. 6 car.) *</label>
+          <input type="password" name="password" placeholder="••••••••" required>
+        </div>
+        <div>
+          <label>Nom &amp; Prénoms</label>
+          <input type="text" name="full_name" placeholder="Nom de l'agent">
+        </div>
+        <div>
+          <label>Email</label>
+          <input type="email" name="email" placeholder="agent@ecole.ci">
+        </div>
+        <div class="sm:col-span-2 flex justify-between items-center pt-2">
+          <span class="text-xs text-slate-500">{{ archive_users|length }} compte(s) habilité(s) aux archives</span>
+          <button type="submit" class="btn btn-primary btn-sm px-4">
+            <i class="fas fa-user-plus mr-1.5"></i>Activer le login archives
+          </button>
+        </div>
+      </form>
+
+      <form method="POST" class="ecole-form pt-3 border-t border-slate-100 flex items-end gap-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_archive_session">
+        <div class="flex-1">
+          <label>Ouvrir / référencer une année d'archive (ex: 2024)</label>
+          <input type="number" name="year" min="2000" max="2035" placeholder="Ex: 2024" required>
+        </div>
+        <button type="submit" class="btn btn-outline-primary"><i class="fas fa-calendar-plus mr-1"></i>Ajouter</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  var input = document.getElementById('archive-search-input');
+  var clearBtn = document.getElementById('archive-search-clear');
+  var countBadge = document.getElementById('archive-count-badge');
+  var rows = Array.prototype.slice.call(document.querySelectorAll('#archives-tbody tr.archive-row'));
+  var total = rows.length;
+
+  function syncArchiveBadge() {
+    if (!input) return;
+    var q = (input.value || '').trim();
+    var visible = 0;
+    rows.forEach(function (row) {
+      if (row.style.display !== 'none') visible++;
+    });
+    if (clearBtn) clearBtn.classList.toggle('hidden', !q);
+    if (countBadge) {
+      countBadge.textContent = q
+        ? visible + ' / ' + total + ' affiché(s)'
+        : total + ' dossier(s)';
+    }
+  }
+
+  if (input) {
+    input.addEventListener('input', function () {
+      window.setTimeout(syncArchiveBadge, 0);
+    });
+    input.addEventListener('search', function () {
+      window.setTimeout(syncArchiveBadge, 0);
+    });
+  }
+
+  if (clearBtn && input) {
+    clearBtn.addEventListener('click', function () {
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
+    });
+  }
+})();
+</script>
+{% endblock %}

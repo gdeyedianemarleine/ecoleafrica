@@ -1,0 +1,452 @@
+{% extends 'dashboard.html' %}
+{% block title %}Fixation des Effectifs &amp; Réinscription | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border
+          {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200
+          {% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200
+          {% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Bannière institutionnelle -->
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+          <i class="fas fa-sliders-h"></i> Scolarité &amp; Capacités
+        </span>
+        <h2 class="font-display text-2xl font-extrabold text-white mb-1">
+          <i class="fas fa-users-cog text-amber-300 mr-2"></i>Fixation des effectifs &amp; Réinscription
+        </h2>
+        <p class="text-blue-100/90 text-sm mb-0">
+          Définissez la capacité maximale par classe, reconduisez les anciens élèves sur la nouvelle année et recherchez rapidement un dossier.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="{% url 'school_modules:inscription_hub' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs sm:text-sm no-underline transition">
+          <i class="fas fa-arrow-left"></i> Retour Inscription
+        </a>
+        <a href="{% url 'students:add_student' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-ecole-navy font-bold text-xs sm:text-sm shadow-soft hover:bg-blue-50 no-underline transition">
+          <i class="fas fa-user-plus" style="color:#1D63ED;"></i> Nouvelle inscription
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Synthèse KPI pastel -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Plafonds fixés</div>
+          <div class="stat-value font-display">{{ capacities|length }}</div>
+        </div>
+        <div class="stat-icon blue"><i class="fas fa-layer-group"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-sliders-h mr-1" style="color:#1D63ED;"></i> Capacités configurées</div>
+    </div>
+
+    <div class="stat-card kpi-green">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Classes / Dép.</div>
+          <div class="stat-value font-display">{{ departments|length }}</div>
+        </div>
+        <div class="stat-icon green"><i class="fas fa-school"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-building mr-1" style="color:#059669;"></i> Unités disponibles</div>
+    </div>
+
+    <div class="stat-card kpi-amber">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Élèves trouvés</div>
+          <div class="stat-value font-display">{{ students|length }}</div>
+        </div>
+        <div class="stat-icon warning"><i class="fas fa-user-graduate"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-search mr-1" style="color:#D97706;"></i> Dossiers réinscriptibles</div>
+    </div>
+
+    <div class="stat-card kpi-purple">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Années acad.</div>
+          <div class="stat-value font-display">{{ sessions|length }}</div>
+        </div>
+        <div class="stat-icon" style="background:rgba(124,58,237,0.12);color:#7C3AED;"><i class="fas fa-calendar-alt"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-calendar-check mr-1" style="color:#7C3AED;"></i> Sessions actives</div>
+    </div>
+  </div>
+
+  <!-- Contenu principal -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+    <!-- 1. Fixation des effectifs des classes -->
+    <div id="capacity-card" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft transition">
+      <div class="flex items-center gap-3 mb-4 pb-3 border-b border-slate-100">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:#EFF6FF;color:#1D63ED;">
+          <i class="fas fa-sliders-h"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Fixation des effectifs des classes</h3>
+          <p class="text-xs text-slate-500 mb-0">Définissez ou mettez à jour le nombre maximal d'élèves autorisé par classe.</p>
+        </div>
+      </div>
+
+      <form method="POST" data-no-double-submit class="ecole-form space-y-3" id="capacityForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="set_capacity">
+        <div>
+          <label for="capacityDeptSelect">Classe / Département *</label>
+          <select name="department" id="capacityDeptSelect" required>
+            {% for d in departments %}
+              <option value="{{ d.pk }}">{{ d.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="capacitySessionSelect">Année académique</label>
+            <select name="ac_session" id="capacitySessionSelect">
+              <option value="">Toutes les années</option>
+              {% for sess in sessions %}
+                <option value="{{ sess.pk }}">{{ sess }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="capacityMaxInput">Effectif maximum *</label>
+            <input type="number" id="capacityMaxInput" name="max_students" value="50" min="1" required>
+          </div>
+        </div>
+
+        <!-- Raccourcis de capacité -->
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="text-slate-500 font-semibold mr-1">Valeurs rapides :</span>
+          <button type="button" class="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-ecole-royal font-bold js-cap-preset" data-val="30">30</button>
+          <button type="button" class="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-ecole-royal font-bold js-cap-preset" data-val="40">40</button>
+          <button type="button" class="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-ecole-royal font-bold js-cap-preset" data-val="50">50</button>
+          <button type="button" class="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-ecole-royal font-bold js-cap-preset" data-val="60">60</button>
+          <button type="button" class="px-2.5 py-1 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-ecole-royal font-bold js-cap-preset" data-val="80">80</button>
+        </div>
+
+        <div>
+          <label for="capacityNoteInput">Observation (optionnel)</label>
+          <input type="text" id="capacityNoteInput" name="note" placeholder="Ex: Capacité standard de la salle, dédoublement prévu...">
+        </div>
+
+        <button type="submit" class="btn btn-primary w-full">
+          <i class="fas fa-save mr-1.5"></i>Enregistrer l'effectif
+        </button>
+      </form>
+
+      <!-- Liste des plafonds enregistrés -->
+      <div class="mt-6 pt-5 border-t border-slate-100">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="font-display font-bold text-ecole-navy text-sm flex items-center gap-1.5">
+            <span>Plafonds configurés</span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold" style="background:#EFF6FF;color:#1D63ED;" id="visibleCapacitiesCount">{{ capacities|length }}</span>
+          </div>
+          <input type="search" id="capacityFilterInput" data-table-filter="#capacitiesTable" class="form-control form-control-sm" style="max-width: 215px;" placeholder="Filtrer une classe..." autocomplete="off">
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-hover mb-0" id="capacitiesTable">
+            <thead>
+              <tr>
+                <th>Classe</th>
+                <th>Année</th>
+                <th>Max</th>
+                <th class="text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for c in capacities %}
+                <tr class="js-capacity-row">
+                  <td>
+                    <div class="font-semibold text-ecole-navy">{{ c.department.name }}</div>
+                    {% if c.note %}
+                      <div class="text-xs text-slate-400">{{ c.note }}</div>
+                    {% endif %}
+                  </td>
+                  <td class="text-sm text-slate-600">{{ c.ac_session|default:"Toutes" }}</td>
+                  <td>
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" style="background:#ECFDF5;color:#059669;">
+                      {{ c.max_students }} places
+                    </span>
+                  </td>
+                  <td class="text-right">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary js-edit-capacity"
+                            data-dept="{{ c.department.pk }}"
+                            data-session="{{ c.ac_session.pk|default:'' }}"
+                            data-max="{{ c.max_students }}"
+                            data-note="{{ c.note|default:'' }}"
+                            title="Charger dans le formulaire pour modifier">
+                      <i class="fas fa-pen"></i>
+                    </button>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="4" class="text-center text-slate-400 text-xs py-5">
+                    Aucun plafond fixé pour le moment. Utilisez le formulaire ci-dessus pour en créer un.
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Réinscription & Recherche rapide d'élèves -->
+    <div id="reinscrire-card" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft transition space-y-5">
+      <div class="flex items-center gap-3 pb-3 border-b border-slate-100">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:#ECFDF5;color:#059669;">
+          <i class="fas fa-sync-alt"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Réinscrire un élève</h3>
+          <p class="text-xs text-slate-500 mb-0">Recherchez un ancien élève par nom ou matricule puis reconduisez son inscription.</p>
+        </div>
+      </div>
+
+      <!-- Recherche serveur (base complète) -->
+      <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+        <form method="GET" class="flex flex-wrap items-center gap-2">
+          <div class="flex-1 min-w-[180px]">
+            <input type="text" name="q" value="{{ query }}" placeholder="Rechercher dans toute la base (nom ou matricule)..." class="form-control form-control-sm">
+          </div>
+          <button type="submit" class="btn btn-sm btn-primary">
+            <i class="fas fa-search mr-1"></i>Rechercher
+          </button>
+          {% if query %}
+            <a href="{% url 'school_modules:class_capacity' %}" class="btn btn-sm btn-outline-secondary" title="Effacer la recherche">
+              <i class="fas fa-times mr-1"></i>Effacer
+            </a>
+          {% endif %}
+        </form>
+        {% if query %}
+          <div class="mt-2 text-xs font-semibold" style="color:#1D63ED;">
+            <i class="fas fa-filter mr-1"></i>Résultats pour « <strong>{{ query }}</strong> » : {{ students|length }} élève(s) affiché(s).
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Formulaire de réinscription -->
+      <form method="POST" data-no-double-submit class="ecole-form space-y-3" id="reinscrireForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="reinscrire">
+        <div>
+          <label for="reinscrireStudentSelect">Élève à réinscrire *</label>
+          <select name="student_id" id="reinscrireStudentSelect" required>
+            {% for s in students %}
+              <option value="{{ s.pk }}"
+                      data-reg="{{ s.registration_number|default:s.temporary_id|default:'Sans matricule' }}"
+                      data-session="{{ s.ac_session|default:'Non définie' }}"
+                      data-semester="{{ s.semester|default:'Non défini' }}">
+                {{ s.admission_student.name }} — {{ s.registration_number|default:s.temporary_id|default:"Sans matricule" }} ({{ s.ac_session|default:"—" }})
+              </option>
+            {% empty %}
+              <option value="">Aucun élève trouvé</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <!-- Aperçu de l'élève sélectionné -->
+        <div id="selectedStudentPreview" class="rounded-xl px-3.5 py-2.5 text-xs text-ecole-navy flex flex-wrap items-center gap-x-4 gap-y-1 border" style="background:#EFF6FF;border-color:#BFDBFE;" {% if not students %}style="display:none;"{% endif %}>
+          <span><i class="fas fa-id-card mr-1" style="color:#1D63ED;"></i>Matricule : <strong id="previewReg">&mdash;</strong></span>
+          <span><i class="fas fa-calendar mr-1" style="color:#1D63ED;"></i>Année actuelle : <strong id="previewSession">&mdash;</strong></span>
+          <span><i class="fas fa-layer-group mr-1" style="color:#1D63ED;"></i>Niveau actuel : <strong id="previewSemester">&mdash;</strong></span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="reinscrireSessionSelect">Nouvelle année académique</label>
+            <select name="ac_session" id="reinscrireSessionSelect">
+              {% for sess in sessions %}
+                <option value="{{ sess.pk }}">{{ sess }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="reinscrireSemesterSelect">Nouveau semestre / niveau</label>
+            <select name="semester" id="reinscrireSemesterSelect">
+              {% for sem in semesters %}
+                <option value="{{ sem.pk }}">{{ sem }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-full" {% if not students %}disabled{% endif %}>
+          <i class="fas fa-check-circle mr-1.5"></i>Valider la réinscription
+        </button>
+      </form>
+
+      <!-- Sélection rapide dans la liste des élèves -->
+      <div class="pt-4 border-t border-slate-100">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="font-display font-bold text-ecole-navy text-sm flex items-center gap-1.5">
+            <span>Sélection rapide d'un élève</span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold" style="background:#EFF6FF;color:#1D63ED;" id="quickStudentsCount">{{ students|length }}</span>
+          </div>
+          <input type="search" id="quickStudentFilter" data-table-filter="#quickStudentsTable" class="form-control form-control-sm" style="max-width: 215px;" placeholder="Filtrer cette liste..." autocomplete="off">
+        </div>
+
+        <div class="table-responsive" style="max-height: 290px; overflow-y: auto;">
+          <table class="table table-sm table-hover mb-0" id="quickStudentsTable">
+            <thead>
+              <tr>
+                <th>Élève</th>
+                <th>Matricule</th>
+                <th>Année / Niveau</th>
+                <th class="text-right">Choix</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for s in students %}
+                <tr class="js-quick-student-row">
+                  <td class="font-semibold text-ecole-navy text-sm">{{ s.admission_student.name }}</td>
+                  <td class="font-mono text-xs text-slate-600">{{ s.registration_number|default:s.temporary_id|default:"—" }}</td>
+                  <td class="text-xs text-slate-500">
+                    <div>{{ s.ac_session|default:"—" }}</div>
+                    <div class="text-slate-400">{{ s.semester|default:"—" }}</div>
+                  </td>
+                  <td class="text-right">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary js-select-reinscrire"
+                            data-student-id="{{ s.pk }}">
+                      Sélectionner
+                    </button>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="4" class="text-center text-slate-400 text-xs py-5">
+                    Aucun élève trouvé{% if query %} pour « {{ query }} »{% endif %}.
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  // 1. Raccourcis de capacité maximale
+  var maxInput = document.getElementById('capacityMaxInput');
+  document.querySelectorAll('.js-cap-preset').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (maxInput) {
+        maxInput.value = btn.getAttribute('data-val');
+        maxInput.focus();
+      }
+    });
+  });
+
+  // 2. Compteur synchronisé avec data-table-filter sur les plafonds configurés
+  var capFilter = document.getElementById('capacityFilterInput');
+  var capRows = Array.prototype.slice.call(document.querySelectorAll('.js-capacity-row'));
+  var capCount = document.getElementById('visibleCapacitiesCount');
+  function syncCapCount() {
+    if (!capCount) return;
+    var visible = capRows.filter(function (row) { return row.style.display !== 'none'; }).length;
+    capCount.textContent = visible;
+  }
+  if (capFilter) {
+    capFilter.addEventListener('input', function () { setTimeout(syncCapCount, 0); });
+    capFilter.addEventListener('search', function () { setTimeout(syncCapCount, 0); });
+  }
+
+  // 3. Charger un plafond existant dans le formulaire pour modification
+  var deptSelect = document.getElementById('capacityDeptSelect');
+  var sessSelect = document.getElementById('capacitySessionSelect');
+  var noteInput = document.getElementById('capacityNoteInput');
+  var capCard = document.getElementById('capacity-card');
+
+  document.querySelectorAll('.js-edit-capacity').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (deptSelect) deptSelect.value = btn.getAttribute('data-dept') || '';
+      if (sessSelect) sessSelect.value = btn.getAttribute('data-session') || '';
+      if (maxInput) maxInput.value = btn.getAttribute('data-max') || '50';
+      if (noteInput) noteInput.value = btn.getAttribute('data-note') || '';
+      if (capCard) {
+        capCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        capCard.classList.add('ring-2', 'ring-blue-400');
+        setTimeout(function () {
+          capCard.classList.remove('ring-2', 'ring-blue-400');
+        }, 1400);
+      }
+      if (maxInput) maxInput.focus();
+    });
+  });
+
+  // 4. Aperçu dynamique de l'élève sélectionné pour réinscription
+  var studentSelect = document.getElementById('reinscrireStudentSelect');
+  var previewReg = document.getElementById('previewReg');
+  var previewSession = document.getElementById('previewSession');
+  var previewSemester = document.getElementById('previewSemester');
+
+  function updateStudentPreview() {
+    if (!studentSelect) return;
+    var opt = studentSelect.options[studentSelect.selectedIndex];
+    if (!opt || !opt.value) return;
+    if (previewReg) previewReg.textContent = opt.getAttribute('data-reg') || '—';
+    if (previewSession) previewSession.textContent = opt.getAttribute('data-session') || '—';
+    if (previewSemester) previewSemester.textContent = opt.getAttribute('data-semester') || '—';
+  }
+
+  if (studentSelect) {
+    studentSelect.addEventListener('change', updateStudentPreview);
+    updateStudentPreview();
+  }
+
+  // 5. Sélection rapide depuis la liste des élèves
+  var reinscrireCard = document.getElementById('reinscrire-card');
+  document.querySelectorAll('.js-select-reinscrire').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var sid = btn.getAttribute('data-student-id');
+      if (studentSelect && sid) {
+        studentSelect.value = sid;
+        updateStudentPreview();
+      }
+      if (reinscrireCard) {
+        reinscrireCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
+
+  // 6. Compteur synchronisé avec data-table-filter sur la liste rapide d'élèves
+  var quickFilter = document.getElementById('quickStudentFilter');
+  var quickRows = Array.prototype.slice.call(document.querySelectorAll('.js-quick-student-row'));
+  var quickCount = document.getElementById('quickStudentsCount');
+  function syncQuickCount() {
+    if (!quickCount) return;
+    var visible = quickRows.filter(function (row) { return row.style.display !== 'none'; }).length;
+    quickCount.textContent = visible;
+  }
+  if (quickFilter) {
+    quickFilter.addEventListener('input', function () { setTimeout(syncQuickCount, 0); });
+    quickFilter.addEventListener('search', function () { setTimeout(syncQuickCount, 0); });
+  }
+})();
+</script>
+{% endblock %}

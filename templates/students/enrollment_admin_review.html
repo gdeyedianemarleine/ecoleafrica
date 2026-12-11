@@ -1,0 +1,51 @@
+{% extends 'layout.html' %}
+{% load static %}
+
+{% block title %}Révision dossier {{ enrollment.matricule }}{% endblock %}
+
+{% block headrefs %}
+  <style>
+    .review-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 24px; max-width: 560px; margin: 0 auto; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .review-card h2 { font-size: 1.25rem; font-weight: 700; color: #0f172a; margin-bottom: 20px; }
+    .info-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 0.9rem; }
+    .info-row .label { color: #64748b; }
+    .info-row .value { font-weight: 700; color: #0f172a; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-size: 0.9rem; font-weight: 600; color: #334155; margin-bottom: 6px; }
+    .form-group textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; resize: vertical; }
+    .form-group textarea:focus { outline: none; border-color: #2563eb; }
+    .btn { display: inline-block; padding: 10px 22px; border-radius: 6px; text-decoration: none; font-size: 0.95rem; font-weight: 600; margin-right: 10px; border: none; cursor: pointer; }
+    .btn-approve { background: #16a34a; color: #fff; }
+    .btn-approve:hover { background: #15803d; }
+    .btn-reject { background: #dc2626; color: #fff; }
+    .btn-reject:hover { background: #b91c1c; }
+    .btn-back { background: transparent; border: 1px solid #2563eb; color: #2563eb; }
+    .btn-back:hover { background: #eff6ff; }
+    .error { color: #dc2626; font-size: 0.875rem; margin-top: 4px; }
+  </style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto py-6 px-4">
+  <div class="review-card">
+    <h2>Validation du dossier <span style="font-weight:400;font-size:0.9rem;color:#64748b;">#{{ enrollment.matricule }}</span></h2>
+
+    <div class="info-row"><span class="label">Élève :</span><span class="value">{{ enrollment.student.admission_student.name|default:"—" }}</span></div>
+    <div class="info-row"><span class="label">Niveau :</span><span class="value">{{ enrollment.get_level_display }}</span></div>
+    <div class="info-row"><span class="label">Département :</span><span class="value">{{ enrollment.department.name }}</span></div>
+    <div class="info-row"><span class="label">Statut actuel :</span><span class="value">{{ enrollment.get_status_display }}</span></div>
+    <div class="info-row"><span class="label">Frais totaux :</span><span class="value">{{ enrollment.total_fees }} F</span></div>
+
+    <form method="POST" class="mt-6">
+      {% csrf_token %}
+      <div class="form-group">
+        <label>Motif de rejet (obligatoire si rejet)</label>
+        <textarea name="rejection_reason" rows="3" placeholder="Expliquer le motif du rejet...">{{ rejection_reason|default:"" }}</textarea>
+      </div>
+      <button type="submit" name="action" value="approve" class="btn btn-approve">Approuver le dossier</button>
+      <button type="submit" name="action" value="reject" class="btn btn-reject">Rejeter le dossier</button>
+      <a href="{% url 'students:enrollment_detail' pk=enrollment.pk %}" class="btn btn-back">Annuler</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends 'dashboard.html' %}
+{% block title %}Répartition automatique des élèves | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    {% for message in messages %}
+      <div class="rounded-xl px-4 py-3 text-sm font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="acl-hero">
+    <div class="acl-hero-left">
+      <span class="acl-hero-year-tag"><i class="fas fa-magic mr-1"></i> Attribution des classes</span>
+      <h2 class="acl-hero-title">Répartition automatique des élèves</h2>
+      <p class="acl-hero-sub">Attribuez automatiquement les classes d'un niveau en équilibrant les effectifs et la mixité garçons/filles.</p>
+    </div>
+    <div class="acl-hero-right">
+      <div class="acl-hero-icon"><i class="fas fa-sitemap"></i></div>
+      <div class="acl-hero-right-label">ÉQUILIBRAGE AUTO</div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+      <h3 class="font-bold text-slate-900 text-lg mb-4"><i class="fas fa-sliders-h text-blue-600 mr-2"></i>Paramètres de répartition</h3>
+      <form method="POST" class="ecole-form space-y-3">
+        {% csrf_token %}
+        <div>
+          <label>Niveau à répartir *</label>
+          <select name="department" required>
+            <option value="">— Choisir un niveau —</option>
+            {% for d in departments %}
+              <option value="{{ d.pk }}" {% if selected_dept_id == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Nombre de classes (jusqu'à 20 en numérique, 13 de A à M) *</label>
+          <input type="number" name="num_classes" min="1" max="20" value="2" required />
+        </div>
+        <div>
+          <label>Nommage des classes</label>
+          <select name="naming_style">
+            <option value="numeric">Numérique (1 à 20)</option>
+            <option value="alpha">Alphabétique (A à M)</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary w-full">
+          <i class="fas fa-magic mr-1.5"></i> Lancer la répartition automatique
+        </button>
+      </form>
+    </div>
+
+    <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-4 border-b border-slate-100 font-bold text-slate-900">
+        <i class="fas fa-chart-pie text-blue-600 mr-2"></i>Résultat de répartition par classe
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead>
+            <tr>
+              <th>Indice / Classe</th>
+              <th class="text-center">Garçons</th>
+              <th class="text-center">Filles</th>
+              <th class="text-center">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for idx, row in summary %}
+              <tr>
+                <td class="font-bold text-blue-900">Classe {{ idx }}</td>
+                <td class="text-center">{{ row.boys }}</td>
+                <td class="text-center">{{ row.girls }}</td>
+                <td class="text-center"><span class="badge badge-primary">{{ row.total }}</span></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-center text-slate-500 py-8">Sélectionnez un niveau et lancez la répartition automatique.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

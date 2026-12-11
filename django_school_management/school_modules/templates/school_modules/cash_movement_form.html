@@ -1,0 +1,136 @@
+{% extends "school_modules/base.html" %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1 class="h3">{{ title }}</h1>
+            <p class="text-muted">Enregistrer un mouvement de caisse</p>
+        </div>
+        <div class="col-md-6 text-end">
+            <a href="{% url 'school_modules:cash_session_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i> Retour
+            </a>
+        </div>
+    </div>
+
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">Nouveau mouvement</h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST" novalidate>
+                        {% csrf_token %}
+
+                        {% if session %}
+                        <div class="alert alert-info mb-4">
+                            <i class="bi bi-info-circle me-2"></i>
+                            <strong>Session :</strong> {{ session.session_number }} ({{ session.operator.get_full_name }})
+                            <br>
+                            <strong>Solde théorique actuel :</strong> {{ session.theoretical_balance|floatformat:0 }} FCFA
+                        </div>
+                        {% endif %}
+
+                        <div class="mb-3">
+                            <label for="{{ form.session.id_for_label }}" class="form-label">{{ form.session.label }} <span class="text-danger">*</span></label>
+                            {{ form.session }}
+                            {% if form.session.errors %}
+                            <div class="text-danger small">{{ form.session.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label for="{{ form.movement_type.id_for_label }}" class="form-label">{{ form.movement_type.label }} <span class="text-danger">*</span></label>
+                                {{ form.movement_type }}
+                                {% if form.movement_type.errors %}
+                                <div class="text-danger small">{{ form.movement_type.errors }}</div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="{{ form.category.id_for_label }}" class="form-label">{{ form.category.label }} <span class="text-danger">*</span></label>
+                                {{ form.category }}
+                                {% if form.category.errors %}
+                                <div class="text-danger small">{{ form.category.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.amount.id_for_label }}" class="form-label">{{ form.amount.label }} <span class="text-danger">*</span></label>
+                            {{ form.amount }}
+                            {% if form.amount.errors %}
+                            <div class="text-danger small">{{ form.amount.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.description.id_for_label }}" class="form-label">{{ form.description.label }} <span class="text-danger">*</span></label>
+                            {{ form.description }}
+                            <div class="form-text">Description du mouvement (ex: Paiement facture #123, Achat fournitures, Remboursement élève...)</div>
+                            {% if form.description.errors %}
+                            <div class="text-danger small">{{ form.description.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.reference.id_for_label }}" class="form-label">{{ form.reference.label }}</label>
+                            {{ form.reference }}
+                            <div class="form-text">Référence externe (n° chèque, n° transaction mobile money, etc.)</div>
+                            {% if form.reference.errors %}
+                            <div class="text-danger small">{{ form.reference.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.notes.id_for_label }}" class="form-label">{{ form.notes.label }}</label>
+                            {{ form.notes }}
+                            {% if form.notes.errors %}
+                            <div class="text-danger small">{{ form.notes.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-plus-circle me-1"></i> Enregistrer le mouvement
+                            </button>
+                            <a href="{% url 'school_modules:cash_session_list' %}" class="btn btn-outline-secondary">Annuler</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Aide contextuelle -->
+            <div class="card mt-4">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">Types de mouvements</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6 class="text-success"><i class="bi bi-arrow-down-circle me-1"></i> Entrées (In)</h6>
+                            <ul class="small">
+                                <li>Paiement élève (frais de scolarité, inscription...)</li>
+                                <li>Autres revenus (location, vente...)</li>
+                                <li>Apport en fonds (capital, prêt...)</li>
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <h6 class="text-danger"><i class="bi bi-arrow-up-circle me-1"></i> Sorties (Out)</h6>
+                            <ul class="small">
+                                <li>Remboursement élève</li>
+                                <li>Dépense fonctionnement (fournitures, électricité...)</li>
+                                <li>Retrait fonds (versement banque, retrait personnel...)</li>
+                                <li>Paiement fournisseur</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

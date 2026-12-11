@@ -1,0 +1,252 @@
+{% extends 'layout.html' %}
+{% load static %}
+
+{% block title %}Dossier {{ enrollment.matricule }}{% endblock %}
+
+{% block headrefs %}
+  <style>
+    .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .detail-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .detail-card h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-bottom: 12px; border-bottom: 1px solid #f1f5f9; padding-bottom: 8px; }
+    .detail-card p { font-size: 0.95rem; color: #334155; margin: 6px 0; }
+    .detail-card .value { font-weight: 700; color: #0f172a; }
+    .section { margin-bottom: 24px; }
+    .section-title { font-size: 1.1rem; font-weight: 700; color: #0f172a; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+    .table-container { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 12px; border: 1px solid #e2e8f0; text-align: left; font-size: 0.9rem; }
+    th { background: #f8fafc; font-weight: 700; color: #475569; }
+    .actions { display: flex; gap: 8px; }
+    .btn { display: inline-block; padding: 6px 14px; border-radius: 6px; text-decoration: none; font-size: 0.9rem; font-weight: 600; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-outline { background: transparent; border: 1px solid #2563eb; color: #2563eb; }
+    .btn-outline:hover { background: #eff6ff; }
+    .btn-success { background: #16a34a; color: #fff; }
+    .btn-success:hover { background: #15803d; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-danger:hover { background: #b91c1c; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .badge-draft { background: #fef3c7; color: #92400e; }
+    .badge-submitted { background: #bfdbfe; color: #1e40af; }
+    .badge-under_review { background: #fef3c7; color: #92400e; }
+    .badge-approved { background: #dcfce7; color: #166534; }
+    .badge-rejected { background: #fee2e2; color: #991b1b; }
+    .badge-completed { background: #e0e7ff; color: #3730a3; }
+    .badge-info { background: #e0f2fe; color: #0c4a6e; }
+    .badge-warning { background: #fffbeb; color: #92400e; }
+    .badge-success { background: #dcfce7; color: #166534; }
+    .badge-secondary { background: #f3f4f6; color: #4b5563; }
+    .badge-primary { background: #dbeafe; color: #1e40af; }
+  </style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto py-6 px-4">
+  <div class="d-flex justify-content-between align-items-start mb-6">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Dossier d'inscription</h1>
+      <p class="text-slate-600">
+        Matricule : <strong>{{ enrollment.matricule|default:"—" }}</strong> |
+        Établissement : <strong>{{ enrollment.institute.name }}</strong> |
+        Année : <strong>{{ enrollment.academic_session }}</strong>
+      </p>
+    </div>
+    <div class="d-flex gap-2">
+      <span class="badge badge-{{ enrollment.status }}">{{ enrollment.get_status_display }}</span>
+      <a href="{% url 'students:enrollment_list' %}" class="btn btn-outline">Retour à la liste</a>
+    </div>
+  </div>
+
+  <!-- Informations personnelles -->
+  {% if enrollment.full_name %}
+  <div class="detail-grid">
+    <div class="detail-card">
+      <h3>Informations personnelles</h3>
+      <p><span class="value">{{ enrollment.full_name }}</span></p>
+      {% if enrollment.gender %}
+      <p>Genre : <span class="value">{{ enrollment.get_gender_display }}</span></p>
+      {% endif %}
+      {% if enrollment.date_of_birth %}
+      <p>Né le : <span class="value">{{ enrollment.date_of_birth|date:"d/m/Y" }}</span></p>
+      {% endif %}
+      {% if enrollment.place_of_birth %}
+      <p>Lieu de naissance : <span class="value">{{ enrollment.place_of_birth }}</span></p>
+      {% endif %}
+      {% if enrollment.nationality %}
+      <p>Nationalité : <span class="value">{{ enrollment.nationality }}</span></p>
+      {% endif %}
+      <p>Fils/père : <span class="value">{{ enrollment.fathers_name|default:"—" }}</span></p>
+      <p>Fille/mère : <span class="value">{{ enrollment.mothers_name|default:"—" }}</span></p>
+      {% if enrollment.mobile_number %}
+      <p>Téléphone : <span class="value">{{ enrollment.mobile_number }}</span></p>
+      {% endif %}
+      {% if enrollment.current_address %}
+      <p>Adresse actuelle : <span class="value">{{ enrollment.current_address|linebreaksbr }}</span></p>
+      {% endif %}
+      {% if enrollment.permanent_address %}
+      <p>Adresse permanente : <span class="value">{{ enrollment.permanent_address|linebreaksbr }}</span></p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="detail-card">
+      <h3>Informations scolaires</h3>
+      <p>Matricule : <span class="value">{{ enrollment.matricule|default:"—" }}</span></p>
+      <p>École antérieure : <span class="value">{{ enrollment.previous_school|default:"—" }}</span></p>
+      {% if enrollment.previous_level %}
+      <p>Niveau antérieur : <span class="value">{{ enrollment.previous_level }}</span></p>
+      {% endif %}
+      {% if enrollment.gpa %}
+      <p>Moyenne : <span class="value">{{ enrollment.gpa }}</span></p>
+      {% endif %}
+      {% if enrollment.ssc_roll %}
+      <p>Roll diplôme : <span class="value">{{ enrollment.ssc_roll }}</span></p>
+      {% endif %}
+      {% if enrollment.ssc_registration %}
+      <p>Numéro d'inscription : <span class="value">{{ enrollment.ssc_registration }}</span></p>
+      {% endif %}
+    </div>
+
+    <div class="detail-card">
+      <h3>Statuts</h3>
+      <p>Boursier : <span class="value">{{ enrollment.get_is_scholarship_display }}</span></p>
+      <p>Orphelin(e) : <span class="value">{{ enrollment.get_orphan_status_display }}</span></p>
+      <p>Affecté :
+        {% if enrollment.assigned_status == 'Y' %}
+          <span class="badge badge-success">Oui</span>
+        {% else %}
+          <span class="badge badge-danger">Non</span>
+        {% endif %}
+      </p>
+      <p>Transport : {% if enrollment.transport_needed %}<span class="badge badge-primary">Oui</span>{% else %}<span class="badge badge-secondary">Non</span>{% endif %}</p>
+      <p>Cantine : {% if enrollment.canteen_needed %}<span class="badge badge-success">Oui</span>{% else %}<span class="badge badge-secondary">Non</span>{% endif %}</p>
+    </div>
+
+    <div class="detail-card">
+      <h3>Statut &amp; dates</h3>
+      <p>Type : <span class="value">{{ enrollment.get_enrollment_type_display }}</span></p>
+      <p>Niveau : <span class="value">{{ enrollment.get_level_display }}</span></p>
+      <p>Statut : <span class="value">{{ enrollment.get_status_display }}</span></p>
+      <p>Créé le : <span class="value">{{ enrollment.created|date:"d/m/Y H:i" }}</span></p>
+      {% if enrollment.approved_at %}
+        <p>Approuvé le : <span class="value">{{ enrollment.approved_at|date:"d/m/Y H:i" }}</span></p>
+        <p>Par : <span class="value">{{ enrollment.approved_by }}</span></p>
+      {% endif %}
+      {% if enrollment.rejection_reason %}
+        <p>Motif rejet : <span class="value text-red-600">{{ enrollment.rejection_reason }}</span></p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Infos principales -->
+  <div class="detail-grid">
+    <div class="detail-card">
+      <h3>Informations académiques</h3>
+      <p>Département : <span class="value">{{ enrollment.department.name }}</span></p>
+      <p>Batch : <span class="value">{{ enrollment.batch|default:"—" }}</span></p>
+      <p>Semestre : <span class="value">{{ enrollment.semester|default:"—" }}</span></p>
+    </div>
+    <div class="detail-card">
+      <h3>Finances</h3>
+      <p>Frais totaux : <span class="value">{{ enrollment.total_fees }} F</span></p>
+      <p>Payé : <span class="value">{{ enrollment.fees_paid }} F</span></p>
+      <p>Reste : <span class="value">{{ enrollment.balance }} F</span></p>
+      <p>État : <span class="value">{% if enrollment.is_paid %}Payé{% else %}En attente{% endif %}</span></p>
+    </div>
+  </div>
+
+  <!-- Responsables légaux -->
+  {% if guardians %}
+  <div class="section">
+    <div class="section-title"><i class="fas fa-users"></i> Responsables légaux</div>
+    <table>
+      <thead><tr><th>Nom</th><th>Lien</th><th>Téléphone</th><th>Email</th><th>Profession</th><th>Principal</th><th>Facture</th></tr></thead>
+      <tbody>
+        {% for g in guardians %}
+        <tr>
+          <td>{{ g.full_name }}</td>
+          <td>{{ g.get_relation_display }}</td>
+          <td>{{ g.phone }}</td>
+          <td>{{ g.email|default:"—" }}</td>
+          <td>{{ g.profession|default:"—" }}</td>
+          <td>{{ g.is_primary|yesno:"Oui,Non" }}</td>
+          <td>{{ g.receives_invoice|yesno:"Oui,Non" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <!-- Pièces justificatives -->
+  {% if documents %}
+  <div class="section">
+    <div class="section-title"><i class="fas fa-file-alt"></i> Pièces justificatives</div>
+    <table>
+      <thead><tr><th>Type</th><th>Fichier</th><th>Vérifié</th></tr></thead>
+      <tbody>
+        {% for d in documents %}
+        <tr>
+          <td>{{ d.get_document_type_display }}</td>
+          <td><a href="{{ d.file.url }}" target="_blank">{{ d.file.name|default:d.file }}</a></td>
+          <td>
+            {% if d.is_verified %}
+              <span class="badge badge-success">Oui</span>
+            {% else %}
+              <span class="badge badge-secondary">Non</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <!-- Frais scolaires -->
+  {% if fees %}
+  <div class="section">
+    <div class="section-title"><i class="fas fa-money-bill-wave"></i> Frais scolaires</div>
+    <table>
+      <thead><tr><th>Type</th><th>Libellé</th><th>Montant</th></tr></thead>
+      <tbody>
+        {% for f in fees %}
+        <tr>
+          <td>{{ f.get_fee_type_display }}</td>
+          <td>{{ f.label }}</td>
+          <td>{{ f.amount }} F</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <!-- Échéancier -->
+  {% if installments %}
+  <div class="section">
+    <div class="section-title"><i class="fas fa-calendar-check"></i> Échéancier de paiement</div>
+    <table>
+      <thead><tr><th>Date d'échéance</th><th>Montant</th><th>Payé</th><th>Reçu</th></tr></thead>
+      <tbody>
+        {% for i in installments %}
+        <tr>
+          <td>{{ i.due_date|date:"d/m/Y" }}</td>
+          <td>{{ i.amount }} F</td>
+          <td>{{ i.is_paid|yesno:"Oui,Non" }}</td>
+          <td>{{ i.receipt_number|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if enrollment.status == 'submitted' or enrollment.status == 'under_review' %}
+    <div class="mt-6">
+      <a href="{% url 'students:enrollment_admin_review' pk=enrollment.pk %}" class="btn btn-success">Revoir / Valider le dossier</a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

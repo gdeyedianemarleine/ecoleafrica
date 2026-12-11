@@ -21,15 +21,15 @@
                   {{ object.admission_student.choosen_department }}
                 </li>
                 <li class="list-group-item">
-                  Session: {{ object.ac_session }}
+                  Session : {{ object.ac_session }}
                 </li>
                 <li class="list-group-item">
-                  Batch: {{ object.batch.number }}
+                  Promotion : {{ object.batch.number }}
                 </li>
               </ul>
               <div class="card-footer">
                 <a href="{% url 'students:student_sis' pk=student.id %}" class="btn btn-sm btn-dark">
-                  View Details
+                  Voir les détails
                 </a>
               </div>
             </div>
@@ -41,9 +41,9 @@
               {% csrf_token %}
               {{ form|crispy }}
               <a href="{% url 'index_view' %}" class="btn btn-dark">
-                <i class="fas fa-arrow-left"></i> Back
+                <i class="fas fa-arrow-left"></i> Retour
               </a>
-              <input class="btn btn-info" type="submit" value="Update Details">
+              <input class="btn btn-info" type="submit" value="Modifier les détails">
             </form>
           </div>
         </div>

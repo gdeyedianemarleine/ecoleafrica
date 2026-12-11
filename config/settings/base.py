@@ -89,6 +89,9 @@ LOCAL_APPS = [
     'django_school_management.curriculum.apps.CurriculumConfig',
     'django_school_management.payments.apps.PaymentsConfig',
     'django_school_management.notices.apps.NoticesConfig',
+    'django_school_management.school_modules.apps.SchoolModulesConfig',
+    'django_school_management.financial_documents.apps.FinancialDocumentsConfig',
+    'django_school_management.platform_admin.apps.PlatformAdminConfig',
 ]
 
 # third party apps
@@ -156,6 +159,7 @@ TEMPLATES = [
             "context_processors": [
                 "django.template.context_processors.debug",
                 "django.template.context_processors.request",
+                "django.template.context_processors.csrf",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 # ctx processeor to attach institute data in templates

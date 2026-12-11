@@ -1,0 +1,1266 @@
+{% extends 'dashboard.html' %}
+{% block title %}Comptabilité &amp; Scolarité | ECOLE PRO AFRICA{% endblock %}
+
+{% block extra_header %}
+<style>
+  .compta-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    padding: 0.5rem;
+    box-shadow: 0 2px 10px rgba(11, 31, 58, 0.04);
+  }
+  .compta-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 1rem;
+    border-radius: 0.75rem;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #475569;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+  }
+  .compta-tab-btn:hover {
+    background: #f1f5f9;
+    color: #0b1f3a;
+  }
+  .compta-tab-btn.is-active {
+    background: #1D63ED;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(29, 99, 237, 0.22);
+  }
+  .compta-tab-btn .tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.4rem;
+    height: 1.4rem;
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: #e2e8f0;
+    color: #334155;
+  }
+  .compta-tab-btn.is-active .tab-count {
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+  }
+  .compta-panel {
+    display: none;
+  }
+  .compta-panel.is-active {
+    display: block;
+    animation: comptaFadeIn 0.2s ease-out;
+  }
+  @keyframes comptaFadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .filter-pill {
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .filter-pill:hover {
+    border-color: #1D63ED;
+    color: #1D63ED;
+  }
+  .filter-pill.is-active {
+    background: #1D63ED;
+    border-color: #1D63ED;
+    color: #ffffff;
+  }
+</style>
+{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-medium flex items-center gap-2.5 border
+          {% if 'error' in message.tags or 'danger' in message.tags %}
+            bg-red-50 text-red-700 border-red-200
+          {% elif 'warning' in message.tags %}
+            bg-amber-50 text-amber-800 border-amber-200
+          {% elif 'info' in message.tags %}
+            bg-sky-50 text-sky-800 border-sky-200
+          {% else %}
+            bg-ecole-emerald-soft text-ecole-emerald border-teal-200
+          {% endif %}">
+          <i class="fas {% if 'error' in message.tags or 'danger' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% elif 'info' in message.tags %}fa-info-circle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Bannière Comptabilité -->
+  <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold uppercase tracking-wider text-ecole-gold-light mb-2">
+        <i class="fas fa-cash-register"></i> Caisse, Scolarité &amp; Recouvrement
+      </span>
+      <h2 class="font-display text-2xl font-extrabold text-white mb-1">
+        <i class="fas fa-wallet text-ecole-gold-light mr-2"></i>Comptabilité &amp; Gestion Financière
+      </h2>
+      <p class="text-slate-200 text-sm mb-0">
+        Paiements &amp; reçus, réductions, dépenses ordinaires &amp; salaires, audit des suppressions, recouvrement, relances auto, frais en nature et abandons.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2.5">
+      <form method="POST" style="display:inline;" onsubmit="return confirm('Envoyer un SMS de relance automatique à tous les parents ayant un reliquat de scolarité ?');">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="send_bulk_arrears_sms">
+        <button type="submit" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-semibold text-sm cursor-pointer transition">
+          <i class="fas fa-sms text-ecole-gold-light"></i> Relance SMS Impayés
+        </button>
+      </form>
+      <a href="{% url 'school_modules:fiche_preparametrage' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-semibold text-sm no-underline transition">
+        <i class="fas fa-clipboard-check text-ecole-gold-light"></i> Fiche Digitalisée
+      </a>
+      <a href="{% url 'school_modules:fee_config' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-ecole-gold hover:bg-ecole-gold-light text-white font-semibold text-sm no-underline shadow-sm transition">
+        <i class="fas fa-sliders-h"></i> Paramétrage Caisse
+      </a>
+    </div>
+  </div>
+
+  <!-- KPIs Financiers -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card">
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="stat-label">Total Recettes</div>
+          <div class="stat-value text-ecole-emerald"><span class="js-fcfa">{{ total_recettes }}</span> F</div>
+        </div>
+        <div class="stat-icon green"><i class="fas fa-coins"></i></div>
+      </div>
+      <div class="stat-footer text-xs text-slate-500 mt-2">
+        <i class="fas fa-receipt text-ecole-emerald mr-1"></i> {{ payments|length }} versement(s) affiché(s)
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="stat-label">Dépenses &amp; Salaires</div>
+          <div class="stat-value text-red-600"><span class="js-fcfa">{{ total_depenses }}</span> F</div>
+        </div>
+        <div class="stat-icon" style="background: rgba(220,38,38,0.12); color: #dc2626;"><i class="fas fa-file-invoice-dollar"></i></div>
+      </div>
+      <div class="stat-footer text-xs text-slate-500 mt-2">
+        <i class="fas fa-list-ul text-red-500 mr-1"></i> {{ expenses|length }} sortie(s) enregistrée(s)
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="stat-label">Réductions actives</div>
+          <div class="stat-value text-ecole-gold"><span class="js-fcfa">{{ total_reductions }}</span> F</div>
+        </div>
+        <div class="stat-icon warning"><i class="fas fa-percentage"></i></div>
+      </div>
+      <div class="stat-footer text-xs text-slate-500 mt-2">
+        <i class="fas fa-user-check text-ecole-gold mr-1"></i> {{ reductions|length }} dossier(s) de réduction
+      </div>
+    </div>
+
+    <div class="stat-card kpi-blue">
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="stat-label">Solde Net en Caisse</div>
+          <div class="stat-value {% if solde_net < 0 %}text-red-600{% else %}text-ecole-navy{% endif %}"><span class="js-fcfa">{{ solde_net }}</span> F</div>
+        </div>
+        <div class="stat-icon indigo"><i class="fas fa-balance-scale"></i></div>
+      </div>
+      <div class="stat-footer text-xs text-slate-500 mt-2">
+        <i class="fas fa-calculator text-ecole-navy mr-1"></i> Recettes &minus; Dépenses
+      </div>
+    </div>
+  </div>
+
+  <!-- Synthèse visuelle Chart.js (Maquette Comptabilité & Finances) -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+      <div class="flex items-center justify-between mb-2">
+        <h4 class="font-bold text-slate-900 m-0"><i class="fas fa-chart-bar text-blue-600 mr-2"></i>Flux financiers (FCFA)</h4>
+        <span class="badge badge-info">Données réelles</span>
+      </div>
+      <div style="height:200px;position:relative;"><canvas id="comptaBarChart"></canvas></div>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+      <div class="flex items-center justify-between mb-2">
+        <h4 class="font-bold text-slate-900 m-0"><i class="fas fa-chart-pie text-emerald-600 mr-2"></i>Répartition Recettes / Dépenses / Réductions</h4>
+        <span class="badge badge-success">Temps réel</span>
+      </div>
+      <div style="height:200px;position:relative;"><canvas id="comptaDoughnutChart"></canvas></div>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      if (typeof Chart === 'undefined') return;
+      var rec = Number("{{ total_recettes|default:0 }}".replace(/\s+/g, '').replace(',', '.')) || 0;
+      var dep = Number("{{ total_depenses|default:0 }}".replace(/\s+/g, '').replace(',', '.')) || 0;
+      var red = Number("{{ total_reductions|default:0 }}".replace(/\s+/g, '').replace(',', '.')) || 0;
+      var solde = Number("{{ solde_net|default:0 }}".replace(/\s+/g, '').replace(',', '.')) || 0;
+
+      var barEl = document.getElementById('comptaBarChart');
+      if (barEl) {
+        new Chart(barEl, {
+          type: 'bar',
+          data: {
+            labels: ['Recettes', 'Dépenses', 'Réductions', 'Solde net'],
+            datasets: [{
+              label: 'Montant (FCFA)',
+              data: [rec, dep, red, solde],
+              backgroundColor: ['#16A34A', '#DC2626', '#E8A020', '#1D63ED'],
+              borderRadius: 8
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+          }
+        });
+      }
+
+      var doughEl = document.getElementById('comptaDoughnutChart');
+      if (doughEl) {
+        var totalAll = rec + dep + red;
+        new Chart(doughEl, {
+          type: 'doughnut',
+          data: {
+            labels: totalAll > 0 ? ['Recettes', 'Dépenses', 'Réductions'] : ['Aucune opération'],
+            datasets: [{
+              data: totalAll > 0 ? [rec, dep, red] : [1],
+              backgroundColor: totalAll > 0 ? ['#16A34A', '#DC2626', '#E8A020'] : ['#E2E8F0'],
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '64%',
+            plugins: { legend: { position: 'right' } }
+          }
+        });
+      }
+    });
+  </script>
+
+  <!-- Navigation par Onglets -->
+  <nav class="compta-tabs" role="tablist" aria-label="Sections de comptabilité">
+    <button type="button" class="compta-tab-btn is-active" data-tab="paiements" role="tab" aria-selected="true">
+      <i class="fas fa-money-bill-wave"></i>
+      <span>1. Paiements &amp; Reçus</span>
+      <span class="tab-count">{{ payments|length }}</span>
+    </button>
+    <button type="button" class="compta-tab-btn" data-tab="reductions" role="tab" aria-selected="false">
+      <i class="fas fa-tags"></i>
+      <span>2. Réductions</span>
+      <span class="tab-count">{{ reductions|length }}</span>
+    </button>
+    <button type="button" class="compta-tab-btn" data-tab="depenses" role="tab" aria-selected="false">
+      <i class="fas fa-hand-holding-usd"></i>
+      <span>3. Dépenses &amp; Salaires</span>
+      <span class="tab-count">{{ expenses|length }}</span>
+    </button>
+    <button type="button" class="compta-tab-btn" data-tab="supprimes" role="tab" aria-selected="false">
+      <i class="fas fa-trash-restore-alt"></i>
+      <span>4. Versements supprimés</span>
+      <span class="tab-count">{{ deleted_payments|length }}</span>
+    </button>
+    <button type="button" class="compta-tab-btn" data-tab="recouvrement" role="tab" aria-selected="false">
+      <i class="fas fa-bell"></i>
+      <span>5. Recouvrement, Relances &amp; Abandons</span>
+      <span class="tab-count">{{ unpaid_students|length }}</span>
+    </button>
+  </nav>
+
+  <!-- =================================================================== -->
+  <!-- ONGLET 1 : PAIEMENTS & REÇUS                                        -->
+  <!-- =================================================================== -->
+  <section id="panel-paiements" class="compta-panel is-active space-y-6" data-panel="paiements">
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+      <!-- Formulaire d'encaissement -->
+      <div class="xl:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 shadow-soft h-fit">
+        <div class="flex items-center gap-2.5 mb-4 pb-3 border-b border-slate-100">
+          <div class="w-9 h-9 rounded-xl bg-ecole-emerald-soft text-ecole-emerald flex items-center justify-center">
+            <i class="fas fa-cash-register"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-base mb-0">Paiement Scolarité / Inscription</h3>
+            <p class="text-xs text-slate-500 mb-0">Encaissement et génération automatique du reçu</p>
+          </div>
+        </div>
+        <form method="POST" class="ecole-form space-y-3.5" data-keep-tab="paiements">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="record_payment">
+          <div>
+            <label>Élève</label>
+            <select name="student" required>
+              <option value="">Choisir un élève...</option>
+              {% for s in students %}
+                <option value="{{ s.pk }}">{{ s.admission_student.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label>Type de frais</label>
+              <select name="payment_type">
+                <option value="scolarite">Scolarité</option>
+                <option value="inscription">Droit d'inscription</option>
+                <option value="autres">Autres frais</option>
+              </select>
+            </div>
+            <div>
+              <label>Mode de règlement</label>
+              <select name="payment_method">
+                <option value="especes">Espèces</option>
+                <option value="mobile_money">Mobile Money</option>
+                <option value="virement">Virement</option>
+                <option value="cheque">Chèque</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label>Montant versé (FCFA)</label>
+            <input type="number" name="amount" min="100" step="100" placeholder="Ex: 50000" required>
+          </div>
+          <div>
+            <label>Observation / Tranche</label>
+            <input type="text" name="note" placeholder="Ex: 1ère tranche, solde inscription...">
+          </div>
+          <button type="submit" class="btn btn-primary w-full font-semibold">
+            <i class="fas fa-check-circle mr-1.5"></i> Encaisser &amp; Générer Reçu
+          </button>
+        </form>
+      </div>
+
+      <!-- Recherche comptabilité & liste des versements -->
+      <div class="xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+        <div class="p-4 border-b border-slate-100 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-display font-bold text-ecole-navy text-base mb-0">
+                <i class="fas fa-search-dollar text-ecole-emerald mr-1.5"></i>Versements &amp; Recherche Comptabilité
+              </h3>
+              <p class="text-xs text-slate-500 mb-0">Réimpression de reçu officiel et suppression sécurisée (archivée).</p>
+            </div>
+            <form method="GET" class="flex flex-wrap items-center gap-2">
+              <input type="text" name="q" value="{{ query }}" placeholder="N° reçu ou nom élève..." class="form-control form-control-sm" style="min-width: 210px;">
+              <button type="submit" class="btn btn-sm btn-primary">
+                <i class="fas fa-search mr-1"></i> Rechercher
+              </button>
+              {% if query %}
+                <a href="{% url 'school_modules:comptabilite_hub' %}" class="btn btn-sm btn-outline-secondary">Réinitialiser</a>
+              {% endif %}
+            </form>
+          </div>
+          <!-- Filtre rapide client par type de paiement -->
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-slate-500 mr-1">Filtrer par type :</span>
+            <button type="button" class="filter-pill is-active js-pay-filter" data-filter="all">Tous</button>
+            <button type="button" class="filter-pill js-pay-filter" data-filter="scolarite">Scolarité</button>
+            <button type="button" class="filter-pill js-pay-filter" data-filter="inscription">Droit d'inscription</button>
+            <button type="button" class="filter-pill js-pay-filter" data-filter="autres">Autres frais</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover mb-0 align-middle" id="payments-table">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th>N° Reçu</th>
+                <th>Élève</th>
+                <th>Type &amp; Mode</th>
+                <th class="text-right">Montant</th>
+                <th>Date</th>
+                <th class="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in payments %}
+                <tr class="js-pay-row" data-type="{{ p.payment_type }}">
+                  <td class="font-mono text-xs font-bold text-ecole-navy">{{ p.receipt_number }}</td>
+                  <td>
+                    <div class="font-semibold text-slate-800">{{ p.student.admission_student.name }}</div>
+                    {% if p.note %}
+                      <div class="text-xs text-slate-500">{{ p.note }}</div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <span class="badge {% if p.payment_type == 'inscription' %}badge-info{% elif p.payment_type == 'autres' %}badge-secondary{% else %}badge-success{% endif %}">
+                      {{ p.get_payment_type_display }}
+                    </span>
+                    <div class="text-xs text-slate-500 mt-0.5">{{ p.get_payment_method_display }}</div>
+                  </td>
+                  <td class="text-right font-bold text-ecole-emerald whitespace-nowrap">
+                    <span class="js-fcfa">{{ p.amount }}</span> FCFA
+                  </td>
+                  <td class="text-xs text-slate-500 whitespace-nowrap">{{ p.payment_date|date:"d/m/Y" }}</td>
+                  <td class="text-right whitespace-nowrap space-x-1">
+                    <a href="{% url 'school_modules:print_receipt' p.pk %}" target="_blank" class="btn btn-sm btn-outline-primary" title="Réimprimer le reçu">
+                      <i class="fas fa-print mr-1"></i>Reçu
+                    </a>
+                    <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}" target="_blank" class="btn btn-sm btn-outline-success" title="Reçu PDF officiel (A5 / QR Code / Duplicata)">
+                      <i class="fas fa-file-pdf mr-1"></i>PDF Pro
+                    </a>
+                    <form method="POST" style="display:inline;" data-keep-tab="paiements" onsubmit="return confirm('Confirmer la suppression (archivée) du versement {{ p.receipt_number }} ?');">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="soft_delete_payment">
+                      <input type="hidden" name="payment_id" value="{{ p.pk }}">
+                      <button type="submit" class="btn btn-sm btn-outline-danger" title="Supprimer (archiver)">
+                        <i class="fas fa-trash-alt"></i>
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="6" class="text-center text-slate-500 py-8">
+                    <i class="fas fa-receipt text-2xl text-slate-300 mb-2 block"></i>
+                    Aucun versement enregistré{% if query %} pour « {{ query }} »{% endif %}.
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- ONGLET 2 : RÉDUCTIONS (INSCRIPTION & SCOLARITÉ)                     -->
+  <!-- =================================================================== -->
+  <section id="panel-reductions" class="compta-panel space-y-6" data-panel="reductions">
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+      <!-- Formulaire Réduction -->
+      <div class="xl:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 shadow-soft h-fit">
+        <div class="flex items-center gap-2.5 mb-4 pb-3 border-b border-slate-100">
+          <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+            <i class="fas fa-percent"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-base mb-0">Accorder une Réduction</h3>
+            <p class="text-xs text-slate-500 mb-0">Réduction droit d'inscription ou scolarité</p>
+          </div>
+        </div>
+        <form method="POST" class="ecole-form space-y-3.5" data-keep-tab="reductions">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_reduction">
+          <div>
+            <label>Élève bénéficiaire</label>
+            <select name="student" required>
+              <option value="">Choisir un élève...</option>
+              {% for s in students %}
+                <option value="{{ s.pk }}">{{ s.admission_student.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label>Type de réduction</label>
+            <select name="reduction_type">
+              <option value="scolarite">Réduction scolarité</option>
+              <option value="inscription">Réduction droit d'inscription</option>
+            </select>
+          </div>
+          <div>
+            <label>Montant de la réduction (FCFA)</label>
+            <input type="number" name="amount" min="100" step="100" placeholder="Ex: 15000" required>
+          </div>
+          <div>
+            <label>Motif / Justificatif</label>
+            <input type="text" name="reason" placeholder="Ex: Fratrie, Bourse sociale, Enfant personnel...">
+          </div>
+          <button type="submit" class="btn btn-primary w-full font-semibold">
+            <i class="fas fa-award mr-1.5"></i> Accorder la réduction
+          </button>
+        </form>
+      </div>
+
+      <!-- Liste des bénéficiaires de réduction -->
+      <div class="xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+        <div class="p-4 border-b border-slate-100 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-display font-bold text-ecole-navy text-base mb-0">
+                <i class="fas fa-users text-ecole-gold mr-1.5"></i>Liste des Bénéficiaires de Réduction
+              </h3>
+              <p class="text-xs text-slate-500 mb-0">Suivi et annulation des réductions accordées sur inscription ou scolarité.</p>
+            </div>
+            <input type="text" id="reduction-search" placeholder="Filtrer par élève ou motif..." class="form-control form-control-sm" style="max-width: 240px;">
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-slate-500 mr-1">Statut :</span>
+            <button type="button" class="filter-pill is-active js-red-filter" data-status="all">Toutes</button>
+            <button type="button" class="filter-pill js-red-filter" data-status="active">Actives</button>
+            <button type="button" class="filter-pill js-red-filter" data-status="cancelled">Annulées</button>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover mb-0 align-middle">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th>Élève</th>
+                <th>Type</th>
+                <th>Motif</th>
+                <th class="text-right">Montant</th>
+                <th>Statut</th>
+                <th class="text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in reductions %}
+                <tr class="js-red-row" data-status="{% if r.is_active %}active{% else %}cancelled{% endif %}" data-search="{{ r.student.admission_student.name|lower }} {{ r.reason|lower }}">
+                  <td>
+                    <div class="font-semibold text-slate-800">{{ r.student.admission_student.name }}</div>
+                    <div class="text-xs text-slate-400">{{ r.created|date:"d/m/Y" }}</div>
+                  </td>
+                  <td>
+                    <span class="badge {% if r.reduction_type == 'inscription' %}badge-info{% else %}badge-primary{% endif %}">
+                      {{ r.get_reduction_type_display }}
+                    </span>
+                  </td>
+                  <td class="text-xs text-slate-600">{{ r.reason|default:"—" }}</td>
+                  <td class="text-right font-bold text-ecole-gold whitespace-nowrap">
+                    <span class="js-fcfa">{{ r.amount }}</span> FCFA
+                  </td>
+                  <td>
+                    {% if r.is_active %}
+                      <span class="badge badge-success">Active</span>
+                    {% else %}
+                      <span class="badge badge-secondary">Annulée</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-right">
+                    {% if r.is_active %}
+                      <form method="POST" style="display:inline;" data-keep-tab="reductions" onsubmit="return confirm('Annuler la réduction de {{ r.student.admission_student.name }} ?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="cancel_reduction">
+                        <input type="hidden" name="reduction_id" value="{{ r.pk }}">
+                        <button type="submit" class="btn btn-sm btn-warning">
+                          <i class="fas fa-ban mr-1"></i>Annuler
+                        </button>
+                      </form>
+                    {% else %}
+                      <span class="text-xs text-slate-400">Annulée</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="6" class="text-center text-slate-500 py-8">Aucune réduction enregistrée.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- ONGLET 3 : DÉPENSES ORDINAIRES & SALAIRES                           -->
+  <!-- =================================================================== -->
+  <section id="panel-depenses" class="compta-panel space-y-6" data-panel="depenses">
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+      <!-- Formulaire Dépenses & Salaires -->
+      <div class="xl:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 shadow-soft h-fit">
+        <div class="flex items-center gap-2.5 mb-4 pb-3 border-b border-slate-100">
+          <div class="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center">
+            <i class="fas fa-money-check-alt"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-base mb-0">Dépenses ordinaires &amp; Salaires</h3>
+            <p class="text-xs text-slate-500 mb-0">Sorties de caisse, fournitures et paie du personnel</p>
+          </div>
+        </div>
+        <form method="POST" class="ecole-form space-y-3.5" data-keep-tab="depenses">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_expense">
+          <div>
+            <label>Catégorie</label>
+            <select name="category">
+              <option value="ordinaire">Dépense ordinaire</option>
+              <option value="salaire">Paiement salaire</option>
+              <option value="fournitures">Fournitures &amp; entretien</option>
+              <option value="autre">Autre</option>
+            </select>
+          </div>
+          <div>
+            <label>Libellé de la dépense</label>
+            <input type="text" name="label" required placeholder="Ex: Salaire mois de mars / Facture électricité">
+          </div>
+          <div>
+            <label>Bénéficiaire</label>
+            <input type="text" name="beneficiary" placeholder="Nom du salarié ou fournisseur">
+          </div>
+          <div>
+            <label>Montant (FCFA)</label>
+            <input type="number" name="amount" min="100" step="100" placeholder="Ex: 75000" required>
+          </div>
+          <div>
+            <label>Observation (optionnel)</label>
+            <input type="text" name="note" placeholder="Référence pièce, justificatif...">
+          </div>
+          <button type="submit" class="btn btn-primary w-full font-semibold">
+            <i class="fas fa-save mr-1.5"></i> Enregistrer la sortie
+          </button>
+        </form>
+      </div>
+
+      <!-- Tableau complet des dépenses -->
+      <div class="xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+        <div class="p-4 border-b border-slate-100 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-display font-bold text-ecole-navy text-base mb-0">
+                <i class="fas fa-book text-red-600 mr-1.5"></i>Journal des Dépenses &amp; Paiements Salaires
+              </h3>
+              <p class="text-xs text-slate-500 mb-0">Historique complet des sorties de caisse enregistrées.</p>
+            </div>
+            <input type="text" id="expense-search" placeholder="Rechercher libellé ou bénéficiaire..." class="form-control form-control-sm" style="max-width: 250px;">
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-slate-500 mr-1">Catégorie :</span>
+            <button type="button" class="filter-pill is-active js-exp-filter" data-cat="all">Toutes</button>
+            <button type="button" class="filter-pill js-exp-filter" data-cat="ordinaire">Dépenses ordinaires</button>
+            <button type="button" class="filter-pill js-exp-filter" data-cat="salaire">Salaires</button>
+            <button type="button" class="filter-pill js-exp-filter" data-cat="fournitures">Fournitures</button>
+            <button type="button" class="filter-pill js-exp-filter" data-cat="autre">Autres</button>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover mb-0 align-middle">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th>Date</th>
+                <th>Catégorie</th>
+                <th>Libellé</th>
+                <th>Bénéficiaire</th>
+                <th class="text-right">Montant</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for e in expenses %}
+                <tr class="js-exp-row" data-cat="{{ e.category }}" data-search="{{ e.label|lower }} {{ e.beneficiary|lower }} {{ e.note|lower }}">
+                  <td class="text-xs text-slate-500 whitespace-nowrap">{{ e.expense_date|date:"d/m/Y" }}</td>
+                  <td>
+                    <span class="badge {% if e.category == 'salaire' %}badge-primary{% elif e.category == 'fournitures' %}badge-info{% elif e.category == 'autre' %}badge-secondary{% else %}badge-warning{% endif %}">
+                      {{ e.get_category_display }}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="font-semibold text-slate-800">{{ e.label }}</div>
+                    {% if e.note %}
+                      <div class="text-xs text-slate-500">{{ e.note }}</div>
+                    {% endif %}
+                  </td>
+                  <td class="text-sm text-slate-700">{{ e.beneficiary|default:"—" }}</td>
+                  <td class="text-right font-bold text-red-600 whitespace-nowrap">
+                    -<span class="js-fcfa">{{ e.amount }}</span> FCFA
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="5" class="text-center text-slate-500 py-8">
+                    <i class="fas fa-folder-open text-2xl text-slate-300 mb-2 block"></i>
+                    Aucune dépense ni salaire enregistré.
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- ONGLET 4 : VERSEMENTS SUPPRIMÉS (AUDIT)                             -->
+  <!-- =================================================================== -->
+  <section id="panel-supprimes" class="compta-panel space-y-5" data-panel="supprimes">
+    <div class="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+          <i class="fas fa-shield-alt"></i>
+        </div>
+        <div>
+          <div class="font-display font-bold text-ecole-navy text-sm">Journal d'audit des versements supprimés</div>
+          <div class="text-xs text-slate-600">
+            Les versements supprimés sont archivés pour traçabilité (auteur et horodatage) et exclus du total des recettes en caisse.
+          </div>
+        </div>
+      </div>
+      <input type="text" id="deleted-search" placeholder="Filtrer par reçu, élève ou auteur..." class="form-control form-control-sm" style="max-width: 260px;">
+    </div>
+
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+      <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-display font-bold text-ecole-navy text-base mb-0">
+          <i class="fas fa-history text-red-600 mr-1.5"></i>Versements supprimés ({{ deleted_payments|length }})
+        </h3>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+          <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+            <tr>
+              <th>N° Reçu</th>
+              <th>Élève</th>
+              <th>Type &amp; Mode</th>
+              <th class="text-right">Montant</th>
+              <th>Date versement</th>
+              <th>Supprimé par</th>
+              <th>Date suppression</th>
+              <th class="text-right">Reçu</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for dp in deleted_payments %}
+              <tr class="js-del-row" data-search="{{ dp.receipt_number|lower }} {{ dp.student.admission_student.name|lower }} {% if dp.deleted_by %}{{ dp.deleted_by.username|lower }} {{ dp.deleted_by.get_full_name|lower }}{% endif %}">
+                <td class="font-mono text-xs font-bold text-slate-600 line-through">{{ dp.receipt_number }}</td>
+                <td>
+                  <div class="font-semibold text-slate-800">{{ dp.student.admission_student.name }}</div>
+                  {% if dp.note %}
+                    <div class="text-xs text-slate-400">{{ dp.note }}</div>
+                  {% endif %}
+                </td>
+                <td>
+                  <span class="badge badge-secondary">{{ dp.get_payment_type_display }}</span>
+                  <div class="text-xs text-slate-500 mt-0.5">{{ dp.get_payment_method_display }}</div>
+                </td>
+                <td class="text-right font-bold text-red-600 line-through whitespace-nowrap">
+                  <span class="js-fcfa">{{ dp.amount }}</span> FCFA
+                </td>
+                <td class="text-xs text-slate-500 whitespace-nowrap">{{ dp.payment_date|date:"d/m/Y" }}</td>
+                <td class="text-sm font-medium text-ecole-navy">
+                  {% if dp.deleted_by %}
+                    <i class="fas fa-user-shield text-slate-400 mr-1"></i>{{ dp.deleted_by.get_full_name|default:dp.deleted_by.username }}
+                  {% else %}
+                    <span class="text-slate-400">—</span>
+                  {% endif %}
+                </td>
+                <td class="text-xs text-slate-600 whitespace-nowrap">
+                  {% if dp.deleted_at %}
+                    <i class="far fa-clock text-red-400 mr-1"></i>{{ dp.deleted_at|date:"d/m/Y H:i" }}
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+                <td class="text-right">
+                  <a href="{% url 'school_modules:print_receipt' dp.pk %}" target="_blank" class="btn btn-sm btn-outline-secondary">
+                    <i class="fas fa-eye mr-1"></i>Voir
+                  </a>
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="8" class="text-center text-slate-500 py-8">
+                  <i class="fas fa-check-circle text-2xl text-ecole-emerald mb-2 block"></i>
+                  Aucun versement supprimé dans l'historique.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Élèves supprimés / abandons avec leurs versements -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+      <div class="p-4 border-b border-slate-100">
+        <h3 class="font-display font-bold text-ecole-navy text-base mb-0">
+          <i class="fas fa-user-slash text-red-600 mr-1.5"></i>Élèves supprimés / abandons avec leurs versements ({{ dropped_students|length }})
+        </h3>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+          <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+            <tr><th>Élève</th><th>Matricule</th><th>Versements associés</th></tr>
+          </thead>
+          <tbody>
+            {% for ds in dropped_students %}
+              <tr>
+                <td class="font-semibold text-slate-800">{{ ds.admission_student.name }}</td>
+                <td class="text-xs font-mono">{{ ds.registration_number|default:ds.temporary_id }}</td>
+                <td class="text-xs">
+                  {% for p in ds.tuition_payments.all %}
+                    <span class="badge badge-secondary mr-1">{{ p.receipt_number }} : {{ p.amount }} F</span>
+                  {% empty %}
+                    <span class="text-slate-400">Aucun versement</span>
+                  {% endfor %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="3" class="text-center text-slate-500 py-5">Aucun élève supprimé / abandon enregistré.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- ONGLET 5 : RECOUVREMENT, RELANCES AUTO, FRAIS EN NATURE & ABANDONS  -->
+  <!-- =================================================================== -->
+  <section id="panel-recouvrement" class="compta-panel space-y-6" data-panel="recouvrement">
+    <!-- Élèves inscrits sans versement & Abandons -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+      <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-base mb-0">
+            <i class="fas fa-user-clock text-ecole-gold mr-1.5"></i>Élèves inscrits sans versement &amp; Gestion des Abandons
+          </h3>
+          <p class="text-xs text-slate-500 mb-0">Suivi des impayés, relances tuteurs et déclaration d'abandon.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="text" id="unpaid-search" placeholder="Filtrer par élève ou tuteur..." class="form-control form-control-sm" style="max-width: 220px;">
+          <a href="{% url 'school_modules:sms_hub' %}" class="btn btn-sm btn-outline-primary">
+            <i class="fas fa-paper-plane mr-1"></i> Relance SMS
+          </a>
+          <a href="{% url 'school_modules:archives_hub' %}" class="btn btn-sm btn-outline-secondary">
+            <i class="fas fa-archive mr-1"></i> Reliquats / Archives
+          </a>
+        </div>
+      </div>
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center gap-2">
+        <span class="text-xs font-semibold text-slate-500 mr-1">Statut :</span>
+        <button type="button" class="filter-pill is-active js-unpaid-filter" data-dropped="all">Tous ({{ unpaid_students|length }})</button>
+        <button type="button" class="filter-pill js-unpaid-filter" data-dropped="active">En attente de versement</button>
+        <button type="button" class="filter-pill js-unpaid-filter" data-dropped="dropped">Abandons déclarés</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+          <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+            <tr>
+              <th>Élève</th>
+              <th>Contact Tuteur</th>
+              <th>Statut</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in unpaid_students %}
+              <tr class="js-unpaid-row" data-dropped="{% if s.is_dropped %}dropped{% else %}active{% endif %}" data-search="{{ s.admission_student.name|lower }} {{ s.guardian_mobile|default:s.admission_student.guardian_mobile_number|default:''|lower }}">
+                <td class="font-semibold text-slate-800">{{ s.admission_student.name }}</td>
+                <td class="text-xs text-slate-600">
+                  <i class="fas fa-phone-alt text-slate-400 mr-1"></i>{{ s.guardian_mobile|default:s.admission_student.guardian_mobile_number|default:"Non renseigné" }}
+                </td>
+                <td>
+                  {% if s.is_dropped %}
+                    <span class="badge badge-danger">Abandon</span>
+                  {% else %}
+                    <span class="badge badge-warning">Sans versement</span>
+                  {% endif %}
+                </td>
+                <td class="text-right">
+                  {% if not s.is_dropped %}
+                    <form method="POST" style="display:inline;" data-keep-tab="recouvrement" onsubmit="return confirm('Marquer {{ s.admission_student.name }} comme abandon ?');">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="mark_dropped">
+                      <input type="hidden" name="student_id" value="{{ s.pk }}">
+                      <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <i class="fas fa-user-slash mr-1"></i>Marquer Abandon
+                      </button>
+                    </form>
+                  {% else %}
+                    <span class="text-xs text-slate-400">Déjà marqué abandon</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="4" class="text-center text-slate-500 py-8">
+                  <i class="fas fa-check-double text-2xl text-ecole-emerald mb-2 block"></i>
+                  Tous les élèves ont effectué au moins un versement.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Relances automatiques mensuelles + Point des frais en nature -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Relances automatiques mensuelles -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-4">
+        <div class="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+          <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+            <i class="fas fa-bell"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-base mb-0">Relances Automatiques Mensuelles</h3>
+            <p class="text-xs text-slate-500 mb-0">Programmation des rappels SMS mensuels de scolarité</p>
+          </div>
+        </div>
+
+        <form method="POST" class="ecole-form space-y-3" data-keep-tab="recouvrement">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_reminder">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label>Titre de la relance</label>
+              <input type="text" name="title" placeholder="Ex: Relance fin de mois" required>
+            </div>
+            <div>
+              <label>Jour du mois (1–28)</label>
+              <input type="number" name="day_of_month" min="1" max="28" value="25" required>
+            </div>
+          </div>
+          <div>
+            <label>Modèle de message (optionnel)</label>
+            <textarea name="message_template" rows="2" placeholder="Cher parent, nous vous rappelons le règlement de la scolarité mensuelle de {eleve}. Merci."></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary w-full font-semibold">
+            <i class="fas fa-calendar-plus mr-1.5"></i> Programmer la relance
+          </button>
+        </form>
+
+        <div class="pt-2 border-t border-slate-100">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+            Relances programmées ({{ reminders|length }})
+          </div>
+          <div class="space-y-2">
+            {% for rem in reminders %}
+              <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex items-start justify-between gap-3">
+                <div>
+                  <div class="font-semibold text-sm text-ecole-navy">
+                    <i class="fas fa-bell text-ecole-gold mr-1.5"></i>{{ rem.title }}
+                  </div>
+                  {% if rem.message_template %}
+                    <div class="text-xs text-slate-500 mt-1">{{ rem.message_template }}</div>
+                  {% endif %}
+                </div>
+                <span class="badge {% if rem.is_active %}badge-success{% else %}badge-secondary{% endif %} shrink-0">
+                  Le {{ rem.day_of_month }} / mois
+                </span>
+              </div>
+            {% empty %}
+              <div class="text-xs text-slate-400 py-3 text-center">Aucune relance automatique programmée.</div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Point des frais en nature -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-4">
+        <div class="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+          <div class="w-9 h-9 rounded-xl bg-ecole-emerald-soft text-ecole-emerald flex items-center justify-center">
+            <i class="fas fa-box-open"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-base mb-0">Point des Frais en Nature</h3>
+            <p class="text-xs text-slate-500 mb-0">Dépôts de rames de papier, marqueurs, fournitures</p>
+          </div>
+        </div>
+
+        <form method="POST" class="ecole-form space-y-3" data-keep-tab="recouvrement">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_inkind">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label>Élève</label>
+              <select name="student" required>
+                <option value="">Choisir un élève...</option>
+                {% for s in students %}
+                  <option value="{{ s.pk }}">{{ s.admission_student.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label>Article / Fourniture</label>
+              <input type="text" name="item_name" placeholder="Ex: Rame A4, Paquet marqueurs" required>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label>Quantité</label>
+              <input type="number" name="quantity" min="1" value="1" required>
+            </div>
+            <div class="sm:col-span-2">
+              <label>Observation</label>
+              <input type="text" name="note" placeholder="Ex: Remis au secrétariat">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary w-full font-semibold">
+            <i class="fas fa-plus-circle mr-1.5"></i> Enregistrer le dépôt en nature
+          </button>
+        </form>
+
+        <div class="pt-2 border-t border-slate-100">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+            Dépôts enregistrés ({{ inkind_fees|length }})
+          </div>
+          <div class="table-responsive" style="max-height: 260px; overflow-y: auto;">
+            <table class="table table-sm table-hover mb-0">
+              <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                <tr>
+                  <th>Élève</th>
+                  <th>Article</th>
+                  <th class="text-center">Qté</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for f in inkind_fees %}
+                  <tr>
+                    <td class="font-semibold text-xs text-slate-800">{{ f.student.admission_student.name }}</td>
+                    <td class="text-xs text-slate-700">
+                      {{ f.item_name }}
+                      {% if f.note %}<div class="text-[11px] text-slate-400">{{ f.note }}</div>{% endif %}
+                    </td>
+                    <td class="text-center"><span class="badge badge-info">{{ f.quantity }}</span></td>
+                    <td class="text-xs text-slate-500 whitespace-nowrap">{{ f.delivery_date|date:"d/m/Y" }}</td>
+                  </tr>
+                {% empty %}
+                  <tr>
+                    <td colspan="4" class="text-center text-xs text-slate-400 py-4">Aucun dépôt en nature enregistré.</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reliquats & Fiche de renseignements digitalisée -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+        <div class="p-4 border-b border-slate-100 font-display font-bold text-ecole-navy">
+          <i class="fas fa-balance-scale-right text-ecole-gold mr-1.5"></i>État des reliquats des élèves inscrits
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover mb-0">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+              <tr><th>Élève</th><th class="text-right">Dû</th><th class="text-right">Payé</th><th class="text-right">Reste</th></tr>
+            </thead>
+            <tbody>
+              {% for r in reliquats %}
+                <tr>
+                  <td class="font-semibold text-xs">{{ r.student.admission_student.name }}</td>
+                  <td class="text-right text-xs">{{ r.du }} F</td>
+                  <td class="text-right text-xs text-ecole-emerald">{{ r.paid }} F</td>
+                  <td class="text-right text-xs font-bold text-red-600">{{ r.reste }} F</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-center text-xs text-slate-400 py-4">Aucun reliquat à afficher.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <span class="font-display font-bold text-ecole-navy">
+            <i class="fas fa-file-contract text-ecole-emerald mr-1.5"></i>Fiche de renseignements digitalisée (Barèmes)
+          </span>
+          <a href="{% url 'school_modules:fee_config' %}" class="btn btn-sm btn-outline-primary">Modifier</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover mb-0">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+              <tr><th>Cycle / Niveau</th><th>Statut</th><th class="text-right">Total dû</th></tr>
+            </thead>
+            <tbody>
+              {% for fc in fee_configs %}
+                <tr>
+                  <td class="text-xs font-semibold">{{ fc.cycle }} {{ fc.niveau_label }}</td>
+                  <td class="text-xs"><span class="badge badge-info">{{ fc.statut }}</span></td>
+                  <td class="text-right text-xs font-bold text-ecole-emerald">{{ fc.total_du }} FCFA</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="3" class="text-center text-xs text-slate-400 py-4">Aucun barème configuré.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  // 1. Formatage lisible des montants FCFA
+  document.querySelectorAll('.js-fcfa').forEach(function (el) {
+    var raw = (el.textContent || '').replace(/\s+/g, '').replace(',', '.');
+    var num = parseFloat(raw);
+    if (!isNaN(num)) {
+      el.textContent = new Intl.NumberFormat('fr-FR').format(num);
+    }
+  });
+
+  // 2. Navigation par onglets avec persistance
+  var tabBtns = document.querySelectorAll('.compta-tab-btn');
+  var panels = document.querySelectorAll('.compta-panel');
+  var hasQuery = {{ query|yesno:"true,false" }};
+
+  function activateTab(tabName, updateHash) {
+    var found = false;
+    tabBtns.forEach(function (btn) {
+      var active = btn.getAttribute('data-tab') === tabName;
+      if (active) found = true;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    if (!found) {
+      tabName = 'paiements';
+      tabBtns.forEach(function (btn) {
+        var active = btn.getAttribute('data-tab') === tabName;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+    }
+    panels.forEach(function (panel) {
+      panel.classList.toggle('is-active', panel.getAttribute('data-panel') === tabName);
+    });
+    try {
+      sessionStorage.setItem('comptabilite_active_tab', tabName);
+    } catch (e) {}
+    if (updateHash && window.history && window.history.replaceState) {
+      window.history.replaceState(null, '', '#tab-' + tabName);
+    }
+  }
+
+  tabBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      activateTab(btn.getAttribute('data-tab'), true);
+    });
+  });
+
+  document.querySelectorAll('form[data-keep-tab]').forEach(function (form) {
+    form.addEventListener('submit', function () {
+      try {
+        sessionStorage.setItem('comptabilite_active_tab', form.getAttribute('data-keep-tab'));
+      } catch (e) {}
+    });
+  });
+
+  var initialTab = 'paiements';
+  if (!hasQuery) {
+    if (window.location.hash && window.location.hash.indexOf('#tab-') === 0) {
+      initialTab = window.location.hash.replace('#tab-', '');
+    } else {
+      try {
+        var saved = sessionStorage.getItem('comptabilite_active_tab');
+        if (saved) initialTab = saved;
+      } catch (e) {}
+    }
+  }
+  activateTab(initialTab, false);
+
+  // 3. Filtre rapide Paiements par type
+  document.querySelectorAll('.js-pay-filter').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.js-pay-filter').forEach(function (b) { b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      var type = btn.getAttribute('data-filter');
+      document.querySelectorAll('.js-pay-row').forEach(function (row) {
+        row.style.display = (type === 'all' || row.getAttribute('data-type') === type) ? '' : 'none';
+      });
+    });
+  });
+
+  // 4. Filtre rapide Réductions (statut + recherche)
+  var redStatus = 'all';
+  var redSearchInput = document.getElementById('reduction-search');
+  function filterReductions() {
+    var q = (redSearchInput ? redSearchInput.value : '').trim().toLowerCase();
+    document.querySelectorAll('.js-red-row').forEach(function (row) {
+      var okStatus = redStatus === 'all' || row.getAttribute('data-status') === redStatus;
+      var okText = !q || (row.getAttribute('data-search') || '').indexOf(q) !== -1;
+      row.style.display = (okStatus && okText) ? '' : 'none';
+    });
+  }
+  document.querySelectorAll('.js-red-filter').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.js-red-filter').forEach(function (b) { b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      redStatus = btn.getAttribute('data-status');
+      filterReductions();
+    });
+  });
+  if (redSearchInput) redSearchInput.addEventListener('input', filterReductions);
+
+  // 5. Filtre rapide Dépenses (catégorie + recherche)
+  var expCat = 'all';
+  var expSearchInput = document.getElementById('expense-search');
+  function filterExpenses() {
+    var q = (expSearchInput ? expSearchInput.value : '').trim().toLowerCase();
+    document.querySelectorAll('.js-exp-row').forEach(function (row) {
+      var okCat = expCat === 'all' || row.getAttribute('data-cat') === expCat;
+      var okText = !q || (row.getAttribute('data-search') || '').indexOf(q) !== -1;
+      row.style.display = (okCat && okText) ? '' : 'none';
+    });
+  }
+  document.querySelectorAll('.js-exp-filter').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.js-exp-filter').forEach(function (b) { b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      expCat = btn.getAttribute('data-cat');
+      filterExpenses();
+    });
+  });
+  if (expSearchInput) expSearchInput.addEventListener('input', filterExpenses);
+
+  // 6. Recherche rapide Versements supprimés
+  var delSearchInput = document.getElementById('deleted-search');
+  if (delSearchInput) {
+    delSearchInput.addEventListener('input', function () {
+      var q = delSearchInput.value.trim().toLowerCase();
+      document.querySelectorAll('.js-del-row').forEach(function (row) {
+        row.style.display = (!q || (row.getAttribute('data-search') || '').indexOf(q) !== -1) ? '' : 'none';
+      });
+    });
+  }
+
+  // 7. Filtre rapide Élèves sans versement / Abandons
+  var unpaidFilter = 'all';
+  var unpaidSearchInput = document.getElementById('unpaid-search');
+  function filterUnpaid() {
+    var q = (unpaidSearchInput ? unpaidSearchInput.value : '').trim().toLowerCase();
+    document.querySelectorAll('.js-unpaid-row').forEach(function (row) {
+      var okStatus = unpaidFilter === 'all' || row.getAttribute('data-dropped') === unpaidFilter;
+      var okText = !q || (row.getAttribute('data-search') || '').indexOf(q) !== -1;
+      row.style.display = (okStatus && okText) ? '' : 'none';
+    });
+  }
+  document.querySelectorAll('.js-unpaid-filter').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.js-unpaid-filter').forEach(function (b) { b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      unpaidFilter = btn.getAttribute('data-dropped');
+      filterUnpaid();
+    });
+  });
+  if (unpaidSearchInput) unpaidSearchInput.addEventListener('input', filterUnpaid);
+})();
+</script>
+{% endblock %}

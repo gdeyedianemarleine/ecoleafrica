@@ -1,0 +1,810 @@
+{% extends 'dashboard.html' %}
+{% block title %}Conduite &amp; Heures d'absence | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block extra_header %}
+<style>
+  .ca-tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    padding: 0.45rem;
+    box-shadow: 0 2px 10px rgba(6, 27, 68, 0.05);
+  }
+  .ca-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 1.05rem;
+    border-radius: 0.75rem;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #475569;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .ca-tab-btn:hover {
+    background: #eff6ff;
+    color: #1d63ed;
+  }
+  .ca-tab-btn.is-active {
+    background: #1d63ed;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(29, 99, 237, 0.28);
+  }
+  .ca-tab-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.4rem;
+    height: 1.4rem;
+    padding: 0 0.45rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    background: #eff6ff;
+    color: #1d63ed;
+  }
+  .ca-tab-btn.is-active .ca-tab-badge {
+    background: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+  }
+  .ca-tab-panel {
+    display: none;
+  }
+  .ca-tab-panel.is-active {
+    display: block;
+    animation: caFadeIn 0.2s ease-out;
+  }
+  @keyframes caFadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Validation visuelle 0-20 & absences */
+  .ca-input {
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .ca-input.ca-invalid {
+    border-color: #dc2626 !important;
+    background-color: #fef2f2 !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15) !important;
+  }
+  .ca-input.ca-low {
+    border-color: #e11d48 !important;
+    background-color: #fff1f2 !important;
+  }
+  .ca-input.ca-pass {
+    border-color: #d97706 !important;
+    background-color: #fffbeb !important;
+  }
+  .ca-input.ca-good {
+    border-color: #059669 !important;
+    background-color: #ecfdf5 !important;
+  }
+  .ca-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.65rem;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .ca-pill-neutral { background: #eff6ff; color: #1d63ed; }
+  .ca-pill-invalid { background: #fee2e2; color: #b91c1c; }
+  .ca-pill-low { background: #ffe4e6; color: #be123c; }
+  .ca-pill-pass { background: #fef3c7; color: #b45309; }
+  .ca-pill-good { background: #d1fae5; color: #047857; }
+  .ca-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.65rem;
+    border-radius: 9999px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .ca-chip:hover {
+    border-color: #1d63ed;
+    background: #eff6ff;
+    color: #1d63ed;
+  }
+</style>
+{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border
+          {% if 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200
+          {% elif 'error' in message.tags %}bg-red-50 text-red-700 border-red-200
+          {% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if 'warning' in message.tags %}fa-exclamation-triangle{% elif 'error' in message.tags %}fa-times-circle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Bannière institutionnelle -->
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+          <i class="fas fa-clipboard-check"></i> Suivi pédagogique &amp; assiduité
+        </span>
+        <h2 class="font-display text-2xl font-extrabold text-white mb-1">
+          <i class="fas fa-user-clock text-amber-300 mr-2"></i>Conduite &amp; Heures d'absence
+        </h2>
+        <p class="text-blue-100/90 text-sm mb-0">
+          Saisie individuelle, saisie groupée par classe et historique filtrable de l'assiduité et de la conduite.
+        </p>
+      </div>
+      <a href="{% url 'school_modules:notes_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs sm:text-sm no-underline transition">
+        <i class="fas fa-arrow-left"></i> Retour Saisie des Notes
+      </a>
+    </div>
+  </div>
+
+  <!-- Cartes KPI pastel -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Élèves disponibles</div>
+          <div class="stat-value font-display">{{ students|length }}</div>
+        </div>
+        <div class="stat-icon blue"><i class="fas fa-users"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-user-graduate mr-1" style="color:#1D63ED;"></i> Prêts pour la saisie</div>
+    </div>
+
+    <div class="stat-card kpi-green">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Saisies enregistrées</div>
+          <div class="stat-value font-display">{{ records|length }}</div>
+        </div>
+        <div class="stat-icon green"><i class="fas fa-clipboard-list"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-check-circle mr-1" style="color:#059669;"></i> Historique consolidé</div>
+    </div>
+
+    <div class="stat-card kpi-purple">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Périodes / Trimestres</div>
+          <div class="stat-value font-display">{{ trimestres|length }}</div>
+        </div>
+        <div class="stat-icon" style="background:rgba(124,58,237,0.12);color:#7C3AED;"><i class="fas fa-calendar-alt"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-layer-group mr-1" style="color:#7C3AED;"></i> Découpage académique</div>
+    </div>
+
+    <div class="stat-card kpi-amber">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Barème conduite</div>
+          <div class="stat-value font-display">0 – 20</div>
+        </div>
+        <div class="stat-icon warning"><i class="fas fa-award"></i></div>
+      </div>
+      <div class="stat-footer"><i class="fas fa-shield-alt mr-1" style="color:#D97706;"></i> Contrôle temps réel</div>
+    </div>
+  </div>
+
+  <!-- Barre d'onglets -->
+  <div class="ca-tab-bar" role="tablist" aria-label="Navigation conduite et absences">
+    <button type="button" class="ca-tab-btn is-active" role="tab" data-tab-target="ca-tab-single" aria-selected="true">
+      <i class="fas fa-user-check"></i>
+      <span>Saisie individuelle</span>
+    </button>
+    <button type="button" class="ca-tab-btn" role="tab" data-tab-target="ca-tab-bulk" aria-selected="false">
+      <i class="fas fa-users-cog"></i>
+      <span>Saisie groupée par classe</span>
+      <span class="ca-tab-badge">{{ students|length }}</span>
+    </button>
+    <button type="button" class="ca-tab-btn" role="tab" data-tab-target="ca-tab-history" aria-selected="false">
+      <i class="fas fa-history"></i>
+      <span>Historique des saisies</span>
+      <span class="ca-tab-badge">{{ records|length }}</span>
+    </button>
+  </div>
+
+  <!-- ONGLET 1 : Saisie individuelle -->
+  <section id="ca-tab-single" class="ca-tab-panel is-active" role="tabpanel">
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:#EFF6FF;color:#1D63ED;">
+            <i class="fas fa-user-edit"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Saisie individuelle</h3>
+            <p class="text-xs text-slate-500 mb-0">Enregistrez les heures d'absence, la note de conduite (/20) et une appréciation pour un élève.</p>
+          </div>
+        </div>
+        <span id="singleConductStatus" class="ca-pill ca-pill-neutral">Conduite : 0 – 20</span>
+      </div>
+
+      <form method="POST" id="singleConductForm" data-no-double-submit class="ecole-form grid grid-cols-1 md:grid-cols-3 gap-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="single">
+
+        <div>
+          <label for="singleStudent">Élève *</label>
+          <select id="singleStudent" name="student" required>
+            <option value="">Choisir un élève...</option>
+            {% for s in students %}
+              <option value="{{ s.pk }}">{{ s.admission_student.name }}{% if s.registration_number %} ({{ s.registration_number }}){% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="singleTrimestre">Trimestre</label>
+          <select id="singleTrimestre" name="trimestre">
+            {% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="singleMonth">Mois</label>
+          <input type="text" id="singleMonth" name="month_label" placeholder="Ex: Janvier">
+        </div>
+        <div>
+          <label for="singleAbsHours">Heures d'absence</label>
+          <input type="number" id="singleAbsHours" name="absence_hours" min="0" value="0" class="ca-input">
+        </div>
+        <div>
+          <label for="singleConductScore">Moyenne de conduite (/20)</label>
+          <input type="number" id="singleConductScore" step="0.5" min="0" max="20" name="conduct_score" placeholder="Ex: 16" class="ca-input">
+        </div>
+        <div>
+          <label for="singleAppreciation">Appréciation</label>
+          <input type="text" id="singleAppreciation" name="appreciation" placeholder="Ex: Bonne conduite">
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            <button type="button" class="ca-chip" data-appreciation="Excellente conduite">Excellente</button>
+            <button type="button" class="ca-chip" data-appreciation="Bonne conduite">Bonne</button>
+            <button type="button" class="ca-chip" data-appreciation="Conduite passable">Passable</button>
+            <button type="button" class="ca-chip" data-appreciation="À surveiller">À surveiller</button>
+          </div>
+        </div>
+
+        <div id="singleConductAlert" class="hidden md:col-span-3 rounded-xl px-4 py-2.5 text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+          <i class="fas fa-exclamation-circle mr-1"></i>
+          La note de conduite doit être comprise entre <strong>0</strong> et <strong>20</strong>, et les heures d'absence positives.
+        </div>
+
+        <div class="md:col-span-3 flex justify-end pt-2 border-t border-slate-100">
+          <button type="submit" id="singleConductSubmit" class="btn btn-primary px-5">
+            <i class="fas fa-save mr-1.5"></i>Enregistrer
+          </button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ONGLET 2 : Saisie groupée par classe -->
+  <section id="ca-tab-bulk" class="ca-tab-panel" role="tabpanel">
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:#EFF6FF;color:#1D63ED;">
+            <i class="fas fa-users-cog"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Saisie groupée par classe</h3>
+            <p class="text-xs text-slate-500 mb-0">
+              Renseignez les heures d'absence (<code>0</code> si aucune absence) et la note de conduite (/20). Si vous saisissez une conduite seule, <code>0h</code> d'absence est renseigné automatiquement.
+            </p>
+          </div>
+        </div>
+        <button type="button" id="bulkInitZeroBtn" class="btn btn-outline-primary btn-sm">
+          <i class="fas fa-magic mr-1.5"></i>Mettre 0h aux élèves visibles
+        </button>
+      </div>
+
+      <!-- KPI temps réel pastel -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="stat-card kpi-blue">
+          <div class="stat-label">Élèves à enregistrer</div>
+          <div class="stat-value font-display"><span id="caBulkReadyCount">0</span> <span class="text-xs font-semibold text-slate-400">/ {{ students|length }}</span></div>
+        </div>
+        <div class="stat-card kpi-amber">
+          <div class="stat-label">Total heures abs.</div>
+          <div class="stat-value font-display" style="color:#D97706;"><span id="caBulkTotalAbs">0</span>h</div>
+        </div>
+        <div class="stat-card kpi-green">
+          <div class="stat-label">Moy. conduite</div>
+          <div class="stat-value font-display" style="color:#059669;" id="caBulkAvgCond">&mdash;</div>
+        </div>
+        <div class="stat-card kpi-rose">
+          <div class="stat-label">Hors barème</div>
+          <div class="stat-value font-display" style="color:#DC2626;" id="caBulkInvalidCount">0</div>
+        </div>
+      </div>
+
+      <form method="POST" id="bulkConductForm" data-no-double-submit class="ecole-form space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="bulk_class">
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+          <div>
+            <label for="bulkTrimestre">Trimestre</label>
+            <select id="bulkTrimestre" name="trimestre">
+              {% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="bulkMonth">Mois</label>
+            <input type="text" id="bulkMonth" name="month_label" placeholder="Ex: Janvier">
+          </div>
+          <div>
+            <label for="bulkStudentFilter">Filtrer les élèves</label>
+            <input type="search" id="bulkStudentFilter" data-table-filter="#bulkConductTable" placeholder="Nom ou matricule..." autocomplete="off">
+          </div>
+        </div>
+
+        <div id="caBulkRangeAlert" class="hidden rounded-xl px-4 py-2.5 text-xs font-semibold bg-red-50 text-red-700 border border-red-200">
+          <i class="fas fa-exclamation-triangle mr-1"></i>
+          Corrigez les valeurs en rouge (conduite entre <strong>0</strong> et <strong>20</strong>, absences &ge; <strong>0</strong>) avant d'enregistrer.
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover mb-0" id="bulkConductTable">
+            <thead>
+              <tr>
+                <th style="width: 150px;">Matricule</th>
+                <th>Élève</th>
+                <th style="width: 165px;">Heures d'absence</th>
+                <th style="width: 165px;">Conduite (/20)</th>
+                <th style="width: 130px;">Statut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for s in students %}
+                <tr class="ca-bulk-row">
+                  <td class="text-xs font-mono text-slate-600 align-middle">{{ s.registration_number|default:s.temporary_id }}</td>
+                  <td class="font-semibold text-ecole-navy align-middle">{{ s.admission_student.name }}</td>
+                  <td class="align-middle">
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      name="abs_{{ s.pk }}"
+                      placeholder="Ex: 0"
+                      class="ca-input ca-bulk-abs w-full"
+                      data-student-pk="{{ s.pk }}"
+                    >
+                  </td>
+                  <td class="align-middle">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="20"
+                      name="cond_{{ s.pk }}"
+                      placeholder="Ex: 16"
+                      class="ca-input ca-bulk-cond w-full"
+                      data-student-pk="{{ s.pk }}"
+                    >
+                  </td>
+                  <td class="align-middle">
+                    <span id="caRowStatus_{{ s.pk }}" class="ca-pill ca-pill-neutral">Ignoré</span>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="5" class="text-center text-slate-500 py-5">Aucun élève disponible.</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <button type="button" id="caBulkClearBtn" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-eraser mr-1"></i>Vider la grille
+          </button>
+          <button type="submit" id="caBulkSubmitBtn" class="btn btn-primary px-5">
+            <i class="fas fa-check-double mr-1.5"></i>Enregistrer la saisie groupée
+          </button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ONGLET 3 : Historique des saisies -->
+  <section id="ca-tab-history" class="ca-tab-panel" role="tabpanel">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+      <div class="p-5 border-b border-slate-100 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:#EFF6FF;color:#1D63ED;">
+              <i class="fas fa-history"></i>
+            </div>
+            <div>
+              <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Historique des saisies</h3>
+              <p class="text-xs text-slate-500 mb-0">Filtrez instantanément par élève, mois, trimestre ou volume d'absences.</p>
+            </div>
+          </div>
+          <span class="ca-pill ca-pill-neutral" id="historyCountPill">
+            {{ records|length }} / {{ records|length }} affichée(s)
+          </span>
+        </div>
+
+        <!-- Filtre rapide sur l'historique -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 ecole-form">
+          <div>
+            <input type="search" id="historySearchInput" data-table-filter="#historyTable" placeholder="Rechercher un élève, un mois, une appréciation..." autocomplete="off">
+          </div>
+          <div>
+            <select id="historyTrimestreFilter">
+              <option value="">Tous les trimestres</option>
+              {% for num, label in trimestres %}
+                <option value="{{ num }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <select id="historyAbsenceFilter">
+              <option value="">Toutes les situations</option>
+              <option value="with_abs">Avec absences (&gt; 0h)</option>
+              <option value="no_abs">Assidus (0h d'absence)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-responsive" style="border:0;border-radius:0;box-shadow:none;">
+        <table class="table table-hover mb-0" id="historyTable">
+          <thead>
+            <tr>
+              <th>Élève</th>
+              <th>Trimestre</th>
+              <th>Mois</th>
+              <th>Heures abs.</th>
+              <th>Conduite</th>
+              <th>Appréciation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rec in records %}
+              <tr
+                class="history-row"
+                data-search="{{ rec.student.admission_student.name|lower }} {{ rec.month_label|default:''|lower }} {{ rec.appreciation|default:''|lower }}"
+                data-trimestre="{{ rec.trimestre }}"
+                data-abs="{{ rec.absence_hours }}"
+              >
+                <td class="font-semibold text-ecole-navy align-middle">{{ rec.student.admission_student.name }}</td>
+                <td class="text-xs text-slate-600 align-middle">{{ rec.get_trimestre_display }}</td>
+                <td class="align-middle">{{ rec.month_label|default:"—" }}</td>
+                <td class="align-middle">
+                  <span class="ca-pill {% if rec.absence_hours > 5 %}ca-pill-low{% elif rec.absence_hours > 0 %}ca-pill-pass{% else %}ca-pill-good{% endif %}">
+                    {{ rec.absence_hours }}h
+                  </span>
+                </td>
+                <td class="align-middle">
+                  {% if rec.conduct_score != None %}
+                    <span class="ca-pill {% if rec.conduct_score >= 14 %}ca-pill-good{% elif rec.conduct_score >= 10 %}ca-pill-pass{% else %}ca-pill-low{% endif %}">
+                      {{ rec.conduct_score }} / 20
+                    </span>
+                  {% else %}
+                    <span class="text-slate-400">&mdash;</span>
+                  {% endif %}
+                </td>
+                <td class="text-sm text-slate-600 align-middle">{{ rec.appreciation|default:"—" }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="6" class="text-center text-slate-500 py-5">Aucune saisie enregistrée.</td>
+              </tr>
+            {% endfor %}
+            <tr id="historyNoMatchRow" class="hidden" data-epa-filter-empty="true">
+              <td colspan="6" class="text-center text-slate-500 py-5">Aucune saisie ne correspond à vos critères de filtre.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  // -------------------------------------------------------------------
+  // 1. Onglets légers
+  // -------------------------------------------------------------------
+  const tabBtns = document.querySelectorAll('.ca-tab-btn');
+  const tabPanels = document.querySelectorAll('.ca-tab-panel');
+  const validTabs = ['ca-tab-single', 'ca-tab-bulk', 'ca-tab-history'];
+
+  function activateTab(tabId, updateHash) {
+    if (!validTabs.includes(tabId)) tabId = 'ca-tab-single';
+    tabBtns.forEach((btn) => {
+      const active = btn.dataset.tabTarget === tabId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    tabPanels.forEach((panel) => {
+      panel.classList.toggle('is-active', panel.id === tabId);
+    });
+    if (updateHash && window.history && window.history.replaceState) {
+      const url = new URL(window.location.href);
+      url.hash = tabId;
+      window.history.replaceState(null, '', url.toString());
+    }
+  }
+
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => activateTab(btn.dataset.tabTarget, true));
+  });
+
+  const hashTab = window.location.hash ? window.location.hash.replace('#', '') : '';
+  if (hashTab && validTabs.includes(hashTab)) {
+    activateTab(hashTab, false);
+  }
+
+  // -------------------------------------------------------------------
+  // 2. Saisie individuelle : validation 0-20 + puces d'appréciation
+  // -------------------------------------------------------------------
+  const singleAbs = document.getElementById('singleAbsHours');
+  const singleCond = document.getElementById('singleConductScore');
+  const singleApp = document.getElementById('singleAppreciation');
+  const singleStatus = document.getElementById('singleConductStatus');
+  const singleAlert = document.getElementById('singleConductAlert');
+  const singleSubmit = document.getElementById('singleConductSubmit');
+
+  function validateSingle() {
+    let invalid = false;
+    if (singleAbs) {
+      const aVal = singleAbs.value.trim();
+      const aNum = aVal === '' ? 0 : parseFloat(aVal);
+      const aBad = Number.isNaN(aNum) || aNum < 0;
+      singleAbs.classList.toggle('ca-invalid', aBad);
+      if (aBad) invalid = true;
+    }
+    if (singleCond && singleStatus) {
+      singleCond.classList.remove('ca-invalid', 'ca-low', 'ca-pass', 'ca-good');
+      const cVal = singleCond.value.trim();
+      if (cVal === '') {
+        singleStatus.className = 'ca-pill ca-pill-neutral';
+        singleStatus.textContent = 'Conduite : 0 – 20';
+      } else {
+        const cNum = parseFloat(cVal.replace(',', '.'));
+        if (Number.isNaN(cNum) || cNum < 0 || cNum > 20) {
+          singleCond.classList.add('ca-invalid');
+          singleStatus.className = 'ca-pill ca-pill-invalid';
+          singleStatus.textContent = 'Hors barème (0–20)';
+          invalid = true;
+        } else if (cNum < 10) {
+          singleCond.classList.add('ca-low');
+          singleStatus.className = 'ca-pill ca-pill-low';
+          singleStatus.textContent = cNum + '/20 — Insuffisant';
+        } else if (cNum < 14) {
+          singleCond.classList.add('ca-pass');
+          singleStatus.className = 'ca-pill ca-pill-pass';
+          singleStatus.textContent = cNum + '/20 — Passable';
+        } else {
+          singleCond.classList.add('ca-good');
+          singleStatus.className = 'ca-pill ca-pill-good';
+          singleStatus.textContent = cNum + '/20 — Bonne conduite';
+        }
+      }
+    }
+    if (singleAlert) singleAlert.classList.toggle('hidden', !invalid);
+    if (singleSubmit) singleSubmit.disabled = invalid;
+  }
+
+  if (singleAbs) singleAbs.addEventListener('input', validateSingle);
+  if (singleCond) singleCond.addEventListener('input', validateSingle);
+
+  document.querySelectorAll('.ca-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      if (singleApp) {
+        singleApp.value = chip.dataset.appreciation || '';
+        singleApp.focus();
+      }
+    });
+  });
+
+  // -------------------------------------------------------------------
+  // 3. Saisie groupée par classe : auto-fill abs=0 si conduite saisie,
+  //    KPI temps réel, validation 0-20, Entrée -> ligne suivante
+  // -------------------------------------------------------------------
+  const absInputs = Array.from(document.querySelectorAll('.ca-bulk-abs'));
+  const condInputs = Array.from(document.querySelectorAll('.ca-bulk-cond'));
+  const readyCountEl = document.getElementById('caBulkReadyCount');
+  const totalAbsEl = document.getElementById('caBulkTotalAbs');
+  const avgCondEl = document.getElementById('caBulkAvgCond');
+  const invalidCountEl = document.getElementById('caBulkInvalidCount');
+  const bulkAlertEl = document.getElementById('caBulkRangeAlert');
+  const bulkSubmitEl = document.getElementById('caBulkSubmitBtn');
+
+  function isRowHidden(row) {
+    return !!(row && (row.classList.contains('hidden') || row.style.display === 'none'));
+  }
+
+  function updateBulkSummary() {
+    let ready = 0;
+    let totalAbs = 0;
+    let condSum = 0;
+    let condCount = 0;
+    let invalid = 0;
+
+    absInputs.forEach((absInp, idx) => {
+      const pk = absInp.dataset.studentPk;
+      const condInp = condInputs[idx];
+      const badge = document.getElementById('caRowStatus_' + pk);
+
+      absInp.classList.remove('ca-invalid', 'ca-low', 'ca-pass', 'ca-good');
+      if (condInp) condInp.classList.remove('ca-invalid', 'ca-low', 'ca-pass', 'ca-good');
+
+      const aRaw = absInp.value.trim();
+      const cRaw = condInp ? condInp.value.trim() : '';
+      let rowInvalid = false;
+
+      if (aRaw !== '') {
+        const aNum = parseFloat(aRaw);
+        if (Number.isNaN(aNum) || aNum < 0) {
+          absInp.classList.add('ca-invalid');
+          rowInvalid = true;
+        } else {
+          ready++;
+          totalAbs += aNum;
+        }
+      }
+
+      if (cRaw !== '' && condInp) {
+        const cNum = parseFloat(cRaw.replace(',', '.'));
+        if (Number.isNaN(cNum) || cNum < 0 || cNum > 20) {
+          condInp.classList.add('ca-invalid');
+          rowInvalid = true;
+        } else {
+          condSum += cNum;
+          condCount++;
+          if (cNum < 10) condInp.classList.add('ca-low');
+          else if (cNum < 14) condInp.classList.add('ca-pass');
+          else condInp.classList.add('ca-good');
+        }
+      }
+
+      if (rowInvalid) {
+        invalid++;
+        if (badge) {
+          badge.className = 'ca-pill ca-pill-invalid';
+          badge.textContent = 'Invalide';
+        }
+      } else if (aRaw !== '') {
+        if (badge) {
+          badge.className = 'ca-pill ca-pill-good';
+          badge.textContent = 'Prêt';
+        }
+      } else {
+        if (badge) {
+          badge.className = 'ca-pill ca-pill-neutral';
+          badge.textContent = 'Ignoré';
+        }
+      }
+    });
+
+    if (readyCountEl) readyCountEl.textContent = ready;
+    if (totalAbsEl) totalAbsEl.textContent = totalAbs;
+    if (avgCondEl) avgCondEl.textContent = condCount > 0 ? (condSum / condCount).toFixed(2) + ' / 20' : '—';
+    if (invalidCountEl) invalidCountEl.textContent = invalid;
+    if (bulkAlertEl) bulkAlertEl.classList.toggle('hidden', invalid === 0);
+    if (bulkSubmitEl) bulkSubmitEl.disabled = invalid > 0;
+  }
+
+  function wireEnterNavigation(inputs) {
+    inputs.forEach((inp, idx) => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          for (let next = idx + 1; next < inputs.length; next++) {
+            const row = inputs[next].closest('tr');
+            if (!isRowHidden(row)) {
+              inputs[next].focus();
+              inputs[next].select();
+              break;
+            }
+          }
+        }
+      });
+    });
+  }
+
+  absInputs.forEach((inp) => inp.addEventListener('input', updateBulkSummary));
+  condInputs.forEach((inp, idx) => {
+    inp.addEventListener('input', () => {
+      if (inp.value.trim() !== '' && absInputs[idx] && absInputs[idx].value.trim() === '') {
+        absInputs[idx].value = '0';
+      }
+      updateBulkSummary();
+    });
+  });
+
+  wireEnterNavigation(absInputs);
+  wireEnterNavigation(condInputs);
+
+  const bulkInitZeroBtn = document.getElementById('bulkInitZeroBtn');
+  if (bulkInitZeroBtn) {
+    bulkInitZeroBtn.addEventListener('click', () => {
+      absInputs.forEach((inp) => {
+        const row = inp.closest('tr');
+        if (!isRowHidden(row) && inp.value.trim() === '') {
+          inp.value = '0';
+        }
+      });
+      updateBulkSummary();
+    });
+  }
+
+  const caBulkClearBtn = document.getElementById('caBulkClearBtn');
+  if (caBulkClearBtn) {
+    caBulkClearBtn.addEventListener('click', () => {
+      absInputs.forEach((inp) => { inp.value = ''; });
+      condInputs.forEach((inp) => { inp.value = ''; });
+      updateBulkSummary();
+    });
+  }
+
+  // -------------------------------------------------------------------
+  // 4. Filtre combiné (data-table-filter + trimestre + absences) sur l'historique
+  // -------------------------------------------------------------------
+  const historySearchInput = document.getElementById('historySearchInput');
+  const historyTrimestreFilter = document.getElementById('historyTrimestreFilter');
+  const historyAbsenceFilter = document.getElementById('historyAbsenceFilter');
+  const historyRows = Array.from(document.querySelectorAll('.history-row'));
+  const historyCountPill = document.getElementById('historyCountPill');
+  const historyNoMatchRow = document.getElementById('historyNoMatchRow');
+
+  function filterHistory() {
+    const trim = historyTrimestreFilter ? historyTrimestreFilter.value : '';
+    const absMode = historyAbsenceFilter ? historyAbsenceFilter.value : '';
+    let visible = 0;
+
+    historyRows.forEach((row) => {
+      const rowTrim = row.dataset.trimestre || '';
+      const rowAbs = parseInt(row.dataset.abs || '0', 10);
+
+      let ok = true;
+      if (trim && rowTrim !== trim) ok = false;
+      if (ok && absMode === 'with_abs' && rowAbs <= 0) ok = false;
+      if (ok && absMode === 'no_abs' && rowAbs !== 0) ok = false;
+
+      row.classList.toggle('hidden', !ok);
+      if (ok && row.style.display !== 'none') visible++;
+    });
+
+    if (historyCountPill) {
+      historyCountPill.textContent = visible + ' / ' + historyRows.length + ' affichée(s)';
+    }
+    if (historyNoMatchRow && historyRows.length > 0) {
+      historyNoMatchRow.classList.toggle('hidden', visible > 0);
+      historyNoMatchRow.style.display = visible > 0 ? 'none' : '';
+    }
+  }
+
+  if (historySearchInput) {
+    historySearchInput.addEventListener('input', () => setTimeout(filterHistory, 0));
+    historySearchInput.addEventListener('search', () => setTimeout(filterHistory, 0));
+  }
+  if (historyTrimestreFilter) historyTrimestreFilter.addEventListener('change', filterHistory);
+  if (historyAbsenceFilter) historyAbsenceFilter.addEventListener('change', filterHistory);
+})();
+</script>
+{% endblock %}

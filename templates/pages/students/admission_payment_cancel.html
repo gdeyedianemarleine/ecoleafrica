@@ -6,8 +6,8 @@
         <div class="container">
             <div class="row mt-5">
                 <div class="col-12">
-                    <h2 class="text-light">Payment Cancelled</h2>
-                    <p class="text-light">Your payment was not completed.</p>
+                    <h2 class="text-light">Paiement annulé</h2>
+                    <p class="text-light">Votre paiement n'a pas été effectué.</p>
                 </div>
             </div>
         </div>
@@ -22,19 +22,19 @@
                             <div class="mb-4">
                                 <span style="font-size: 4rem; color: #dc3545;">&#10007;</span>
                             </div>
-                            <h4 class="card-title mb-3">Payment Not Completed</h4>
+                            <h4 class="card-title mb-3">Paiement non effectué</h4>
                             <p class="text-muted">
-                                Your payment was cancelled. Your application has been saved
-                                and you can try again using the button below.
+                                Votre paiement a été annulé. Votre candidature a été enregistrée
+                                et vous pouvez réessayer à l'aide du bouton ci-dessous.
                             </p>
 
                             <hr>
 
                             <a href="{% url 'pages:online_admission_stripepayment' pk=registrant.pk %}" class="btn btn-primary btn-lg">
-                                Try Again
+                                Réessayer
                             </a>
                             <a href="{% url 'pages:landing' %}" class="btn btn-outline-secondary btn-lg mt-2">
-                                Back to Home
+                                Retour à l'accueil
                             </a>
                         </div>
                     </div>

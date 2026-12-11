@@ -3,8 +3,8 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-    <li class="breadcrumb-item active" aria-current="page">My Portal</li>
+    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Mon portail</li>
   </ol>
 </nav>
 
@@ -13,56 +13,56 @@
     <div class="stat-card">
       <div style="display: flex; align-items: flex-start; justify-content: space-between;">
         <div>
-          <div class="stat-label">My Assignments</div>
+          <div class="stat-label">Mes devoirs</div>
           <div class="stat-value" style="color: var(--text-muted);">&mdash;</div>
         </div>
         <div class="stat-icon indigo">
           <i class="fas fa-pen"></i>
         </div>
       </div>
-      <div class="stat-footer"><i class="fas fa-clock mr-1"></i> Coming soon</div>
+      <div class="stat-footer"><i class="fas fa-clock mr-1"></i> Bientôt disponible</div>
     </div>
   </div>
   <div class="col-xl-3 col-sm-6 col-12 mb-3">
     <div class="stat-card">
       <div style="display: flex; align-items: flex-start; justify-content: space-between;">
         <div>
-          <div class="stat-label">My Applications</div>
+          <div class="stat-label">Mes candidatures</div>
           <div class="stat-value" style="color: var(--text-muted);">&mdash;</div>
         </div>
         <div class="stat-icon green">
           <i class="fas fa-envelope"></i>
         </div>
       </div>
-      <div class="stat-footer"><i class="fas fa-clock mr-1"></i> Coming soon</div>
+      <div class="stat-footer"><i class="fas fa-clock mr-1"></i> Bientôt disponible</div>
     </div>
   </div>
   <div class="col-xl-3 col-sm-6 col-12 mb-3">
     <div class="stat-card">
       <div style="display: flex; align-items: flex-start; justify-content: space-between;">
         <div>
-          <div class="stat-label">My Attendance</div>
+          <div class="stat-label">Mes présences</div>
           <div class="stat-value" style="color: var(--text-muted);">&mdash;</div>
         </div>
         <div class="stat-icon blue">
           <i class="fas fa-users"></i>
         </div>
       </div>
-      <div class="stat-footer"><i class="fas fa-clock mr-1"></i> Coming soon</div>
+      <div class="stat-footer"><i class="fas fa-clock mr-1"></i> Bientôt disponible</div>
     </div>
   </div>
   <div class="col-xl-3 col-sm-6 col-12 mb-3">
     <div class="stat-card">
       <div style="display: flex; align-items: flex-start; justify-content: space-between;">
         <div>
-          <div class="stat-label">Exams</div>
+          <div class="stat-label">Examens</div>
           <div class="stat-value" style="color: var(--text-muted);">&mdash;</div>
         </div>
         <div class="stat-icon warning">
           <i class="fas fa-chalkboard-teacher"></i>
         </div>
       </div>
-      <div class="stat-footer"><i class="fas fa-clock mr-1"></i> Coming soon</div>
+      <div class="stat-footer"><i class="fas fa-clock mr-1"></i> Bientôt disponible</div>
     </div>
   </div>
 </div>
@@ -70,7 +70,7 @@
 <div class="row mb-4">
   <div class="col-lg-3 col-md-6 mb-3">
     <div class="card h-100">
-      <div class="card-header">Basic Info</div>
+      <div class="card-header">Informations de base</div>
       <ul class="list-group list-group-flush">
         <li class="list-group-item">
           ID: {{ teacher.employee_id }}
@@ -81,25 +81,25 @@
 
   <div class="col-lg-3 col-md-6 mb-3">
     <div class="card h-100">
-      <div class="card-header">Personal Details</div>
+      <div class="card-header">Détails personnels</div>
       <ul class="list-group list-group-flush">
-        <li class="list-group-item text-muted">Details will be available soon.</li>
+        <li class="list-group-item text-muted">Les détails seront bientôt disponibles.</li>
       </ul>
     </div>
   </div>
   <div class="col-lg-3 col-md-6 mb-3">
     <div class="card h-100">
-      <div class="card-header">Performance Metrics</div>
+      <div class="card-header">Métriques de performance</div>
       <ul class="list-group list-group-flush">
-        <li class="list-group-item text-muted">Metrics will be available soon.</li>
+        <li class="list-group-item text-muted">Les métriques seront bientôt disponibles.</li>
       </ul>
     </div>
   </div>
   <div class="col-lg-3 col-md-6 mb-3">
     <div class="card h-100">
-      <div class="card-header">Attendance Metrics</div>
+      <div class="card-header">Métriques de présence</div>
       <ul class="list-group list-group-flush">
-        <li class="list-group-item text-muted">Metrics will be available soon.</li>
+        <li class="list-group-item text-muted">Les métriques seront bientôt disponibles.</li>
       </ul>
     </div>
   </div>

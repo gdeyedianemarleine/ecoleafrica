@@ -1,0 +1,308 @@
+{% extends 'dashboard.html' %}
+{% load static %}
+
+{% block dashboard-body %}
+<div class="container-fluid py-3">
+  <div class="epa-page-header d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="mb-1" style="font-weight:800; color:#0b2a66;">
+        <i class="fas fa-sliders-h text-primary mr-2"></i>
+        Règles de passage, Résultats annuels (MGA), Dérogations &amp; Audit
+      </h2>
+      <p class="text-muted mb-0">
+        Configuration du seuil MGA, validation officielle des conseils de classe, approbation des dérogations et journal d'audit immuable.
+      </p>
+    </div>
+    <div class="d-flex flex-wrap" style="gap:8px;">
+      <a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-primary btn-sm">
+        <i class="fas fa-user-check mr-1"></i> Réinscription individuelle
+      </a>
+      <a href="{% url 'school_modules:reinscription_collective' %}" class="btn btn-outline-primary btn-sm">
+        <i class="fas fa-users mr-1"></i> Réinscription collective
+      </a>
+    </div>
+  </div>
+
+  <!-- 1. PARAMÉTRAGE DES RÈGLES DE PASSAGE + SYNCHRO MGA -->
+  <div class="row mb-4">
+    <div class="col-lg-6 mb-3">
+      <div class="card shadow-sm border-0 h-100" style="border-radius:14px;">
+        <div class="card-header bg-white border-bottom py-3">
+          <h5 class="mb-0 font-weight-bold text-dark"><i class="fas fa-cogs text-primary mr-2"></i> Règles de passage de l'établissement</h5>
+        </div>
+        <div class="card-body">
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_config">
+            <div class="row">
+              <div class="col-md-6 mb-3">
+                <label class="small font-weight-bold">Seuil MGA d'admission (/20)</label>
+                <input type="number" step="0.01" min="0" max="20" name="passing_threshold" class="form-control"
+                       value="{{ promo_config.passing_threshold|default:'10.00' }}" {% if not can_manage_rules %}disabled{% endif %}>
+              </div>
+              <div class="col-md-6 mb-3">
+                <label class="small font-weight-bold">Max redoublements par niveau</label>
+                <input type="number" min="1" max="5" name="max_repeats_per_level" class="form-control"
+                       value="{{ promo_config.max_repeats_per_level|default:2 }}" {% if not can_manage_rules %}disabled{% endif %}>
+              </div>
+            </div>
+            <div class="custom-control custom-switch mb-2">
+              <input type="checkbox" class="custom-control-input" id="sw-exam" name="require_orientation_for_exam_classes"
+                     {% if promo_config.require_orientation_for_exam_classes %}checked{% endif %} {% if not can_manage_rules %}disabled{% endif %}>
+              <label class="custom-control-label small" for="sw-exam">
+                Exiger une décision officielle d'orientation/admission pour CM2 &rarr; 6ème et 3ème &rarr; 2nde
+              </label>
+            </div>
+            <div class="custom-control custom-switch mb-2">
+              <input type="checkbox" class="custom-control-input" id="sw-tle" name="allow_terminale_repeat"
+                     {% if promo_config.allow_terminale_repeat %}checked{% endif %} {% if not can_manage_rules %}disabled{% endif %}>
+              <label class="custom-control-label small" for="sw-tle">
+                Autoriser le redoublement en Terminale lorsque MGA &lt; seuil
+              </label>
+            </div>
+            <div class="custom-control custom-switch mb-3">
+              <input type="checkbox" class="custom-control-input" id="sw-derog" name="allow_derogations"
+                     {% if promo_config.allow_derogations %}checked{% endif %} {% if not can_manage_rules %}disabled{% endif %}>
+              <label class="custom-control-label small font-weight-bold text-danger" for="sw-derog">
+                Activer le circuit de dérogations officielles (désactivé par défaut)
+              </label>
+            </div>
+            {% if can_manage_rules %}
+            <button type="submit" class="btn btn-primary btn-sm font-weight-bold">
+              <i class="fas fa-save mr-1"></i> Enregistrer les règles
+            </button>
+            {% endif %}
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6 mb-3">
+      <div class="card shadow-sm border-0 h-100" style="border-radius:14px;">
+        <div class="card-header bg-white border-bottom py-3">
+          <h5 class="mb-0 font-weight-bold text-dark"><i class="fas fa-sync-alt text-success mr-2"></i> Synchronisation &amp; Saisie de résultat annuel (MGA)</h5>
+        </div>
+        <div class="card-body">
+          <form method="post" class="mb-3 pb-3 border-bottom">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="sync_results">
+            <div class="row align-items-end">
+              <div class="col-md-6 mb-2">
+                <label class="small font-weight-bold">Année scolaire à calculer</label>
+                <select name="session_id" class="form-control">
+                  {% for s in sessions %}
+                    <option value="{{ s.pk }}" {% if previous_session and s.pk == previous_session.pk %}selected{% endif %}>{{ s }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-6 mb-2">
+                <div class="custom-control custom-checkbox mb-2">
+                  <input type="checkbox" class="custom-control-input" id="chk-pub" name="auto_publish">
+                  <label class="custom-control-label small" for="chk-pub">Publier et clôturer le conseil</label>
+                </div>
+                <button type="submit" class="btn btn-success btn-sm btn-block font-weight-bold" {% if not can_manage_rules %}disabled{% endif %}>
+                  <i class="fas fa-calculator mr-1"></i> Calculer MGA depuis les notes
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="upsert_result">
+            <div class="row small">
+              <div class="col-md-6 mb-2">
+                <label class="font-weight-bold">Élève</label>
+                <select name="student_id" class="form-control form-control-sm" required>
+                  {% for st in students_list %}
+                    <option value="{{ st.pk }}">{{ st.admission_student.name }} ({{ st.registration_number|default:st.pk }})</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-3 mb-2">
+                <label class="font-weight-bold">Année</label>
+                <select name="session_id" class="form-control form-control-sm">
+                  {% for s in sessions %}
+                    <option value="{{ s.pk }}" {% if previous_session and s.pk == previous_session.pk %}selected{% endif %}>{{ s }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-3 mb-2">
+                <label class="font-weight-bold">Niveau</label>
+                <select name="level_code" class="form-control form-control-sm">
+                  {% for code, lbl in canonical_levels %}<option value="{{ code }}">{{ lbl }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-md-3 mb-2">
+                <label class="font-weight-bold">MGA (/20)</label>
+                <input type="number" step="0.01" min="0" max="20" name="mga" class="form-control form-control-sm" placeholder="12.50">
+              </div>
+              <div class="col-md-4 mb-2">
+                <label class="font-weight-bold">Décision conseil</label>
+                <select name="council_decision" class="form-control form-control-sm">
+                  {% for code, lbl in decision_choices %}<option value="{{ code }}">{{ lbl }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-md-5 mb-2">
+                <label class="font-weight-bold">Statut publication</label>
+                <select name="validation_status" class="form-control form-control-sm">
+                  {% for code, lbl in validation_choices %}<option value="{{ code }}">{{ lbl }}</option>{% endfor %}
+                </select>
+              </div>
+              <div class="col-md-6 mb-2">
+                <input type="text" name="correction_reason" class="form-control form-control-sm" placeholder="Motif si correction officielle post-publication">
+              </div>
+              <div class="col-md-6 mb-2 d-flex align-items-center" style="gap:12px;">
+                <label class="mb-0"><input type="checkbox" name="council_closed" checked> Conseil clôturé</label>
+                <label class="mb-0"><input type="checkbox" name="orientation_approved"> Orientation OK</label>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-outline-primary btn-sm font-weight-bold" {% if not can_manage_rules %}disabled{% endif %}>
+              <i class="fas fa-check mr-1"></i> Enregistrer / Corriger le résultat officiel
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. CIRCUIT D'APPROBATION DES DÉROGATIONS -->
+  <div class="card shadow-sm border-0 mb-4" style="border-radius:14px;">
+    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+      <h5 class="mb-0 font-weight-bold text-dark"><i class="fas fa-gavel text-warning mr-2"></i> Demandes de dérogation ({{ derogations|length }})</h5>
+      <span class="badge {% if promo_config.allow_derogations %}badge-warning text-dark{% else %}badge-secondary{% endif %}">
+        Circuit {% if promo_config.allow_derogations %}ACTIF{% else %}DÉSACTIVÉ{% endif %}
+      </span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0 small">
+        <thead class="bg-light">
+          <tr>
+            <th>Élève</th>
+            <th>Passage demandé</th>
+            <th>Référence officielle</th>
+            <th>Motif</th>
+            <th>Statut</th>
+            <th class="text-right">Décision direction</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in derogations %}
+          <tr>
+            <td><strong>{{ d.student.admission_student.name }}</strong></td>
+            <td>{{ d.from_level }} &rarr; <strong>{{ d.requested_level }}</strong></td>
+            <td>{{ d.official_reference|default:"—" }}</td>
+            <td>{{ d.reason|truncatechars:80 }}</td>
+            <td>
+              <span class="badge {% if d.status == 'approved' %}badge-success{% elif d.status == 'rejected' %}badge-danger{% else %}badge-warning text-dark{% endif %}">
+                {{ d.get_status_display }}
+              </span>
+            </td>
+            <td class="text-right">
+              {% if d.status == 'pending' and can_approve_derogation %}
+              <form method="post" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="derogation_id" value="{{ d.pk }}">
+                <button type="submit" name="action" value="approve_derogation" class="btn btn-xs btn-success">Approuver</button>
+                <button type="submit" name="action" value="reject_derogation" class="btn btn-xs btn-danger">Rejeter</button>
+              </form>
+              {% else %}
+                <span class="text-muted">{{ d.approved_by|default:"—" }}</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="text-center text-muted py-3">Aucune demande de dérogation enregistrée.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 3. RÉSULTATS ANNUELS ENREGISTRÉS -->
+  <div class="card shadow-sm border-0 mb-4" style="border-radius:14px;">
+    <div class="card-header bg-white border-bottom py-3">
+      <h5 class="mb-0 font-weight-bold text-dark"><i class="fas fa-graduation-cap text-primary mr-2"></i> Résultats annuels officiels ({{ results|length }})</h5>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0 small">
+        <thead class="bg-light">
+          <tr>
+            <th>Année</th>
+            <th>Élève</th>
+            <th>Niveau</th>
+            <th>MGA</th>
+            <th>Décision conseil</th>
+            <th>Conseil clôturé</th>
+            <th>Publication</th>
+            <th>Version</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in results %}
+          <tr>
+            <td>{{ r.academic_session }}</td>
+            <td><strong>{{ r.student.admission_student.name }}</strong></td>
+            <td>{{ r.level_code }} {% if r.serie %}{{ r.serie }}{% endif %}</td>
+            <td><strong>{{ r.mga|default:"—" }}/20</strong></td>
+            <td>{{ r.get_council_decision_display }}</td>
+            <td>{% if r.council_closed %}<span class="badge badge-success">Oui</span>{% else %}<span class="badge badge-warning text-dark">Non</span>{% endif %}</td>
+            <td><span class="badge badge-light border">{{ r.get_validation_status_display }}</span></td>
+            <td>v{{ r.version }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="text-center text-muted py-3">Aucun résultat annuel enregistré.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 4. JOURNAL D'AUDIT DES RÉINSCRIPTIONS -->
+  <div class="card shadow-sm border-0" style="border-radius:14px;">
+    <div class="card-header bg-white border-bottom py-3">
+      <h5 class="mb-0 font-weight-bold text-dark"><i class="fas fa-shield-alt text-primary mr-2"></i> Journal d'audit des réinscriptions ({{ audits|length }})</h5>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm mb-0 small">
+        <thead class="bg-light">
+          <tr>
+            <th>Date / Heure</th>
+            <th>Élève</th>
+            <th>Passage</th>
+            <th>MGA (v)</th>
+            <th>Décision auto</th>
+            <th>Résultat</th>
+            <th>Opérateur</th>
+            <th>Règle / Motif</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for a in audits %}
+          <tr>
+            <td>{{ a.created|date:"d/m/Y H:i" }}</td>
+            <td><strong>{{ a.student.admission_student.name }}</strong></td>
+            <td>{{ a.previous_level }} &rarr; {{ a.requested_level|default:"—" }} <small class="text-muted">(auto: {{ a.authorized_level|default:"—" }})</small></td>
+            <td>{{ a.mga_used|default:"—" }} <small>(v{{ a.result_version }})</small></td>
+            <td><span class="badge badge-light border">{{ a.automatic_decision }}</span></td>
+            <td>
+              {% if a.outcome == 'approved' %}
+                <span class="badge badge-success">Validée</span>
+              {% elif a.outcome == 'refused' %}
+                <span class="badge badge-danger">Refusée</span>
+              {% else %}
+                <span class="badge badge-warning text-dark">Bloquée</span>
+              {% endif %}
+            </td>
+            <td>{{ a.performed_by|default:"—" }}</td>
+            <td class="text-muted">{{ a.refusal_reason|default:a.rule_applied|truncatechars:80 }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="text-center text-muted py-3">Aucune trace d'audit pour le moment.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

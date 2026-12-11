@@ -1,0 +1,162 @@
+{% extends "school_modules/base.html" %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1 class="h3">{{ title }}</h1>
+            <p class="text-muted">Gestion des sessions de caisse</p>
+        </div>
+        <div class="col-md-6 text-end">
+            <a href="{% url 'school_modules:cash_register_open' %}" class="btn btn-primary">
+                <i class="bi bi-cash-stack me-1"></i> Ouvrir une session
+            </a>
+        </div>
+    </div>
+
+    <!-- Filtres -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-3">
+                <div class="col-md-3">
+                    <label for="id_status" class="form-label">Statut</label>
+                    <select name="status" id="id_status" class="form-select">
+                        <option value="">Tous</option>
+                        <option value="open" {% if request.GET.status == 'open' %}selected{% endif %}>Ouverte</option>
+                        <option value="closed" {% if request.GET.status == 'closed' %}selected{% endif %}>Fermée</option>
+                        <option value="discrepancy" {% if request.GET.status == 'discrepancy' %}selected{% endif %}>Écart détecté</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="id_operator" class="form-label">Opérateur</label>
+                    <select name="operator" id="id_operator" class="form-select">
+                        <option value="">Tous</option>
+                        {% for op in operators %}
+                        <option value="{{ op.id }}" {% if request.GET.operator == op.id|stringformat:"s" %}selected{% endif %}>{{ op.get_full_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="id_date_from" class="form-label">Date début</label>
+                    <input type="date" name="date_from" id="id_date_from" class="form-control" value="{{ request.GET.date_from }}">
+                </div>
+                <div class="col-md-3">
+                    <label for="id_date_to" class="form-label">Date fin</label>
+                    <input type="date" name="date_to" id="id_date_to" class="form-control" value="{{ request.GET.date_to }}">
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-outline-primary">Filtrer</button>
+                    <a href="{% url 'school_modules:cash_session_list' %}" class="btn btn-outline-secondary">Réinitialiser</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Liste des sessions -->
+    <div class="card">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Numéro session</th>
+                            <th>Opérateur</th>
+                            <th>Date d'ouverture</th>
+                            <th>Date de fermeture</th>
+                            <th>Montant initial</th>
+                            <th>Total encaissé</th>
+                            <th>Total décaissé</th>
+                            <th>Compté physique</th>
+                            <th>Écart</th>
+                            <th>Statut</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for session in page_obj %}
+                        <tr>
+                            <td><code>{{ session.session_number }}</code></td>
+                            <td>{{ session.operator.get_full_name }}</td>
+                            <td>{{ session.opened_at|date:"d/m/Y H:i" }}</td>
+                            <td>{{ session.closed_at|date:"d/m/Y H:i"|default:"—" }}</td>
+                            <td>{{ session.initial_amount|floatformat:0 }} FCFA</td>
+                            <td class="text-success">{{ session.total_in|floatformat:0 }} FCFA</td>
+                            <td class="text-danger">{{ session.total_out|floatformat:0 }} FCFA</td>
+                            <td class="fw-bold">{{ session.counted_amount|floatformat:0|default:"—" }} FCFA</td>
+                            <td class="{% if session.discrepancy and session.discrepancy != 0 %}text-danger fw-bold{% else %}text-success{% endif %}">
+                                {% if session.discrepancy is not None %}
+                                    {{ session.discrepancy|floatformat:0 }} FCFA
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge bg-{% if session.status == 'open' %}success{% elif session.status == 'closed' %}secondary{% else %}danger{% endif %}">
+                                    {{ session.get_status_display }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'school_modules:cash_session_detail' session.id %}" class="btn btn-outline-primary" title="Détails">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    {% if session.status == 'open' %}
+                                    <a href="{% url 'school_modules:cash_register_close' session.id %}" class="btn btn-outline-warning" title="Fermer">
+                                        <i class="bi bi-box-arrow-right"></i>
+                                    </a>
+                                    {% endif %}
+                                    <a href="{% url 'school_modules:cash_movement_create' %}?session={{ session.id }}" class="btn btn-outline-secondary" title="Mouvement">
+                                        <i class="bi bi-arrow-left-right"></i>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="11" class="text-center text-muted py-4">Aucune session de caisse trouvée</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            {% if page_obj.has_other_pages %}
+            <div class="card-footer">
+                <nav aria-label="Pagination">
+                    <ul class="pagination pagination-sm mb-0 justify-content-center">
+                        {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page=1{% if request.GET.urlencode %}&{{ request.GET.urlencode }}{% endif %}">&laquo; Première</a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if request.GET.urlencode %}&{{ request.GET.urlencode }}{% endif %}">Précédent</a>
+                        </li>
+                        {% endif %}
+
+                        {% for num in page_obj.paginator.page_range %}
+                        {% if page_obj.number == num %}
+                        <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+                        {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ num }}{% if request.GET.urlencode %}&{{ request.GET.urlencode }}{% endif %}">{{ num }}</a>
+                        </li>
+                        {% endif %}
+                        {% endfor %}
+
+                        {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if request.GET.urlencode %}&{{ request.GET.urlencode }}{% endif %}">Suivant</a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if request.GET.urlencode %}&{{ request.GET.urlencode }}{% endif %}">Dernière &raquo;</a>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

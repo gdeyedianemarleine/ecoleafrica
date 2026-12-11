@@ -4,24 +4,24 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-    <li class="breadcrumb-item"><a href="{% url 'result:subject_groups' %}">Subject groups</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Create subject group</li>
+    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'result:subject_groups' %}">Groupes de matières</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Créer un groupe de matières</li>
   </ol>
 </nav>
 
-<h4>Create subject group</h4>
-<p class="text-muted mb-3">Subject groups define which subjects are used for result entry for each {{ department_label|lower }} and {{ semester_label|lower }}. Select a {{ department_label|lower }}, {{ semester_label|lower }}, and the subjects to include.</p>
+<h4>Créer un groupe de matières</h4>
+<p class="text-muted mb-3">Les groupes de matières définissent quelles matières sont utilisées pour la saisie des résultats pour chaque {{ department_label|lower }} et {{ semester_label|lower }}. Sélectionnez un {{ department_label|lower }}, {{ semester_label|lower }}, et les matières à inclure.</p>
 
 <div class="row">
   <div class="col-md-12">
     {% if existing_subject_groups %}
     <div class="card mb-3">
       <div class="card-body">
-        <label class="small font-weight-bold text-muted">Copy from existing group</label>
-        <p class="small text-muted mb-2">Pre-fill {{ department_label|lower }}, {{ semester_label|lower }}, and subject selection from an existing group.</p>
+        <label class="small font-weight-bold text-muted">Copier depuis un groupe existant</label>
+        <p class="small text-muted mb-2">Pré-remplir {{ department_label|lower }}, {{ semester_label|lower }}, et la sélection des matières depuis un groupe existant.</p>
         <select id="copyFromSelect" class="form-control form-control-sm" style="max-width: 320px;">
-          <option value="">— Choose a group to copy from —</option>
+          <option value="">— Choisir un groupe à copier —</option>
           {% for sg in existing_subject_groups %}
           <option value="{% url 'result:create_subject_group' %}?copy_from={{ sg.pk }}" {% if copy_from_group and copy_from_group.pk == sg.pk %}selected{% endif %}>
             {{ sg.department }} – {{ sg.semester }}
@@ -39,7 +39,7 @@
           <div class="form-inline">
             <label class="sr-only" for="department">{{ department_label }}</label>
             <select name="department" class="form-control mb-2 mr-sm-2" id="department">
-              <option value="" {% if not copy_from_group %}selected{% endif %} disabled>Choose {{ department_label }}</option>
+              <option value="" {% if not copy_from_group %}selected{% endif %} disabled>Choisir {{ department_label }}</option>
               {% for dept in departments %}
               <option value="{{ dept.pk }}" {% if copy_from_group and copy_from_group.department_id == dept.pk %}selected{% endif %}>{{ dept.name }}</option>
               {% endfor %}
@@ -47,7 +47,7 @@
 
             <label class="sr-only" for="semester">{{ semester_label }}</label>
             <select name="semester" class="form-control mb-2 mr-sm-2" id="semester">
-              <option value="" {% if not copy_from_group %}selected{% endif %} disabled>Choose {{ semester_label }}</option>
+              <option value="" {% if not copy_from_group %}selected{% endif %} disabled>Choisir {{ semester_label }}</option>
               {% for semester in semesters %}
               <option value="{{ semester.pk }}" {% if copy_from_group and copy_from_group.semester_id == semester.pk %}selected{% endif %}>{{ semester }}</option>
               {% endfor %}
@@ -58,8 +58,8 @@
 
       <div class="row">
         <div class="col-12">
-          <h5 class="py-2">Select subjects</h5>
-          <p class="small text-muted">Click cards to select the subjects for this group.</p>
+          <h5 class="py-2">Sélectionner les matières</h5>
+          <p class="small text-muted">Cliquez sur les cartes pour sélectionner les matières pour ce groupe.</p>
         </div>
       </div>
 
@@ -74,14 +74,14 @@
                 style="max-height: 250px; object-fit: cover;">
               <div class="card-body">
                 <h5 class="card-title">{{ subject.name }}</h5>
-                <p class="text-muted mb-0"><strong>Code:</strong> {{ subject.subject_code }}</p>
+                <p class="text-muted mb-0"><strong>Code :</strong> {{ subject.subject_code }}</p>
               </div>
             </div>
           </div>
         </div>
         {% empty %}
         <div class="col-12">
-          <p class="text-center text-muted py-4">No subjects available. <a href="{% url academic_urls.create_subject %}">Add subjects</a> first.</p>
+          <p class="text-center text-muted py-4">Aucune matière disponible. <a href="{% url academic_urls.create_subject %}">Ajoutez d'abord des matières</a>.</p>
         </div>
         {% endfor %}
       </div>
@@ -89,15 +89,15 @@
       <div id="hiddenInputs"></div>
 
       <div class="text-right mt-3">
-        <button type="submit" class="btn btn-primary">Create subject group</button>
-        <a href="{% url 'result:subject_groups' %}" class="btn btn-outline-secondary ml-2">Cancel</a>
+        <button type="submit" class="btn btn-primary">Créer un groupe de matières</button>
+        <a href="{% url 'result:subject_groups' %}" class="btn btn-outline-secondary ml-2">Annuler</a>
       </div>
     </form>
   </div>
 </div>
 
 <div id="subjectCounter" class="small text-muted">
-  <span id="subjectCounterN">0</span> selected
+  <span id="subjectCounterN">0</span> sélectionné(s)
 </div>
 {% endblock %}
 

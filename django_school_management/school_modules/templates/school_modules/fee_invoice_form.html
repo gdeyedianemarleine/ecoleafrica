@@ -1,0 +1,138 @@
+{% extends "school_modules/base.html" %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1 class="h3">{{ title }}</h1>
+            <p class="text-muted">Créer une nouvelle facture pour un élève</p>
+        </div>
+        <div class="col-md-6 text-end">
+            <a href="{% url 'school_modules:fee_invoice_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i> Retour
+            </a>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h5 class="card-title mb-0">Détails de la facture</h5>
+        </div>
+        <div class="card-body">
+            <form method="POST" novalidate>
+                {% csrf_token %}
+
+                <div class="row g-3">
+                    <!-- Informations principales -->
+                    <div class="col-12">
+                        <h6 class="text-muted mb-3">Informations principales</h6>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="{{ form.student.id_for_label }}" class="form-label">{{ form.student.label }} <span class="text-danger">*</span></label>
+                        {{ form.student }}
+                        {% if form.student.errors %}
+                        <div class="text-danger small">{{ form.student.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="{{ form.enrollment.id_for_label }}" class="form-label">{{ form.enrollment.label }}</label>
+                        {{ form.enrollment }}
+                        {% if form.enrollment.errors %}
+                        <div class="text-danger small">{{ form.enrollment.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="{{ form.invoice_type.id_for_label }}" class="form-label">{{ form.invoice_type.label }} <span class="text-danger">*</span></label>
+                        {{ form.invoice_type }}
+                        {% if form.invoice_type.errors %}
+                        <div class="text-danger small">{{ form.invoice_type.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="{{ form.fee_schedule.id_for_label }}" class="form-label">{{ form.fee_schedule.label }}</label>
+                        {{ form.fee_schedule }}
+                        {% if form.fee_schedule.errors %}
+                        <div class="text-danger small">{{ form.fee_schedule.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Dates et montant -->
+                    <div class="col-12 mt-4">
+                        <h6 class="text-muted mb-3">Dates et montant</h6>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="{{ form.issue_date.id_for_label }}" class="form-label">{{ form.issue_date.label }} <span class="text-danger">*</span></label>
+                        {{ form.issue_date }}
+                        {% if form.issue_date.errors %}
+                        <div class="text-danger small">{{ form.issue_date.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="{{ form.due_date.id_for_label }}" class="form-label">{{ form.due_date.label }} <span class="text-danger">*</span></label>
+                        {{ form.due_date }}
+                        {% if form.due_date.errors %}
+                        <div class="text-danger small">{{ form.due_date.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="{{ form.total_amount.id_for_label }}" class="form-label">{{ form.total_amount.label }} <span class="text-danger">*</span></label>
+                        {{ form.total_amount }}
+                        {% if form.total_amount.errors %}
+                        <div class="text-danger small">{{ form.total_amount.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="{{ form.status.id_for_label }}" class="form-label">{{ form.status.label }}</label>
+                        {{ form.status }}
+                        {% if form.status.errors %}
+                        <div class="text-danger small">{{ form.status.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Notes -->
+                    <div class="col-12 mt-4">
+                        <label for="{{ form.notes.id_for_label }}" class="form-label">{{ form.notes.label }}</label>
+                        {{ form.notes }}
+                        {% if form.notes.errors %}
+                        <div class="text-danger small">{{ form.notes.errors }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <hr class="my-4">
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-circle me-1"></i> Créer la facture
+                    </button>
+                    <a href="{% url 'school_modules:fee_invoice_list' %}" class="btn btn-outline-secondary">Annuler</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Script pour charger les inscriptions selon l'élève -->
+    <script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const studentSelect = document.querySelector('[name="student"]');
+        const enrollmentSelect = document.querySelector('[name="enrollment"]');
+
+        if (studentSelect && enrollmentSelect) {
+            studentSelect.addEventListener('change', function() {
+                const studentId = this.value;
+                if (studentId) {
+                    // Ici on ferait un appel AJAX pour charger les inscriptions
+                    // Pour l'instant, on laisse le select tel quel
+                }
+            });
+        }
+    });
+    </script>
+{% endblock %}

@@ -6,6 +6,7 @@ from django.contrib.auth import views as auth_views
 
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.accounts.views import dashboard
+from django_school_management.accounts.views_school_auth import super_admin_login_view
 from django_school_management.utils.views import health_view
 
 admin.site.site_header = 'Django Administration'
@@ -21,14 +22,15 @@ urlpatterns = [
     # admin_honeypot doesn't support Django 4
     # path('admin/', include('admin_honeypot.urls', namespace='admin_honeypot')),
     path(DJANGO_ADMIN_URL, admin.site.urls),
+    path('super-admin/', super_admin_login_view, name='super_admin_portal'),
     path('', include('django_school_management.pages.urls')),
     path('api-auth/', include('rest_framework.urls')),
     path('api/', include('django_school_management.api.urls')),
     path('dashboard/', dashboard, name='index_view'),
     path('accounts/', include('allauth.urls')),
-    path('blog/', include('django_school_management.articles.urls')),
     path('ckeditor/', include('ckeditor_uploader.urls')),
     path('account/', include('django_school_management.accounts.urls')),
+    path('articles/', include('django_school_management.articles.urls')),
     path('academics/', include('django_school_management.academics.urls')),
     path('notices/', include('django_school_management.notices.site_urls')),
     path('notices/dashboard/', include('django_school_management.notices.dashboard_urls')),
@@ -66,8 +68,10 @@ urlpatterns = [
         name='password_reset_complete'
     ),
     path('dashboard/payments/', include('django_school_management.payments.urls')),
+    path('modules/', include('django_school_management.school_modules.urls')),
+    path('documents-financiers/', include('django_school_management.financial_documents.urls')),
+    path('platform/', include('django_school_management.platform_admin.urls')),
     # API URLS
-    path('api/', include('django_school_management.articles.api.routes')),
     path('upload/', include('django_file_form.urls')),
 ]
 

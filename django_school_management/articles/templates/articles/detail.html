@@ -28,14 +28,14 @@
               {{object.title}}
               {% if request.user == object.author %}
                 <a class="text-warning" href="{% url 'articles:update' object.slug %}"
-                  title="Edit Article">
+                  title="Modifier l'article">
                   <i class="fas fa-pen-square"></i>
                 </a>
               {% endif %}
             </h1>
             {#  TODO: Implement subheading #}
             {# <h2 class="subheading">{{ object.subheading }}</h2>#}
-            <span class="meta">Posted by
+            <span class="meta">Posté par
               <a href="#">
                 {% if object.user.name %}
                   {{object.author.name}}
@@ -43,7 +43,7 @@
                   {{ object.author.username }}
                 {% endif %}
               </a>
-              at {{object.created}}
+              le {{object.created}}
             </span>
             
           </div>
@@ -93,7 +93,7 @@
             <a href="">
               {# TODO: link to list all who appreciated #}
               <small>
-                people liked
+                personnes ont aimé
               </small>
             </a>
         </div>
@@ -106,19 +106,19 @@
       <div class="row justify-content-center mt-5">
         <div class="col-sm-12 col-md-8">
           {% if request.user.is_authenticated %}
-            <h3>Post a Comment</h3>
+            <h3>Publier un commentaire</h3>
             <form action="" method="post">
               {% csrf_token %}
               {{ comment_form|crispy }}
-              <input type="submit" value="Comment" 
+              <input type="submit" value="Commenter" 
               class="btn btn-success">
             </form>
           {% else %}
             <h3>
               <a class="text-primary" href="{% url 'account_login' %}">
-                Sign in
+                Se connecter
               </a>
-              to comment</h3>
+              pour commenter</h3>
           {% endif %}
         </div>
       </div>
@@ -147,7 +147,7 @@
                   <div class="text-muted">
                     <b>{{ comment.author }}</b>
                     <small class="badge badge-danger">
-                      pending for approval
+                      en attente d'approbation
                     </small>
                   </div>
                   <p class="mt-1 mb-0">
@@ -178,7 +178,7 @@
                 <div class="text-muted">
                   <b>{{ comment.author }}</b>
                   <small>
-                    commented on 
+                    a commenté le 
                     <i>{{ comment.created }}</i>
                   </small>
                 </div>
@@ -190,7 +190,7 @@
           </div>
           {% empty %}
             <h5>
-              No one commented in this article.
+              Personne n'a commenté cet article.
             </h5>
           {% endfor %}
         </div>
@@ -199,7 +199,7 @@
       <!-- Recommendations -->
       <div class="row mt-5">
         <div class="col-12">
-          <h5 class="my-4">You may also read</h5>
+          <h5 class="my-4">Vous pourriez aussi lire</h5>
         </div>
 
         {% for article in object.get_related_articles %}
@@ -232,7 +232,7 @@
           </div>
         {% empty %}
           <div class="no-article">
-            <h5 class="ml-3"><i class="fas fa-frown"></i> No Realated Article Found</h5>
+            <h5 class="ml-3"><i class="fas fa-frown"></i> Aucun article connexe trouvé</h5>
           </div>
         {% endfor %}
       </div>

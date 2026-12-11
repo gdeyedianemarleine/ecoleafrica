@@ -1,0 +1,378 @@
+{% extends 'dashboard.html' %}
+{% block title %}Centre de Recherche Multicritères | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  <!-- Bannière -->
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+          <i class="fas fa-search"></i> Recherche centrale
+        </span>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+          Recherches sur les Élèves &amp; les Personnels
+        </h2>
+        <p class="text-blue-100/90 text-sm mb-0">
+          Recherche multicritères instantanée selon les 8 critères officiels Élèves (Nom, Nationalité, IDEE, Matricule, Contact parent, Ordre, Classe, Période) et l'annuaire Enseignants / Administratifs.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="?target=eleves"
+           class="px-4 py-2.5 rounded-xl font-bold text-sm no-underline transition {% if target == 'eleves' %}bg-amber-500 text-white shadow-sm{% else %}bg-white/15 text-white hover:bg-white/25{% endif %}">
+          <i class="fas fa-user-graduate mr-1.5"></i>Recherches Élèves
+        </a>
+        <a href="?target=personnels&amp;searched=1"
+           class="px-4 py-2.5 rounded-xl font-bold text-sm no-underline transition {% if target == 'personnels' %}bg-amber-500 text-white shadow-sm{% else %}bg-white/15 text-white hover:bg-white/25{% endif %}">
+          <i class="fas fa-chalkboard-teacher mr-1.5"></i>Recherches Personnels
+        </a>
+      </div>
+    </div>
+  </div>
+
+  {% if target == 'eleves' %}
+    <!-- Sélecteur des 8 critères officiels Élèves -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-soft space-y-5">
+      <div class="flex flex-wrap gap-2 pb-4 border-b border-slate-100">
+        <a href="?target=eleves&amp;criterion=nom" class="px-3.5 py-2 rounded-xl text-xs font-bold no-underline transition {% if criterion == 'nom' %}bg-ecole-royal text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+          <i class="fas fa-font mr-1"></i>1. Nom ou Prénoms
+        </a>
+        <a href="?target=eleves&amp;criterion=nationalite" class="px-3.5 py-2 rounded-xl text-xs font-bold no-underline transition {% if criterion == 'nationalite' %}bg-ecole-royal text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+          <i class="fas fa-globe-africa mr-1"></i>2. Nationalité &amp; Statut
+        </a>
+        <a href="?target=eleves&amp;criterion=idee" class="px-3.5 py-2 rounded-xl text-xs font-bold no-underline transition {% if criterion == 'idee' %}bg-ecole-royal text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+          <i class="fas fa-id-badge mr-1"></i>3. N° IDEE
+        </a>
+        <a href="?target=eleves&amp;criterion=matricule" class="px-3.5 py-2 rounded-xl text-xs font-bold no-underline transition {% if criterion == 'matricule' %}bg-ecole-royal text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+          <i class="fas fa-barcode mr-1"></i>4. N° Matricule
+        </a>
+        <a href="?target=eleves&amp;criterion=contact_parent" class="px-3.5 py-2 rounded-xl text-xs font-bold no-underline transition {% if criterion == 'contact_parent' %}bg-ecole-royal text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+          <i class="fas fa-phone-alt mr-1"></i>5. Contact Parents / WhatsApp
+        </a>
+        <a href="?target=eleves&amp;criterion=ordre" class="px-3.5 py-2 rounded-xl text-xs font-bold no-underline transition {% if criterion == 'ordre' %}bg-ecole-royal text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+          <i class="fas fa-graduation-cap mr-1"></i>6. Ordre d'enseignement
+        </a>
+        <a href="?target=eleves&amp;criterion=classe" class="px-3.5 py-2 rounded-xl text-xs font-bold no-underline transition {% if criterion == 'classe' %}bg-ecole-royal text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+          <i class="fas fa-chalkboard mr-1"></i>7. Classe &amp; Indice (1..20 / A..M)
+        </a>
+        <a href="?target=eleves&amp;criterion=periode" class="px-3.5 py-2 rounded-xl text-xs font-bold no-underline transition {% if criterion == 'periode' %}bg-ecole-royal text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">
+          <i class="fas fa-calendar-day mr-1"></i>8. Période d'inscription
+        </a>
+      </div>
+
+      <form method="GET" class="ecole-form space-y-4">
+        <input type="hidden" name="target" value="eleves">
+        <input type="hidden" name="criterion" value="{{ criterion }}">
+        <input type="hidden" name="searched" value="1">
+
+        {% if criterion == 'nom' %}
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <div class="md:col-span-2">
+              <label>Nom ou Prénoms de l'élève *</label>
+              <input type="text" name="q_nom" value="{{ params.q_nom }}" placeholder="Ex: KOUASSI, TRAORE AWA..." required>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-search mr-1.5"></i>Rechercher</button>
+          </div>
+
+        {% elif criterion == 'nationalite' %}
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+            <div>
+              <label>Nationalité</label>
+              <select name="nat_choice">
+                <option value="IVOIRIENNE" {% if params.nat_choice == 'IVOIRIENNE' %}selected{% endif %}>IVOIRIENNE</option>
+                <option value="NON IVOIRIENNE" {% if params.nat_choice == 'NON IVOIRIENNE' %}selected{% endif %}>NON IVOIRIENNE</option>
+                <option value="LES DEUX" {% if params.nat_choice == 'LES DEUX' or not params.nat_choice %}selected{% endif %}>LES DEUX</option>
+              </select>
+            </div>
+            <div>
+              <label>Statut</label>
+              <select name="statut">
+                <option value="TOUS">Tous les statuts</option>
+                <option value="Affecté" {% if params.statut == 'Affecté' %}selected{% endif %}>Affecté</option>
+                <option value="Non Affecté" {% if params.statut == 'Non Affecté' %}selected{% endif %}>Non Affecté</option>
+              </select>
+            </div>
+            <div>
+              <label>Classe actuelle</label>
+              <select name="department">
+                <option value="">Toutes les classes</option>
+                {% for d in departments %}
+                  <option value="{{ d.pk }}" {% if params.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-search mr-1.5"></i>Rechercher</button>
+          </div>
+
+        {% elif criterion == 'idee' %}
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <div class="md:col-span-2">
+              <label>N° IDEE / Identifiant interne *</label>
+              <input type="text" name="q_idee" value="{{ params.q_idee }}" placeholder="Saisir le N° IDEE..." required>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-search mr-1.5"></i>Rechercher</button>
+          </div>
+
+        {% elif criterion == 'matricule' %}
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <div class="md:col-span-2">
+              <label>N° Matricule national *</label>
+              <input type="text" name="q_matricule" value="{{ params.q_matricule }}" placeholder="Ex: 24CI00124..." required>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-search mr-1.5"></i>Rechercher</button>
+          </div>
+
+        {% elif criterion == 'contact_parent' %}
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <div class="md:col-span-2">
+              <label>Téléphone Père / Mère / Tuteur ou WhatsApp *</label>
+              <input type="text" name="q_contact" value="{{ params.q_contact }}" placeholder="Ex: 0708091011..." required>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-search mr-1.5"></i>Rechercher</button>
+          </div>
+
+        {% elif criterion == 'ordre' %}
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+            <div>
+              <label>Ordre d'enseignement</label>
+              <select name="ordre_enseignement">
+                <option value="TOUS">TOUS</option>
+                <option value="SECONDAIRE GENERAL" {% if params.ordre_enseignement == 'SECONDAIRE GENERAL' %}selected{% endif %}>SECONDAIRE GÉNÉRAL</option>
+                <option value="PRIMAIRE" {% if params.ordre_enseignement == 'PRIMAIRE' %}selected{% endif %}>PRIMAIRE</option>
+                <option value="AUTRE" {% if params.ordre_enseignement == 'AUTRE' %}selected{% endif %}>AUTRE</option>
+              </select>
+            </div>
+            <div>
+              <label>Niveau (optionnel)</label>
+              <input type="text" name="niveau_label" value="{{ params.niveau_label }}" placeholder="Ex: 6ème, 3ème, Tle D...">
+            </div>
+            <div>
+              <label>Statut</label>
+              <select name="statut">
+                <option value="TOUS">Tous</option>
+                <option value="Affecté" {% if params.statut == 'Affecté' %}selected{% endif %}>Affecté</option>
+                <option value="Non Affecté" {% if params.statut == 'Non Affecté' %}selected{% endif %}>Non Affecté</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-search mr-1.5"></i>Rechercher</button>
+          </div>
+
+        {% elif criterion == 'classe' %}
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+            <div>
+              <label>Niveau / Filière</label>
+              <select name="department">
+                <option value="">Tous les niveaux</option>
+                {% for d in departments %}
+                  <option value="{{ d.pk }}" {% if params.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label>Indice de classe (1..20 / A..M)</label>
+              <select name="classe_indice">
+                <option value="">Tous les indices</option>
+                {% for idx in indices %}
+                  <option value="{{ idx }}" {% if params.classe_indice == idx %}selected{% endif %}>{{ idx }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label>Statut</label>
+              <select name="statut">
+                <option value="TOUS">Tous</option>
+                <option value="Affecté" {% if params.statut == 'Affecté' %}selected{% endif %}>Affecté</option>
+                <option value="Non Affecté" {% if params.statut == 'Non Affecté' %}selected{% endif %}>Non Affecté</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-search mr-1.5"></i>Rechercher</button>
+          </div>
+
+        {% elif criterion == 'periode' %}
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <div>
+              <label>Inscrit du</label>
+              <input type="date" name="date_du" value="{{ params.date_du }}">
+            </div>
+            <div>
+              <label>Au</label>
+              <input type="date" name="date_au" value="{{ params.date_au }}">
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-search mr-1.5"></i>Rechercher</button>
+          </div>
+        {% endif %}
+      </form>
+    </div>
+
+    <!-- Résultats Élèves -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+      <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Résultats de la recherche élèves</h3>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 text-blue-800">{{ student_results|length }}</span>
+        </div>
+        {% if searched and student_results %}
+          <a href="?{{ request.GET.urlencode }}&amp;export=csv" class="btn btn-outline-success btn-sm">
+            <i class="fas fa-file-csv mr-1.5"></i>Exporter en CSV / Excel
+          </a>
+        {% endif %}
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="bg-slate-50">
+            <tr>
+              <th>Matricule / IDEE</th>
+              <th>Nom &amp; Prénoms</th>
+              <th>Sexe</th>
+              <th>Classe &amp; Indice</th>
+              <th>Nationalité</th>
+              <th>Statut</th>
+              <th>Contact Parent</th>
+              <th class="text-right">Fiche</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for st in student_results %}
+              <tr>
+                <td class="font-mono text-xs font-bold text-slate-700">
+                  {{ st.registration_number|default:"—" }}
+                  <div class="text-[10px] text-slate-400">IDEE: {{ st.temporary_id|default:st.pk }}</div>
+                </td>
+                <td class="font-bold text-ecole-navy">{{ st.admission_student.name }}</td>
+                <td class="text-xs">{{ st.admission_student.gender }}</td>
+                <td class="text-xs font-semibold">
+                  {{ st.admission_student.choosen_department|default:"—" }}
+                  {% if st.extended_profile and st.extended_profile.classe_indice %}
+                    <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold">{{ st.extended_profile.classe_indice }}</span>
+                  {% endif %}
+                </td>
+                <td class="text-xs">{{ st.extended_profile.nationalite|default:"IVOIRIENNE" }}</td>
+                <td>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold {% if st.extended_profile and st.extended_profile.statut_affecte == 'Affecté' %}bg-emerald-100 text-emerald-800{% else %}bg-amber-100 text-amber-800{% endif %}">
+                    {{ st.extended_profile.statut_affecte|default:"Non Affecté" }}
+                  </span>
+                </td>
+                <td class="text-xs font-mono">{{ st.extended_profile.whatsapp_correspondant|default:st.guardian_mobile|default:"—" }}</td>
+                <td class="text-right">
+                  <a href="{% url 'school_modules:reinscription_ancien_detail' st.pk %}" class="btn btn-outline-primary btn-sm">
+                    <i class="fas fa-folder-open"></i>
+                  </a>
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="8" class="text-center text-slate-500 py-8 text-sm">
+                  {% if searched %}Aucun élève ne correspond aux critères sélectionnés.{% else %}Choisissez l'un des 8 critères ci-dessus puis lancez la recherche.{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  {% else %}
+    <!-- RECHERCHES SUR LES PERSONNELS (ENSEIGNANTS & ADMINISTRATIFS) -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-soft">
+      <form method="GET" class="ecole-form grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+        <input type="hidden" name="target" value="personnels">
+        <input type="hidden" name="searched" value="1">
+        <div>
+          <label>Nom, Matricule, Tél. ou Email</label>
+          <input type="text" name="q_staff" value="{{ params.q_staff }}" placeholder="Ex: KOFFI, 07...">
+        </div>
+        <div>
+          <label>Catégorie de personnel</label>
+          <select name="staff_type">
+            <option value="tous" {% if params.staff_type == 'tous' %}selected{% endif %}>Tout le personnel</option>
+            <option value="enseignants" {% if params.staff_type == 'enseignants' %}selected{% endif %}>Enseignants uniquement</option>
+            <option value="pp" {% if params.staff_type == 'pp' %}selected{% endif %}>Professeurs Principaux (PP)</option>
+            <option value="administratifs" {% if params.staff_type == 'administratifs' %}selected{% endif %}>Personnel Administratif</option>
+          </select>
+        </div>
+        <div>
+          <label>Fonction / Désignation</label>
+          <select name="designation">
+            <option value="">Toutes fonctions</option>
+            {% for des in designations %}
+              <option value="{{ des.pk }}" {% if params.designation == des.pk|stringformat:"s" %}selected{% endif %}>{{ des.title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Discipline enseignée</label>
+          <select name="subject">
+            <option value="">Toutes matières</option>
+            {% for s in subjects %}
+              <option value="{{ s.pk }}" {% if params.subject == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary"><i class="fas fa-search mr-1.5"></i>Rechercher</button>
+      </form>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+      <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Annuaire &amp; Résultats du Personnel</h3>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-purple-100 text-purple-800">{{ staff_results|length }}</span>
+        </div>
+        {% if staff_results %}
+          <a href="?{{ request.GET.urlencode }}&amp;export=csv" class="btn btn-outline-success btn-sm">
+            <i class="fas fa-file-csv mr-1.5"></i>Exporter en CSV
+          </a>
+        {% endif %}
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="bg-slate-50">
+            <tr>
+              <th>Catégorie</th>
+              <th>Matricule</th>
+              <th>Nom &amp; Prénoms</th>
+              <th>Fonction</th>
+              <th>Matières / Classes</th>
+              <th>Prof. Principal</th>
+              <th>Contact / Email</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in staff_results %}
+              <tr>
+                <td>
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if row.category == 'Enseignant' %}bg-blue-100 text-blue-800{% else %}bg-slate-100 text-slate-700{% endif %}">
+                    {{ row.category }}
+                  </span>
+                </td>
+                <td class="font-mono text-xs">{{ row.matricule }}</td>
+                <td class="font-bold text-ecole-navy">{{ row.name }}</td>
+                <td class="text-xs">{{ row.fonction }}</td>
+                <td class="text-xs">
+                  <div><strong>Matières :</strong> {{ row.matieres }}</div>
+                  <div class="text-slate-500"><strong>Classes :</strong> {{ row.classes }}</div>
+                </td>
+                <td>
+                  {% if row.pp_label %}
+                    <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+                      <i class="fas fa-user-tie mr-1"></i>PP {{ row.pp_label }}
+                    </span>
+                  {% else %}
+                    <span class="text-xs text-slate-400">—</span>
+                  {% endif %}
+                </td>
+                <td class="text-xs">
+                  <div>{{ row.contact|default:"—" }}</div>
+                  <div class="text-slate-400">{{ row.email }}</div>
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="7" class="text-center text-slate-500 py-8">Aucun membre du personnel trouvé.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

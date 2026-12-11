@@ -4,21 +4,21 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-    <li class="breadcrumb-item"><a href="{% url academic_urls.academic_sessions %}">Academic Sessions</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Create Academic Session</li>
+    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+    <li class="breadcrumb-item"><a href="{% url academic_urls.academic_sessions %}">Années académiques</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Créer une année académique</li>
   </ol>
 </nav>
 
-<h4>Create Academic Session</h4>
-<p class="text-muted small mb-3">Sessions are used for batches and as the default for new admissions. Set the current session from the Academic Sessions list after creating.</p>
+<h4>Créer une année académique</h4>
+<p class="text-muted small mb-3">Sessions are used for batches and as the default for new admissions. Set the current session from the Années académiques list after creating.</p>
 <hr>
 <div class="card">
   <div class="card-body">
     <form action="" method="POST" class="d-block">
         {% csrf_token %}
         {{ form|crispy }}
-        <button type="submit" class="btn btn-primary">Create Session</button>
+        <button type="submit" class="btn btn-primary">Créer la session</button>
     </form>
   </div>
 </div>

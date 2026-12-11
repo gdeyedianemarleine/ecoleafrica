@@ -1,0 +1,156 @@
+{% extends 'dashboard.html' %}
+{% block title %}Reçus de Paiement PDF | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="container-fluid px-0">
+  {% include 'financial_documents/_nav.html' with active_tab='receipts' %}
+
+  <div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+      <form method="get" class="form-inline justify-content-between flex-wrap">
+        <div class="form-group mb-2">
+          <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm mr-2" style="min-width: 260px;" placeholder="Rechercher par élève, n° reçu...">
+          <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-search mr-1"></i>Filtrer</button>
+        </div>
+        <div class="mb-2">
+          <a href="{% url 'school_modules:comptabilite_hub' %}#tab-paiements" class="btn btn-sm btn-outline-secondary mr-1">
+            <i class="fas fa-plus-circle mr-1"></i>Nouveau versement (Caisse)
+          </a>
+          <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&format=A5_LANDSCAPE&blank=1" target="_blank" class="btn btn-sm btn-outline-info">
+            <i class="fas fa-file-pdf mr-1"></i>Reçu vierge A5
+          </a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Formulaire de génération collective -->
+  <form method="post" action="{% url 'financial_documents:bulk_receipts_pdf' %}" target="_blank">
+    {% csrf_token %}
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="font-weight-bold" style="color: #163A50;">
+          <i class="fas fa-receipt mr-2 text-success"></i>Versements enregistrés ({{ rows|length }})
+        </span>
+        <div class="d-flex flex-wrap align-items-center">
+          <select name="paper_format" class="form-control form-control-sm mr-2" style="width: auto;">
+            {% for code, label in paper_formats %}
+              <option value="{{ code }}" {% if code == template.paper_format %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-sm btn-primary mr-2">
+            <i class="fas fa-layer-group mr-1"></i>PDF Collectif
+          </button>
+          <button type="submit" name="two_up" value="1" class="btn btn-sm btn-success">
+            <i class="fas fa-columns mr-1"></i>Imprimer 2×A5 sur A4
+          </button>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0 align-middle">
+          <thead class="thead-light">
+            <tr>
+              <th style="width: 32px;"><input type="checkbox" id="check-all-receipts"></th>
+              <th>Date</th>
+              <th>Réf. Caisse / N° Officiel</th>
+              <th>Élève</th>
+              <th>Type &amp; Mode</th>
+              <th class="text-right">Montant</th>
+              <th>Statut</th>
+              <th>Formats d'impression PDF</th>
+              <th>Envoi parent</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in rows %}
+              {% with p=item.payment issued=item.issued %}
+              <tr>
+                <td><input type="checkbox" name="payment_ids" value="{{ p.pk }}" class="receipt-checkbox"></td>
+                <td class="small">{{ p.payment_date|date:"d/m/Y" }}</td>
+                <td>
+                  <div class="font-weight-bold small">{{ issued.document_number|default:p.receipt_number }}</div>
+                  {% if issued %}
+                    <div class="text-muted" style="font-size: 0.7rem;">Caisse: {{ p.receipt_number }}</div>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="font-weight-bold">{{ p.student.admission_student.name }}</div>
+                </td>
+                <td class="small">{{ p.get_payment_type_display }} &bull; {{ p.get_payment_method_display }}</td>
+                <td class="text-right font-weight-bold" style="color: #008073;">{{ p.amount }} F</td>
+                <td>
+                  {% if issued %}
+                    {% if issued.is_original_printed %}
+                      <span class="badge badge-warning">Duplicata ({{ issued.print_count }})</span>
+                    {% else %}
+                      <span class="badge badge-primary">Original prêt</span>
+                    {% endif %}
+                  {% else %}
+                    <span class="badge badge-light border">À émettre</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="btn-group btn-group-sm">
+                    <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?format=A5_LANDSCAPE" target="_blank" class="btn btn-outline-primary py-0 px-2" title="A5 Paysage">A5L</a>
+                    <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?format=A5_PORTRAIT" target="_blank" class="btn btn-outline-primary py-0 px-2" title="A5 Portrait">A5P</a>
+                    <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?two_up=1" target="_blank" class="btn btn-outline-success py-0 px-2" title="2 reçus A5 sur A4 (Original + Souche)">2×A5</a>
+                    <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?format=A6_PORTRAIT" target="_blank" class="btn btn-outline-secondary py-0 px-2" title="A6">A6</a>
+                    <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?format=THERMAL_80" target="_blank" class="btn btn-outline-dark py-0 px-2" title="Ticket Thermique 80mm">80mm</a>
+                    <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?format=THERMAL_58" target="_blank" class="btn btn-outline-dark py-0 px-2" title="Ticket Thermique 58mm">58mm</a>
+                  </div>
+                </td>
+                <td>
+                  {% if issued %}
+                    <a href="{% url 'financial_documents:share_whatsapp' issued.pk %}" target="_blank" class="btn btn-xs btn-success py-0 px-2" title="Envoyer via WhatsApp">
+                      <i class="fab fa-whatsapp"></i>
+                    </a>
+                    <button type="button" class="btn btn-xs btn-info py-0 px-2" data-toggle="modal" data-target="#emailModal{{ issued.pk }}" title="Envoyer par email">
+                      <i class="fas fa-envelope"></i>
+                    </button>
+                  {% else %}
+                    <span class="text-muted small">Générez 1er PDF</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endwith %}
+            {% empty %}
+              <tr><td colspan="9" class="text-center text-muted py-4">Aucun versement trouvé.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </form>
+
+  <!-- Modales d'envoi email -->
+  {% for item in rows %}
+    {% if item.issued %}
+      <div class="modal fade" id="emailModal{{ item.issued.pk }}" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-sm" role="document">
+          <form method="post" action="{% url 'financial_documents:send_email' item.issued.pk %}" class="modal-content">
+            {% csrf_token %}
+            <div class="modal-header">
+              <h6 class="modal-title font-weight-bold">Envoyer {{ item.issued.document_number }}</h6>
+              <button type="button" class="close" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body">
+              <label class="small font-weight-bold">Email du parent / tuteur</label>
+              <input type="email" name="recipient_email" value="{{ item.issued.recipient_email }}" required class="form-control form-control-sm" placeholder="parent@exemple.ci">
+            </div>
+            <div class="modal-footer py-2">
+              <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-paper-plane mr-1"></i>Envoyer le PDF</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    {% endif %}
+  {% endfor %}
+</div>
+
+<script>
+  document.getElementById('check-all-receipts')?.addEventListener('change', function(e) {
+    document.querySelectorAll('.receipt-checkbox').forEach(cb => cb.checked = e.target.checked);
+  });
+</script>
+{% endblock %}

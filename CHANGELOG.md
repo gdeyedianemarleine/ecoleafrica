@@ -1,0 +1,68 @@
+# Changelog - ECOLE_PRO_AFRICA
+
+Toutes les modifications notables apportées à ce projet seront documentées dans ce fichier.
+
+## [Lot 1.0.1] - 2026-12-10
+### Authentification par School Code (Complété)
+
+### Ajouté
+- **`django_school_management/institute/migrations/0018_instituteprofile_school_code.py`**: Migration pour ajouter le champ `school_code` au modèle `InstituteProfile`.
+- **`django_school_management/accounts/tests/test_school_code_auth.py`**: Tests unitaires pour l'authentification par school_code (10 tests - tous passants).
+- **`django_school_management/accounts/services/auth.py`**: Ajout de la classe `SchoolCodeAuthService` avec les méthodes:
+  - `_is_school_code_format()`: Validation du format school_code (3 lettres + 3 chiffres)
+  - `authenticate_by_school_code()`: Authentification par school_code
+  - `login_school_code_user()`: Authentification et connexion
+  - `get_school_info()`: Récupération des infos d'établissement
+- **`django_school_management/accounts/services/__init__.py`**: Export de `SchoolCodeAuthService`.
+
+### Modifié
+- **`config/settings/base.py`**: Ajout du paramètre `ACCOUNT_FORMS` pour utiliser le formulaire `SchoolCodeAuthenticationForm` personnalisé.
+- **`django_school_management/accounts/backends.py`**: Refactorisation du `SchoolCodeBackend` pour une authentification plus robuste par school_code.
+- **`django_school_management/accounts/forms_school_code.py`**: Refonte complète:
+  - Héritage de `LoginForm` d'allauth au lieu de `AuthenticationForm`
+  - Méthode `clean_login()` pour validation du school_code
+  - Méthode `user_credentials()` pour la logique d'authentification allauth
+  - Messages d'erreur personnalisés en français
+- **`django_school_management/accounts/templates/account/login.html`**: Mise à jour de la langue HTML à `fr` et ajout meta description.
+
+### Corrigé
+- **`Rapport de tests`**: Correction des erreurs dans les tests de formulaire:
+  - Utilisation de `RequestFactory` au lieu de SessionMiddleware direct
+  - Utilisation du champ `login` au lieu de `username` dans les tests
+
+## [Lot 0] - 2026-12-10
+### Ajouté
+- Création de la documentation d'audit initial :
+  - `AUDIT_EXISTANT.md`: Analyse détaillée de l'architecture technique et des modèles.
+  - `FONCTIONNALITES_EXISTANTES.md`: Liste des fonctionnalités déjà présentes.
+  - `FONCTIONNALITES_MANQUANTES.md`: Analyse d'écart avec ECOLE_PRO_AFRICA.
+  - `REGLES_METIER.md`: Récapitulatif des règles de gestion critiques.
+  - `ROADMAP.md`: Plan de développement par lots.
+  - `TRACEABILITY.csv`: Matrice de traçabilité des exigences.
+  - `CHANGELOG.md`: Ce fichier.
+  - `RAPPORT_TESTS.md`: Rapport initial de l'état des tests.
+
+### Audit
+- Analyse de la structure multi-location (tenancy) basée sur `InstituteProfile`.
+- Analyse du système de permissions basé sur `rolepermissions`.
+- Analyse du workflow d'approbation des utilisateurs (4 états).
+- Analyse de l'intégration des paiements (SSLCommerz, Braintree).
+- Analyse du monitoring Prometheus et Sentry.
+
+### Prochaines Étapes
+- Début du Lot 1 : Mise en place du socle technique étendu (School Code Auth, Rôles dynamiques).
+
+## [Compte personnel] - 2026-12-11
+### Ajouté
+- **Création de compte personnel** (complémentaire à l’existant `add_user_view`, sans suppression) :
+  - `django_school_management/accounts/services/user_creation.py` : service `create_staff_account(actor, data)` — validations FR par champ, unicités insensibles à la casse (login, e-mail, matricule), mot de passe validé, transaction atomique ; fonctions réservées Directeur général/Fondateur aux administrateurs ; compte créé approuvé (`a`) par un admin, en attente (`p`) par un responsable académique.
+  - Champs `User` additifs (migration `accounts/0021`) : `date_naissance`, `lieu_naissance`, `sexe`, `civilite`, `nationalite`, `matiere`, `fonctionnaire`, `type_personnel`, `telephone_whatsapp`, `quartier` ; rôles demandés étendus (caissière, comptable, directeur des études/général, économe, éducateur, fondateur, informaticien, secrétaire) ; `employee_or_student_id` porté à 50 caractères.
+  - Formulaire `StaffAccountCreationForm`, vue protégée `create_staff_account_view`, route `/account/create-account/` (`account:create_staff_account`), template `templates/account/create_staff_account.html`, lien dans le menu Administration de la sidebar.
+
+### Corrigé
+- `templates/_dashboard_header_navbar.html` : `{% url 'account_urls.profile_complete' %}` (nom littéral invalide) → variable non quotée, comme les autres occurrences.
+- `django_school_management/students/models.py` : défaut `''` sur `Enrollment.full_name` (champ non-nullable sans défaut bloquant `makemigrations`).
+- `django_school_management/school_modules/forms.py` : accolade fermante manquante dans les attributs du widget `allocations` (erreur de syntaxe bloquant le démarrage).
+
+### Tests
+- Nouveau `accounts/tests/test_staff_account_creation.py` : 15 tests (service + vue) — voir `RAPPORT_TESTS.md`.

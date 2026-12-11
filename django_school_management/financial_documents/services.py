@@ -1,0 +1,740 @@
+"""
+Services métier du module Documents Financiers (ÉCOLE PRO AFRICA).
+Gère l'isolation multi-établissements, les snapshots immuables, la numérotation,
+la génération PDF (individuelle, collective, 2xA5 sur A4), la liaison comptabilité/paie,
+l'envoi numérique et la journalisation d'audit.
+"""
+
+from decimal import Decimal
+from urllib.parse import quote
+
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.core.mail import EmailMessage
+from django.db import transaction
+from django.db.models import Sum
+from django.urls import reverse
+from django.utils import timezone
+
+from django_school_management.institute.models import InstituteProfile
+from django_school_management.school_modules.models import (
+    FeeConfig,
+    FeeInstallment,
+    FeeInvoice,
+    FeeReduction,
+    SchoolExpense,
+    TuitionPayment,
+)
+
+from .models import (
+    DOC_TYPE_PAYSLIP,
+    DOC_TYPE_RECEIPT,
+    DocumentSequence,
+    FinancialDocumentAuditLog,
+    FinancialDocumentTemplate,
+    IssuedFinancialDocument,
+    PayrollEntry,
+)
+from .number_to_words import amount_to_fcfa_words, format_fcfa
+from .pdf_engine import (
+    merge_pdfs,
+    render_payslip_pdf,
+    render_receipt_pdf,
+    render_two_up_a5_on_a4,
+)
+
+
+def resolve_institute(request):
+    """Résout strictement l'établissement actif de l'utilisateur courant."""
+    inst = getattr(request, 'active_institute', None)
+    if inst:
+        return inst
+    inst_id = request.session.get('active_school_id') or request.session.get('active_institute_id')
+    if inst_id:
+        inst = InstituteProfile.objects.filter(pk=inst_id).first()
+        if inst:
+            return inst
+    user = getattr(request, 'user', None)
+    if user and getattr(user, 'is_authenticated', False) and getattr(user, 'institute_id', None):
+        return user.institute
+    return InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+
+
+def extract_client_meta(request):
+    if not request:
+        return ('', '')
+    xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    ip = xff.split(',')[0].strip() if xff else request.META.get('REMOTE_ADDR', '')
+    ua = (request.META.get('HTTP_USER_AGENT') or '')[:255]
+    return (ip[:45], ua)
+
+
+def log_document_action(
+    institute,
+    action,
+    performed_by=None,
+    document=None,
+    paper_format='',
+    is_duplicate=False,
+    details='',
+    request=None,
+):
+    ip, ua = extract_client_meta(request)
+    return FinancialDocumentAuditLog.objects.create(
+        institute=institute,
+        document=document,
+        action=action,
+        performed_by=performed_by if (performed_by and getattr(performed_by, 'is_authenticated', False)) else None,
+        paper_format=paper_format or '',
+        is_duplicate=bool(is_duplicate),
+        details=details or '',
+        ip_address=ip,
+        user_agent=ua,
+    )
+
+
+def template_to_style_dict(template):
+    return {
+        'paper_format': template.paper_format,
+        'two_up_a5_on_a4': template.two_up_a5_on_a4,
+        'primary_color': template.primary_color,
+        'secondary_color': template.secondary_color,
+        'accent_bg_color': template.accent_bg_color,
+        'font_family': template.font_family,
+        'border_style': template.border_style,
+        'header_subtitle': template.get_effective_subtitle(),
+        'footer_legal_note': template.get_effective_footer(),
+        'logo_path': template.get_logo_path(),
+        'stamp_path': template.get_stamp_path(),
+        'signature_path': template.get_signature_path(),
+        'optional_fields': template.get_effective_optional_fields(),
+    }
+
+
+def build_verify_url(issued_doc, request=None):
+    path = reverse('financial_documents:verify_document', args=[issued_doc.verification_token])
+    if request:
+        return request.build_absolute_uri(path)
+    return path
+
+
+def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
+    """Construit le snapshot financier et réglementaire complet d'un reçu de paiement."""
+    student = tuition_payment.student
+    adm = getattr(student, 'admission_student', None)
+    ext = getattr(student, 'extended_profile', None)
+
+    student_name = (adm.name if adm else str(student)) or 'Élève'
+    internal_matricule = (
+        getattr(student, 'registration_number', None)
+        or getattr(student, 'roll', None)
+        or f"EPA-{student.pk:06d}"
+    )
+    national_matricule = getattr(adm, 'matricule', '') if adm else ''
+
+    dept = getattr(adm, 'choosen_department', None) if adm else None
+    classe_label = (
+        f"{ext.niveau_label} {ext.classe_indice}".strip()
+        if ext and (ext.niveau_label or ext.classe_indice)
+        else (dept.name if dept else '—')
+    )
+    statut_eleve = ext.statut_affecte if ext else 'Non Affecté'
+
+    # Parent / payeur
+    payer_name = ''
+    payer_link = ''
+    if ext:
+        if ext.correspondant_type == 'MERE':
+            payer_name = getattr(adm, 'mothers_name', '') or 'Mère'
+            payer_link = 'Mère'
+        elif ext.correspondant_type == 'TUTEUR' and ext.nom_tuteur:
+            payer_name = ext.nom_tuteur
+            payer_link = 'Tuteur'
+        else:
+            payer_name = getattr(adm, 'fathers_name', '') or 'Père'
+            payer_link = 'Père'
+    elif adm:
+        payer_name = getattr(adm, 'fathers_name', '') or getattr(adm, 'mothers_name', '') or ''
+        payer_link = 'Parent'
+    payer_info = f"{payer_name} / {payer_link}".strip(' /') or 'Parent / Tuteur'
+
+    recipient_phone = (
+        (ext.whatsapp_correspondant if ext else '')
+        or getattr(student, 'guardian_mobile', '')
+        or (getattr(adm, 'guardian_mobile_number', '') if adm else '')
+        or ''
+    ).strip()
+    recipient_email = (getattr(adm, 'email', '') if adm else '') or ''
+
+    # Année scolaire
+    ac_session = getattr(institute, 'current_session', None) or getattr(student, 'ac_session', None)
+    academic_year = str(ac_session) if ac_session else f"{timezone.localdate().year}-{timezone.localdate().year + 1}"
+
+    # Calcul des montants dus, versés et solde
+    fee_cfg = FeeConfig.objects.filter(statut=statut_eleve).first() or FeeConfig.objects.first()
+    droit_ins_du = Decimal(fee_cfg.droit_inscription) if fee_cfg else Decimal(0)
+    scolarite_du = Decimal(fee_cfg.scolarite_annuelle) if fee_cfg else Decimal(0)
+    autres_du = Decimal(fee_cfg.autres_frais) if fee_cfg else Decimal(0)
+
+    # Réductions actives
+    red_ins = FeeReduction.objects.filter(
+        student=student, is_active=True, reduction_type='inscription'
+    ).aggregate(s=Sum('amount'))['s'] or Decimal(0)
+    red_scol = FeeReduction.objects.filter(
+        student=student, is_active=True, reduction_type='scolarite'
+    ).aggregate(s=Sum('amount'))['s'] or Decimal(0)
+
+    droit_ins_du = max(Decimal(0), droit_ins_du - red_ins)
+    scolarite_du = max(Decimal(0), scolarite_du - red_scol)
+
+    # Paiements cumulés de l'élève par type
+    paid_ins = TuitionPayment.objects.filter(
+        student=student, is_deleted=False, payment_type='inscription'
+    ).aggregate(s=Sum('amount'))['s'] or Decimal(0)
+    paid_scol = TuitionPayment.objects.filter(
+        student=student, is_deleted=False, payment_type='scolarite'
+    ).aggregate(s=Sum('amount'))['s'] or Decimal(0)
+    paid_autres = TuitionPayment.objects.filter(
+        student=student, is_deleted=False, payment_type='autres'
+    ).aggregate(s=Sum('amount'))['s'] or Decimal(0)
+
+    fee_lines = []
+    if droit_ins_du > 0 or paid_ins > 0:
+        fee_lines.append({
+            'label': "Droit d'inscription",
+            'due': int(droit_ins_du),
+            'paid': int(paid_ins),
+            'balance': int(max(Decimal(0), droit_ins_du - paid_ins)),
+        })
+    if scolarite_du > 0 or paid_scol > 0:
+        fee_lines.append({
+            'label': 'Scolarité',
+            'due': int(scolarite_du),
+            'paid': int(paid_scol),
+            'balance': int(max(Decimal(0), scolarite_du - paid_scol)),
+        })
+    if autres_du > 0 or paid_autres > 0:
+        fee_lines.append({
+            'label': 'Autres frais',
+            'due': int(autres_du),
+            'paid': int(paid_autres),
+            'balance': int(max(Decimal(0), autres_du - paid_autres)),
+        })
+    if not fee_lines:
+        fee_lines.append({
+            'label': tuition_payment.get_payment_type_display(),
+            'due': int(tuition_payment.amount),
+            'paid': int(tuition_payment.amount),
+            'balance': 0,
+        })
+
+    total_due = sum(line['due'] for line in fee_lines)
+    total_cumulative_paid = sum(line['paid'] for line in fee_lines)
+    remaining_balance = max(0, total_due - total_cumulative_paid)
+
+    # Prochaine échéance depuis FeeInstallment si existante
+    next_inst = (
+        FeeInstallment.objects.filter(
+            invoice__student=student, status__in=('pending', 'partial', 'overdue')
+        )
+        .order_by('due_date')
+        .first()
+    )
+    next_due_str = next_inst.due_date.strftime('%d/%m/%Y') if next_inst else ('Soldé' if remaining_balance == 0 else 'À préciser')
+
+    cashier = tuition_payment.recorded_by
+    cashier_name = (
+        (cashier.get_full_name() or cashier.username) if cashier else 'Caissier'
+    )
+
+    dt_ref = tuition_payment.created or timezone.now()
+    pay_dt_str = f"{tuition_payment.payment_date.strftime('%d/%m/%Y')} - {timezone.localtime(dt_ref).strftime('%H:%M')}"
+
+    amount_paid = int(tuition_payment.amount or 0)
+    return {
+        'document_number': doc_number,
+        'school_name': template.get_effective_school_name(),
+        'school_address': template.school_address,
+        'school_phone': template.school_phone,
+        'academic_year': academic_year,
+        'payment_datetime': pay_dt_str,
+        'student_name': student_name,
+        'student_matricule': str(internal_matricule),
+        'student_national_matricule': str(national_matricule),
+        'student_class': classe_label,
+        'student_status': statut_eleve,
+        'payer_info': payer_info,
+        'fee_lines': fee_lines,
+        'payment_type_label': tuition_payment.get_payment_type_display(),
+        'total_due': total_due,
+        'amount_paid': amount_paid,
+        'remaining_balance': remaining_balance,
+        'amount_in_words': amount_to_fcfa_words(amount_paid),
+        'payment_method': tuition_payment.get_payment_method_display(),
+        'payment_reference': tuition_payment.receipt_number,
+        'next_due_date': next_due_str,
+        'cashier_name': cashier_name,
+        'observations': tuition_payment.note or (
+            'Paiement partiel de la scolarité.' if remaining_balance > 0 else 'Règlement soldé.'
+        ),
+        'recipient_phone': recipient_phone,
+        'recipient_email': recipient_email,
+    }
+
+
+def build_payslip_snapshot(payroll_entry, institute, template, doc_number):
+    """Construit le snapshot réglementaire et financier complet d'un bulletin de paie."""
+    return {
+        'document_number': doc_number,
+        'employer_name': template.get_effective_school_name(),
+        'employer_address': template.school_address,
+        'employer_cnps': template.cnps_employer_number or 'À renseigner',
+        'employer_tax_number': template.tax_number or 'À renseigner',
+        'employee_name': payroll_entry.employee_name,
+        'employee_matricule': payroll_entry.employee_matricule or f"EMP-{payroll_entry.pk:05d}",
+        'employee_cnps': payroll_entry.employee_cnps or 'À renseigner',
+        'employee_address': payroll_entry.employee_address or 'Abidjan',
+        'job_title': payroll_entry.job_title,
+        'professional_category': payroll_entry.professional_category,
+        'period_label': payroll_entry.period_label,
+        'payment_date': payroll_entry.payment_date.strftime('%d/%m/%Y'),
+        'payment_method': payroll_entry.get_payment_method_display(),
+        'payment_reference': payroll_entry.payment_reference or doc_number,
+        'base_qty_label': payroll_entry.base_qty_label,
+        'base_salary': int(payroll_entry.base_salary or 0),
+        'primes': int(payroll_entry.primes or 0),
+        'indemnites': int(payroll_entry.indemnites or 0),
+        'overtime_hours': payroll_entry.overtime_hours or '0 h',
+        'overtime_amount': int(payroll_entry.overtime_amount or 0),
+        'benefits_in_kind': int(payroll_entry.benefits_in_kind or 0),
+        'gross_salary': int(payroll_entry.gross_salary or 0),
+        'cnps_employee': int(payroll_entry.cnps_employee or 0),
+        'its_tax': int(payroll_entry.its_tax or 0),
+        'cmu_employee': int(payroll_entry.cmu_employee or 0),
+        'salary_advance': int(payroll_entry.salary_advance or 0),
+        'other_deductions': int(payroll_entry.other_deductions or 0),
+        'total_deductions': int(payroll_entry.total_deductions or 0),
+        'net_to_pay': int(payroll_entry.net_to_pay or 0),
+        'net_in_words': amount_to_fcfa_words(payroll_entry.net_to_pay or 0),
+        'cnps_employer': int(payroll_entry.cnps_employer or 0),
+        'other_employer_charges': int(payroll_entry.other_employer_charges or 0),
+        'total_employer_charges': int(payroll_entry.total_employer_charges or 0),
+        'employer_total_cost': int(payroll_entry.employer_total_cost or 0),
+        'observations': payroll_entry.observations or '',
+    }
+
+
+def build_sample_snapshot(doc_type, institute, template):
+    """Données fictives de prévisualisation fidèles aux modèles de démonstration."""
+    if doc_type == DOC_TYPE_PAYSLIP:
+        return {
+            'document_number': 'BP-2026-11-0042',
+            'employer_name': template.get_effective_school_name(),
+            'employer_address': template.school_address or "Abidjan, Côte d'Ivoire",
+            'employer_cnps': template.cnps_employer_number or 'DEMO-EMP-001',
+            'employer_tax_number': template.tax_number or 'DEMO / À renseigner',
+            'employee_name': 'KONÉ Awa (exemple)',
+            'employee_matricule': 'EMP-00042',
+            'employee_cnps': 'DEMO-SAL-042',
+            'employee_address': 'Abidjan',
+            'job_title': 'Enseignante',
+            'professional_category': 'Cat. à valider',
+            'period_label': 'Novembre 2026',
+            'payment_date': '30/11/2026',
+            'payment_method': 'Virement',
+            'payment_reference': 'DEMO-042',
+            'base_qty_label': '1 mois',
+            'base_salary': 220000,
+            'primes': 20000,
+            'indemnites': 10000,
+            'overtime_hours': '0 h',
+            'overtime_amount': 0,
+            'benefits_in_kind': 0,
+            'gross_salary': 250000,
+            'cnps_employee': 15750,
+            'its_tax': 15000,
+            'cmu_employee': 1000,
+            'salary_advance': 10000,
+            'other_deductions': 0,
+            'total_deductions': 41750,
+            'net_to_pay': 208250,
+            'net_in_words': amount_to_fcfa_words(208250),
+            'cnps_employer': 20500,
+            'other_employer_charges': 1500,
+            'total_employer_charges': 22000,
+            'employer_total_cost': 272000,
+            'observations': 'Aperçu de démonstration — personnalisation visuelle en direct.',
+        }
+    return {
+        'document_number': 'REC-2026-000125',
+        'school_name': template.get_effective_school_name(),
+        'school_address': template.school_address or "Abidjan, Côte d'Ivoire",
+        'school_phone': template.school_phone or '+225 07 00 00 00 00',
+        'academic_year': '2026-2027',
+        'payment_datetime': '11/12/2026 - 10:15',
+        'student_name': 'KOUASSI Jean Emmanuel',
+        'student_matricule': 'EPA-000125',
+        'student_national_matricule': '',
+        'student_class': '5ème A',
+        'student_status': 'Affecté',
+        'payer_info': 'Mme Kouassi / Mère',
+        'fee_lines': [
+            {'label': 'Inscription', 'due': 25000, 'paid': 25000, 'balance': 0},
+            {'label': 'Scolarité', 'due': 150000, 'paid': 50000, 'balance': 100000},
+        ],
+        'payment_type_label': 'Scolarité',
+        'total_due': 175000,
+        'amount_paid': 75000,
+        'remaining_balance': 100000,
+        'amount_in_words': amount_to_fcfa_words(75000),
+        'payment_method': 'Espèces',
+        'payment_reference': 'C-0125',
+        'next_due_date': '10/01/2027',
+        'cashier_name': 'A. Traoré',
+        'observations': 'Paiement partiel de la scolarité.',
+    }
+
+
+@transaction.atomic
+def issue_receipt_document(tuition_payment, institute, user, template=None, request=None):
+    """Émet (ou récupère si déjà émis) le document officiel immuable d'un reçu de paiement."""
+    existing = IssuedFinancialDocument.objects.filter(
+        institute=institute,
+        doc_type=DOC_TYPE_RECEIPT,
+        tuition_payment=tuition_payment,
+        status=IssuedFinancialDocument.STATUS_ISSUED,
+    ).first()
+    if existing:
+        return existing
+
+    template = template or FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_RECEIPT)
+    doc_number = DocumentSequence.next_document_number(
+        institute=institute,
+        doc_type=DOC_TYPE_RECEIPT,
+        prefix=template.number_prefix,
+        ref_date=tuition_payment.payment_date,
+    )
+    snapshot = build_receipt_snapshot(tuition_payment, institute, template, doc_number)
+
+    issued = IssuedFinancialDocument.objects.create(
+        institute=institute,
+        doc_type=DOC_TYPE_RECEIPT,
+        document_number=doc_number,
+        template=template,
+        tuition_payment=tuition_payment,
+        amount_total=tuition_payment.amount or 0,
+        recipient_name=snapshot['student_name'],
+        recipient_email=snapshot.get('recipient_email', ''),
+        recipient_phone=snapshot.get('recipient_phone', ''),
+        snapshot_data=snapshot,
+        issued_by=user if (user and user.is_authenticated) else None,
+        is_locked=True,
+    )
+
+    # Générer et archiver le PDF initial
+    style = template_to_style_dict(template)
+    verify_url = build_verify_url(issued, request)
+    pdf_bytes = render_receipt_pdf(
+        snapshot, style, paper_format=template.paper_format,
+        badge_text='ORIGINAL', verify_url=verify_url,
+    )
+    issued.pdf_file.save(f"{doc_number}.pdf", ContentFile(pdf_bytes), save=True)
+
+    log_document_action(
+        institute=institute,
+        action='generate',
+        performed_by=user,
+        document=issued,
+        paper_format=template.paper_format,
+        details=f"Émission officielle du reçu {doc_number} pour {snapshot['student_name']} ({format_fcfa(issued.amount_total, True)}).",
+        request=request,
+    )
+    return issued
+
+
+@transaction.atomic
+def validate_and_issue_payslip(payroll_entry, institute, user, template=None, request=None, record_expense=True):
+    """
+    Valide et verrouille une fiche de paie, enregistre facultativement la dépense salaire
+    en comptabilité (SchoolExpense), puis émet le bulletin de paie PDF officiel immuable.
+    """
+    if not payroll_entry.is_locked:
+        payroll_entry.status = PayrollEntry.STATUS_VALIDATED
+        payroll_entry.is_locked = True
+        payroll_entry.validated_by = user if (user and user.is_authenticated) else None
+        payroll_entry.validated_at = timezone.now()
+        payroll_entry.save()
+
+        log_document_action(
+            institute=institute,
+            action='lock',
+            performed_by=user,
+            details=f"Validation et verrouillage de la fiche de paie #{payroll_entry.pk} ({payroll_entry.employee_name} — {payroll_entry.period_label}).",
+            request=request,
+        )
+
+    # Intégration automatique avec le module Comptabilité (Dépenses salaires)
+    if record_expense and not payroll_entry.linked_expense_id:
+        expense = SchoolExpense.objects.create(
+            category='salaire',
+            label=f"Salaire {payroll_entry.period_label} — {payroll_entry.employee_name}",
+            beneficiary=payroll_entry.employee_name,
+            amount=payroll_entry.net_to_pay,
+            expense_date=payroll_entry.payment_date,
+            note=f"Généré automatiquement depuis le module Paie ({payroll_entry.get_payment_method_display()}).",
+            recorded_by=user if (user and user.is_authenticated) else None,
+        )
+        PayrollEntry.objects.filter(pk=payroll_entry.pk).update(
+            linked_expense=expense, status=PayrollEntry.STATUS_PAID
+        )
+        payroll_entry.linked_expense = expense
+        payroll_entry.status = PayrollEntry.STATUS_PAID
+
+    existing = IssuedFinancialDocument.objects.filter(
+        institute=institute,
+        doc_type=DOC_TYPE_PAYSLIP,
+        payroll_entry=payroll_entry,
+        status=IssuedFinancialDocument.STATUS_ISSUED,
+    ).first()
+    if existing:
+        return existing
+
+    template = template or FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP)
+    doc_number = DocumentSequence.next_document_number(
+        institute=institute,
+        doc_type=DOC_TYPE_PAYSLIP,
+        prefix=template.number_prefix,
+        ref_date=payroll_entry.payment_date,
+    )
+    snapshot = build_payslip_snapshot(payroll_entry, institute, template, doc_number)
+
+    issued = IssuedFinancialDocument.objects.create(
+        institute=institute,
+        doc_type=DOC_TYPE_PAYSLIP,
+        document_number=doc_number,
+        template=template,
+        payroll_entry=payroll_entry,
+        amount_total=payroll_entry.net_to_pay or 0,
+        recipient_name=payroll_entry.employee_name,
+        recipient_email=payroll_entry.employee_email or '',
+        recipient_phone=payroll_entry.employee_phone or '',
+        snapshot_data=snapshot,
+        issued_by=user if (user and user.is_authenticated) else None,
+        is_locked=True,
+    )
+
+    style = template_to_style_dict(template)
+    verify_url = build_verify_url(issued, request)
+    pdf_bytes = render_payslip_pdf(
+        snapshot, style, paper_format=template.paper_format,
+        badge_text='ORIGINAL', verify_url=verify_url,
+    )
+    issued.pdf_file.save(f"{doc_number}.pdf", ContentFile(pdf_bytes), save=True)
+
+    log_document_action(
+        institute=institute,
+        action='generate',
+        performed_by=user,
+        document=issued,
+        paper_format=template.paper_format,
+        details=f"Émission du bulletin de paie {doc_number} pour {payroll_entry.employee_name} ({payroll_entry.period_label}).",
+        request=request,
+    )
+    return issued
+
+
+def render_issued_document_pdf(issued_doc, request=None, paper_format=None, two_up=False, mark_print=True):
+    """
+    Génère le PDF d'un document émis en utilisant ses données financières immuables (snapshot_data),
+    gère automatiquement ORIGINAL vs DUPLICATA vs ANNULÉ, et journalise l'action.
+    """
+    institute = issued_doc.institute
+    template = issued_doc.template or FinancialDocumentTemplate.get_or_create_default(
+        institute, issued_doc.doc_type
+    )
+    style = template_to_style_dict(template)
+    fmt = paper_format or template.paper_format
+    verify_url = build_verify_url(issued_doc, request)
+
+    if issued_doc.status == IssuedFinancialDocument.STATUS_CANCELLED:
+        badge = 'ANNULÉ'
+        is_dup = False
+    elif issued_doc.is_original_printed:
+        badge = 'DUPLICATA'
+        is_dup = True
+    else:
+        badge = 'ORIGINAL'
+        is_dup = False
+
+    if issued_doc.doc_type == DOC_TYPE_PAYSLIP:
+        pdf_bytes = render_payslip_pdf(
+            issued_doc.snapshot_data, style, paper_format=fmt,
+            badge_text=badge, verify_url=verify_url,
+        )
+    else:
+        pdf_bytes = render_receipt_pdf(
+            issued_doc.snapshot_data, style, paper_format=fmt,
+            badge_text=badge, verify_url=verify_url,
+            two_up_a5_on_a4=two_up,
+        )
+
+    user = getattr(request, 'user', None)
+    if mark_print:
+        if not issued_doc.is_original_printed:
+            issued_doc.is_original_printed = True
+            action = 'print_original'
+        else:
+            action = 'print_duplicate'
+        issued_doc.print_count += 1
+        issued_doc.download_count += 1
+        issued_doc.save(update_fields=['is_original_printed', 'print_count', 'download_count'])
+    else:
+        action = 'download'
+        issued_doc.download_count += 1
+        issued_doc.save(update_fields=['download_count'])
+
+    log_document_action(
+        institute=institute,
+        action=action,
+        performed_by=user,
+        document=issued_doc,
+        paper_format='2xA5_A4' if two_up else fmt,
+        is_duplicate=is_dup,
+        details=f"Sortie PDF ({badge}) — format {'2×A5 sur A4' if two_up else fmt}.",
+        request=request,
+    )
+    return pdf_bytes
+
+
+def render_collective_receipts_pdf(issued_docs, institute, request=None, paper_format=None, two_up=False):
+    """Génère un PDF collectif pour plusieurs reçus (standard ou 2 reçus A5 par page A4)."""
+    template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_RECEIPT)
+    style = template_to_style_dict(template)
+    fmt = paper_format or template.paper_format
+
+    if two_up:
+        items = []
+        for doc in issued_docs:
+            badge = 'ANNULÉ' if doc.status == 'cancelled' else ('DUPLICATA' if doc.is_original_printed else 'ORIGINAL')
+            items.append((doc.snapshot_data, badge, build_verify_url(doc, request)))
+            doc.is_original_printed = True
+            doc.print_count += 1
+            doc.save(update_fields=['is_original_printed', 'print_count'])
+        pdf_bytes = render_two_up_a5_on_a4(items, style)
+    else:
+        blobs = [
+            render_issued_document_pdf(doc, request=request, paper_format=fmt, two_up=False, mark_print=True)
+            for doc in issued_docs
+        ]
+        pdf_bytes = merge_pdfs(blobs)
+
+    log_document_action(
+        institute=institute,
+        action='bulk_generate',
+        performed_by=getattr(request, 'user', None),
+        paper_format='2xA5_A4' if two_up else fmt,
+        details=f"Génération collective de {len(issued_docs)} reçu(s) de paiement.",
+        request=request,
+    )
+    return pdf_bytes
+
+
+def render_collective_payslips_pdf(issued_docs, institute, request=None, paper_format=None):
+    """Génère un PDF collectif pour un lot de bulletins de paie."""
+    template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP)
+    fmt = paper_format or template.paper_format
+    blobs = [
+        render_issued_document_pdf(doc, request=request, paper_format=fmt, mark_print=True)
+        for doc in issued_docs
+    ]
+    pdf_bytes = merge_pdfs(blobs)
+    log_document_action(
+        institute=institute,
+        action='bulk_generate',
+        performed_by=getattr(request, 'user', None),
+        paper_format=fmt,
+        details=f"Génération collective de {len(issued_docs)} bulletin(s) de paie.",
+        request=request,
+    )
+    return pdf_bytes
+
+
+def send_document_by_email(issued_doc, recipient_email, request=None):
+    """Envoie le PDF officiel par email sécurisé (parent ou employé) avec journalisation."""
+    pdf_bytes = render_issued_document_pdf(issued_doc, request=request, mark_print=False)
+    verify_url = build_verify_url(issued_doc, request)
+    school_name = issued_doc.snapshot_data.get('school_name') or issued_doc.snapshot_data.get('employer_name') or issued_doc.institute.name
+
+    if issued_doc.doc_type == DOC_TYPE_PAYSLIP:
+        period = issued_doc.snapshot_data.get('period_label', '')
+        subject = f"[{school_name}] Bulletin de paie — {period} ({issued_doc.document_number})"
+        body = (
+            f"Bonjour {issued_doc.recipient_name},\n\n"
+            f"Veuillez trouver ci-joint votre bulletin de paie confidentiel pour la période {period}.\n"
+            f"Référence : {issued_doc.document_number}\n"
+            f"Vérification d'authenticité : {verify_url}\n\n"
+            f"Cordialement,\n{school_name} — ÉCOLE PRO AFRICA"
+        )
+    else:
+        subject = f"[{school_name}] Reçu de paiement n° {issued_doc.document_number}"
+        body = (
+            f"Bonjour,\n\n"
+            f"Veuillez trouver ci-joint le reçu officiel de paiement des frais scolaires pour {issued_doc.recipient_name}.\n"
+            f"Montant encaissé : {format_fcfa(issued_doc.amount_total, True)}\n"
+            f"Numéro de reçu : {issued_doc.document_number}\n"
+            f"Vérification d'authenticité : {verify_url}\n\n"
+            f"Cordialement,\n{school_name} — ÉCOLE PRO AFRICA"
+        )
+
+    email = EmailMessage(
+        subject=subject,
+        body=body,
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@ecoleproafrica.ci'),
+        to=[recipient_email],
+    )
+    email.attach(f"{issued_doc.document_number}.pdf", pdf_bytes, 'application/pdf')
+    email.send(fail_silently=False)
+
+    issued_doc.sent_at = timezone.now()
+    issued_doc.sent_channel = 'email'
+    issued_doc.recipient_email = recipient_email
+    issued_doc.save(update_fields=['sent_at', 'sent_channel', 'recipient_email'])
+
+    log_document_action(
+        institute=issued_doc.institute,
+        action='send_email',
+        performed_by=getattr(request, 'user', None),
+        document=issued_doc,
+        details=f"Envoi sécurisé par email à {recipient_email}.",
+        request=request,
+    )
+
+
+def build_whatsapp_share_url(issued_doc, request=None):
+    """Génère un lien WhatsApp pré-rempli pour transmettre le reçu numérique au parent."""
+    verify_url = build_verify_url(issued_doc, request)
+    school_name = issued_doc.snapshot_data.get('school_name') or issued_doc.institute.name
+    msg = (
+        f"{school_name} — Reçu de paiement {issued_doc.document_number}\n"
+        f"Élève : {issued_doc.recipient_name}\n"
+        f"Montant encaissé : {format_fcfa(issued_doc.amount_total, True)}\n"
+        f"Reste à payer : {format_fcfa(issued_doc.snapshot_data.get('remaining_balance', 0), True)}\n"
+        f"Vérifier l'authenticité : {verify_url}"
+    )
+    phone = ''.join(ch for ch in (issued_doc.recipient_phone or '') if ch.isdigit())
+    if phone and not phone.startswith('225') and len(phone) == 10:
+        phone = f"225{phone}"
+    base = f"https://wa.me/{phone}" if phone else "https://wa.me/"
+    issued_doc.sent_at = timezone.now()
+    issued_doc.sent_channel = 'whatsapp'
+    issued_doc.save(update_fields=['sent_at', 'sent_channel'])
+
+    log_document_action(
+        institute=issued_doc.institute,
+        action='send_whatsapp',
+        performed_by=getattr(request, 'user', None),
+        document=issued_doc,
+        details=f"Lien WhatsApp généré pour {phone or 'contact parent'}.",
+        request=request,
+    )
+    return f"{base}?text={quote(msg)}"

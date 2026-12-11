@@ -3,28 +3,28 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-    <li class="breadcrumb-item active" aria-current="page">All Batches</li>
+    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Toutes les promotions</li>
   </ol>
 </nav>
 
-<h4>All Batches</h4>
-<p class="text-muted mb-3">Batches group students by {{ department_label|lower }}, session, and batch number. Create batches for each {{ department_label|lower }} and year.</p>
+<h4>Toutes les promotions</h4>
+<p class="text-muted mb-3">Promotions group students by {{ department_label|lower }}, session, and batch number. Créer des promotions pour chaque {{ department_label|lower }} and year.</p>
 
 <div class="row">
   <div class="col-12">
     <div class="d-flex justify-content-end mb-3">
-      <a href="{% url academic_urls.create_batch %}" class="btn btn-primary">Create New Batch</a>
+      <a href="{% url academic_urls.create_batch %}" class="btn btn-primary">Créer une nouvelle promotion</a>
     </div>
     <div class="table-responsive">
       <table class="table table-bordered">
         <thead>
           <tr>
-            <th scope="col">{{ department_label|default:"Department" }}</th>
+            <th scope="col">{{ department_label|default:"Département" }}</th>
             <th scope="col">Year</th>
-            <th scope="col">Batch No</th>
+            <th scope="col">Promotion No</th>
             <th scope="col">Students</th>
-            <th scope="col">Status</th>
+            <th scope="col">Statut</th>
             <th scope="col">Actions</th>
           </tr>
         </thead>
@@ -37,23 +37,23 @@
             <td>{{ batch.student_count }}</td>
             <td>
               {% if batch.department.current_batch_id == batch.pk %}
-                <span class="badge badge-success">Current</span>
+                <span class="badge badge-success">Actuel</span>
               {% else %}
                 —
               {% endif %}
             </td>
             <td>
-              <a href="{% url academic_urls.update_batch pk=batch.pk %}" class="btn btn-sm btn-primary">Edit</a>
+              <a href="{% url academic_urls.update_batch pk=batch.pk %}" class="btn btn-sm btn-primary">Modifier</a>
               <a href="{% url academic_urls.delete_batch pk=batch.pk %}" class="btn btn-sm btn-danger"
-                 onclick="return confirm('Delete this batch?');">Delete</a>
+                 onclick="return confirm('Supprimer this batch?');">Supprimer</a>
             </td>
           </tr>
           {% empty %}
           <tr>
             <td colspan="6" class="text-center text-muted py-5">
-              <p class="mb-2">No batches yet.</p>
-              <p class="small">Create batches for each {{ department_label|lower }} and academic session to assign students.</p>
-              <a href="{% url academic_urls.create_batch %}" class="btn btn-primary mt-2">Create New Batch</a>
+              <p class="mb-2">Aucune promotion pour le moment.</p>
+              <p class="small">Créer des promotions pour chaque {{ department_label|lower }} et année académique pour affecter les étudiants.</p>
+              <a href="{% url academic_urls.create_batch %}" class="btn btn-primary mt-2">Créer une nouvelle promotion</a>
             </td>
           </tr>
           {% endfor %}

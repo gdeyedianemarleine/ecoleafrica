@@ -1,0 +1,141 @@
+{% extends 'dashboard.html' %}
+{% load crispy_forms_tags %}
+
+{% block dashboard-body %}
+<div class="container">
+  <nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Code École - Auto-gestion</li>
+    </ol>
+  </nav>
+
+  <h4 class="mb-4">Gestion du Code École - {{ institute.name|default:"à préciser" }}</h4>
+
+  {% if messages %}
+      {% for message in messages %}
+      <div class="alert {{ message.tags }} alert-dismissible fade show" role="alert">
+      <strong>{{ message }}</strong>
+      <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+          <span aria-hidden="true">&times;</span>
+      </button>
+      </div>
+      {% endfor %}
+  {% endif %}
+
+  <div class="row">
+    <div class="col-lg-6">
+      <div class="card ep-card-primary">
+        <div class="card-header ep-header-primary">
+          <h5 class="card-title mb-0">Votre Code École</h5>
+        </div>
+        <div class="card-body">
+          {% if access_code %}
+            <div class="ep-code-display text-center">
+              <label class="ep-label-small text-muted">Code d'accès actuel (4 chiffres)</label>
+              <div class="ep-code-number">{{ school_code_display|default:"0000" }}</div>
+              <p class="ep-text-small ep-mt-10">Code valide jusqu'au {{ access_code.expires_at|date:"d/m/Y" }}</p>
+            </div>
+
+            <hr class="ep-divider">
+
+            <form action="{% url 'school_modules:regenerate_school_access_code' %}" method="POST" class="mt-3">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-warning w-100 ep-btn-warning">
+                <i class="fas fa-sync-alt mr-1"></i> Régénérer un nouveau code
+              </button>
+              <p class="text-muted text-center ep-mt-10 ep-text-small">
+                Attention : tout changement de code nécessite une nouvelle authentification pour tous les utilisateurs.
+              </p>
+            </form>
+          {% else %}
+            <div class="alert alert-warning">
+              Aucun code d'accès trouvé pour cet établissement.
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card ep-card-info">
+        <div class="card-header ep-header-info">
+          <h5 class="card-title mb-0">Gestion des Invitations</h5>
+        </div>
+        <div class="card-body">
+          <a href="{% url 'school_modules:manage_school_invitations' %}" class="btn btn-primary btn-block ep-btn-primary mb-3">
+            <i class="fas fa-user-plus mr-1"></i> Gérer les Invitations
+          </a>
+          <p class="ep-text-small text-muted">
+            Créer, gérer et révoquer les invitations pour nouveaux utilisateurs.
+          </p>
+        </div>
+      </div>
+
+      <div class="card ep-card-warning mt-4">
+        <div class="card-header ep-header-warning">
+          <h5 class="card-title mb-0">Informations Importantes</h5>
+        </div>
+        <div class="card-body">
+          <ul class="ep-list-unstyled">
+            <li class="ep-flex mb-2">
+              <i class="fas fa-circle text-warning ep-mr-10"></i>
+              <span>Le code d'accès doit être communiqué en toute sécurité</span>
+            </li>
+            <li class="ep-flex mb-2">
+              <i class="fas fa-circle text-warning ep-mr-10"></i>
+              <span>Chaque nouveau code invalide les anciens codes</span>
+            </li>
+            <li class="ep-flex mb-2">
+              <i class="fas fa-circle text-warning ep-mr-10"></i>
+              <span>Conservez le code dans un endroit sûr pendant 6 mois</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.ep-code-display {
+  padding: 20px;
+}
+.ep-code-number {
+  font-size: 3rem;
+  font-weight: 700;
+  font-family: 'Nunito', sans-serif;
+  letter-spacing: 0.3em;
+  color: #061B44;
+  background: linear-gradient(135deg, #1D63ED 0%, #061B44 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  padding: 15px;
+  border-radius: 10px;
+  border: 2px dashed #D97706;
+  margin: 15px 0;
+}
+.ep-label-small {
+  font-size: 0.85rem;
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // Confirmation pour régénération
+  const form = document.querySelector('form[action*="regenerate_school_access_code"]');
+  if (form) {
+    form.addEventListener('submit', function(e) {
+      if (!confirm('Êtes-vous sûr de vouloir régénérer un nouveau code ? Cette action invalidera tous les anciens codes d\'accès.')) {
+        e.preventDefault();
+      }
+    });
+  }
+});
+</script>
+{% endblock %}

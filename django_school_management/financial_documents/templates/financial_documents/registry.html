@@ -1,0 +1,91 @@
+{% extends 'dashboard.html' %}
+{% block title %}Registre & Archives Documents Financiers | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="container-fluid px-0">
+  {% include 'financial_documents/_nav.html' with active_tab='registry' %}
+
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-3">
+      <form method="get" class="form-inline flex-wrap">
+        <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm mr-2" style="min-width: 240px;" placeholder="N° document ou bénéficiaire...">
+        <select name="type" class="form-control form-control-sm mr-2">
+          <option value="">Tous les types</option>
+          <option value="receipt" {% if doc_type == 'receipt' %}selected{% endif %}>Reçus de paiement</option>
+          <option value="payslip" {% if doc_type == 'payslip' %}selected{% endif %}>Bulletins de paie</option>
+        </select>
+        <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter mr-1"></i>Filtrer</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white border-bottom font-weight-bold" style="color: #163A50;">
+      <i class="fas fa-archive mr-2 text-primary"></i>Versions émises &amp; Suivi Original / Duplicata ({{ documents|length }})
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover table-sm mb-0 align-middle">
+        <thead class="thead-light">
+          <tr>
+            <th>N° Document</th>
+            <th>Type</th>
+            <th>Bénéficiaire / Élève</th>
+            <th class="text-right">Montant</th>
+            <th>Émis le</th>
+            <th>Exemplaire</th>
+            <th>Impr. / Téléch.</th>
+            <th>QR Vérif.</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for doc in documents %}
+            <tr>
+              <td class="font-weight-bold">{{ doc.document_number }}</td>
+              <td>
+                {% if doc.doc_type == 'payslip' %}
+                  <span class="badge badge-info">Bulletin paie</span>
+                {% else %}
+                  <span class="badge badge-success">Reçu</span>
+                {% endif %}
+              </td>
+              <td>{{ doc.recipient_name }}</td>
+              <td class="text-right font-weight-bold">{{ doc.amount_total }} F</td>
+              <td class="small">{{ doc.issued_at|date:"d/m/Y H:i" }}</td>
+              <td>
+                {% if doc.status == 'cancelled' %}
+                  <span class="badge badge-danger">ANNULÉ</span>
+                {% elif doc.is_original_printed %}
+                  <span class="badge badge-warning">DUPLICATA</span>
+                {% else %}
+                  <span class="badge badge-primary">ORIGINAL</span>
+                {% endif %}
+              </td>
+              <td class="small">{{ doc.print_count }} / {{ doc.download_count }}</td>
+              <td>
+                <a href="{% url 'financial_documents:verify_document' doc.verification_token %}" target="_blank" class="btn btn-xs btn-outline-secondary py-0 px-2" title="Vérifier authenticité">
+                  <i class="fas fa-qrcode"></i>
+                </a>
+              </td>
+              <td>
+                <a href="{% url 'financial_documents:issued_document_pdf' doc.pk %}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2" title="Imprimer / Réimprimer">PDF</a>
+                <a href="{% url 'financial_documents:issued_document_pdf' doc.pk %}?download=1" class="btn btn-xs btn-outline-dark py-0 px-2" title="Télécharger">
+                  <i class="fas fa-download"></i>
+                </a>
+                {% if doc.status == 'issued' %}
+                  <form method="post" action="{% url 'financial_documents:cancel_document' doc.pk %}" class="d-inline" onsubmit="return confirm('Confirmer l\'annulation officielle du document {{ doc.document_number }} ?');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2" title="Annuler le document">&times;</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="9" class="text-center text-muted py-4">Aucun document archivé.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -5,12 +5,12 @@
 <div class="container">
   <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
-      <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-      <li class="breadcrumb-item active" aria-current="page">Modify &amp; Approve</li>
+      <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Modify &amp; Approuver</li>
     </ol>
   </nav>
 
-  <h4>Modify &amp; Approve</h4>
+  <h4>Modify &amp; Approuver</h4>
 
   {% if messages %}
       {% for message in messages %}
@@ -28,7 +28,7 @@
       <form action="" method="POST" class="d-block">
         {% csrf_token %}
         {{ form|crispy }}
-        <button type="submit" class="btn btn-primary">Approve</button>
+        <button type="submit" class="btn btn-primary">Approuver</button>
       </form>
     </div>
   </div>

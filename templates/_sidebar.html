@@ -5,23 +5,37 @@
   <div class="sidebar-inner">
     <div class="sidebar-logo">
       <div class="peers ai-c fxw-nw">
-        <div class="peer peer-greed"><a class="sidebar-link td-n" href="{% url account_urls.dashboard %}">
+        <div class="peer peer-greed">
+          <a class="sidebar-link td-n" href="{% url account_urls.dashboard %}">
             <div class="peers ai-c fxw-nw">
               <div class="peer">
-                <div class="logo pl-2">
-                  <img src="{{ request_institute.logo.url }}" 
-                    alt="{{ request_institute.name }}"
-                    width="40"
-                    style="border-radius: 8px;">
+                <div class="logo epa-brand-logo">
+                  {% if request_institute and request_institute.logo %}
+                    <img src="{{ request_institute.logo.url }}"
+                      alt="{{ request_institute.name }}"
+                      width="36"
+                      height="36"
+                      style="border-radius: 10px; background: #fff; padding: 3px; object-fit: contain;">
+                  {% else %}
+                    <div style="width: 36px; height: 36px; border-radius: 10px; background: #1D63ED; color: #FDE68A; display: flex; align-items: center; justify-content: center;">
+                      <i class="fas fa-graduation-cap"></i>
+                    </div>
+                  {% endif %}
                 </div>
               </div>
-              <div class="peer" style="margin-left: 12px;">
-                <span style="color: #fff; font-weight: 700; font-size: 0.95rem; letter-spacing: -0.01em;">
-                  {{ request_institute.name }}
+              <div class="peer epa-brand-text" style="margin-left: 11px; min-width: 0;">
+                <span style="color: #fff; font-weight: 800; font-size: 0.9rem; letter-spacing: -0.01em; display: block; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                  {{ request_institute.name|default:"ÉCOLE PRO AFRICA" }}
                 </span>
+                {% if request_institute.school_code %}
+                  <span style="color: #FBBF24; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;">
+                    CODE : {{ request_institute.school_code }}
+                  </span>
+                {% endif %}
               </div>
             </div>
-          </a></div>
+          </a>
+        </div>
         <div class="peer">
           <div class="mobile-toggle sidebar-toggle">
             <a href="" class="td-n"><i class="ti-arrow-circle-left"></i></a>
@@ -32,273 +46,286 @@
 
     <ul class="sidebar-menu scrollable pos-r">
 
-      <!-- MAIN NAV LABEL -->
-      <li class="nav-label">Main</li>
+      <!-- Statut utilisateur En ligne (masqué proprement en rail 70px) -->
+      <li class="epa-sidebar-user-box" style="padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 6px;">
+        <div style="color:#fff; font-weight:700; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">
+          Agent : <span style="color:#FBBF24;">{{ user.username|title }}</span>
+        </div>
+        <div style="font-size:11px; color:#CBD5E1; margin-top:2px; display:flex; align-items:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">
+          <span class="epa-online-dot"></span> Connecté &bull; En ligne
+        </div>
+      </li>
+
+      <!-- ============================================================ -->
+      <!-- 1. PRINCIPAL                                                 -->
+      <!-- ============================================================ -->
+      <li class="nav-label"><i class="fas fa-compass mr-1"></i> Principal</li>
 
       <li class="nav-item mT-5">
         <a class="sidebar-link" href="{% url account_urls.dashboard %}">
-          <span class="icon-holder">
-            <i class="fas fa-home"></i>
-          </span>
-          <span class="title">Dashboard</span>
+          <span class="icon-holder"><i class="fas fa-home"></i></span>
+          <span class="title">Tableau de bord</span>
         </a>
       </li>
 
       <li class="nav-item">
-        <a class="sidebar-link" href="{% url 'pages:landing' %}" target="_blank">
-          <span class="icon-holder">
-            <i class="fas fa-external-link-alt"></i>
-          </span>
-          <span class="title">Visit Site</span>
+        <a class="sidebar-link" href="{% url 'school_modules:teacher_dashboard_ecolemedia' %}">
+          <span class="icon-holder"><i class="fas fa-chalkboard-teacher"></i></span>
+          <span class="title">Espace Enseignant</span>
         </a>
       </li>
 
-      {% if user|has_role:'academic_officer, admin' %}
-      <!-- ACADEMICS LABEL -->
-      <li class="nav-label">Academics</li>
-
-      <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
-          <span class="icon-holder">
-            <i class="fas fa-chart-bar"></i>
-          </span>
-          <span class="title">Counsel & Admissions</span>
-          <span class="arrow"><i class="ti-angle-right"></i></span>
+      <li class="nav-item">
+        <a class="sidebar-link" href="{% url 'school_modules:recherche_globale' %}">
+          <span class="icon-holder"><i class="fas fa-search"></i></span>
+          <span class="title">Recherche (Élèves &amp; Pers.)</span>
         </a>
-        <ul class="dropdown-menu">
-          <li>
-            <a class="sidebar-link" href="{% url 'students:students_dashboard_index' %}">
-              Applicants
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url 'students:all_applicants' %}">
-              All Applicants
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url 'students:unpaid_registrants' %}">
-              Unpaid Applicants
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url 'students:paid_registrants' %}">
-              Paid (pending admission)
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url 'students:admitted_student_list' %}">
-              Admitted / Cleared
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url 'students:admission_confirmation' %}">
-              Create student profiles
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url 'students:rejected_registrants' %}">
-              Rejected
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url 'students:add_student' %}">
-              New application (offline)
-            </a>
-          </li>
-        </ul>
       </li>
-      {% endif %}
 
+      <!-- ============================================================ -->
+      <!-- 2. SCOLARITÉ & PÉDAGOGIE                                     -->
+      <!-- ============================================================ -->
+      <li class="nav-label"><i class="fas fa-graduation-cap mr-1"></i> Scolarité &amp; Pédagogie</li>
+
+      <!-- Élèves & Inscriptions -->
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="javascript:void(0);">
           <span class="icon-holder"><i class="fas fa-user-graduate"></i></span>
-          <span class="title">Students</span>
+          <span class="title">Élèves &amp; Inscriptions</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
-          {% for menu_item in student_menu_items %}
-            <li>
-              <a class="sidebar-link" href="{{ menu_item.url }}">
-                {{ menu_item.title }}
-              </a>
-            </li>
-          {% endfor %}
+          <li><a class="sidebar-link" href="{% url 'school_modules:inscription_complete' %}"><i class="fas fa-user-plus fa-fw mr-2"></i>Nouvelle inscription</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_ancien' %}"><i class="fas fa-user-check fa-fw mr-2"></i>Réinscription ancien élève</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_collective' %}"><i class="fas fa-users-cog fa-fw mr-2"></i>Réinscription collective</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_admin' %}"><i class="fas fa-sliders-h fa-fw mr-2"></i>Règles de passage &amp; MGA</a></li>
+          <li><a class="sidebar-link" href="{% url 'students:admitted_student_list' %}"><i class="fas fa-users fa-fw mr-2"></i>Liste des élèves inscrits</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:inscription_hub' %}"><i class="fas fa-id-card fa-fw mr-2"></i>Affectés, Matricules &amp; Suivi</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:modif_inscription' %}"><i class="fas fa-user-edit fa-fw mr-2"></i>Modifications inscription</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:edition_rapide_lv2_matricules' %}"><i class="fas fa-language fa-fw mr-2"></i>Matricules, Indices &amp; LV2</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:actualisation_eleves' %}"><i class="fas fa-sync-alt fa-fw mr-2"></i>Actualisation élèves (DESPS)</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:controle_desps' %}"><i class="fas fa-balance-scale fa-fw mr-2"></i>Contrôle Liste &amp; Moy. DESPS</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:repartition_auto' %}"><i class="fas fa-sitemap fa-fw mr-2"></i>Répartition auto (1..20 / A..M)</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:transferts_eleves' %}"><i class="fas fa-exchange-alt fa-fw mr-2"></i>Transferts inter-écoles</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:class_capacity' %}"><i class="fas fa-users-cog fa-fw mr-2"></i>Effectifs &amp; Plafonds</a></li>
         </ul>
       </li>
 
+      <!-- Enseignants & Personnel -->
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="javascript:void(0);">
-          <span class="icon-holder"><i class="fas fa-chalkboard-teacher"></i></span>
-          <span class="title">Teachers</span>
+          <span class="icon-holder"><i class="fas fa-user-tie"></i></span>
+          <span class="title">Enseignants &amp; Personnel</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
+          <li><a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}"><i class="fas fa-tasks fa-fw mr-2"></i>Attributions matières/classes</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}#section-pp"><i class="fas fa-user-tie fa-fw mr-2"></i>Professeurs Principaux (PP)</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:create_teacher_account' %}"><i class="fas fa-user-plus fa-fw mr-2"></i>Créer un compte prof</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:espace_personnel' %}"><i class="fas fa-id-badge fa-fw mr-2"></i>Espace du personnel</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:recherche_globale' %}?target=personnels&amp;searched=1"><i class="fas fa-search fa-fw mr-2"></i>Recherche personnels</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:staff_attendance' %}"><i class="fas fa-clock fa-fw mr-2"></i>Arrivées &amp; Sorties</a></li>
           {% for menu_item in teacher_menu_items %}
-            <li>
-              <a class="sidebar-link" href="{{ menu_item.url }}">
-                {{ menu_item.title }}
-              </a>
-            </li>
+            <li><a class="sidebar-link" href="{{ menu_item.url }}"><i class="fas fa-angle-right fa-fw mr-2"></i>{{ menu_item.title }}</a></li>
           {% endfor %}
         </ul>
       </li>
 
-    {% if user|has_role:'academic_officer, admin' %}
+      <!-- Pédagogie & Cours -->
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="javascript:void(0);">
-          <span class="icon-holder">
-            <i class="fas fa-cogs"></i>
-          </span>
-          <span class="title">Academic setup</span>
+          <span class="icon-holder"><i class="fas fa-book-open"></i></span>
+          <span class="title">Pédagogie &amp; Cours</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
-          <li>
-            <a class="sidebar-link" href="{% url academic_urls.setup_hub %}">
-              Setup overview
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url academic_urls.academic_sessions %}">
-              Academic Sessions
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url academic_urls.departments %}">
-              {{ department_label_plural }}
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url academic_urls.all_semester %}">
-              {{ semester_label_plural }}
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url academic_urls.batch_list %}">
-              Batches
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url academic_urls.subject_list %}">
-              Subjects
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url 'result:subject_groups' %}">
-              Subject groups
-            </a>
-          </li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:cahier_de_texte' %}"><i class="fas fa-book fa-fw mr-2"></i>Cahier de texte numérique</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:devoirs_notifications' %}"><i class="fas fa-clipboard-list fa-fw mr-2"></i>Devoirs &amp; Notifications</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-week fa-fw mr-2"></i>Emploi du temps</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:subject_coefficients' %}"><i class="fas fa-balance-scale fa-fw mr-2"></i>Coefficients &amp; Horaires MENA</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:grade_deadlines' %}"><i class="fas fa-calendar-alt fa-fw mr-2"></i>Découpage des trimestres</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:teacher_deadlines' %}"><i class="fas fa-hourglass-half fa-fw mr-2"></i>Dates d'expiration profs</a></li>
         </ul>
       </li>
-    {% endif %}
 
-      <!-- MANAGEMENT LABEL -->
-      {% if user|has_role:'admin, editor' or user|has_role:'accounts, admin' %}
-      <li class="nav-label">Management</li>
-      {% endif %}
-
-      {% if user|has_role:'admin, editor' %}
+      <!-- Notes & Évaluations -->
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="javascript:void(0);">
-          <span class="icon-holder">
-            <i class="fas fa-pen-fancy"></i>
-          </span>
-          <span class="title">Publishing</span>
+          <span class="icon-holder"><i class="fas fa-pen-alt"></i></span>
+          <span class="title">Notes &amp; Évaluations</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
-          <li>
-            <a class="sidebar-link" href="{% url 'articles:publish_article_from_dashboard' %}">
-              Publish Article
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" 
-              href="{% url 'articles:dashboard_manage' %}">
-              Manage Articles
-            </a>
-          </li>
-          <li>
-            <a href="{% url 'articles:subscribers' %}"
-              class="sidebar-link">
-              Manage Subscribers
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" href="{% url 'notices_dashboard:publish_notice_documents' %}">
-              Publish Notice
-            </a>
-          </li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=single"><i class="fas fa-edit fa-fw mr-2"></i>Saisie notes (/10, /20, /40)</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=bulk"><i class="fas fa-table fa-fw mr-2"></i>Notes classe par classe</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=ungraded"><i class="fas fa-user-slash fa-fw mr-2"></i>Non classés par matière</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=annual"><i class="fas fa-calendar-check fa-fw mr-2"></i>Vue annuelle T1/T2/T3</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=lock"><i class="fas fa-lock fa-fw mr-2"></i>Verrouiller les notes</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=import"><i class="fas fa-file-import fa-fw mr-2"></i>Import Excel / CSV</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=results"><i class="fas fa-list-ol fa-fw mr-2"></i>Voir &amp; Supprimer</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=deleted"><i class="fas fa-trash-restore fa-fw mr-2"></i>Moyennes supprimées</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:conduite_absences' %}"><i class="fas fa-user-clock fa-fw mr-2"></i>Conduite &amp; Absences</a></li>
         </ul>
       </li>
-      {% endif %}
 
-      {% if user|has_role:'accounts, admin' %}
+      <!-- Bulletins & Impressions -->
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="javascript:void(0);">
-          <span class="icon-holder">
-            <i class="fas fa-wallet"></i>
-          </span>
-          <span class="title">Payments</span>
+          <span class="icon-holder"><i class="fas fa-print"></i></span>
+          <span class="title">Bulletins &amp; Impressions</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
-          <li>
-            <a class="sidebar-link" 
-              href="{% url 'payments:dashboard_ssl_payments_list' %}">
-              Manage Payments
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" 
-              href="{% url 'payments:dashboard_ssl_payments_list' %}">
-              Student Payments
-            </a>
-          </li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:impressions_hub' %}"><i class="fas fa-file-alt fa-fw mr-2"></i>Centre Bulletins &amp; États</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'liste_classe' %}" target="_blank"><i class="fas fa-list-ul fa-fw mr-2"></i>Liste de classe</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'resultats_trimestriels' %}" target="_blank"><i class="fas fa-chart-line fa-fw mr-2"></i>Résultats trimestriels</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'tableau_honneur' %}" target="_blank"><i class="fas fa-award fa-fw mr-2"></i>Tableau d'honneur</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'badges_eleves' %}" target="_blank"><i class="fas fa-id-badge fa-fw mr-2"></i>Badges des élèves</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'badges_controle' %}" target="_blank"><i class="fas fa-qrcode fa-fw mr-2"></i>Badges contrôle / Entrée</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'badges_personnel' %}" target="_blank"><i class="fas fa-user-shield fa-fw mr-2"></i>Badges du personnel</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'fiche_inscription' %}" target="_blank"><i class="fas fa-file-signature fa-fw mr-2"></i>Fiche droit d'inscription</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'attestation_frequentation' %}" target="_blank"><i class="fas fa-certificate fa-fw mr-2"></i>Attestation fréquentation</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'certificat_scolarite' %}" target="_blank"><i class="fas fa-scroll fa-fw mr-2"></i>Certificat de scolarité</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:fiches_examens' %}"><i class="fas fa-tags fa-fw mr-2"></i>Fiches Examens (BEPC/BAC)</a></li>
         </ul>
       </li>
-      {% endif %}
 
-      {% if user|has_role:'admin' %}
-      <li class="nav-label">Administration</li>
+      <!-- ============================================================ -->
+      <!-- 3. FINANCES & PILOTAGE                                       -->
+      <!-- ============================================================ -->
+      <li class="nav-label"><i class="fas fa-chart-bar mr-1"></i> Finances &amp; Pilotage</li>
 
+      <!-- Comptabilité & Caisse -->
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="javascript:void(0);">
-          <span class="icon-holder"><i class="fas fa-shield-alt"></i></span>
-          <span class="title">Administrative</span>
+          <span class="icon-holder"><i class="fas fa-coins"></i></span>
+          <span class="title">Comptabilité &amp; Caisse</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
-          {% if perms.auth.add_user %}
-            <li>
-              <a class="sidebar-link" 
-                href="{% url account_urls.add_user %}">
-                Add People
-              </a>
-            </li>
-            <li>
-            <a class="sidebar-link" 
-                href="{% url account_urls.user_requests %}">
-                User Requests
-              </a>
-            </li>
-          {% endif %}
-          <li>
-            <a class="sidebar-link" 
-              href="{% url account_urls.all_accounts %}">
-              Users
-            </a>
-          </li>
-          <li>
-            <a class="sidebar-link" 
-              href="{% url account_urls.groups %}">
-              Groups
-            </a>
-          </li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-paiements"><i class="fas fa-money-bill-wave fa-fw mr-2"></i>Paiements &amp; Reçus</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-reductions"><i class="fas fa-percentage fa-fw mr-2"></i>Réductions &amp; Bénéficiaires</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-depenses"><i class="fas fa-file-invoice-dollar fa-fw mr-2"></i>Dépenses &amp; Salaires</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-supprimes"><i class="fas fa-history fa-fw mr-2"></i>Versements supprimés</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-recouvrement"><i class="fas fa-bell fa-fw mr-2"></i>Relances &amp; Abandons</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:fee_config' %}"><i class="fas fa-sliders-h fa-fw mr-2"></i>Paramétrage Scolarité</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:fiche_preparametrage' %}"><i class="fas fa-clipboard-check fa-fw mr-2"></i>Fiche Renseignements</a></li>
+        </ul>
+      </li>
+
+      <!-- Documents Financiers (Reçus & Bulletins de Paie) -->
+      <li class="nav-item dropdown">
+        <a class="dropdown-toggle" href="javascript:void(0);">
+          <span class="icon-holder"><i class="fas fa-file-invoice-dollar"></i></span>
+          <span class="title">Documents Financiers</span>
+          <span class="arrow"><i class="ti-angle-right"></i></span>
+        </a>
+        <ul class="dropdown-menu">
+          <li><a class="sidebar-link" href="{% url 'financial_documents:hub' %}"><i class="fas fa-th-large fa-fw mr-2"></i>Vue d'ensemble</a></li>
+          <li><a class="sidebar-link" href="{% url 'financial_documents:receipts_list' %}"><i class="fas fa-receipt fa-fw mr-2"></i>Reçus PDF (A5 / 2×A5 / Ticket)</a></li>
+          <li><a class="sidebar-link" href="{% url 'financial_documents:payroll_list' %}"><i class="fas fa-money-check-alt fa-fw mr-2"></i>Bulletins de paie</a></li>
+          <li><a class="sidebar-link" href="{% url 'financial_documents:customizer' %}"><i class="fas fa-palette fa-fw mr-2"></i>Modèles &amp; Identité visuelle</a></li>
+          <li><a class="sidebar-link" href="{% url 'financial_documents:registry' %}"><i class="fas fa-archive fa-fw mr-2"></i>Archives &amp; Duplicatas</a></li>
+          <li><a class="sidebar-link" href="{% url 'financial_documents:audit_log' %}"><i class="fas fa-shield-alt fa-fw mr-2"></i>Journal d'audit PDF</a></li>
+        </ul>
+      </li>
+
+      <!-- Statistiques & Exports -->
+      <li class="nav-item dropdown">
+        <a class="dropdown-toggle" href="javascript:void(0);">
+          <span class="icon-holder"><i class="fas fa-chart-pie"></i></span>
+          <span class="title">Statistiques &amp; Exports</span>
+          <span class="arrow"><i class="ti-angle-right"></i></span>
+        </a>
+        <ul class="dropdown-menu">
+          <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=niveau_statut"><i class="fas fa-layer-group fa-fw mr-2"></i>Par niveau &amp; statut</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=classe_statut"><i class="fas fa-chalkboard fa-fw mr-2"></i>Par classe &amp; statut</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=tranche_age"><i class="fas fa-birthday-cake fa-fw mr-2"></i>Selon l'âge</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=nationalite"><i class="fas fa-flag fa-fw mr-2"></i>Par nationalité</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=lv2"><i class="fas fa-language fa-fw mr-2"></i>Par LV2</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=redoublant"><i class="fas fa-redo fa-fw mr-2"></i>Redoublants &amp; non</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:exports_excel_hub' %}"><i class="fas fa-file-excel fa-fw mr-2"></i>Exports Excel (DESPS/CIO)</a></li>
+        </ul>
+      </li>
+
+      <!-- ============================================================ -->
+      <!-- 4. COMMUNICATION & ARCHIVES                                  -->
+      <!-- ============================================================ -->
+      <li class="nav-label"><i class="fas fa-bullhorn mr-1"></i> Communication &amp; Médias</li>
+
+      <li class="nav-item dropdown">
+        <a class="dropdown-toggle" href="javascript:void(0);">
+          <span class="icon-holder"><i class="fas fa-comments"></i></span>
+          <span class="title">Messages &amp; Photos</span>
+          <span class="arrow"><i class="ti-angle-right"></i></span>
+        </a>
+        <ul class="dropdown-menu">
+          <li><a class="sidebar-link" href="{% url 'school_modules:sms_hub' %}"><i class="fas fa-sms fa-fw mr-2"></i>Gestion des Messages</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:photos_hub' %}"><i class="fas fa-camera fa-fw mr-2"></i>Prise de Vue (Photos)</a></li>
+          <li><a class="sidebar-link" href="{% url 'notices:notices' %}"><i class="fas fa-newspaper fa-fw mr-2"></i>Annonces officielles</a></li>
+        </ul>
+      </li>
+
+      <li class="nav-item">
+        <a class="sidebar-link" href="{% url 'school_modules:archives_hub' %}">
+          <span class="icon-holder"><i class="fas fa-archive"></i></span>
+          <span class="title">Archives scolaires</span>
+        </a>
+      </li>
+
+      <!-- ============================================================ -->
+      <!-- 5. ADMINISTRATION ÉTABLISSEMENT                              -->
+      <!-- ============================================================ -->
+      <li class="nav-label"><i class="fas fa-cogs mr-1"></i> Administration</li>
+
+      <li class="nav-item dropdown">
+        <a class="dropdown-toggle" href="javascript:void(0);">
+          <span class="icon-holder"><i class="fas fa-sliders-h"></i></span>
+          <span class="title">Paramétrage &amp; Actions</span>
+          <span class="arrow"><i class="ti-angle-right"></i></span>
+        </a>
+        <ul class="dropdown-menu">
+          <li><a class="sidebar-link" href="{% url 'school_modules:parametrage_hub' %}"><i class="fas fa-wrench fa-fw mr-2"></i>Paramétrage général</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:institute_info' %}"><i class="fas fa-school fa-fw mr-2"></i>Infos &amp; Logo école</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:user_access' %}"><i class="fas fa-users-cog fa-fw mr-2"></i>Utilisateurs &amp; Droits</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:user_privileges' %}"><i class="fas fa-table fa-fw mr-2"></i>Privilèges des Utilisateurs</a></li>
+          <li><a class="sidebar-link" href="{% url 'account:create_staff_account' %}"><i class="fas fa-user-plus fa-fw mr-2"></i>Création de compte personnel</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:password_activation' %}"><i class="fas fa-key fa-fw mr-2"></i>Activation mots de passe</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:login_history' %}"><i class="fas fa-shield-alt fa-fw mr-2"></i>Historique connexions</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:remontee_desps' %}"><i class="fas fa-cloud-upload-alt fa-fw mr-2"></i>Remontée moyennes DESPS</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:diagnostic_images_pdf' %}"><i class="fas fa-file-pdf fa-fw mr-2"></i>Diagnostic images PDF</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:autres_actions_hub' %}"><i class="fas fa-th-large fa-fw mr-2"></i>Autres actions (17 outils)</a></li>
+        </ul>
+      </li>
+
+      <!-- ============================================================ -->
+      <!-- 6. GOUVERNANCE SUPER-ADMIN SAAS (Superusers uniquement)      -->
+      <!-- ============================================================ -->
+      {% if user.is_superuser %}
+      <li class="nav-label" style="color: #FBBF24;"><i class="fas fa-crown mr-1"></i> Super-Admin SaaS</li>
+
+      <li class="nav-item dropdown">
+        <a class="dropdown-toggle" href="javascript:void(0);">
+          <span class="icon-holder"><i class="fas fa-crown" style="color: #F59E0B !important;"></i></span>
+          <span class="title">Gouvernance SaaS</span>
+          <span class="arrow"><i class="ti-angle-right"></i></span>
+        </a>
+        <ul class="dropdown-menu">
+          <li><a class="sidebar-link" href="{% url 'platform_admin:console' %}"><i class="fas fa-tachometer-alt fa-fw mr-2"></i>Tableau de bord SaaS</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:super_admin_hub' %}"><i class="fas fa-key fa-fw mr-2"></i>Écoles &amp; Codes 4 chiffres</a></li>
+          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'tenants' %}"><i class="fas fa-sitemap fa-fw mr-2"></i>Groupes &amp; Campus</a></li>
+          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'rbac' %}"><i class="fas fa-user-shield fa-fw mr-2"></i>Opérateurs &amp; 240 Droits</a></li>
+          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'plans' %}"><i class="fas fa-layer-group fa-fw mr-2"></i>Plans &amp; Abonnements</a></li>
+          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'finance' %}"><i class="fas fa-file-invoice-dollar fa-fw mr-2"></i>Facturation SaaS</a></li>
+          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'support' %}"><i class="fas fa-headset fa-fw mr-2"></i>Assistance &amp; Grants (S)</a></li>
+          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'approvals' %}"><i class="fas fa-check-double fa-fw mr-2"></i>Approbations (X)</a></li>
+          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'audit' %}"><i class="fas fa-shield-alt fa-fw mr-2"></i>Audit &amp; Confidentialité</a></li>
+          <li><a class="sidebar-link" href="{% url 'platform_admin:console_section' 'system' %}"><i class="fas fa-server fa-fw mr-2"></i>Sauvegardes &amp; Connecteurs</a></li>
+          <li><a class="sidebar-link" href="/inside/" target="_blank"><i class="fas fa-cogs fa-fw mr-2"></i>Console Django Admin</a></li>
         </ul>
       </li>
       {% endif %}
+
     </ul>
   </div>
 </div>

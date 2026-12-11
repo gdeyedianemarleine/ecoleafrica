@@ -31,6 +31,7 @@ from django_school_management.students.forms import (
     StudentRegistrantUpdateForm,
     CounselingDataForm,
     StudentUpdateForm,
+    StudentSearchForm,
 )
 from django_school_management.students.filters import AlumniFilter
 from django_school_management.students.tasks import (
@@ -617,10 +618,143 @@ class StudentDetailsView(
         return redirect("students:student_sis", pk=self.object.pk)
 
 
+class StudentListView(
+    LoginRequiredNoPermissionMixin, UserPassesTestMixin, ListView
+):
+    """List view for registered students with advanced filtering."""
+    model = Student
+    context_object_name = "students"
+    template_name = "students/student_list.html"
+    paginate_by = 25
+
+    # Level choices for school/madrasah (1-10 classes)
+    LEVEL_CHOICES = [
+        ('1', '1'), ('2', '2'), ('3', '3'), ('4', '4'), ('5', '5'),
+        ('6', '6'), ('7', '7'), ('8', '8'), ('9', '9'), ('10', '10'),
+    ]
+
+    def test_func(self):
+        user = self.request.user
+        return user_is_admin_su_or_ac_officer(user)
+
+    def get_queryset(self):
+        institute = get_user_institute(self.request.user)
+        queryset = Student.objects.select_related(
+            "admission_student", "semester", "ac_session", "batch"
+        ).prefetch_related(
+            "admission_student__department_choice",
+            "admission_student__choosen_department"
+        )
+
+        if institute:
+            queryset = queryset.filter(
+                admission_student__department_choice__institute=institute
+            )
+
+        # Get the form and filter by GET parameters
+        form = StudentSearchForm(self.request.GET, institute=institute)
+        if form.is_valid():
+            # Filter by search query
+            q = form.cleaned_data.get('q')
+            if q:
+                queryset = queryset.filter(
+                    admission_student__name__icontains=q
+                )
+
+            # Filter by level (using applying_for_class for school/madrasah)
+            level = form.cleaned_data.get('level')
+            if level:
+                queryset = queryset.filter(
+                    admission_student__applying_for_class=level
+                )
+
+            # Filter by batch/class
+            batch = form.cleaned_data.get('batch')
+            if batch:
+                queryset = queryset.filter(batch=batch)
+
+            # Filter by academic session
+            academic_session = form.cleaned_data.get('academic_session')
+            if academic_session:
+                queryset = queryset.filter(ac_session=academic_session)
+
+            # Filter by gender
+            gender = form.cleaned_data.get('gender')
+            if gender:
+                queryset = queryset.filter(admission_student__gender=gender)
+
+            # Filter by assigned status - all students in this list are already assigned
+            # But we keep this for compatibility with the form
+            assigned_status = form.cleaned_data.get('assigned_status')
+            if assigned_status:
+                if assigned_status == 'Y':
+                    queryset = queryset.filter(
+                        admission_student__assigned_as_student=True
+                    )
+                elif assigned_status == 'N':
+                    queryset = queryset.filter(
+                        admission_student__assigned_as_student=False
+                    )
+
+            # Filter by alumni status
+            is_alumni = form.cleaned_data.get('is_alumni')
+            if is_alumni:
+                queryset = queryset.filter(is_alumni=True)
+
+            # Filter by dropped status
+            is_dropped = form.cleaned_data.get('is_dropped')
+            if is_dropped:
+                queryset = queryset.filter(is_dropped=True)
+
+        return queryset.order_by('admission_student__name')
+
+    def get_context_data(self, *args, **kwargs):
+        context = super().get_context_data(*args, **kwargs)
+        queryset = self.get_queryset()
+        institute = get_user_institute(self.request.user)
+
+        # Create form for context
+        form = StudentSearchForm(self.request.GET, institute=institute)
+        context['filter'] = form
+
+        # Stats for cards - based on all students in the institute
+        all_students = Student.objects.all()
+        if institute:
+            all_students = all_students.filter(
+                admission_student__department_choice__institute=institute
+            )
+
+        assigned_count = all_students.filter(
+            admission_student__assigned_as_student=True
+        ).count()
+        unassigned_count = all_students.filter(
+            admission_student__assigned_as_student=False
+        ).count()
+        alumni_count = all_students.filter(is_alumni=True).count()
+
+        context['stats'] = {
+            'total': all_students.count(),
+            'assigned': assigned_count,
+            'unassigned': unassigned_count,
+            'alumni': alumni_count,
+        }
+
+        # Pass choices for dynamic options to the template
+        context['level_choices'] = self.LEVEL_CHOICES
+
+        return context
+
+
 @user_passes_test(user_is_admin_su_or_ac_officer)
 def student_delete_view(request, pk):
-    student = Student.objects.get(pk=pk)
-    student.delete()
+    try:
+        student = Student.objects.get(pk=pk)
+        student.delete()
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'status': 'ok'})
+    except Student.DoesNotExist:
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'status': 'error', 'message': 'Student not found'}, status=404)
     return redirect("students:all_student")
 
 

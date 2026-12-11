@@ -3,11 +3,14 @@ from .base import env
 
 
 DEBUG = True
-SSL_ISSANDBOX = env('SSL_ISSANDBOX')
-STORE_ID = env('STORE_ID')
-STORE_PASS = env('STORE_PASS')
-ALLOWED_HOSTS = env('ALLOWED_HOSTS').split(',')
-CSRF_TRUSTED_ORIGINS = env('CSRF_TRUSTED_ORIGINS').split(',')
+SSL_ISSANDBOX = env.bool('SSL_ISSANDBOX', True)
+STORE_ID = env.str('STORE_ID', default='')
+STORE_PASS = env.str('STORE_PASS', default='')
+ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=['127.0.0.1', 'localhost'])
+CSRF_TRUSTED_ORIGINS = env.list(
+    'CSRF_TRUSTED_ORIGINS',
+    default=['http://127.0.0.1:8000', 'http://localhost:8000'],
+)
 
 THIRD_PARTY_APPS += [
     'debug_toolbar',

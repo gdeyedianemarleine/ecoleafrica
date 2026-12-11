@@ -5,8 +5,8 @@
 
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Import Subjects</li>
+        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Importer des matières</li>
     </ol>
 </nav>
 
@@ -14,14 +14,14 @@
     {% for message in messages %}
         <div class="alert alert-info alert-dismissible fade show" role="alert">
             {{ message }}
-            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+            <button type="button" class="close" data-dismiss="alert" aria-label="Fermer">
                 <span aria-hidden="true">&times;</span>
             </button>
         </div>
     {% endfor %}
 {% else %}
-<h4 class="mb-3">Import Subjects From CSV File</h4>
-<div class="alert alert-info">File order: {{ order }}</div>
+<h4 class="mb-3">Importer des matières depuis un fichier CSV</h4>
+<div class="alert alert-info">Ordre des colonnes : {{ order }}</div>
 <div class="row">
     <div class="col-md-6">
         <div class="card">
@@ -29,10 +29,10 @@
                 <form action="" method="post" enctype="multipart/form-data">
                     {% csrf_token %}
                     <div class="form-group">
-                        <label for="csv">Upload your CSV file</label>
+                        <label for="csv">Téléversez votre fichier CSV</label>
                         <input type="file" class="form-control-file" id="csv" name="file">
                     </div>
-                    <button type="submit" class="btn btn-primary">Import</button>
+                    <button type="submit" class="btn btn-primary">Importer</button>
                 </form>
             </div>
         </div>

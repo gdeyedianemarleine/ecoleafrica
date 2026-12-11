@@ -4,22 +4,22 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
     <li class="breadcrumb-item"><a href="{% url academic_urls.all_semester %}">{{ semester_label }}s</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Add multiple {{ semester_label }}s</li>
+    <li class="breadcrumb-item active" aria-current="page">Ajouter plusieurs {{ semester_label|lower }}s</li>
   </ol>
 </nav>
 
-<h4>Add multiple {{ semester_label }}s</h4>
-<p class="text-muted mb-3">Create several {{ semester_label|lower }}s at once. Enter a range (e.g. 1-6) or comma-separated numbers (e.g. 1,2,3,4).</p>
+<h4>Ajouter plusieurs {{ semester_label|lower }}s</h4>
+<p class="text-muted mb-3">Créez plusieurs {{ semester_label|lower }}s à la fois. Saisissez une plage (ex. 1-6) ou des nombres séparés par des virgules (ex. 1,2,3,4).</p>
 <hr>
 <div class="card">
   <div class="card-body">
     <form action="{% url academic_urls.create_semesters_bulk %}" method="post">
       {% csrf_token %}
       {{ form|crispy }}
-      <button type="submit" class="btn btn-primary">Create {{ semester_label }}s</button>
-      <a href="{% url academic_urls.all_semester %}" class="btn btn-outline-secondary">Cancel</a>
+      <button type="submit" class="btn btn-primary">Créer les {{ semester_label|lower }}s</button>
+      <a href="{% url academic_urls.all_semester %}" class="btn btn-outline-secondary">Annuler</a>
     </form>
   </div>
 </div>

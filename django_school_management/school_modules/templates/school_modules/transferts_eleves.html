@@ -1,0 +1,121 @@
+{% extends 'dashboard.html' %}
+{% block title %}Transferts d'élèves inter-établissements | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    {% for message in messages %}
+      <div class="rounded-xl px-4 py-3 text-sm font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="acl-hero">
+    <div class="acl-hero-left">
+      <span class="acl-hero-year-tag"><i class="fas fa-exchange-alt mr-1"></i> Multi-Établissements</span>
+      <h2 class="acl-hero-title">Transfert d'élèves entre établissements</h2>
+      <p class="acl-hero-sub">Envoyez, suivez et validez les demandes de transfert de dossier scolaire d'un établissement à un autre.</p>
+    </div>
+    <div class="acl-hero-right">
+      <div class="acl-hero-icon"><i class="fas fa-random"></i></div>
+      <div class="acl-hero-right-label">TRANSFERTS SCOLAIRES</div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+      <h3 class="font-bold text-slate-900 text-lg mb-4"><i class="fas fa-paper-plane text-blue-600 mr-2"></i>Demande de transfert</h3>
+      <form method="POST" class="ecole-form space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_transfer">
+        <div>
+          <label>Élève concerné *</label>
+          <select name="student_id" required>
+            <option value="">— Choisir un élève —</option>
+            {% for st in students %}
+              <option value="{{ st.pk }}">{{ st.admission_student.name }} ({{ st.registration_number|default:st.pk }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Établissement d'origine *</label>
+          <select name="from_institute" required>
+            {% for inst in institutes %}
+              <option value="{{ inst.pk }}" {% if request_institute and request_institute.pk == inst.pk %}selected{% endif %}>{{ inst.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Établissement de destination *</label>
+          <select name="to_institute" required>
+            <option value="">— Choisir la destination —</option>
+            {% for inst in institutes %}<option value="{{ inst.pk }}">{{ inst.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Motif du transfert</label>
+          <textarea name="reason" rows="2" placeholder="Déménagement familial, réorientation..."></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary w-full"><i class="fas fa-exchange-alt mr-1.5"></i> Envoyer la demande</button>
+      </form>
+    </div>
+
+    <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-4 border-b border-slate-100 font-bold text-slate-900">
+        <i class="fas fa-history text-blue-600 mr-2"></i>Demandes de transfert ({{ transfers|length }})
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead>
+            <tr>
+              <th>Élève</th>
+              <th>Origine &rarr; Destination</th>
+              <th>Statut</th>
+              <th class="text-right">Décision</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tr in transfers %}
+              <tr>
+                <td class="font-bold">{{ tr.student.admission_student.name }}</td>
+                <td class="text-xs">
+                  <div><strong>De :</strong> {{ tr.from_institute.name }}</div>
+                  <div><strong>Vers :</strong> {{ tr.to_institute.name }}</div>
+                </td>
+                <td>
+                  {% if tr.status == 'approved' %}
+                    <span class="badge badge-success">Accepté</span>
+                  {% elif tr.status == 'rejected' %}
+                    <span class="badge badge-danger">Refusé</span>
+                  {% else %}
+                    <span class="badge badge-warning">En attente</span>
+                  {% endif %}
+                </td>
+                <td class="text-right whitespace-nowrap">
+                  {% if tr.status == 'pending' %}
+                    <form method="POST" style="display:inline;">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="approve">
+                      <input type="hidden" name="transfer_id" value="{{ tr.pk }}">
+                      <button type="submit" class="btn btn-sm btn-success"><i class="fas fa-check"></i> Accepter</button>
+                    </form>
+                    <form method="POST" style="display:inline;">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="reject">
+                      <input type="hidden" name="transfer_id" value="{{ tr.pk }}">
+                      <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-times"></i> Refuser</button>
+                    </form>
+                  {% else %}
+                    <span class="text-xs text-slate-400">Traité</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-center text-slate-500 py-8">Aucune demande de transfert enregistrée.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

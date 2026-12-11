@@ -64,7 +64,7 @@
     line-height: 1.5;
   }
 
-  /* Status badge */
+  /* Statut badge */
   .verify-status {
     display: inline-flex;
     align-items: center;
@@ -253,7 +253,7 @@
         {% endfor %}
       {% endif %}
 
-      <!-- Status Badge -->
+      <!-- Statut Badge -->
       {% with status=approval_status %}
         <div class="verify-status
           {% if status == 'p' %}verify-status--pending
@@ -264,23 +264,23 @@
             {% elif status == 'd' %}fa-times-circle
             {% else %}fa-info-circle{% endif %}"></i>
           {% if status == 'p' %}
-            Approval Pending
+            Approbation en attente
           {% elif status == 'd' %}
-            Request Declined
+            Demande refusée
           {% else %}
-            Not Yet Verified
+            Non vérifié
           {% endif %}
         </div>
       {% endwith %}
 
-      <h4>Complete Your Profile</h4>
+      <h4>Compléter votre profil</h4>
       <p class="subtitle">
         {% if approval_status == 'd' %}
-          Your previous request was declined. Please update your details and submit again.
+          Votre précédente demande a été refusée. Veuillez mettre à jour vos informations et soumettre à nouveau.
         {% elif approval_status == 'p' %}
-          Your request is being reviewed. You can update your details if needed.
+          Votre demande est en cours d'examen. Vous pouvez mettre à jour vos informations si nécessaire.
         {% else %}
-          Submit a verification request to get access to the full platform.
+          Soumettez une demande de vérification pour accéder à l'ensemble de la plateforme.
         {% endif %}
       </p>
 
@@ -289,7 +289,7 @@
       <!-- Alert -->
       <div class="verify-alert">
         <i class="fas fa-info-circle"></i>
-        <span>An institute administrator will review your request. Once approved, you'll be able to edit your full profile and access all features.</span>
+        <span>Un administrateur de l'établissement examinera votre demande. Une fois approuvée, vous pourrez modifier votre profil complet et accéder à toutes les fonctionnalités.</span>
       </div>
 
       <!-- Verification Form -->
@@ -300,17 +300,17 @@
         <button type="submit" class="btn-verify"
           {% if approval_status == 'p' %}disabled title="Your request is already pending"{% endif %}>
           {% if approval_status == 'p' %}
-            Request Pending
+            Demande en attente
           {% elif approval_status == 'd' %}
-            Resubmit Request
+            Soumettre à nouveau
           {% else %}
-            Submit Request
+            Soumettre la demande
           {% endif %}
         </button>
       </form>
 
       <div class="verify-footer">
-        <a href="{% url 'index_view' %}">Back to home</a>
+        <a href="{% url 'index_view' %}">Retour à l'accueil</a>
       </div>
     </div>
   </div>

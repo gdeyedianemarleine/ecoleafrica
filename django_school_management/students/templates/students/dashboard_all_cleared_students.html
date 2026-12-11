@@ -9,20 +9,20 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
         <li class="breadcrumb-item">
-            <a href="{% url 'students:students_dashboard_index' %}">Applicants</a>
+            <a href="{% url 'students:students_dashboard_index' %}">Candidats</a>
         </li>
-        <li class="breadcrumb-item active" aria-current="page">Admitted Applicants</li>
+        <li class="breadcrumb-item active" aria-current="page">Candidats admis</li>
     </ol>
 </nav>
 
 <div class="container-fluid">
     <div class="row">
         <div class="col-12">
-            <h4 class="mb-1">Paid &amp; Cleared Applicants</h4>
+            <h4 class="mb-1">Candidats payés et validés</h4>
             <small class="mb-3 d-inline-block">
-                Applicants who are approved to be admitted and cleared their admission fees.
+                Candidats approuvés pour l'admission et ayant réglé leurs frais d'admission.
             </small>
         </div>
         <div id="admitted-students" class="col-md-12 mt-4">
@@ -32,10 +32,10 @@
                         <tr>
                             <th scope="col">ID</th>
                             <th scope="col">Image</th>
-                            <th scope="col">Name</th>
-                            <th scope="col">Address</th>
+                            <th scope="col">Nom</th>
+                            <th scope="col">Adresse</th>
                             <th scope="col">{{ department_label }}</th>
-                            <th scope="col">Admission Date</th>
+                            <th scope="col">Date d'admission</th>
                             <th scope="col">Actions</th>
                         </tr>
                     </thead>
@@ -52,13 +52,13 @@
                             <td>{{ applicant.admission_date }}</td>
                             <td>
                                 <a href="{% url 'students:update_online_registrant' pk=applicant.id %}" class="btn btn-sm btn-primary">
-                                    Update
+                                    Modifier
                                 </a>
                             </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">No admitted applicants found.</td>
+                            <td colspan="7" class="text-center text-muted py-4">Aucun candidat admis trouvé.</td>
                         </tr>
                         {% endfor %}
                     </tbody>

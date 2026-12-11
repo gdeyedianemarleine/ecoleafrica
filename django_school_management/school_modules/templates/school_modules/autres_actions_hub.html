@@ -1,0 +1,458 @@
+{% extends 'dashboard.html' %}
+{% block title %}Autres Actions | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  <!-- Bannière Autres Actions (ÉCOLE PRO AFRICA) -->
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2.5">
+          <i class="fas fa-compass"></i> Accès Transversaux
+        </span>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+          <i class="fas fa-th-large text-amber-300 mr-2"></i>Autres Actions &amp; Modules Complémentaires
+        </h2>
+        <p class="text-blue-100/90 text-sm max-w-2xl mb-0">
+          Accès direct aux modules transversaux classés par domaine : administration, pédagogie, scolarité et archives.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2.5 shrink-0">
+        <div class="px-4 py-2.5 rounded-2xl bg-white/10 border border-white/20 text-white">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-blue-100">Catégories</div>
+          <div class="font-display font-extrabold text-xl leading-tight mt-0.5">4</div>
+        </div>
+        <div class="px-4 py-2.5 rounded-2xl bg-white/10 border border-white/20 text-white">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-blue-100">Modules</div>
+          <div class="font-display font-extrabold text-xl leading-tight mt-0.5">13</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Barre de filtre rapide par domaine -->
+  <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft p-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-2" id="autresActionsFilterBar">
+      <button type="button" data-domain="all" class="aa-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold transition border cursor-pointer" style="background:#1D63ED;color:#FFFFFF;border-color:#1D63ED;">
+        <i class="fas fa-border-all mr-1.5"></i>Tous (13)
+      </button>
+      <button type="button" data-domain="admin" class="aa-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold transition border border-slate-200 bg-slate-50 text-ecole-navy hover:bg-blue-50 cursor-pointer">
+        <i class="fas fa-user-shield mr-1.5 text-blue-600"></i>Administration &amp; Droits
+      </button>
+      <button type="button" data-domain="pedagogie" class="aa-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold transition border border-slate-200 bg-slate-50 text-ecole-navy hover:bg-emerald-50 cursor-pointer">
+        <i class="fas fa-graduation-cap mr-1.5 text-emerald-600"></i>Pédagogie &amp; Notes
+      </button>
+      <button type="button" data-domain="scolarite" class="aa-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold transition border border-slate-200 bg-slate-50 text-ecole-navy hover:bg-amber-50 cursor-pointer">
+        <i class="fas fa-coins mr-1.5 text-amber-600"></i>Scolarité &amp; Caisse
+      </button>
+      <button type="button" data-domain="archives" class="aa-filter-btn px-3.5 py-2 rounded-xl text-xs font-bold transition border border-slate-200 bg-slate-50 text-ecole-navy hover:bg-purple-50 cursor-pointer">
+        <i class="fas fa-archive mr-1.5 text-purple-600"></i>Exports &amp; Archives
+      </button>
+    </div>
+    <span class="text-xs font-semibold text-slate-400 hidden sm:inline">Cliquez sur une carte pour ouvrir le module</span>
+  </div>
+
+  <!-- Catégorie 1 : Administration & Droits -->
+  <section class="aa-domain-section space-y-3.5" data-domain="admin">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+      <h3 class="font-display font-extrabold text-ecole-navy text-lg flex items-center gap-2.5 m-0">
+        <span class="w-9 h-9 rounded-xl inline-flex items-center justify-center text-sm" style="background:#EFF6FF;color:#1D63ED;">
+          <i class="fas fa-user-shield"></i>
+        </span>
+        Administration &amp; Droits
+      </h3>
+      <span class="px-2.5 py-1 rounded-full text-xs font-bold" style="background:#EFF6FF;color:#1D63ED;">3 modules</span>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+      <a href="{% url 'school_modules:user_access' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-blue-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#EFF6FF;color:#1D63ED;">
+              <i class="fas fa-user-shield"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-blue-50 text-slate-400 group-hover:text-blue-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-blue-700 transition-colors">
+            Gestion des droits d'accès utilisateurs
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Attribuer les rôles, permissions et accès des comptes de l'établissement.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Comptes &amp; Rôles</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#EFF6FF;color:#1D63ED;">Sécurité</span>
+        </div>
+      </a>
+
+      <a href="{% url 'school_modules:parametrage_hub' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-emerald-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#ECFDF5;color:#059669;">
+              <i class="fas fa-school"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-emerald-50 text-slate-400 group-hover:text-emerald-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-emerald-700 transition-colors">
+            Changer le logo &amp; Choix saisie notes/moyennes
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Identité visuelle de l'école et mode de saisie pédagogique.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Logo &amp; Paramètres</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#ECFDF5;color:#059669;">Identité</span>
+        </div>
+      </a>
+
+      <a href="{% url 'school_modules:staff_attendance' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-amber-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#FFFBEB;color:#D97706;">
+              <i class="fas fa-user-clock"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-amber-50 text-slate-400 group-hover:text-amber-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-amber-700 transition-colors">
+            Gestion arrivées &amp; sorties des personnels
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Enregistrer et suivre le pointage quotidien du personnel.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Présence RH</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#FFFBEB;color:#D97706;">Pointage</span>
+        </div>
+      </a>
+    </div>
+  </section>
+
+  <!-- Catégorie 2 : Pédagogie & Notes -->
+  <section class="aa-domain-section space-y-3.5" data-domain="pedagogie">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+      <h3 class="font-display font-extrabold text-ecole-navy text-lg flex items-center gap-2.5 m-0">
+        <span class="w-9 h-9 rounded-xl inline-flex items-center justify-center text-sm" style="background:#ECFDF5;color:#059669;">
+          <i class="fas fa-graduation-cap"></i>
+        </span>
+        Pédagogie &amp; Notes
+      </h3>
+      <span class="px-2.5 py-1 rounded-full text-xs font-bold" style="background:#ECFDF5;color:#059669;">4 modules</span>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+      <a href="{% url 'school_modules:grade_deadlines' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-sky-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#F0F9FF;color:#0284C7;">
+              <i class="fas fa-calendar-times"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-sky-50 text-slate-400 group-hover:text-sky-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-sky-700 transition-colors">
+            Dates d'expiration &amp; Découpage trimestres
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Fixer les dates limites de saisie des notes par période.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Échéances</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#F0F9FF;color:#0284C7;">Calendrier</span>
+        </div>
+      </a>
+
+      <a href="{% url 'school_modules:subject_coefficients' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-emerald-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#ECFDF5;color:#059669;">
+              <i class="fas fa-balance-scale"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-emerald-50 text-slate-400 group-hover:text-emerald-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-emerald-700 transition-colors">
+            Vérification des coefficients matières
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Contrôler et ajuster les coefficients appliqués aux moyennes.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Pondération</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#ECFDF5;color:#059669;">Coefficients</span>
+        </div>
+      </a>
+
+      <a href="{% url 'school_modules:profs_hub' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-indigo-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#EEF2FF;color:#4F46E5;">
+              <i class="fas fa-chalkboard-teacher"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-indigo-50 text-slate-400 group-hover:text-indigo-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-indigo-700 transition-colors">
+            Attribution groupée matières &amp; classes aux profs
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Affecter rapidement les enseignants aux disciplines et classes.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Corps professoral</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#EEF2FF;color:#4F46E5;">Profs</span>
+        </div>
+      </a>
+
+      <a href="{% url 'school_modules:statistiques_hub' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-rose-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#FFF1F2;color:#E11D48;">
+              <i class="fas fa-user-times"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-rose-50 text-slate-400 group-hover:text-rose-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-rose-700 transition-colors">
+            Point des absences des élèves
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Suivi et bilan statistique des absences par classe.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Assiduité &amp; LV2</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#FFF1F2;color:#E11D48;">Statistiques</span>
+        </div>
+      </a>
+    </div>
+  </section>
+
+  <!-- Catégorie 3 : Scolarité & Caisse -->
+  <section class="aa-domain-section space-y-3.5" data-domain="scolarite">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+      <h3 class="font-display font-extrabold text-ecole-navy text-lg flex items-center gap-2.5 m-0">
+        <span class="w-9 h-9 rounded-xl inline-flex items-center justify-center text-sm" style="background:#FFFBEB;color:#D97706;">
+          <i class="fas fa-coins"></i>
+        </span>
+        Scolarité &amp; Caisse
+      </h3>
+      <span class="px-2.5 py-1 rounded-full text-xs font-bold" style="background:#FFFBEB;color:#D97706;">3 modules</span>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+      <a href="{% url 'school_modules:fee_config' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-amber-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#FFFBEB;color:#D97706;">
+              <i class="fas fa-coins"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-amber-50 text-slate-400 group-hover:text-amber-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-amber-700 transition-colors">
+            Paramétrage droits d'inscription &amp; scolarité
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Configurer les frais d'inscription, échéanciers et montants de caisse.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Barèmes &amp; Échéances</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#FFFBEB;color:#D97706;">Finance</span>
+        </div>
+      </a>
+
+      <a href="{% url 'school_modules:edition_rapide_lv2_matricules' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-blue-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#EFF6FF;color:#1D63ED;">
+              <i class="fas fa-id-card"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-blue-50 text-slate-400 group-hover:text-blue-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-blue-700 transition-colors">
+            Modifier Matricules, Indices (1..20 / A..M) &amp; LV2
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Grille d'édition groupée des matricules nationaux, LV2 (Espagnol/Allemand) et statuts.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Matricules &amp; LV2</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#EFF6FF;color:#1D63ED;">Édition rapide</span>
+        </div>
+      </a>
+
+      <a href="{% url 'school_modules:diagnostic_images_pdf' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-pink-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#FDF2F8;color:#DB2777;">
+              <i class="fas fa-image"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-pink-50 text-slate-400 group-hover:text-pink-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-pink-700 transition-colors">
+            Corriger erreur image liée à une impression PDF
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Diagnostic automatique CMYK / images corrompues et conversion RGB JPEG en 1 clic.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Diagnostic &amp; Réparation</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#FDF2F8;color:#DB2777;">PDF</span>
+        </div>
+      </a>
+
+      <a href="{% url 'school_modules:fiche_preparametrage' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-emerald-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#ECFDF5;color:#059669;">
+              <i class="fas fa-clipboard-check"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-emerald-50 text-slate-400 group-hover:text-emerald-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-emerald-700 transition-colors">
+            Fiche de renseignements digitalisée
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Synthèse imprimable du pré-paramétrage caisse, tarifs, coefficients et PP.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Pré-paramétrage</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#ECFDF5;color:#059669;">Synthèse</span>
+        </div>
+      </a>
+    </div>
+  </section>
+
+  <!-- Catégorie 4 : Exports & Archives -->
+  <section class="aa-domain-section space-y-3.5" data-domain="archives">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+      <h3 class="font-display font-extrabold text-ecole-navy text-lg flex items-center gap-2.5 m-0">
+        <span class="w-9 h-9 rounded-xl inline-flex items-center justify-center text-sm" style="background:#F5F3FF;color:#7C3AED;">
+          <i class="fas fa-archive"></i>
+        </span>
+        Exports &amp; Archives
+      </h3>
+      <span class="px-2.5 py-1 rounded-full text-xs font-bold" style="background:#F5F3FF;color:#7C3AED;">3 modules</span>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+      <a href="{% url 'school_modules:remontee_desps' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-teal-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#F0FDFA;color:#0D9488;">
+              <i class="fas fa-cloud-upload-alt"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-teal-50 text-slate-400 group-hover:text-teal-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-teal-700 transition-colors">
+            Remontée automatique moyennes DESPS
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Exporter les fichiers Excel et moyennes réglementaires DESPS.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Exports réglementaires</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#F0FDFA;color:#0D9488;">DESPS</span>
+        </div>
+      </a>
+
+      <a href="{% url 'school_modules:impressions_hub' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-blue-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#EFF6FF;color:#1D63ED;">
+              <i class="fas fa-print"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-blue-50 text-slate-400 group-hover:text-blue-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-blue-700 transition-colors">
+            Choix du cycle des bulletins à imprimer
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Sélectionner le cycle et lancer l'édition des bulletins et états.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Bulletins &amp; États</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#EFF6FF;color:#1D63ED;">Impressions</span>
+        </div>
+      </a>
+
+      <a href="{% url 'school_modules:archives_hub' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-purple-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#F5F3FF;color:#7C3AED;">
+              <i class="fas fa-archive"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-purple-50 text-slate-400 group-hover:text-purple-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-purple-700 transition-colors">
+            Archives des années antérieures
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Consulter, filtrer et imprimer les dossiers des sessions passées.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-slate-500">Historique académique</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#F5F3FF;color:#7C3AED;">Archives</span>
+        </div>
+      </a>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+  (function () {
+    var btns = document.querySelectorAll('#autresActionsFilterBar .aa-filter-btn');
+    var sections = document.querySelectorAll('.aa-domain-section');
+    if (!btns.length || !sections.length) return;
+
+    btns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var target = btn.getAttribute('data-domain');
+        btns.forEach(function (b) {
+          var active = b === btn;
+          b.style.background = active ? '#1D63ED' : '';
+          b.style.color = active ? '#FFFFFF' : '';
+          b.style.borderColor = active ? '#1D63ED' : '';
+        });
+        sections.forEach(function (sec) {
+          sec.style.display = (target === 'all' || sec.getAttribute('data-domain') === target) ? '' : 'none';
+        });
+      });
+    });
+  })();
+</script>
+{% endblock %}

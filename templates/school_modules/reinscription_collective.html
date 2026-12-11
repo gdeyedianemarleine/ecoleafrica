@@ -1,0 +1,312 @@
+{% extends 'dashboard.html' %}
+{% load static %}
+
+{% block dashboard-body %}
+<div class="container-fluid py-3">
+  <div class="epa-page-header d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="mb-1" style="font-weight:800; color:#0b2a66;">
+        <i class="fas fa-users-cog text-primary mr-2"></i>
+        Réinscription collective intelligente
+      </h2>
+      <p class="text-muted mb-0">
+        Préparation par niveau/classe, séparation automatique Admis / Redoublants / Bloqués,
+        contrôle individuel strict garanti côté serveur.
+        {% if previous_session and active_session %}
+          <strong>{{ previous_session }}</strong> &rarr; <strong>{{ active_session }}</strong>
+        {% endif %}
+      </p>
+    </div>
+    <div class="d-flex flex-wrap" style="gap:8px;">
+      <a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-outline-primary btn-sm">
+        <i class="fas fa-user-check mr-1"></i> Réinscription individuelle
+      </a>
+      <a href="{% url 'school_modules:reinscription_admin' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-sliders-h mr-1"></i> Règles &amp; MGA
+      </a>
+    </div>
+  </div>
+
+  <!-- Rapport d'exécution après validation -->
+  {% if execution_report %}
+  <div class="card shadow-sm border-0 mb-4" style="border-radius:14px;">
+    <div class="card-header bg-primary text-white py-3 d-flex justify-content-between align-items-center">
+      <h5 class="mb-0 font-weight-bold"><i class="fas fa-file-alt mr-2"></i> Rapport de réinscription collective</h5>
+      <span>
+        <span class="badge badge-success px-2 py-1 mr-1">{{ execution_report.succeeded|length }} réussie(s)</span>
+        <span class="badge badge-danger px-2 py-1">{{ execution_report.refused|length }} refusée(s)</span>
+      </span>
+    </div>
+    <div class="card-body">
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <h6 class="font-weight-bold text-success"><i class="fas fa-check-circle mr-1"></i> Réinscriptions validées</h6>
+          <ul class="list-group list-group-flush small">
+            {% for s in execution_report.succeeded %}
+            <li class="list-group-item px-0 d-flex justify-content-between">
+              <span><strong>{{ s.student.admission_student.name }}</strong> &rarr; {{ s.target_department.name }} {{ s.classe_indice }}</span>
+              <span class="badge badge-success">{{ s.status_label }} ({{ s.mga }}/20)</span>
+            </li>
+            {% empty %}
+            <li class="list-group-item px-0 text-muted">Aucune réinscription validée.</li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div class="col-md-6 mb-3">
+          <h6 class="font-weight-bold text-danger"><i class="fas fa-times-circle mr-1"></i> Tentatives refusées / bloquées</h6>
+          <ul class="list-group list-group-flush small">
+            {% for r in execution_report.refused %}
+            <li class="list-group-item px-0">
+              <strong>{{ r.student.admission_student.name }}</strong>
+              <span class="badge badge-danger ml-1">{{ r.code }}</span>
+              <div class="text-muted">{{ r.reason }}</div>
+            </li>
+            {% empty %}
+            <li class="list-group-item px-0 text-muted">Aucun refus lors de cette exécution.</li>
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Filtre par niveau/classe de l'année précédente -->
+  <div class="card shadow-sm border-0 mb-4" style="border-radius:14px;">
+    <div class="card-body">
+      <form method="get" class="row align-items-end">
+        <div class="col-md-8 mb-2">
+          <label class="small font-weight-bold text-uppercase text-muted">Filtrer par classe / niveau de l'année précédente</label>
+          <select name="previous_department" class="form-control" style="width:100%;">
+            <option value="">-- Tous les niveaux ({{ total_candidates }} élèves) --</option>
+            {% for dept in departments %}
+              <option value="{{ dept.pk }}" {% if selected_department_id == dept.pk %}selected{% endif %}>{{ dept.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4 mb-2">
+          <button type="submit" class="btn btn-primary btn-block">
+            <i class="fas fa-filter mr-1"></i> Prévisualiser les élèves
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Compteurs KPI -->
+  <div class="row mb-4">
+    <div class="col-md-3 mb-2">
+      <div class="card border-0 shadow-sm p-3" style="border-radius:12px;border-left:4px solid #28a745 !important;">
+        <div class="small text-muted font-weight-bold">ADMIS (Classe supérieure)</div>
+        <div class="h3 font-weight-bold text-success mb-0">{{ buckets.admis|length }}</div>
+      </div>
+    </div>
+    <div class="col-md-3 mb-2">
+      <div class="card border-0 shadow-sm p-3" style="border-radius:12px;border-left:4px solid #dc3545 !important;">
+        <div class="small text-muted font-weight-bold">REDOUBLANTS (Même niveau)</div>
+        <div class="h3 font-weight-bold text-danger mb-0">{{ buckets.redoublants|length }}</div>
+      </div>
+    </div>
+    <div class="col-md-3 mb-2">
+      <div class="card border-0 shadow-sm p-3" style="border-radius:12px;border-left:4px solid #fd7e14 !important;">
+        <div class="small text-muted font-weight-bold">EN ATTENTE / BLOQUÉS</div>
+        <div class="h3 font-weight-bold text-warning mb-0">{{ buckets.bloques|length }}</div>
+      </div>
+    </div>
+    <div class="col-md-3 mb-2">
+      <div class="card border-0 shadow-sm p-3" style="border-radius:12px;border-left:4px solid #6c757d !important;">
+        <div class="small text-muted font-weight-bold">DÉJÀ RÉINSCRITS (Doublons évités)</div>
+        <div class="h3 font-weight-bold text-secondary mb-0">{{ buckets.deja_reinscrits|length }}</div>
+      </div>
+    </div>
+  </div>
+
+  <form method="post" id="collective-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="execute_collective">
+    <input type="hidden" name="previous_department" value="{{ selected_department_id|default:'' }}">
+
+    <!-- SECTION 1 : ADMIS -->
+    <div class="card shadow-sm border-0 mb-4" style="border-radius:14px;">
+      <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0 font-weight-bold text-success">
+          <i class="fas fa-check-circle mr-2"></i> Élèves ADMIS ({{ buckets.admis|length }})
+        </h5>
+        <button type="button" class="btn btn-sm btn-outline-success" onclick="toggleGroup('admis')">Tout cocher / décocher</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead class="bg-light">
+            <tr>
+              <th style="width:40px;">Sel.</th>
+              <th>Élève</th>
+              <th>Ancien niveau</th>
+              <th>MGA</th>
+              <th>Niveau autorisé</th>
+              <th>Classe cible compatible</th>
+              <th style="width:110px;">Indice</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ev in buckets.admis %}
+            <tr>
+              <td><input type="checkbox" name="student_ids" value="{{ ev.student.pk }}" class="chk-admis" checked></td>
+              <td>
+                <strong>{{ ev.student.admission_student.name }}</strong>
+                <div class="text-muted">{{ ev.student.registration_number|default:ev.student.temporary_id }}</div>
+              </td>
+              <td>{{ ev.previous_level }}</td>
+              <td><span class="badge badge-success">{{ ev.mga }}/20</span></td>
+              <td><strong class="text-primary">{{ ev.authorized_level }}</strong></td>
+              <td>
+                <select name="target_dept_{{ ev.student.pk }}" class="form-control form-control-sm">
+                  {% for item in ev.compatible_departments %}
+                    <option value="{{ item.department.pk }}" {% if item.is_full %}disabled{% endif %}>
+                      {{ item.department.name }} ({{ item.enrolled }}/{{ item.capacity }})
+                    </option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td>
+                <select name="target_indice_{{ ev.student.pk }}" class="form-control form-control-sm">
+                  <option value="">--</option>
+                  {% for idx in indices %}<option value="{{ idx }}">{{ idx }}</option>{% endfor %}
+                </select>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="text-center text-muted py-3">Aucun élève admis éligible dans cette sélection.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SECTION 2 : REDOUBLANTS -->
+    <div class="card shadow-sm border-0 mb-4" style="border-radius:14px;">
+      <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0 font-weight-bold text-danger">
+          <i class="fas fa-redo mr-2"></i> Élèves REDOUBLANTS ({{ buckets.redoublants|length }}) — Maintien au même niveau
+        </h5>
+        <button type="button" class="btn btn-sm btn-outline-danger" onclick="toggleGroup('redoublants')">Tout cocher / décocher</button>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+          <thead class="bg-light">
+            <tr>
+              <th style="width:40px;">Sel.</th>
+              <th>Élève</th>
+              <th>Ancien niveau</th>
+              <th>MGA</th>
+              <th>Niveau maintenu</th>
+              <th>Classe cible compatible (même niveau)</th>
+              <th style="width:110px;">Indice</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ev in buckets.redoublants %}
+            <tr>
+              <td><input type="checkbox" name="student_ids" value="{{ ev.student.pk }}" class="chk-redoublants"></td>
+              <td>
+                <strong>{{ ev.student.admission_student.name }}</strong>
+                <div class="text-muted">{{ ev.student.registration_number|default:ev.student.temporary_id }}</div>
+              </td>
+              <td>{{ ev.previous_level }}</td>
+              <td><span class="badge badge-danger">{{ ev.mga }}/20</span></td>
+              <td><strong class="text-danger">{{ ev.authorized_level }}</strong></td>
+              <td>
+                <select name="target_dept_{{ ev.student.pk }}" class="form-control form-control-sm">
+                  {% for item in ev.compatible_departments %}
+                    <option value="{{ item.department.pk }}" {% if item.is_full %}disabled{% endif %}>
+                      {{ item.department.name }} ({{ item.enrolled }}/{{ item.capacity }})
+                    </option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td>
+                <select name="target_indice_{{ ev.student.pk }}" class="form-control form-control-sm">
+                  <option value="">--</option>
+                  {% for idx in indices %}<option value="{{ idx }}">{{ idx }}</option>{% endfor %}
+                </select>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="text-center text-muted py-3">Aucun élève redoublant éligible dans cette sélection.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% if buckets.admis or buckets.redoublants %}
+    <div class="d-flex justify-content-end mb-4">
+      <button type="submit" class="btn btn-success btn-lg font-weight-bold px-4"
+              onclick="return confirm('Confirmer la réinscription collective des élèves sélectionnés ? Chaque dossier sera contrôlé individuellement côté serveur.');">
+        <i class="fas fa-check-double mr-2"></i> Valider la réinscription collective
+      </button>
+    </div>
+    {% endif %}
+  </form>
+
+  <!-- SECTION 3 : EN ATTENTE / BLOQUÉS (EXCLUS AUTOMATIQUEMENT) -->
+  <div class="card shadow-sm border-0 mb-4" style="border-radius:14px;">
+    <div class="card-header bg-white border-bottom py-3">
+      <h5 class="mb-0 font-weight-bold text-warning">
+        <i class="fas fa-exclamation-circle mr-2"></i> Dossiers incomplets / En attente / Bloqués ({{ buckets.bloques|length }}) — Exclus
+      </h5>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm mb-0 small">
+        <thead class="bg-light">
+          <tr>
+            <th>Élève</th>
+            <th>Ancien niveau</th>
+            <th>MGA</th>
+            <th>Statut</th>
+            <th>Motif du blocage</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ev in buckets.bloques %}
+          <tr>
+            <td><strong>{{ ev.student.admission_student.name }}</strong></td>
+            <td>{{ ev.previous_level|default:"—" }}</td>
+            <td>{{ ev.mga|default:"—" }}</td>
+            <td><span class="badge badge-warning text-dark">{{ ev.status_label }}</span></td>
+            <td class="text-muted">{{ ev.blocking_reason }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="text-center text-muted py-3">Aucun dossier bloqué.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- SECTION 4 : DÉJÀ RÉINSCRITS -->
+  {% if buckets.deja_reinscrits %}
+  <div class="card shadow-sm border-0 mb-4" style="border-radius:14px;">
+    <div class="card-header bg-white border-bottom py-3">
+      <h5 class="mb-0 font-weight-bold text-secondary">
+        <i class="fas fa-copy mr-2"></i> Élèves déjà réinscrits pour {{ active_session }} ({{ buckets.deja_reinscrits|length }})
+      </h5>
+    </div>
+    <div class="card-body py-2 small">
+      {% for ev in buckets.deja_reinscrits %}
+        <span class="badge badge-light border mr-2 mb-1 p-2">
+          <i class="fas fa-check text-success mr-1"></i>{{ ev.student.admission_student.name }}
+        </span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+function toggleGroup(group) {
+  var boxes = document.querySelectorAll('.chk-' + group);
+  var allChecked = Array.from(boxes).every(function(b) { return b.checked; });
+  boxes.forEach(function(b) { b.checked = !allChecked; });
+}
+</script>
+{% endblock %}

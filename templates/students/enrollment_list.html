@@ -1,0 +1,218 @@
+{% extends 'layout.html' %}
+{% load static %}
+{% load crispy_forms_tags %}
+
+{% block title %}Dossiers d'inscription{% endblock %}
+
+{% block headrefs %}
+  <style>
+    .table-container { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 12px; border: 1px solid #e2e8f0; text-align: left; font-size: 0.9rem; }
+    th { background: #f8fafc; font-weight: 700; color: #475569; }
+    tr:nth-child(even) td { background: #fefefe; }
+    .actions a { margin-right: 8px; font-size: 0.85rem; }
+    .btn { display: inline-block; padding: 6px 14px; border-radius: 6px; text-decoration: none; font-size: 0.9rem; font-weight: 600; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-outline { background: transparent; border: 1px solid #2563eb; color: #2563eb; }
+    .btn-outline:hover { background: #eff6ff; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-success { background: #16a34a; color: #fff; }
+    .btn-success:hover { background: #15803d; }
+    .search-form { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; align-items: flex-end; }
+    .search-form input, .search-form select { padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; }
+    .stats-row { display: flex; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+    .stat-card { flex: 1; min-width: 140px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .stat-card .value { font-size: 1.5rem; font-weight: 800; color: #0f172a; }
+    .stat-card .label { font-size: 0.8rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; }
+    .empty { text-align: center; padding: 40px; color: #64748b; }
+    .badge { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 500; }
+    .badge-draft { background: #f3f4f6; color: #4b5563; }
+    .badge-submitted { background: #dbeafe; color: #1e40af; }
+    .badge-under_review { background: #fef3c7; color: #92400e; }
+    .badge-approved { background: #d1fae5; color: #065f46; }
+    .badge-rejected { background: #fee2e2; color: #991b1b; }
+    .badge-completed { background: #dcfce7; color: #14532d; }
+    .filter-section { margin-bottom: 24px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .filter-section h3 { margin-bottom: 16px; color: #0f172a; font-size: 1rem; font-weight: 600; }
+    .filter-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+  </style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto py-6 px-4">
+  <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-3">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900">Dossiers d'inscription</h1>
+      <p class="text-slate-600">Gestion des inscriptions, réinscriptions et transferts.</p>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{% url 'students:enrollment_create' %}" class="btn btn-primary">+ Nouveau dossier</a>
+      <a href="{% url 'students:enrollment_dashboard' %}" class="btn btn-outline">Tableau de bord</a>
+    </div>
+  </div>
+
+  <!-- Stats rapides -->
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="value">{{ stats.total }}</div>
+      <div class="label">Total dossiers</div>
+    </div>
+    <div class="stat-card">
+      <div class="value" style="color:#d97706">{{ enrollments|length }}</div>
+      <div class="label">Sur cette page</div>
+    </div>
+    <div class="stat-card">
+      <div class="value" style="color:#16a34a">{{ stats.approved }}</div>
+      <div class="label">Approuvés</div>
+    </div>
+    <div class="stat-card">
+      <div class="value" style="color:#dc2626">{{ stats.draft }}</div>
+      <div class="label">Brouillons</div>
+    </div>
+  </div>
+
+  <!-- Formulaire de filtres avancés -->
+  <div class="filter-section">
+    <h3>Filtres de recherche</h3>
+    <form method="GET" class="filter-row">
+      {{ search_form.q|as_crispy_field }}
+      {{ search_form.status|as_crispy_field }}
+      {{ search_form.level|as_crispy_field }}
+      {{ search_form.gender|as_crispy_field }}
+      {{ search_form.is_scholarship|as_crispy_field }}
+      {{ search_form.assigned_status|as_crispy_field }}
+      {{ search_form.academic_session|as_crispy_field }}
+      {{ search_form.enrollment_type|as_crispy_field }}
+      <div class="form-group" style="display: flex; gap: 8px; align-items: flex-end;">
+        <label class="checkbox-label" style="font-size: 0.9rem;">
+          <input type="checkbox" name="has_transport" value="1" {% if request.GET.has_transport %}checked{% endif %}> Transport
+        </label>
+        <label class="checkbox-label" style="font-size: 0.9rem;">
+          <input type="checkbox" name="has_canteen" value="1" {% if request.GET.has_canteen %}checked{% endif %}> Cantine
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary">Filtrer</button>
+      <a href="{% url 'students:enrollment_list' %}" class="btn btn-outline" style="background:#e2e8f0;color:#475569;">Réinitialiser</a>
+    </form>
+  </div>
+
+  <!-- Liste -->
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th>Matricule</th>
+          <th>Nom de l'élève</th>
+          <th>Genre</th>
+          <th>Niveau</th>
+          <th>Département</th>
+          <th>Année</th>
+          <th>Boursier</th>
+          <th>Affecté</th>
+          <th>Transport</th>
+          <th>Cantine</th>
+          <th>Statut</th>
+          <th>Créé le</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in enrollments %}
+        <tr>
+          <td><strong>{{ e.matricule|default:"—" }}</strong></td>
+          <td>
+            {% if e.student %}
+              {{ e.student.admission_student.name }}
+            {% elif e.admission_student %}
+              {{ e.admission_student.name }}
+            {% else %}
+              —
+            {% endif %}
+          </td>
+          <td>
+            {% if e.gender == 'M' %}<span class="badge badge-info">Mâle</span>
+            {% elif e.gender == 'F' %}<span class="badge badge-info">Femme</span>
+            {% else %}—{% endif %}
+          </td>
+          <td>{{ e.get_level_display }}</td>
+          <td>{{ e.department.name }}</td>
+          <td>{{ e.academic_session }}</td>
+          <td>
+            {% if e.is_scholarship == 'full' %}<span class="badge badge-success">Plein</span>
+            {% elif e.is_scholarship == 'partial' %}<span class="badge badge-warning">Partiel</span>
+            {% else %}<span class="badge badge-secondary">Non</span>{% endif %}
+          </td>
+          <td>
+            {% if e.assigned_status == 'Y' %}<span class="badge badge-success">Oui</span>
+            {% else %}<span class="badge badge-danger">Non</span>{% endif %}
+          </td>
+          <td>
+            {% if e.transport_needed %}<span class="badge badge-primary">Oui</span>
+            {% else %}<span class="badge badge-secondary">Non</span>{% endif %}
+          </td>
+          <td>
+            {% if e.canteen_needed %}<span class="badge badge-success">Oui</span>
+            {% else %}<span class="badge badge-secondary">Non</span>{% endif %}
+          </td>
+          <td>
+            <span class="badge badge-{{ e.status }}">{{ e.get_status_display }}</span>
+          </td>
+          <td>{{ e.created|date:"d/m/Y H:i" }}</td>
+          <td class="actions">
+            <a href="{% url 'students:enrollment_detail' pk=e.pk %}" class="btn btn-outline" style="padding:4px 10px;font-size:0.85rem;">Détail</a>
+            {% if e.status == 'draft' %}
+              <a href="{% url 'students:enrollment_step' pk=e.pk step='identity' %}" class="btn btn-primary" style="padding:4px 10px;font-size:0.85rem;">Modifier</a>
+              <button class="btn btn-danger" style="padding:4px 10px;font-size:0.85rem;" onclick="confirmDelete({{ e.pk }})">Supprimer</button>
+            {% elif e.status == 'submitted' or e.status == 'under_review' %}
+              {% if user.is_superuser or user.is_staff %}
+                <a href="{% url 'students:enrollment_admin_review' pk=e.pk %}" class="btn btn-outline" style="padding:4px 10px;font-size:0.85rem;">Revoir</a>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="13" class="empty">Aucun dossier d'inscription trouvé.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination -->
+  {% if is_paginated %}
+  <div class="mt-4 d-flex justify-content-center gap-2">
+    {% if page_obj.has_previous %}
+      <a href="?page=1{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}{% for key in request.GET %}{% if key != 'page' %}{% if not request.GET.q %}&{% endif %}{{ key }}={{ request.GET|urlencode }}{% endif %}{% endfor %}" class="btn btn-outline" style="padding:6px 12px;">«</a>
+      <a href="?page={{ page_obj.previous_page_number }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}" class="btn btn-outline" style="padding:6px 12px;">{{ page_obj.previous_page_number }}</a>
+    {% endif %}
+    <span class="btn" style="background:#f8fafc;color:#475569;border:1px solid #e2e8f0;padding:6px 12px;">{{ page_obj.number }}</span>
+    {% if page_obj.has_next %}
+      <a href="?page={{ page_obj.next_page_number }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}" class="btn btn-outline" style="padding:6px 12px;">{{ page_obj.next_page_number }}</a>
+      <a href="?page={{ page_obj.paginator.num_pages }}{% if request.GET.q %}&q={{ request.GET.q }}{% endif %}" class="btn btn-outline" style="padding:6px 12px;">»</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}
+
+{% block extrajs %}
+<script>
+  function confirmDelete(pk) {
+    if (confirm('Supprimer ce dossier d\'inscription (brouillon) ?')) {
+      fetch(`{% url 'students:enrollment_delete' pk=0 %}`.replace('/0/', `/${pk}/`), {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+      }).then(r => r.json()).then(data => {
+        if (data.status === 'ok') location.reload();
+      });
+    }
+  }
+  function getCookie(name) {
+    let v = document.cookie.match('(^|;) ?' + name + '=([^;]*)(;|$)');
+    return v ? v[2] : null;
+  }
+</script>
+{% endblock %}

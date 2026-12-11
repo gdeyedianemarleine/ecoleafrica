@@ -1,122 +1,116 @@
 {% load static %}
 
-<!-- This example requires Tailwind CSS v2.0+ -->
-<nav class="bg-gray-800">
-    <div class="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
-        <div class="relative flex items-center justify-between h-16">
-            <div class="absolute inset-y-0 left-0 flex items-center sm:hidden">
-                <!-- Mobile menu button-->
-                <button type="button"
-                    class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-white hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white"
-                    aria-controls="mobile-menu" aria-expanded="false">
-                    <span class="sr-only">Open main menu</span>
-                    <!--
-            Icon when menu is closed.
-
-            Heroicon name: outline/menu
-
-            Menu open: "hidden", Menu closed: "block"
-          -->
-                    <svg class="block h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M4 6h16M4 12h16M4 18h16" />
-                    </svg>
-                    <!--
-            Icon when menu is open.
-
-            Heroicon name: outline/x
-
-            Menu open: "block", Menu closed: "hidden"
-          -->
-                    <svg class="hidden h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-            <div class="flex-1 flex items-center justify-center sm:items-stretch sm:justify-start">
-                <div class="flex-shrink-0 flex items-center">
-                    <img class="block lg:hidden h-8 w-auto"
-                        src="{% if request_institute.logo %}{{ request_institute.logo.url }}{% else %}{% static 'landing/img/footer-logo.png' %}{% endif %}"
-                        alt="Workflow">
-                    <img class="hidden lg:block h-8 w-auto"
-                        src="{% if request_institute.logo %}{{ request_institute.logo.url }}{% else %}{% static 'landing/img/footer-logo.png' %}{% endif %}"
-                        alt="Workflow">
-                </div>
-                <div class="hidden sm:block sm:ml-6">
-                    <div class="flex space-x-4">
-                        <!-- Current: "bg-gray-900 text-white", Default: "text-gray-300 hover:bg-gray-700 hover:text-white" -->
-                        <a href="/" class="text-gray-300 hover:bg-gray-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium" aria-current="page">
-                            Home
-                        </a>
-
-                        <a href="{% url 'notices:notices' %}"
-                            class="text-gray-300 hover:bg-gray-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium">
-                            Notices
-                        </a>
-
-                        <a href="{% url 'articles:home' %}"
-                            class="text-gray-300 hover:bg-gray-700 hover:text-white px-3 py-2 rounded-md text-sm font-medium">
-                            Blog
-                        </a>
-                    </div>
-                </div>
-            </div>
-
-            <!-- RIGH SIDE -->
-            <div class="absolute inset-y-0 right-0 flex items-center pr-2 sm:static sm:inset-auto sm:ml-6 sm:pr-0">
-
-                {% if user.is_authenticated %}
-                    {% if user.approval_status == 'a' %}
-                        <a href="{% url account_urls.dashboard %}" class="bg-gray-900 text-gray-300 hover:bg-gray-700
-                                        hover:text-white px-3 py-2 rounded-md text-sm font-medium">
-                            Dashboard
-                        </a>
-                        <a href="{% url account_urls.profile_complete %}" class="text-gray-300 hover:bg-gray-700
-                            hover:text-white px-3 py-2 rounded-md text-sm font-medium">
-                            Profile
-                        </a>
-                        <a href="{% url 'account_logout' %}" class="text-gray-300 hover:bg-gray-700 
-                                        hover:text-white px-3 py-2 rounded-md text-sm font-medium">
-                            Logout
-                        </a>
-                    {% else %}
-                    <a href="{% url account_urls.profile_complete %}" class="text-gray-300 hover:bg-gray-700
-                                    hover:text-white px-3 py-2 rounded-md text-sm font-medium">
-                        Verify Your Profile
-                    </a>
-                    {% endif %}
-                {% else %}
-                <a href="{% url 'account_login' %}" class="bg-gray-900 text-gray-300 mr-3 hover:bg-gray-700 
-                            hover:text-white px-3 py-2 rounded-md text-sm font-medium">
-                    Login
-                </a>
-                <a href="{% url 'account_signup' %}" class="bg-blue-800 text-gray-300 hover:bg-gray-700 
-                            hover:text-white px-3 py-2 rounded-md text-sm font-medium">
-                    Create Account
-                </a>
-                {% endif %}
-            </div>
+<header class="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="flex items-center justify-between h-16 md:h-20">
+      <!-- Logo & Nom de l'établissement -->
+      <a href="{% if request.user.is_authenticated %}{% url account_urls.dashboard %}{% else %}{% url 'account_login' %}{% endif %}" class="flex items-center gap-3 group">
+        {% if request_institute and request_institute.logo %}
+          <img
+            src="{{ request_institute.logo.url }}"
+            alt="{{ request_institute.name }}"
+            class="h-10 w-10 rounded-xl object-contain bg-ecole-cream p-1 border border-slate-200 group-hover:border-ecole-emerald transition"
+          />
+        {% else %}
+          <div class="h-10 w-10 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center font-display font-extrabold text-lg shadow-sm">
+            <i class="fas fa-graduation-cap"></i>
+          </div>
+        {% endif %}
+        <div class="flex flex-col">
+          <span class="font-display font-bold text-ecole-navy text-base sm:text-lg leading-tight tracking-tight">
+            {{ request_institute.name|default:"ECOLE PRO AFRICA" }}
+          </span>
+          <span class="text-[11px] font-medium uppercase tracking-wider text-ecole-emerald hidden sm:block">
+            Portail de Gestion Scolaire
+          </span>
         </div>
+      </a>
+
+      <!-- Navigation Desktop -->
+      <nav class="hidden md:flex items-center gap-1 lg:gap-2">
+        <a href="{% url 'pages:online_admission' %}" class="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-ecole-navy hover:bg-slate-100 transition">
+          Admission en ligne
+        </a>
+        <a href="{% url 'notices:notices' %}" class="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-ecole-navy hover:bg-slate-100 transition">
+          Annonces
+        </a>
+      </nav>
+
+      <!-- Actions Desktop -->
+      <div class="hidden md:flex items-center gap-2.5">
+        {% if request.user.is_authenticated %}
+          <a href="{% url account_urls.profile_complete %}" class="px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:text-ecole-navy hover:bg-slate-100 transition">
+            <i class="fas fa-user-circle mr-1.5 text-ecole-emerald"></i>Mon compte
+          </a>
+          <a href="{% url account_urls.dashboard %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-ecole-emerald hover:bg-teal-800 shadow-sm transition">
+            <i class="fas fa-th-large text-xs"></i>Tableau de bord
+          </a>
+          <a href="{% url 'account_logout' %}" title="Déconnexion" class="p-2.5 rounded-xl text-slate-500 hover:text-red-600 hover:bg-red-50 transition">
+            <i class="fas fa-sign-out-alt"></i>
+          </a>
+        {% else %}
+          <a href="{% url 'account_login' %}" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-ecole-navy hover:bg-slate-100 transition">
+            Connexion
+          </a>
+          <a href="{% url 'account_signup' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-ecole-navy hover:bg-ecole-navy-light shadow-sm transition">
+            Inscription <i class="fas fa-arrow-right text-xs text-ecole-gold-light"></i>
+          </a>
+        {% endif %}
+      </div>
+
+      <!-- Bouton Menu Mobile -->
+      <button
+        type="button"
+        id="ecole-mobile-menu-btn"
+        aria-label="Ouvrir le menu"
+        class="md:hidden inline-flex items-center justify-center p-2.5 rounded-xl text-ecole-navy hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-ecole-emerald"
+      >
+        <i class="fas fa-bars text-lg"></i>
+      </button>
     </div>
+  </div>
 
-    <!-- Mobile menu, show/hide based on menu state. -->
-    <div class="sm:hidden" id="mobile-menu">
-        <div class="px-2 pt-2 pb-3 space-y-1">
-            <!-- Current: "bg-gray-900 text-white", Default: "text-gray-300 hover:bg-gray-700 hover:text-white" -->
-            <a href="#" class="bg-gray-900 text-white block px-3 py-2 rounded-md text-base font-medium"
-                aria-current="page">Dashboard</a>
-
-            <a href="#"
-                class="text-gray-300 hover:bg-gray-700 hover:text-white block px-3 py-2 rounded-md text-base font-medium">Team</a>
-
-            <a href="#"
-                class="text-gray-300 hover:bg-gray-700 hover:text-white block px-3 py-2 rounded-md text-base font-medium">Projects</a>
-
-            <a href="#"
-                class="text-gray-300 hover:bg-gray-700 hover:text-white block px-3 py-2 rounded-md text-base font-medium">Calendar</a>
+  <!-- Menu Mobile -->
+  <div id="ecole-mobile-menu" class="hidden md:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-5 space-y-1.5 shadow-lg">
+    <a href="{% url 'pages:online_admission' %}" class="block px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-ecole-emerald-soft hover:text-ecole-emerald">
+      <i class="fas fa-user-plus w-5 mr-2 text-ecole-emerald"></i>Admission en ligne
+    </a>
+    <a href="{% url 'notices:notices' %}" class="block px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-ecole-emerald-soft hover:text-ecole-emerald">
+      <i class="fas fa-bullhorn w-5 mr-2 text-ecole-emerald"></i>Annonces
+    </a>
+    <div class="pt-3 mt-3 border-t border-slate-100 flex flex-col gap-2">
+      {% if request.user.is_authenticated %}
+        <a href="{% url account_urls.dashboard %}" class="w-full text-center px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-ecole-emerald hover:bg-teal-800">
+          Tableau de bord
+        </a>
+        <div class="grid grid-cols-2 gap-2">
+          <a href="{% url account_urls.profile_complete %}" class="text-center px-3 py-2 rounded-xl text-sm font-medium text-slate-700 bg-slate-100">
+            Mon compte
+          </a>
+          <a href="{% url 'account_logout' %}" class="text-center px-3 py-2 rounded-xl text-sm font-medium text-red-600 bg-red-50">
+            Déconnexion
+          </a>
         </div>
+      {% else %}
+        <a href="{% url 'account_login' %}" class="w-full text-center px-4 py-2.5 rounded-xl text-sm font-semibold text-ecole-navy bg-slate-100">
+          Connexion
+        </a>
+        <a href="{% url 'account_signup' %}" class="w-full text-center px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-ecole-navy">
+          Créer un compte
+        </a>
+      {% endif %}
     </div>
-</nav>
+  </div>
+</header>
+
+<script>
+  (function() {
+    var btn = document.getElementById('ecole-mobile-menu-btn');
+    var menu = document.getElementById('ecole-mobile-menu');
+    if (btn && menu) {
+      btn.addEventListener('click', function() {
+        menu.classList.toggle('hidden');
+      });
+    }
+  })();
+</script>

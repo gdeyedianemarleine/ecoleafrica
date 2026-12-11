@@ -1,0 +1,46 @@
+<div class="rounded-2xl p-5 mb-5 text-white shadow-sm" style="background: linear-gradient(135deg, #163A50 0%, #0E5A5C 100%);">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <div class="text-xs uppercase tracking-wider font-semibold" style="color: #7DD3FC;">
+        ÉCOLE PRO AFRICA &bull; {{ institute.name }}
+      </div>
+      <h2 class="text-xl font-extrabold mt-1 mb-0.5 text-white">
+        <i class="fas fa-file-invoice-dollar mr-2"></i>Documents Financiers (Reçus &amp; Bulletins de Paie)
+      </h2>
+      <p class="text-xs mb-0" style="color: #D8E6F0;">
+        Génération PDF multi-formats, personnalisation visuelle par établissement, QR de vérification, originaux/duplicatas &amp; audit.
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="{% url 'financial_documents:hub' %}" class="btn btn-sm {% if active_tab == 'hub' %}btn-light font-weight-bold{% else %}btn-outline-light{% endif %}">
+        <i class="fas fa-th-large mr-1"></i>Vue d'ensemble
+      </a>
+      <a href="{% url 'financial_documents:receipts_list' %}" class="btn btn-sm {% if active_tab == 'receipts' %}btn-light font-weight-bold{% else %}btn-outline-light{% endif %}">
+        <i class="fas fa-receipt mr-1"></i>Reçus de paiement
+      </a>
+      <a href="{% url 'financial_documents:payroll_list' %}" class="btn btn-sm {% if active_tab == 'payroll' %}btn-light font-weight-bold{% else %}btn-outline-light{% endif %}">
+        <i class="fas fa-money-check-alt mr-1"></i>Bulletins de paie
+      </a>
+      <a href="{% url 'financial_documents:customizer' %}" class="btn btn-sm {% if active_tab == 'customizer' %}btn-light font-weight-bold{% else %}btn-outline-light{% endif %}">
+        <i class="fas fa-palette mr-1"></i>Modèles &amp; Identité
+      </a>
+      <a href="{% url 'financial_documents:registry' %}" class="btn btn-sm {% if active_tab == 'registry' %}btn-light font-weight-bold{% else %}btn-outline-light{% endif %}">
+        <i class="fas fa-archive mr-1"></i>Registre / Archives
+      </a>
+      <a href="{% url 'financial_documents:audit_log' %}" class="btn btn-sm {% if active_tab == 'audit' %}btn-light font-weight-bold{% else %}btn-outline-light{% endif %}">
+        <i class="fas fa-shield-alt mr-1"></i>Journal d'audit
+      </a>
+    </div>
+  </div>
+</div>
+
+{% if messages %}
+  <div class="mb-4">
+    {% for message in messages %}
+      <div class="alert alert-{% if 'error' in message.tags %}danger{% elif 'warning' in message.tags %}warning{% elif 'success' in message.tags %}success{% else %}info{% endif %} alert-dismissible fade show rounded-lg" role="alert">
+        {{ message }}
+        <button type="button" class="close" data-dismiss="alert" aria-label="Fermer"><span aria-hidden="true">&times;</span></button>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}

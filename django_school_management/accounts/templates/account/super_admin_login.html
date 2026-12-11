@@ -1,0 +1,129 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Espace Super-Admin | ECOLE PRO AFRICA</title>
+    {% include "includes/_tailwind_head.html" %}
+  </head>
+  <body class="min-h-screen ecole-hero-bg flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-lg space-y-5 ecole-fade-up">
+      <!-- En-tête badge sécurité -->
+      <div class="text-center space-y-3">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-ecole-gold/20 border border-ecole-gold/40 text-ecole-gold-light flex items-center justify-center text-2xl shadow-lg">
+          <i class="fas fa-crown"></i>
+        </div>
+        <div>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold uppercase tracking-wider text-ecole-gold-light">
+            <i class="fas fa-shield-alt"></i> Accès Super-Administrateur
+          </span>
+          <h1 class="mt-3 font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            Espace Super-Admin
+          </h1>
+          <p class="mt-1 text-xs sm:text-sm text-slate-300">
+            Administration centrale &amp; supervision multi-établissements
+          </p>
+        </div>
+      </div>
+
+      <!-- Carte formulaire -->
+      <div class="bg-white rounded-2xl border border-white/15 shadow-2xl p-7 sm:p-8">
+        {% if error_message %}
+          <div class="mb-5 rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-700 flex items-start gap-2.5">
+            <i class="fas fa-ban text-red-500 mt-0.5 shrink-0"></i>
+            <span>{{ error_message }}</span>
+          </div>
+        {% endif %}
+
+        <form method="POST" action="{% url 'account:super_admin_login' %}" class="ecole-form space-y-4">
+          {% csrf_token %}
+          {% if next %}
+            <input type="hidden" name="next" value="{{ next }}" />
+          {% endif %}
+
+          <div>
+            <label for="sa_identifier">Email ou Nom d'utilisateur Super-Admin</label>
+            <input
+              type="text"
+              id="sa_identifier"
+              name="identifier"
+              value="{{ identifier_value }}"
+              placeholder="superadmin@ecolepro.africa"
+              autocomplete="username"
+              autofocus
+              required
+            />
+          </div>
+
+          <div>
+            <label for="sa_password">Mot de passe</label>
+            <input
+              type="password"
+              id="sa_password"
+              name="password"
+              placeholder="••••••••••••"
+              autocomplete="current-password"
+              required
+            />
+            <div class="mt-2 flex items-center justify-between">
+              <label class="inline-flex items-center gap-2 !mb-0 cursor-pointer text-xs font-medium text-slate-600">
+                <input type="checkbox" onclick="toggleSaPassword()" class="h-4 w-4 rounded border-slate-300 text-ecole-gold focus:ring-ecole-gold" />
+                <span>Afficher le mot de passe</span>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label>Destination après connexion</label>
+            <div class="grid grid-cols-2 gap-2.5">
+              <label class="!mb-0 cursor-pointer">
+                <input type="radio" name="destination" value="dashboard" class="peer sr-only" {% if destination != 'admin' %}checked{% endif %} />
+                <div class="rounded-xl border-2 border-slate-200 peer-checked:border-ecole-emerald peer-checked:bg-ecole-emerald-soft p-3 text-center transition">
+                  <i class="fas fa-th-large text-ecole-emerald text-sm mb-1 block"></i>
+                  <span class="text-xs font-bold text-ecole-navy">Tableau de bord</span>
+                </div>
+              </label>
+              <label class="!mb-0 cursor-pointer">
+                <input type="radio" name="destination" value="admin" class="peer sr-only" {% if destination == 'admin' %}checked{% endif %} />
+                <div class="rounded-xl border-2 border-slate-200 peer-checked:border-ecole-gold peer-checked:bg-ecole-gold-soft p-3 text-center transition">
+                  <i class="fas fa-cogs text-ecole-gold text-sm mb-1 block"></i>
+                  <span class="text-xs font-bold text-ecole-navy">Console Admin</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-ecole-navy hover:bg-ecole-navy-light text-white font-semibold text-sm shadow-md transition"
+          >
+            <i class="fas fa-lock-open text-ecole-gold-light"></i>
+            Connexion Super-Admin
+          </button>
+        </form>
+
+        <div class="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between text-xs">
+          <a href="{% url 'account_login' %}" class="font-semibold text-ecole-emerald hover:text-ecole-navy transition">
+            &larr; Connexion École (2 étapes)
+          </a>
+          <span class="text-slate-400">Zone restreinte</span>
+        </div>
+      </div>
+
+      <p class="text-center text-[11px] text-slate-400">
+        &copy; {% now "Y" %} ECOLE PRO AFRICA &mdash; Toutes les connexions sont auditées.
+      </p>
+    </div>
+
+    <script>
+      function toggleSaPassword() {
+        var inp = document.getElementById("sa_password");
+        if (inp) {
+          inp.type = inp.type === "password" ? "text" : "password";
+        }
+      }
+    </script>
+  </body>
+</html>

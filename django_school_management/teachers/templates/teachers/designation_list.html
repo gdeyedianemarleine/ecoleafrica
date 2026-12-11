@@ -5,18 +5,18 @@
 
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
         <li class="breadcrumb-item">
-            <a href="{% url 'teachers:designations' %}">Designations</a>
+            <a href="{% url 'teachers:designations' %}">Fonctions</a>
         </li>
-        <li class="breadcrumb-item active" aria-current="page">List</li>
+        <li class="breadcrumb-item active" aria-current="page">Liste</li>
     </ol>
 </nav>
 
 <div class="row">
     <div class="col-12 mb-2">
         <a href="{% url 'teachers:create_designation' %}" class="btn btn-primary">
-            <i class="fas fa-plus mr-1"></i> Add New Designation
+            <i class="fas fa-plus mr-1"></i> Ajouter une nouvelle fonction
         </a>
     </div>
     <div class="col-12">
@@ -24,8 +24,8 @@
             <table class="table table-bordered table-hover">
                 <thead>
                     <tr>
-                        <th scope="col">Designation</th>
-                        <th scope="col">Resources</th>
+                        <th scope="col">Fonction</th>
+                        <th scope="col">Ressources</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -36,7 +36,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="2" class="text-center text-muted py-4">No designations found.</td>
+                        <td colspan="2" class="text-center text-muted py-4">Aucune fonction trouvée.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

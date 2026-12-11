@@ -9,12 +9,12 @@
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
         <li class="breadcrumb-item">
-          <a href="{% url account_urls.dashboard %}">Dashboard</a>
+          <a href="{% url account_urls.dashboard %}">Tableau de bord</a>
         </li>
         <li class="breadcrumb-item">
-            <a href="{% url 'students:all_applicants' %}">Applicants</a>
+            <a href="{% url 'students:all_applicants' %}">Candidats</a>
         </li>
-        <li class="breadcrumb-item active" aria-current="page">List</li>
+        <li class="breadcrumb-item active" aria-current="page">Liste</li>
     </ol>
 </nav>
 
@@ -25,7 +25,7 @@
         <thead>
           <tr>
             <th scope="col">ID</th>
-            <th scope="col">Name</th>
+            <th scope="col">Nom</th>
             <th scope="col">{{ department_label }}</th>
             <th scope="col">Action</th>
           </tr>
@@ -61,7 +61,7 @@
           {% else %}
             <tr>
               <td colspan="4" class="text-center text-muted py-4">
-                No Student Data Found
+                Aucune donnée d'étudiant trouvée
               </td>
             </tr>
           {% endif %}

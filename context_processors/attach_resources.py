@@ -11,20 +11,30 @@ from django_school_management.articles.models import Category
 
 
 def attach_institute_data_ctx_processor(request):
-    institute = None
-    if hasattr(request, 'user') and request.user.is_authenticated:
+    from django_school_management.accounts.views_school_auth import (
+        _get_academic_year_label,
+        get_selected_school_from_session,
+        get_user_authorized_schools,
+    )
+
+    institute = get_selected_school_from_session(request)
+    if not institute and hasattr(request, 'user') and request.user.is_authenticated:
         institute = getattr(request.user, 'institute', None)
     if not institute:
-        try:
-            institute = InstituteProfile.objects.get(active=True)
-        except InstituteProfile.DoesNotExist:
-            institute = None
+        institute = InstituteProfile.objects.filter(active=True).first()
+
+    authorized_schools = []
+    if hasattr(request, 'user') and request.user.is_authenticated:
+        authorized_schools = list(get_user_authorized_schools(request.user))
+
     ctx = {
         "request_institute": institute,
-        "department_label": institute.department_label if institute else "Department",
-        "semester_label": institute.semester_label if institute else "Semester",
-        "department_label_plural": institute.department_label_plural if institute else "Departments",
-        "semester_label_plural": institute.semester_label_plural if institute else "Semesters",
+        "authorized_schools": authorized_schools,
+        "active_academic_year": _get_academic_year_label(institute),
+        "department_label": institute.department_label if institute else "Niveau",
+        "semester_label": institute.semester_label if institute else "Trimestre",
+        "department_label_plural": institute.department_label_plural if institute else "Niveaux",
+        "semester_label_plural": institute.semester_label_plural if institute else "Trimestres",
     }
 
     if "articles" in request.resolver_match._func_path.split("."):
@@ -63,8 +73,10 @@ def attach_urls_for_common_templates(request):
 
 def attach_dashboard_menu_items(request):
     if request.user.is_authenticated:
-        menu_cofig = get_menu_config(request.user)
-        menu_service = MenuService(menu_cofig)
+        institute = getattr(request, 'request_institute', None)
+        menu_config = get_menu_config(request.user)
+
+        menu_service = MenuService(menu_config)
         student_menu_items = menu_service.get_menu_items(
             "student", request.user
         )

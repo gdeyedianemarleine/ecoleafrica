@@ -18,6 +18,32 @@ class User(ExportModelOperationsMixin('user'), AbstractUser):
         ('editor', 'Editor'),
         ('academic_officer', 'Academic Officer'),
         ('admin', 'Admin'),
+        ('caissiere', 'Caissière'),
+        ('comptable', 'Comptable'),
+        ('directeur_etudes', 'Directeur des études'),
+        ('directeur_general', 'Directeur général'),
+        ('econome', 'Économe'),
+        ('educateur', 'Éducateur'),
+        ('fondateur', 'Fondateur'),
+        ('informaticien', 'Informaticien'),
+        ('secretaire', 'Secrétaire'),
+    )
+    SEXE_CHOICES = (
+        ('M', 'Masculin'),
+        ('F', 'Féminin'),
+    )
+    CIVILITE_CHOICES = (
+        ('monsieur', 'Monsieur'),
+        ('madame', 'Madame'),
+        ('mademoiselle', 'Mademoiselle'),
+    )
+    FONCTIONNAIRE_CHOICES = (
+        ('FONCTIONNAIRE', 'Fonctionnaire'),
+        ('NON FONCTIONNAIRE', 'Non fonctionnaire'),
+    )
+    TYPE_PERSONNEL_CHOICES = (
+        ('PERMANENT', 'Permanent'),
+        ('VACATAIRE', 'Vacataire'),
     )
     APPROVAL_CHOICES = (
         ('n', 'Not Requested For Approval'),
@@ -31,7 +57,7 @@ class User(ExportModelOperationsMixin('user'), AbstractUser):
         default='n',
     )
     employee_or_student_id = models.CharField(
-        max_length=10,
+        max_length=50,
         blank=True, null=True
     )
     requested_role = models.CharField(
@@ -47,6 +73,39 @@ class User(ExportModelOperationsMixin('user'), AbstractUser):
         on_delete=models.SET_NULL,
         null=True, blank=True,
         related_name='users',
+    )
+    date_naissance = models.DateField(
+        blank=True, null=True, verbose_name='Date de naissance'
+    )
+    lieu_naissance = models.CharField(
+        max_length=50, blank=True, verbose_name='Lieu de naissance'
+    )
+    sexe = models.CharField(
+        max_length=1, choices=SEXE_CHOICES, blank=True, verbose_name='Sexe'
+    )
+    civilite = models.CharField(
+        max_length=12, choices=CIVILITE_CHOICES, blank=True,
+        verbose_name='Civilité'
+    )
+    nationalite = models.CharField(
+        max_length=80, blank=True, verbose_name='Nationalité'
+    )
+    matiere = models.CharField(
+        max_length=80, blank=True, verbose_name='Matière'
+    )
+    fonctionnaire = models.CharField(
+        max_length=20, choices=FONCTIONNAIRE_CHOICES, blank=True,
+        verbose_name='Fonctionnaire'
+    )
+    type_personnel = models.CharField(
+        max_length=12, choices=TYPE_PERSONNEL_CHOICES, blank=True,
+        verbose_name='Type de personnel'
+    )
+    telephone_whatsapp = models.CharField(
+        max_length=20, blank=True, verbose_name='Téléphone WhatsApp'
+    )
+    quartier = models.CharField(
+        max_length=80, blank=True, verbose_name='Quartier'
     )
 
     def get_author_url(self):

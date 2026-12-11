@@ -5,40 +5,35 @@ from django_school_management.teachers.constants import TeachersURLConstants
 
 
 def get_menu_config(user: User):
-    all_teachers = dict(name=TeachersURLConstants.all_teacher, title="Teachers")
-    articles_manage = dict(name="articles:dashboard_manage", title="Articles")
+    all_teachers = dict(name=TeachersURLConstants.all_teacher, title="Enseignants")
     teacher_designations = dict(
-        name=TeachersURLConstants.designations, title="Designations"
-    )
-    write_article = dict(
-        name="articles:publish_article_from_dashboard",
-        title="Write Article",
+        name=TeachersURLConstants.designations, title="Fonctions"
     )
 
     add_student = {
         "name": StudentsURLConstants.add_student,
-        "title": "New Application",
+        "title": "Nouvelle candidature",
     }
     add_teacher = {
         "name": TeachersURLConstants.add_teacher,
-        "title": "Add Teacher"
+        "title": "Ajouter un enseignant"
     }
     all_students = {
         "name": StudentsURLConstants.all_student,
-        "title": "Students List",
+        "title": "Liste des étudiants",
     }
-    add_result = {"name": "result:result_entry", "title": "Add Result"}
-    results_index = {"name": "result:result_home", "title": "Results"}
-    alumnus = {"name": StudentsURLConstants.alumnus, "title": "Alumnus"}
+    add_result = {"name": "result:result_entry", "title": "Ajouter un résultat"}
+    results_index = {"name": "result:result_home", "title": "Résultats"}
+    alumnus = {"name": StudentsURLConstants.alumnus, "title": "Anciens élèves"}
 
     student_my_profile = {
         "name": StudentsURLConstants.student_my_portal,
-        "title": "My Portal",
+        "title": "Mon espace",
         "args": [user.employee_or_student_id],
     }
     teacher_my_profile = {
         "name": TeachersURLConstants.teacher_my_portal,
-        "title": "My Portal",
+        "title": "Mon espace",
         "args": [user.employee_or_student_id],
     }
 
@@ -72,7 +67,6 @@ def get_menu_config(user: User):
             {
                 "groups": {"teacher", "admin"},
                 "urls": [
-                    write_article,
                     all_teachers,
                 ],
             },
@@ -88,8 +82,6 @@ def get_menu_config(user: User):
                 "groups": {"editor"},
                 "urls": [
                     all_teachers,
-                    articles_manage,
-                    write_article,
                 ],
             },
             {

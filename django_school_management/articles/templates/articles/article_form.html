@@ -31,8 +31,8 @@
             {% else %}
               <h1>{% trans "Publish new article" %}</h1>
             {% endif %}
-            <h2 class="subheading">Keep your article clear, understandable and
-            informative.</h2>
+            <h2 class="subheading">Gardez votre article clair, compréhensible et
+            informatif.</h2>
           </div>
         </div>
       </div>
@@ -44,10 +44,10 @@
     <div class="row justify-content-center">
       <div class="col-md-10">
         <div class="d-flex">
-          <a href="{% url 'articles:home' %}" class="text-dark d-block mr-2 mb-5" title="Back to home">
+          <a href="{% url 'articles:home' %}" class="text-dark d-block mr-2 mb-5" title="Retour à l'accueil">
             <i class="fas fa-arrow-alt-circle-left fa-2x"></i>
           </a>
-          <a href="{% url 'articles:create' %}" class="text-dark d-block mb-5" title="Create New Article">
+          <a href="{% url 'articles:create' %}" class="text-dark d-block mb-5" title="Créer un nouvel article">
             <i class="far fa-plus-square fa-2x"></i>
           </a>
         </div>
@@ -57,7 +57,7 @@
           {{ form|crispy }}
           <button class="primaryAction btn btn-primary float-right" type="submit">{% trans "Post" %}</button>
           <a href="{% url 'articles:home' %}" class="btn btn-dark float-right">
-            <i class="far fa-arrow-alt-circle-left"></i> Back
+            <i class="far fa-arrow-alt-circle-left"></i> Retour
           </a>
         </form>
       </div>

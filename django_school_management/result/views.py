@@ -49,14 +49,20 @@ def result_detail_view(request, student_pk):
 
 def find_student(request, student_id):
     """ Find student by given id for result entry."""
-    student = Student.objects.get(
-        temporary_id=student_id
-    )
-    ctx = {
-        'student_name': student.admission_student.name,
-        'student_batch': student.batch.number,
-        'image_url': student.admission_student.photo.url
-    }
+    try:
+        student = Student.objects.get(
+            temporary_id=student_id
+        )
+        ctx = {
+            'student_name': student.admission_student.name,
+            'student_batch': student.batch.number,
+            'image_url': student.admission_student.photo.url
+        }
+    except (Student.DoesNotExist, AttributeError, ValueError):
+        return JsonResponse(
+            {'error': 'Aucun étudiant trouvé pour cet identifiant.'},
+            status=404,
+        )
     return JsonResponse({'data': ctx})
 
 
@@ -75,12 +81,24 @@ def result_entry(request):
 
     if request.method == 'POST':
         data_items = request.POST.items()
+        redirect_url = request.path
+        if request.GET:
+            redirect_url += '?' + request.GET.urlencode()
         # get student from pk
         student_temp_id = request.POST.get('student_id')
-        student = Student.objects.get(temporary_id=student_temp_id)
-        semester = Semester.objects.get(pk=int(request.POST.get('semester')))
+        try:
+            student = Student.objects.get(temporary_id=student_temp_id)
+            semester = Semester.objects.get(pk=int(request.POST.get('semester')))
+        except (Student.DoesNotExist, Semester.DoesNotExist, ValueError, TypeError):
+            messages.error(
+                request,
+                "Étudiant ou semestre introuvable : veuillez sélectionner "
+                "un étudiant et un semestre valides, puis réessayer.",
+            )
+            return redirect(redirect_url)
 
         result_created = {}
+        created_count = 0
         for key, value in data_items:
             # get subject from pk
             if '.' in key:
@@ -105,15 +123,18 @@ def result_entry(request):
                         try:
                             result.save()
                             result_created[str(s_pk)] = True
+                            created_count += 1
                         except IntegrityError:
                             messages.error(
                                 request,
-                                f'{student.admission_student.name}\'s result '
-                                f'for {subject} has been created already.'
+                                f'Le résultat de {student.admission_student.name} '
+                                f'pour {subject} a déjà été créé.'
                             )
-                except ValueError:
+                except (ValueError, TypeError, Subject.DoesNotExist):
                     pass
-        return redirect('result:result_entry')
+        if created_count:
+            messages.success(request, 'Résultats enregistrés avec succès.')
+        return redirect(redirect_url)
     ctx = {
         'subject_group_filter': subject_group_filter,
     }
@@ -160,7 +181,7 @@ def create_subject_group(request):
                     pass
 
             subject_group.save()
-            messages.success(request, 'Subject group created.')
+            messages.success(request, 'Groupe de matières créé.')
             return redirect('result:subject_groups')
 
     ctx = {

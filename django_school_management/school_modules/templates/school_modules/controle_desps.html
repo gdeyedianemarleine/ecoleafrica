@@ -1,0 +1,257 @@
+{% extends 'dashboard.html' %}
+{% block title %}Contrôle Liste Élèves &amp; Moyennes DESPS / DECO | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border bg-emerald-50 text-emerald-800 border-emerald-200">
+          <i class="fas fa-check-circle"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Bannière institutionnelle -->
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+          <i class="fas fa-balance-scale"></i> Croisement officiel DESPS / DECO
+        </span>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+          Contrôle Liste Élèves &amp; Moyennes
+        </h2>
+        <p class="text-blue-100/90 text-sm mb-0">
+          Croisez instantanément les effectifs, statuts et moyennes de l'établissement avec les fichiers officiels de la DESPS ou de la DECO.
+        </p>
+      </div>
+      {% if latest_run %}
+        <a href="?export_run={{ latest_run.pk }}"
+           class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm no-underline shadow-sm transition shrink-0">
+          <i class="fas fa-file-csv"></i>
+          <span>Exporter le rapport d'écarts (CSV)</span>
+        </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- KPIs du dernier contrôle -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Effectif École analysé</div>
+        <div class="stat-value font-display">{% if latest_run %}{{ latest_run.total_school }}{% else %}0{% endif %}</div>
+        <div class="text-xs font-semibold text-blue-700/80 mt-1">Élèves avec matricule</div>
+      </div>
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#DBEAFE;color:#1D63ED;">
+        <i class="fas fa-school"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-purple flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Fichier DESPS / DECO</div>
+        <div class="stat-value font-display">{% if latest_run %}{{ latest_run.total_external }}{% else %}0{% endif %}</div>
+        <div class="text-xs font-semibold text-purple-700/80 mt-1">Lignes importées</div>
+      </div>
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#EDE9FE;color:#7C3AED;">
+        <i class="fas fa-file-excel"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-green flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Dossiers conformes</div>
+        <div class="stat-value font-display">{% if latest_run %}{{ latest_run.matched_count }}{% else %}0{% endif %}</div>
+        <div class="text-xs font-semibold text-emerald-700/80 mt-1">100% alignés École / DESPS</div>
+      </div>
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#D1FAE5;color:#059669;">
+        <i class="fas fa-check-double"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-amber flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Écarts &amp; Absents</div>
+        <div class="stat-value font-display">
+          {% if latest_run %}{{ latest_run.discrepancies|length|add:latest_run.missing_in_external|length|add:latest_run.missing_in_school|length }}{% else %}0{% endif %}
+        </div>
+        <div class="text-xs font-semibold text-amber-700/80 mt-1">Anomalies à régulariser</div>
+      </div>
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#FEF3C7;color:#D97706;">
+        <i class="fas fa-exclamation-triangle"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- Formulaire de lancement du croisement -->
+  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-100">
+      <div>
+        <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Lancer un nouveau contrôle croisé</h3>
+        <p class="text-xs text-slate-500 mb-0">
+          Importez un fichier Excel (<code>.xlsx</code>) ou CSV (colonnes reconnues : <code>matricule;nom;classe;statut;moyenne</code>).
+        </p>
+      </div>
+      <button type="button" id="downloadDespsSampleBtn" class="btn btn-outline-primary btn-sm">
+        <i class="fas fa-download mr-1.5"></i>Modèle CSV DESPS/DECO
+      </button>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" data-no-double-submit class="ecole-form grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+      {% csrf_token %}
+      <div>
+        <label>Type de contrôle *</label>
+        <select name="check_type" required>
+          {% for code, label in check_types %}
+            <option value="{{ code }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Source officielle *</label>
+        <select name="source_label">
+          <option value="DESPS">DESPS (Affectés / Moyennes)</option>
+          <option value="DECO">DECO (Candidats Examens)</option>
+          <option value="DRENA">DRENA / DOB</option>
+        </select>
+      </div>
+      <div>
+        <label>Filtrer un niveau (optionnel)</label>
+        <select name="department">
+          <option value="">Tous les niveaux de l'école</option>
+          {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Fichier officiel (.csv ou .xlsx) *</label>
+        <input type="file" name="external_file" accept=".csv,.xlsx" required>
+      </div>
+      <div class="md:col-span-2 lg:col-span-4 flex justify-end pt-2 border-t border-slate-100">
+        <button type="submit" class="btn btn-primary px-6">
+          <i class="fas fa-sync-alt mr-1.5"></i>Exécuter le croisement École vs DESPS / DECO
+        </button>
+      </div>
+    </form>
+  </div>
+
+  {% if latest_run %}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Absents dans DESPS/DECO -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <h4 class="font-display font-bold text-ecole-navy text-base mb-0">
+            <i class="fas fa-user-minus text-amber-600 mr-1.5"></i>Inscrits à l'école mais absents du fichier {{ latest_run.source_label }}
+          </h4>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800">{{ latest_run.missing_in_external|length }}</span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead class="bg-slate-50">
+              <tr><th>Matricule</th><th>Élève (École)</th><th>Classe</th><th>Moy.</th></tr>
+            </thead>
+            <tbody>
+              {% for item in latest_run.missing_in_external %}
+                <tr>
+                  <td class="font-mono text-xs font-bold">{{ item.matricule }}</td>
+                  <td class="font-semibold text-ecole-navy">{{ item.name }}</td>
+                  <td class="text-xs">{{ item.classe }}</td>
+                  <td class="text-xs font-bold">{{ item.moyenne|default:"—" }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-center text-emerald-700 py-5 text-xs font-semibold">Aucun élève manquant dans {{ latest_run.source_label }}.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Absents à l'école -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <h4 class="font-display font-bold text-ecole-navy text-base mb-0">
+            <i class="fas fa-user-plus text-rose-600 mr-1.5"></i>Présents dans {{ latest_run.source_label }} mais non inscrits à l'école
+          </h4>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800">{{ latest_run.missing_in_school|length }}</span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead class="bg-slate-50">
+              <tr><th>Matricule</th><th>Nom ({{ latest_run.source_label }})</th><th>Classe</th><th>Moy.</th></tr>
+            </thead>
+            <tbody>
+              {% for item in latest_run.missing_in_school %}
+                <tr>
+                  <td class="font-mono text-xs font-bold">{{ item.matricule }}</td>
+                  <td class="font-semibold text-rose-800">{{ item.name }}</td>
+                  <td class="text-xs">{{ item.classe }}</td>
+                  <td class="text-xs font-bold">{{ item.moyenne|default:"—" }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-center text-emerald-700 py-5 text-xs font-semibold">Aucun élève inconnu détecté.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Écarts d'identité, de statut ou de moyenne -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+      <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+        <h4 class="font-display font-bold text-ecole-navy text-base mb-0">
+          <i class="fas fa-not-equal text-blue-600 mr-1.5"></i>Écarts de noms, statuts ou moyennes détectés
+        </h4>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 text-blue-800">{{ latest_run.discrepancies|length }}</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="bg-slate-50">
+            <tr>
+              <th>Matricule</th>
+              <th>Élève (École)</th>
+              <th>Classe</th>
+              <th>Détail de l'écart constaté</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for d in latest_run.discrepancies %}
+              <tr>
+                <td class="font-mono text-xs font-bold">{{ d.matricule }}</td>
+                <td class="font-semibold text-ecole-navy">{{ d.school_name }}</td>
+                <td class="text-xs">{{ d.classe }}</td>
+                <td class="text-xs text-rose-700 font-semibold">{{ d.details }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-center text-emerald-700 py-6 text-xs font-semibold">Aucune discordance de nom, statut ou moyenne détectée.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var btn = document.getElementById('downloadDespsSampleBtn');
+  if (btn) {
+    btn.addEventListener('click', function () {
+      var csv = 'matricule;nom;classe;statut;moyenne\n25CI0001;KOUASSI JEAN;3ème 1;Affecté;13.50\n25CI0002;TRAORE AWA;3ème 1;Non Affecté;15.25\n';
+      var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'modele_controle_desps_deco.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+  }
+});
+</script>
+{% endblock %}

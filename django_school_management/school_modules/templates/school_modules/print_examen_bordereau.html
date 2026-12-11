@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Bordereau Officiel {{ exam_type }} | {{ institute.name|default:"ECOLE PRO AFRICA" }}</title>
+  {% include "includes/_tailwind_head.html" %}
+  <style>
+    @page { size: A4 portrait; margin: 10mm 12mm; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; padding: 0 !important; }
+      .sheet { box-shadow: none !important; border: none !important; padding: 0 !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 p-6 font-sans text-slate-900">
+  <div class="no-print max-w-5xl mx-auto mb-4 bg-white rounded-2xl border border-slate-200 px-5 py-3 flex items-center justify-between">
+    <div class="text-sm font-bold text-ecole-navy">
+      Bordereau Officiel {{ exam_type }} {% if serie %}(Série {{ serie }}){% endif %} &bull; {{ candidates|length }} candidat(s)
+    </div>
+    <button onclick="window.print()" class="px-5 py-2 rounded-xl bg-ecole-royal text-white font-bold text-sm cursor-pointer border-0">
+      <i class="fas fa-print mr-1.5"></i>Imprimer en A4 / PDF
+    </button>
+  </div>
+
+  <div class="sheet max-w-5xl mx-auto bg-white rounded-2xl border border-slate-200 p-8 shadow-sm">
+    <div class="flex items-start justify-between border-b-2 border-slate-900 pb-4 mb-5">
+      <div>
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">République de Côte d'Ivoire &bull; MENA / DECO</div>
+        <h1 class="font-display text-xl font-extrabold text-ecole-navy uppercase mb-0.5">{{ institute.name|default:"ÉCOLE PRO AFRICA" }}</h1>
+        <div class="text-xs text-slate-600">
+          Centre de composition : <strong>{{ selected_center.name|default:"TOUS LES CENTRES" }}</strong>
+          {% if serie %} &bull; Série : <strong>{{ serie }}</strong>{% endif %}
+        </div>
+      </div>
+      <div class="text-right">
+        <div class="inline-block px-3 py-1 rounded-lg bg-slate-900 text-white font-display text-xs font-extrabold uppercase">
+          Bordereau des Candidats — {{ exam_type }}
+        </div>
+        <div class="text-xs text-slate-600 mt-1">Session : <strong>{{ session_year|default:"En cours" }}</strong></div>
+      </div>
+    </div>
+
+    <table class="w-full text-xs border-collapse border border-slate-400">
+      <thead>
+        <tr class="bg-slate-900 text-white">
+          <th class="p-2 border border-slate-400 text-center w-10">N°</th>
+          <th class="p-2 border border-slate-400 text-center w-24">N° Table</th>
+          <th class="p-2 border border-slate-400 text-center w-28">Matricule</th>
+          <th class="p-2 border border-slate-400 text-left">Nom et Prénoms</th>
+          <th class="p-2 border border-slate-400 text-center w-36">Date &amp; Lieu Naiss.</th>
+          <th class="p-2 border border-slate-400 text-center w-12">Sexe</th>
+          {% if exam_type == 'BAC' %}<th class="p-2 border border-slate-400 text-center w-14">Série</th>{% endif %}
+          <th class="p-2 border border-slate-400 text-center w-16">EPS</th>
+          <th class="p-2 border border-slate-400 text-center w-28">Émargement</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in candidates %}
+          <tr class="{% cycle 'bg-white' 'bg-slate-50' %}">
+            <td class="p-2 border border-slate-300 text-center font-bold">{{ forloop.counter }}</td>
+            <td class="p-2 border border-slate-300 text-center font-mono font-bold">{{ c.table_number|default:"—" }}</td>
+            <td class="p-2 border border-slate-300 text-center font-mono">{{ c.matricule }}</td>
+            <td class="p-2 border border-slate-300 font-bold text-slate-900">{{ c.full_name }}</td>
+            <td class="p-2 border border-slate-300 text-center">{{ c.birth_date }} {{ c.birth_place }}</td>
+            <td class="p-2 border border-slate-300 text-center font-bold">{{ c.gender|default:"M" }}</td>
+            {% if exam_type == 'BAC' %}<td class="p-2 border border-slate-300 text-center font-bold">{{ c.serie_exam|default:"—" }}</td>{% endif %}
+            <td class="p-2 border border-slate-300 text-center">{% if c.eps_apte %}APTE{% else %}INAPTE{% endif %}</td>
+            <td class="p-2 border border-slate-300"></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="9" class="p-6 text-center text-slate-500">Aucun candidat enregistré pour ce filtre.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="mt-6 flex justify-between text-xs text-slate-700 pt-4">
+      <div>Arrêté le présent bordereau à <strong>{{ candidates|length }}</strong> candidat(s).</div>
+      <div class="text-right font-bold">Le Chef d'Établissement (Cachet &amp; Signature)</div>
+    </div>
+  </div>
+</body>
+</html>

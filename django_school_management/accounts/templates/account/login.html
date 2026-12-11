@@ -1,133 +1,599 @@
-{% load widget_tweaks %}
-
+{% load static i18n %}
 <!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Login</title>
-    <link
-      href="https://unpkg.com/tailwindcss@^2/dist/tailwind.min.css"
-      rel="stylesheet"
-    />
-  </head>
-  <body>
-    <div
-      class="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8"
-    >
-      <div class="max-w-md w-full space-y-8">
-        <!-- Topbar messages -->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Connexion — ÉCOLE PRO AFRICA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    :root {
+      --navy-deep: #061B44;
+      --navy-mid: #0A2463;
+      --royal-blue: #1D63ED;
+      --royal-blue-hover: #154EC2;
+      --gold: #F59E0B;
+      --surface: #F3F6FB;
+      --text-main: #0F172A;
+      --text-muted: #64748B;
+      --border: #CBD5E1;
+    }
+    * { box-sizing: border-box; font-family: 'Nunito', ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    h1, h2, h3, .brand-title, .card-heading { font-family: 'Baloo 2', 'Nunito', ui-sans-serif, sans-serif; }
+    body {
+      margin: 0; min-height: 100vh; background: var(--navy-deep);
+      display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .auth-shell {
+      flex: 1; display: grid; grid-template-columns: 1.15fr 1fr; min-height: 100vh; max-width: 100vw; overflow-x: hidden;
+    }
+    /* Left visual branding panel matching mockup */
+    .auth-left {
+      position: relative; overflow: hidden; color: #fff;
+      background: linear-gradient(155deg, #061B44 0%, #0A2463 45%, #12409E 100%);
+      padding: 44px 48px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .auth-left::after {
+      content: ""; position: absolute; inset: 0;
+      background: radial-gradient(circle at 80% 20%, rgba(29,99,237,.35), transparent 55%),
+                  radial-gradient(circle at 15% 85%, rgba(245,158,11,.18), transparent 45%);
+      pointer-events: none;
+    }
+    .brand-row { position: relative; z-index: 2; display: flex; align-items: center; gap: 16px; }
+    .brand-emblem {
+      width: 60px; height: 60px; border-radius: 16px;
+      background: rgba(255,255,255,0.12); border: 1.5px solid rgba(255,255,255,0.25);
+      display: flex; align-items: center; justify-content: center; font-size: 28px; color: #FBBF24;
+    }
+    .brand-title { font-size: 26px; font-weight: 900; letter-spacing: 0.5px; line-height: 1.05; }
+    .brand-sub { font-size: 13px; color: #BFDBFE; margin-top: 3px; font-weight: 500; }
+
+    .hero-block { position: relative; z-index: 2; max-width: 560px; margin: 28px 0; }
+    .hero-block h1 { font-size: 32px; font-weight: 900; line-height: 1.25; margin: 0 0 14px; }
+    .hero-accent { width: 56px; height: 4px; border-radius: 99px; background: var(--gold); margin-bottom: 22px; }
+    .feature-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+    .feature-pill {
+      background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 12px; padding: 14px 8px; text-align: center; backdrop-filter: blur(6px);
+    }
+    .feature-pill i { font-size: 20px; color: #93C5FD; margin-bottom: 8px; display: block; }
+    .feature-pill span { font-size: 11px; font-weight: 500; color: #EFF6FF; line-height: 1.25; display: block; }
+
+    .left-footer {
+      position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between;
+      font-size: 13px; color: #DBEAFE; border-top: 1px solid rgba(255,255,255,0.15); padding-top: 16px;
+    }
+    .ci-flag {
+      display: inline-flex; width: 22px; height: 15px; border-radius: 3px; overflow: hidden; vertical-align: middle; margin-right: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.3);
+    }
+    .ci-flag span { flex: 1; }
+
+    /* Right interactive auth panel */
+    .auth-right {
+      background: var(--surface); display: flex; align-items: center; justify-content: center;
+      padding: 32px 24px;
+    }
+    .auth-card {
+      background: #fff; border-radius: 22px; width: 100%; max-width: 510px;
+      padding: 36px 34px; box-shadow: 0 20px 50px rgba(6, 27, 68, 0.12);
+      border: 1px solid #E2E8F0;
+    }
+    .card-top-icon {
+      width: 58px; height: 58px; border-radius: 16px; margin: 0 auto 14px;
+      background: #EFF6FF; color: var(--royal-blue); border: 1px solid #BFDBFE;
+      display: flex; align-items: center; justify-content: center; font-size: 26px; overflow: hidden;
+    }
+    .card-top-icon img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
+    .card-heading { text-align: center; font-size: 22px; font-weight: 900; color: var(--navy-mid); margin: 0 0 6px; }
+    .card-sub { text-align: center; font-size: 13.5px; color: var(--text-muted); margin: 0 0 24px; }
+
+    /* Stepper */
+    .stepper {
+      display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 22px;
+      font-size: 12px; font-weight: 700;
+    }
+    .step-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+      background: #F1F5F9; color: #64748B;
+    }
+    .step-chip.active { background: #EFF6FF; color: var(--royal-blue); border: 1px solid #BFDBFE; }
+    .step-chip.done { background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; }
+
+    /* 4-digit OTP boxes */
+    .otp-group { display: flex; justify-content: center; gap: 12px; margin: 16px 0 20px; }
+    .otp-box {
+      width: 66px; height: 74px; text-align: center; font-size: 30px; font-weight: 900;
+      color: var(--navy-mid); border: 2px solid #CBD5E1; border-radius: 14px;
+      background: #F8FAFC; outline: none; transition: all .15s ease;
+    }
+    .otp-box:focus {
+      border-color: var(--royal-blue); background: #fff;
+      box-shadow: 0 0 0 4px rgba(29, 99, 237, 0.16); transform: translateY(-2px);
+    }
+    .otp-box.filled { border-color: var(--royal-blue); background: #EFF6FF; }
+
+    .field-group { margin-bottom: 16px; }
+    .field-label { display: block; font-size: 13px; font-weight: 700; color: #1E293B; margin-bottom: 6px; }
+    .field-label .req { color: #DC2626; }
+    .input-wrap { position: relative; }
+    .input-wrap i.lead {
+      position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #94A3B8; font-size: 14px;
+    }
+    .form-input {
+      width: 100%; padding: 12px 42px 12px 40px; border: 1.5px solid var(--border);
+      border-radius: 11px; font-size: 14px; color: var(--text-main); background: #F8FAFC;
+      outline: none; transition: all .15s;
+    }
+    .form-input:focus { border-color: var(--royal-blue); background: #fff; box-shadow: 0 0 0 3px rgba(29,99,237,.14); }
+    .toggle-pw {
+      position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+      border: 0; background: transparent; color: #64748B; cursor: pointer; padding: 4px;
+    }
+
+    .btn-primary {
+      width: 100%; padding: 13px 18px; border: 0; border-radius: 12px;
+      background: var(--royal-blue); color: #fff; font-weight: 700; font-size: 15px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      transition: background .15s, transform .1s; box-shadow: 0 6px 18px rgba(29,99,237,.28);
+    }
+    .btn-primary:hover { background: var(--royal-blue-hover); }
+    .btn-primary:disabled { opacity: .65; cursor: not-allowed; }
+
+    .btn-secondary {
+      width: 100%; padding: 11px 16px; border: 1.5px solid #CBD5E1; border-radius: 12px;
+      background: #F8FAFC; color: var(--navy-mid); font-weight: 700; font-size: 14px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      text-decoration: none; margin-top: 10px;
+    }
+    .btn-secondary:hover { background: #EFF6FF; border-color: #93C5FD; color: var(--royal-blue); }
+
+    .school-banner {
+      display: flex; align-items: center; gap: 12px; background: #EFF6FF; border: 1px solid #BFDBFE;
+      border-radius: 14px; padding: 12px 14px; margin-bottom: 18px;
+    }
+    .school-banner-meta { flex: 1; min-width: 0; }
+    .school-banner-name { font-weight: 900; font-size: 15px; color: var(--navy-mid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .school-banner-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; font-size: 11.5px; }
+    .tag-code { background: #fff; color: var(--royal-blue); border: 1px solid #BFDBFE; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-family: monospace; }
+    .tag-year { background: #DCFCE7; color: #166534; padding: 2px 8px; border-radius: 6px; font-weight: 700; }
+
+    .alert-err {
+      background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C;
+      border-radius: 11px; padding: 11px 14px; font-size: 13px; font-weight: 500;
+      margin-bottom: 16px; display: flex; align-items: flex-start; gap: 8px;
+    }
+    .helper-row {
+      display: flex; align-items: center; justify-content: space-between; font-size: 13px; margin: 12px 0 18px;
+    }
+    .helper-row a { color: var(--royal-blue); text-decoration: none; font-weight: 500; }
+    .helper-row a:hover { text-decoration: underline; }
+    .card-footer-links {
+      margin-top: 20px; padding-top: 16px; border-top: 1px solid #E2E8F0;
+      display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: var(--text-muted);
+    }
+    .card-footer-links a, .card-footer-links button {
+      color: var(--royal-blue); background: none; border: 0; font-weight: 700; cursor: pointer;
+      text-decoration: none; padding: 0; font-size: 12.5px;
+    }
+    .hidden { display: none !important; }
+    .spinner {
+      width: 16px; height: 16px; border: 2.5px solid rgba(255,255,255,.35);
+      border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(6,27,68,.55);
+      display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 999;
+    }
+    .modal-box {
+      background: #fff; border-radius: 16px; max-width: 420px; width: 100%; padding: 24px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.3);
+    }
+
+    @media (max-width: 960px) {
+      .auth-shell { grid-template-columns: 1fr; }
+      .auth-left { padding: 28px 24px; }
+      .feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <div class="auth-shell">
+    <!-- Panneau gauche ÉCOLE PRO AFRICA -->
+    <aside class="auth-left">
+      <div class="brand-row">
+        <div class="brand-emblem"><i class="fas fa-graduation-cap"></i></div>
         <div>
-          <img
-            class="mx-auto h-12 w-auto"
-            src="{{ request_institute.logo.url }}"
-            alt="{{ request_institute.name }}"
-          />
-          <h2 class="mt-6 text-center text-3xl font-extrabold text-gray-900">
-            Sign in to your account
-          </h2>
-          <p class="mt-2 text-center text-sm text-gray-600">
-            Or
-            <a
-              href="{% url 'account_signup' %}"
-              class="font-medium text-indigo-600 hover:text-indigo-500"
-            >
-              create a new account
-            </a>
-          </p>
+          <div class="brand-title">ÉCOLE PRO AFRICA</div>
+          <div class="brand-sub">Gestion Scolaire Intégrée — Plateforme Multi-Établissements</div>
         </div>
-        <form class="mt-8 space-y-6" action="{% url 'account_login' %}" method="POST">
-          {% csrf_token %} 
-          {% for hidden_field in form.hidden_fields %}
-            {{ hidden_field.errors }}
-            {{ hidden_field }}
-          {% endfor %}
+      </div>
 
-          {% if form.errors %}
-            <ul class="errorlist bg-red-500	p-3">
-              {% for key, value in form.errors.items %}
-                <li>{% if key != '__all__' %}{{ key }} {% endif %}{{ value }}</li>
-              {% endfor %}
-            </ul>
+      <div class="hero-block">
+        <h1>La solution complète pour une gestion moderne et efficace de votre établissement scolaire en Afrique francophone.</h1>
+        <div class="hero-accent"></div>
+        <div class="feature-grid">
+          <div class="feature-pill"><i class="fas fa-user-graduate"></i><span>Élèves & inscriptions</span></div>
+          <div class="feature-pill"><i class="fas fa-chalkboard-teacher"></i><span>Enseignants & emplois</span></div>
+          <div class="feature-pill"><i class="fas fa-chart-bar"></i><span>Notes & évaluations</span></div>
+          <div class="feature-pill"><i class="fas fa-coins"></i><span>Finances & paiements</span></div>
+          <div class="feature-pill"><i class="fas fa-sliders-h"></i><span>Pilotage & rapports</span></div>
+        </div>
+      </div>
+
+      <div class="left-footer">
+        <div>
+          <span class="ci-flag" aria-hidden="true">
+            <span style="background:#F77F00;"></span>
+            <span style="background:#FFFFFF;"></span>
+            <span style="background:#009E60;"></span>
+          </span>
+          Côte d'Ivoire &nbsp;|&nbsp; Afrique francophone
+        </div>
+        <div><i class="fas fa-shield-alt"></i> Accès sécurisé par code unique</div>
+      </div>
+    </aside>
+
+    <!-- Panneau droit : Connexion en 2 étapes -->
+    <main class="auth-right">
+      <div class="auth-card">
+        <div class="card-top-icon" id="schoolLogoBox">
+          {% if form.selected_school and form.selected_school.logo %}
+            <img src="{{ form.selected_school.logo.url }}" alt="{{ form.selected_school.name }}" />
+          {% else %}
+            <i class="fas fa-university"></i>
           {% endif %}
-          <div class="rounded-md shadow-sm -space-y-px">
-            {% for field in form.visible_fields %}
-              {% if not field.name == 'remember' %}
-              <div class="mb-4">
-                {{ field.label_tag }}
-                <small class="text-muted">{{ field.errors }}</small>
-                {% render_field field class="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm" placeholder=field.name %}
-              </div>
-              {% elif field.name == 'remember' %}
-              <!-- Recovery and login link -->
-              <div class="flex items-center justify-between mt-4">
-                <div class="flex items-center mt-5">
-                  {% render_field field class="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded" %}
-                  <label for="remember_me" class="ml-2 block text-sm text-gray-900">
-                    Remember me
-                  </label>
+        </div>
 
-                  <!-- Show password -->
-                  <input class="ml-3 h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded" type="checkbox" onclick="showPassword()">
-                  <label class="ml-1 block text-sm text-gray-900">
-                    Show Password
-                  </label>
-                </div>
+        <div class="stepper">
+          <span class="step-chip {% if form.auth_step == 1 %}active{% else %}done{% endif %}" id="stepper1">
+            <i class="fas fa-key"></i> 1. Code établissement
+          </span>
+          <span class="step-chip {% if form.auth_step == 2 %}active{% endif %}" id="stepper2">
+            <i class="fas fa-user-lock"></i> 2. Connexion
+          </span>
+        </div>
 
-                <div class="text-sm">
-                  <a
-                    href="{% url 'account_reset_password' %}"
-                    class="font-medium text-indigo-600 hover:text-indigo-500"
-                  >
-                    Forgot your password?
-                  </a>
-                </div>
-              </div>
-              {% endif %}
-            {% endfor %}
+        <!-- Messages serveur -->
+        {% if messages %}
+          {% for message in messages %}
+            <div class="alert-err"><i class="fas fa-exclamation-circle"></i><span>{{ message }}</span></div>
+          {% endfor %}
+        {% endif %}
+        {% if form.non_field_errors %}
+          <div class="alert-err">
+            <i class="fas fa-exclamation-triangle"></i>
+            <div>{% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}</div>
           </div>
+        {% endif %}
+        <div class="alert-err hidden" id="jsErrorBox">
+          <i class="fas fa-exclamation-triangle"></i>
+          <span id="jsErrorText"></span>
+        </div>
 
-          <input type="hidden" name="next" value="{{ next }}">
+        <!-- ÉCRAN 1 : Saisie du code unique 4 chiffres -->
+        <section id="step1Section" class="{% if form.auth_step == 2 %}hidden{% endif %}">
+          <h2 class="card-heading">Identification de l'établissement</h2>
+          <p class="card-sub">Saisissez le code unique à 4 chiffres fourni par votre établissement.</p>
 
-          <!-- Submit Button -->
-          <div>
-            <button
-              type="submit"
-              class="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-            >
-              <span class="absolute left-0 inset-y-0 flex items-center pl-3">
-                <!-- Heroicon name: lock-closed -->
-                <svg
-                  class="h-5 w-5 text-indigo-500 group-hover:text-indigo-400"
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path
-                    fill-rule="evenodd"
-                    d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z"
-                    clip-rule="evenodd"
-                  />
-                </svg>
-              </span>
-              Sign in
+          <form method="post" action="{% url 'account:school_auth_select' %}" id="step1Form">
+            {% csrf_token %}
+            <input type="hidden" name="school_code" id="hiddenStep1Code" value="" />
+
+            <div class="otp-group" id="otpGroup" aria-label="Code établissement à 4 chiffres">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-box" data-otp="0" autocomplete="one-time-code" aria-label="Chiffre 1" />
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-box" data-otp="1" aria-label="Chiffre 2" />
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-box" data-otp="2" aria-label="Chiffre 3" />
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" class="otp-box" data-otp="3" aria-label="Chiffre 4" />
+            </div>
+
+            <div class="field-group hidden" id="altCodeWrap">
+              <label class="field-label" for="altCodeInput">Code alternatif / ancien code école</label>
+              <div class="input-wrap">
+                <i class="fas fa-building lead"></i>
+                <input type="text" id="altCodeInput" class="form-input" placeholder="Ex: ECD001 ou EPA100001" autocomplete="off" />
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary" id="verifyCodeBtn">
+              <span class="spinner hidden" id="verifySpinner"></span>
+              <i class="fas fa-check-circle" id="verifyIcon"></i>
+              <span id="verifyBtnLabel">Vérifier mon code</span>
+            </button>
+          </form>
+
+          <div style="text-align:center; margin-top:12px;">
+            <button type="button" id="toggleAltCodeBtn" style="background:none;border:0;color:#64748B;font-size:12.5px;cursor:pointer;text-decoration:underline;">
+              Utiliser un code alternatif (alphanumérique)
             </button>
           </div>
-        </form>
+        </section>
+
+        <!-- ÉCRAN 2 : Authentification personnalisée -->
+        <section id="step2Section" class="{% if form.auth_step != 2 %}hidden{% endif %}">
+          <h2 class="card-heading">Connexion à votre espace</h2>
+          <p class="card-sub">Accédez à votre tableau de bord sécurisé.</p>
+
+          <div class="school-banner">
+            <div class="school-banner-meta">
+              <div class="school-banner-name" id="schoolNameLabel">
+                {% if form.selected_school %}{{ form.selected_school.name }}{% endif %}
+              </div>
+              <div class="school-banner-tags">
+                <span class="tag-code" id="schoolCodeLabel">
+                  Code : {% if form.selected_access_code %}{{ form.selected_access_code.access_code }}{% elif form.selected_school %}{{ form.selected_school.school_code }}{% endif %}
+                </span>
+                <span class="tag-year" id="schoolYearLabel">
+                  <i class="fas fa-calendar-check"></i> {{ request.session.selected_school_year|default:"Année en cours" }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <form method="post" action="{% url 'account_login' %}" id="step2Form">
+            {% csrf_token %}
+            {{ form.school_code }}
+            {% if redirect_field_value %}
+              <input type="hidden" name="{{ redirect_field_name }}" value="{{ redirect_field_value }}" />
+            {% endif %}
+
+            <div class="field-group">
+              <label class="field-label" for="{{ form.login.id_for_label }}">Identifiant ou Email <span class="req">*</span></label>
+              <div class="input-wrap">
+                <i class="fas fa-user lead"></i>
+                <input type="text" name="login" id="{{ form.login.id_for_label }}"
+                       value="{{ form.login.value|default:'' }}"
+                       class="form-input" placeholder="ex. directeur@ecole.ci ou identifiant" required autocomplete="username" />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="{{ form.password.id_for_label }}">Mot de passe <span class="req">*</span></label>
+              <div class="input-wrap">
+                <i class="fas fa-lock lead"></i>
+                <input type="password" name="password" id="{{ form.password.id_for_label }}"
+                       class="form-input" placeholder="Saisissez votre mot de passe" required autocomplete="current-password" />
+                <button type="button" class="toggle-pw" id="togglePwBtn" aria-label="Afficher ou masquer le mot de passe">
+                  <i class="fas fa-eye" id="togglePwIcon"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="helper-row">
+              <label style="display:flex;align-items:center;gap:6px;color:#334155;cursor:pointer;">
+                <input type="checkbox" name="remember" checked /> Se souvenir de moi
+              </label>
+              <a href="{% url 'account_reset_password' %}">Mot de passe oublié ?</a>
+            </div>
+
+            <button type="submit" class="btn-primary">
+              <i class="fas fa-sign-in-alt"></i> Se connecter
+            </button>
+
+            <a href="{% url 'account:school_auth_reset' %}" class="btn-secondary" id="changeSchoolBtn">
+              <i class="fas fa-exchange-alt"></i> Changer d'établissement
+            </a>
+          </form>
+
+          <div style="margin-top:14px;padding:10px 12px;border-radius:10px;background:#F8FAFC;border:1px dashed #CBD5E1;font-size:12px;color:#475569;text-align:center;">
+            <i class="fas fa-envelope-open-text" style="color:#1D63ED;"></i>
+            Pas encore de compte ? L'activation s'effectue uniquement via le <strong>lien d'invitation</strong> envoyé par votre établissement.
+          </div>
+        </section>
+
+        <div class="card-footer-links">
+          <button type="button" id="openHelpBtn"><i class="fas fa-headset"></i> Assistance</button>
+          <a href="{% url 'account:super_admin_login' %}"><i class="fas fa-crown"></i> Espace Super-Admin</a>
+        </div>
       </div>
+    </main>
+  </div>
+
+  <!-- Modal Assistance -->
+  <div class="modal-backdrop hidden" id="helpModal">
+    <div class="modal-box">
+      <h3 style="margin:0 0 8px;color:#0A2463;font-size:18px;font-weight:900;">
+        <i class="fas fa-life-ring" style="color:#1D63ED;"></i> Assistance ÉCOLE PRO AFRICA
+      </h3>
+      <p style="font-size:13.5px;color:#475569;line-height:1.5;margin:0 0 14px;">
+        Votre code d'établissement (4 chiffres) est communiqué par la direction de votre école.
+        Un code valide identifie uniquement l'établissement et ne donne jamais accès aux données sans vos identifiants personnels.
+      </p>
+      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:12px;font-size:13px;color:#334155;margin-bottom:16px;">
+        <div><strong>Support technique :</strong> support@ecoleproafrica.ci</div>
+        <div><strong>Activation personnel :</strong> utilisez le lien d'invitation reçu par email.</div>
+      </div>
+      <button type="button" class="btn-primary" id="closeHelpBtn">Fermer</button>
     </div>
+  </div>
 
+  <script>
+    (function () {
+      const otpInputs = Array.from(document.querySelectorAll('.otp-box'));
+      const hiddenStep1 = document.getElementById('hiddenStep1Code');
+      const altCodeWrap = document.getElementById('altCodeWrap');
+      const altCodeInput = document.getElementById('altCodeInput');
+      const otpGroup = document.getElementById('otpGroup');
+      const toggleAltBtn = document.getElementById('toggleAltCodeBtn');
+      const step1Form = document.getElementById('step1Form');
+      const verifyBtn = document.getElementById('verifyCodeBtn');
+      const verifySpinner = document.getElementById('verifySpinner');
+      const verifyIcon = document.getElementById('verifyIcon');
+      const verifyBtnLabel = document.getElementById('verifyBtnLabel');
+      const jsErrorBox = document.getElementById('jsErrorBox');
+      const jsErrorText = document.getElementById('jsErrorText');
 
-    <script>
-      function showPassword() {
-        var passwordInput = document.getElementById("id_password");
-        if (passwordInput.type === "password") {
-          passwordInput.type = "text";
-        } else {
-          passwordInput.type = "password";
+      const step1Section = document.getElementById('step1Section');
+      const step2Section = document.getElementById('step2Section');
+      const stepper1 = document.getElementById('stepper1');
+      const stepper2 = document.getElementById('stepper2');
+      const schoolLogoBox = document.getElementById('schoolLogoBox');
+      const schoolNameLabel = document.getElementById('schoolNameLabel');
+      const schoolCodeLabel = document.getElementById('schoolCodeLabel');
+      const schoolYearLabel = document.getElementById('schoolYearLabel');
+      const formSchoolCodeInput = document.getElementById('id_school_code');
+
+      let useAltMode = false;
+
+      function showError(msg) {
+        if (!msg) { jsErrorBox.classList.add('hidden'); return; }
+        jsErrorText.textContent = msg;
+        jsErrorBox.classList.remove('hidden');
+      }
+
+      function getCurrentCode() {
+        if (useAltMode) {
+          return (altCodeInput.value || '').trim();
         }
-      } 
-    </script>
-  </body>
+        return otpInputs.map(i => (i.value || '').trim()).join('');
+      }
+
+      function syncHiddenCode() {
+        hiddenStep1.value = getCurrentCode();
+      }
+
+      otpInputs.forEach((input, idx) => {
+        input.addEventListener('input', (e) => {
+          const digits = (e.target.value || '').replace(/\D/g, '');
+          e.target.value = digits.slice(-1);
+          e.target.classList.toggle('filled', e.target.value.length === 1);
+          syncHiddenCode();
+          showError('');
+          if (e.target.value && idx < otpInputs.length - 1) {
+            otpInputs[idx + 1].focus();
+          }
+        });
+
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Backspace' && !input.value && idx > 0) {
+            otpInputs[idx - 1].focus();
+            otpInputs[idx - 1].value = '';
+            otpInputs[idx - 1].classList.remove('filled');
+            syncHiddenCode();
+          } else if (e.key === 'ArrowLeft' && idx > 0) {
+            otpInputs[idx - 1].focus();
+          } else if (e.key === 'ArrowRight' && idx < otpInputs.length - 1) {
+            otpInputs[idx + 1].focus();
+          }
+        });
+
+        input.addEventListener('paste', (e) => {
+          const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
+          if (pasted.length > 0) {
+            e.preventDefault();
+            for (let i = 0; i < otpInputs.length; i++) {
+              otpInputs[i].value = pasted[i] || '';
+              otpInputs[i].classList.toggle('filled', otpInputs[i].value.length === 1);
+            }
+            syncHiddenCode();
+            const nextIdx = Math.min(pasted.length, otpInputs.length - 1);
+            otpInputs[nextIdx].focus();
+          }
+        });
+      });
+
+      if (toggleAltBtn) {
+        toggleAltBtn.addEventListener('click', () => {
+          useAltMode = !useAltMode;
+          otpGroup.classList.toggle('hidden', useAltMode);
+          altCodeWrap.classList.toggle('hidden', !useAltMode);
+          toggleAltBtn.textContent = useAltMode
+            ? 'Revenir à la saisie à 4 chiffres'
+            : 'Utiliser un code alternatif (alphanumérique)';
+          showError('');
+          if (useAltMode) altCodeInput.focus(); else otpInputs[0].focus();
+        });
+      }
+
+      if (step1Form) {
+        step1Form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const code = getCurrentCode();
+          syncHiddenCode();
+          if (!code || (!useAltMode && code.length < 4)) {
+            showError('Veuillez saisir les 4 chiffres du code de votre établissement.');
+            return;
+          }
+
+          verifyBtn.disabled = true;
+          verifySpinner.classList.remove('hidden');
+          verifyIcon.classList.add('hidden');
+          verifyBtnLabel.textContent = 'Vérification en cours...';
+          showError('');
+
+          try {
+            const csrf = step1Form.querySelector('input[name="csrfmiddlewaretoken"]').value;
+            const resp = await fetch("{% url 'account:verify_school_code_api' %}", {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrf,
+                'X-Requested-With': 'XMLHttpRequest'
+              },
+              body: JSON.stringify({ school_code: code })
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.valid) {
+              showError(data.error || 'Code établissement invalide.');
+            } else {
+              schoolNameLabel.textContent = data.name;
+              schoolCodeLabel.textContent = 'Code : ' + data.school_code;
+              if (data.academic_year) {
+                schoolYearLabel.innerHTML = '<i class="fas fa-calendar-check"></i> ' + data.academic_year;
+              }
+              if (data.logo_url) {
+                schoolLogoBox.innerHTML = '<img src="' + data.logo_url + '" alt="" />';
+              }
+              if (formSchoolCodeInput) formSchoolCodeInput.value = data.school_code;
+              step1Section.classList.add('hidden');
+              step2Section.classList.remove('hidden');
+              stepper1.classList.remove('active'); stepper1.classList.add('done');
+              stepper2.classList.add('active');
+              const loginEl = document.getElementById('{{ form.login.id_for_label }}');
+              if (loginEl) loginEl.focus();
+            }
+          } catch (err) {
+            step1Form.submit();
+          } finally {
+            verifyBtn.disabled = false;
+            verifySpinner.classList.add('hidden');
+            verifyIcon.classList.remove('hidden');
+            verifyBtnLabel.textContent = 'Vérifier mon code';
+          }
+        });
+      }
+
+      // Afficher / masquer le mot de passe
+      const togglePwBtn = document.getElementById('togglePwBtn');
+      const togglePwIcon = document.getElementById('togglePwIcon');
+      const pwInput = document.getElementById('{{ form.password.id_for_label }}');
+      if (togglePwBtn && pwInput) {
+        togglePwBtn.addEventListener('click', () => {
+          const isPw = pwInput.type === 'password';
+          pwInput.type = isPw ? 'text' : 'password';
+          togglePwIcon.className = isPw ? 'fas fa-eye-slash' : 'fas fa-eye';
+        });
+      }
+
+      // Modal Assistance
+      const helpModal = document.getElementById('helpModal');
+      const openHelpBtn = document.getElementById('openHelpBtn');
+      const closeHelpBtn = document.getElementById('closeHelpBtn');
+      if (openHelpBtn && helpModal) {
+        openHelpBtn.addEventListener('click', () => helpModal.classList.remove('hidden'));
+        closeHelpBtn.addEventListener('click', () => helpModal.classList.add('hidden'));
+        helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.add('hidden'); });
+      }
+
+      if (!step1Section.classList.contains('hidden') && otpInputs[0]) {
+        otpInputs[0].focus();
+      }
+    })();
+  </script>
+</body>
 </html>

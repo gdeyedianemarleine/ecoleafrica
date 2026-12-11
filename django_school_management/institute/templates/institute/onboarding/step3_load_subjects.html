@@ -42,11 +42,11 @@
 
 {% block onboarding_content %}
 <div class="onboarding-card">
-  <h2>Load Subjects from Curriculum</h2>
-  <p class="subtitle">Create {{ semester_label|lower }}s and subject groups from a curriculum (School/Madrasah, Science, Arts, Commerce). You can skip this and add subjects manually later.</p>
+  <h2>Charger les matières depuis le programme</h2>
+  <p class="subtitle">Créez des {{ semester_label|lower }}s et des groupes de matières à partir d'un programme (École/Madrasah, Sciences, Arts, Commerce). Vous pouvez passer cette étape et ajouter les matières manuellement plus tard.</p>
 
   <div class="load-subjects-intro">
-    <strong>How it works:</strong> Choose a curriculum and the class ranges you offer. The system will create the {{ semester_label|lower }}s (if needed), create subjects from the curriculum library, and assign them to each of your {{ department_label|lower }}s for the selected {{ semester_label|lower }}s. For HSC, make sure your {{ department_label|lower }} names match the stream (e.g. Science, Arts, Commerce).
+    <strong>Comment ça fonctionne :</strong> Choisissez un programme et les niveaux de classe que vous proposez. Le système créera les {{ semester_label|lower }}s (si nécessaire), créera des matières à partir de la bibliothèque de programmes et les assignera à chacun de vos {{ department_label|lower }}s pour les {{ semester_label|lower }}s sélectionnés. Pour le HSC, assurez-vous que les noms de vos {{ department_label|lower }}s correspondent à la filière (par ex. Sciences, Arts, Commerce).
   </div>
 
   <form method="post">
@@ -68,19 +68,19 @@
     {% if load_result and load_result.subject_groups_created %}
     <div class="load-result">
       <i class="fas fa-check-circle" style="color: var(--success); margin-right: 8px;"></i>
-      Subjects loaded. You can load more class ranges or continue to review.
+      Matières chargées. Vous pouvez charger d'autres niveaux de classe ou continuer vers la vérification.
     </div>
     {% endif %}
     <div class="onboarding-actions">
       <a href="{% url 'institute:onboarding_step2' %}" class="btn-onboard btn-onboard-secondary">
-        <i class="fas fa-arrow-left"></i> Back
+        <i class="fas fa-arrow-left"></i> Retour
       </a>
       <div>
         <button type="submit" name="load_subjects" class="btn-load">
-          <i class="fas fa-download"></i> Load Subjects
+          <i class="fas fa-download"></i> Charger les matières
         </button>
         <button type="submit" class="btn-onboard btn-onboard-primary">
-          Continue <i class="fas fa-arrow-right"></i>
+          Continuer <i class="fas fa-arrow-right"></i>
         </button>
       </div>
     </div>

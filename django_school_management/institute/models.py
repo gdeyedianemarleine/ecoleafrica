@@ -92,7 +92,7 @@ class InstituteProfile(ExportModelOperationsMixin('institute_profile'), models.M
 	)
 	motto = models.TextField(blank=True, null=True)
 	description = models.TextField(blank=True, null=True)
-	active = models.BooleanField(default=False, unique=True)
+	active = models.BooleanField(default=True)
 	onboarding_completed = models.BooleanField(default=False)
 	# Institute type: school / madrasah use "Group"; polytechnic uses "Department" and has counselling.
 	institute_type = models.CharField(

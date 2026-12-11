@@ -1,0 +1,232 @@
+{% extends 'dashboard.html' %}
+{% block title %}Personnalisation des Modèles Financiers | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="container-fluid px-0">
+  {% include 'financial_documents/_nav.html' with active_tab='customizer' %}
+
+  <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center">
+    <div class="btn-group">
+      <a href="{% url 'financial_documents:customizer' %}?type=receipt" class="btn btn-sm {% if doc_type == 'receipt' %}btn-primary{% else %}btn-outline-primary{% endif %}">
+        <i class="fas fa-receipt mr-1"></i>Modèle Reçu de Paiement
+      </a>
+      <a href="{% url 'financial_documents:customizer' %}?type=payslip" class="btn btn-sm {% if doc_type == 'payslip' %}btn-primary{% else %}btn-outline-primary{% endif %}">
+        <i class="fas fa-money-check-alt mr-1"></i>Modèle Bulletin de Paie
+      </a>
+    </div>
+    <div class="small text-muted">
+      <i class="fas fa-lock mr-1 text-success"></i>La personnalisation visuelle est isolée par établissement et ne modifie jamais les montants validés.
+    </div>
+  </div>
+
+  <div class="row">
+    <!-- Panneau de configuration -->
+    <div class="col-lg-5 mb-4">
+      <form method="post" enctype="multipart/form-data" class="card border-0 shadow-sm">
+        {% csrf_token %}
+        <input type="hidden" name="doc_type" value="{{ doc_type }}">
+
+        <div class="card-header bg-white border-bottom font-weight-bold" style="color: #163A50;">
+          <i class="fas fa-sliders-h mr-2 text-success"></i>Configuration — {{ template.get_doc_type_display }}
+        </div>
+        <div class="card-body">
+          <div class="form-row">
+            <div class="form-group col-md-7">
+              <label class="small font-weight-bold">Nom du modèle</label>
+              <input type="text" name="name" value="{{ template.name }}" class="form-control form-control-sm">
+            </div>
+            <div class="form-group col-md-5">
+              <label class="small font-weight-bold">Préfixe numérotation</label>
+              <input type="text" name="number_prefix" value="{{ template.number_prefix }}" class="form-control form-control-sm" placeholder="REC ou BP">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group col-md-8">
+              <label class="small font-weight-bold">Format de papier &amp; orientation par défaut</label>
+              <select name="paper_format" id="inp_paper_format" class="form-control form-control-sm">
+                {% for code, label in paper_formats %}
+                  <option value="{{ code }}" {% if code == template.paper_format %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group col-md-4 d-flex align-items-end">
+              {% if doc_type == 'receipt' %}
+                <div class="custom-control custom-checkbox mb-2">
+                  <input type="checkbox" class="custom-control-input" id="two_up_a5_on_a4" name="two_up_a5_on_a4" value="1" {% if template.two_up_a5_on_a4 %}checked{% endif %}>
+                  <label class="custom-control-label small font-weight-bold" for="two_up_a5_on_a4">2×A5 sur A4</label>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+
+          <hr class="my-2">
+          <h6 class="small font-weight-bold text-uppercase text-muted mb-2">Identité visuelle (Couleurs, Police, Bordures)</h6>
+
+          <div class="form-row">
+            <div class="form-group col-md-4">
+              <label class="small font-weight-bold">Couleur principale</label>
+              <input type="color" name="primary_color" id="inp_primary_color" value="{{ template.primary_color }}" class="form-control form-control-sm p-1" style="height: 34px;">
+            </div>
+            <div class="form-group col-md-4">
+              <label class="small font-weight-bold">Couleur accent</label>
+              <input type="color" name="secondary_color" id="inp_secondary_color" value="{{ template.secondary_color }}" class="form-control form-control-sm p-1" style="height: 34px;">
+            </div>
+            <div class="form-group col-md-4">
+              <label class="small font-weight-bold">Fond totaux</label>
+              <input type="color" name="accent_bg_color" value="{{ template.accent_bg_color }}" class="form-control form-control-sm p-1" style="height: 34px;">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group col-md-6">
+              <label class="small font-weight-bold">Police</label>
+              <select name="font_family" id="inp_font_family" class="form-control form-control-sm">
+                {% for code, label in font_families %}
+                  <option value="{{ code }}" {% if code == template.font_family %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group col-md-6">
+              <label class="small font-weight-bold">Style des bordures</label>
+              <select name="border_style" id="inp_border_style" class="form-control form-control-sm">
+                {% for code, label in border_styles %}
+                  <option value="{{ code }}" {% if code == template.border_style %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <hr class="my-2">
+          <h6 class="small font-weight-bold text-uppercase text-muted mb-2">Logo, Cachet &amp; Signature</h6>
+          <div class="form-row">
+            <div class="form-group col-md-4">
+              <label class="small font-weight-bold">Logo école</label>
+              <input type="file" name="logo" accept="image/*" class="form-control-file small">
+              {% if template.logo %}<small class="text-success d-block mt-1">Logo personnalisé actif</small>{% endif %}
+            </div>
+            <div class="form-group col-md-4">
+              <label class="small font-weight-bold">Cachet officiel</label>
+              <input type="file" name="stamp_image" accept="image/*" class="form-control-file small">
+              {% if template.stamp_image %}<small class="text-success d-block mt-1">Cachet chargé</small>{% endif %}
+            </div>
+            <div class="form-group col-md-4">
+              <label class="small font-weight-bold">Signature</label>
+              <input type="file" name="signature_image" accept="image/*" class="form-control-file small">
+              {% if template.signature_image %}<small class="text-success d-block mt-1">Signature chargée</small>{% endif %}
+            </div>
+          </div>
+
+          <hr class="my-2">
+          <h6 class="small font-weight-bold text-uppercase text-muted mb-2">En-tête &amp; Coordonnées établissement</h6>
+          <div class="form-row">
+            <div class="form-group col-md-6">
+              <label class="small">Nom affiché</label>
+              <input type="text" name="school_display_name" value="{{ template.school_display_name|default:institute.name }}" class="form-control form-control-sm">
+            </div>
+            <div class="form-group col-md-6">
+              <label class="small">Adresse</label>
+              <input type="text" name="school_address" value="{{ template.school_address }}" class="form-control form-control-sm">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group col-md-6">
+              <label class="small">Téléphone / Contacts</label>
+              <input type="text" name="school_phone" value="{{ template.school_phone }}" class="form-control form-control-sm">
+            </div>
+            <div class="form-group col-md-6">
+              <label class="small">Email établissement</label>
+              <input type="email" name="school_email" value="{{ template.school_email }}" class="form-control form-control-sm">
+            </div>
+          </div>
+
+          {% if doc_type == 'payslip' %}
+            <div class="form-row">
+              <div class="form-group col-md-6">
+                <label class="small font-weight-bold">N° CNPS employeur</label>
+                <input type="text" name="cnps_employer_number" value="{{ template.cnps_employer_number }}" class="form-control form-control-sm">
+              </div>
+              <div class="form-group col-md-6">
+                <label class="small font-weight-bold">N° contribuable / activité</label>
+                <input type="text" name="tax_number" value="{{ template.tax_number }}" class="form-control form-control-sm">
+              </div>
+            </div>
+          {% endif %}
+
+          <div class="form-group">
+            <label class="small">Sous-titre du bandeau</label>
+            <input type="text" name="header_subtitle" value="{{ template.header_subtitle }}" class="form-control form-control-sm" placeholder="{{ template.get_effective_subtitle }}">
+          </div>
+          <div class="form-group">
+            <label class="small">Mention légale en pied de page</label>
+            <textarea name="footer_legal_note" rows="2" class="form-control form-control-sm">{{ template.footer_legal_note }}</textarea>
+          </div>
+
+          <hr class="my-2">
+          <h6 class="small font-weight-bold text-uppercase text-muted mb-2">Champs &amp; Rubriques facultatives</h6>
+          <div class="row">
+            {% for opt in optional_field_items %}
+              <div class="col-md-6 mb-1">
+                <div class="custom-control custom-checkbox">
+                  <input type="checkbox" class="custom-control-input" id="opt_{{ opt.key }}" name="opt_{{ opt.key }}" value="1" {% if opt.checked %}checked{% endif %}>
+                  <label class="custom-control-label small" for="opt_{{ opt.key }}">{{ opt.label }}</label>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+
+          <div class="mt-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm font-weight-bold flex-fill mr-2">
+              <i class="fas fa-save mr-1"></i>Enregistrer le modèle
+            </button>
+            <button type="button" id="btn-refresh-preview" class="btn btn-outline-success btn-sm font-weight-bold">
+              <i class="fas fa-eye mr-1"></i>Prévisualiser
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- Prévisualisation PDF en direct -->
+    <div class="col-lg-7 mb-4">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center">
+          <span class="font-weight-bold" style="color: #163A50;"><i class="fas fa-eye mr-2 text-primary"></i>Prévisualisation PDF avant impression</span>
+          <div>
+            <a id="link-open-preview" href="{% url 'financial_documents:preview_pdf' %}?type={{ doc_type }}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2 mr-1">Ouvrir PDF</a>
+            <a href="{% url 'financial_documents:preview_pdf' %}?type={{ doc_type }}&blank=1" target="_blank" class="btn btn-xs btn-outline-secondary py-0 px-2">Modèle vierge</a>
+          </div>
+        </div>
+        <div class="card-body p-2 bg-light" style="min-height: 680px;">
+          <iframe id="pdf-preview-frame" src="{% url 'financial_documents:preview_pdf' %}?type={{ doc_type }}" style="width: 100%; height: 670px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff;"></iframe>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function refreshLivePreview() {
+    const base = "{% url 'financial_documents:preview_pdf' %}";
+    const params = new URLSearchParams({
+      type: "{{ doc_type }}",
+      format: document.getElementById('inp_paper_format')?.value || '',
+      primary_color: document.getElementById('inp_primary_color')?.value || '',
+      secondary_color: document.getElementById('inp_secondary_color')?.value || '',
+      font_family: document.getElementById('inp_font_family')?.value || '',
+      border_style: document.getElementById('inp_border_style')?.value || '',
+      two_up: document.getElementById('two_up_a5_on_a4')?.checked ? '1' : '0',
+      _t: Date.now()
+    });
+    const url = `${base}?${params.toString()}`;
+    const iframe = document.getElementById('pdf-preview-frame');
+    const link = document.getElementById('link-open-preview');
+    if (iframe) iframe.src = url;
+    if (link) link.href = url;
+  }
+
+  document.getElementById('btn-refresh-preview')?.addEventListener('click', refreshLivePreview);
+  ['inp_paper_format', 'inp_primary_color', 'inp_secondary_color', 'inp_font_family', 'inp_border_style', 'two_up_a5_on_a4']
+    .forEach(id => document.getElementById(id)?.addEventListener('change', refreshLivePreview));
+</script>
+{% endblock %}

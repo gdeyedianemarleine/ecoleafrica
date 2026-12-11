@@ -6,31 +6,31 @@
 <div class="container">
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Manage Articles</li>
+            <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Gérer les articles</li>
         </ol>
     </nav>
 
-    <h4>Manage Articles</h4>
+    <h4>Gérer les articles</h4>
 
     <div class="row justify-content-between mb-2">
         <div class="col-md-5 pl-0">
             <form action="" class="form-inline">
-                <label for="search_article" class="sr-only">Search articles</label>
+                <label for="search_article" class="sr-only">Rechercher des articles</label>
                 <input type="text"
                 class="form-control mr-sm-2"
                 id="search_article"
-                placeholder="Title">
-                <button type="submit" class="btn btn-primary">Search</button>
+                placeholder="Titre">
+                <button type="submit" class="btn btn-primary">Rechercher</button>
             </form>
         </div>
         <div class="col-md-4 pr-0 d-flex justify-content-end align-items-start">
             <a href="{% url 'articles:publish_article_from_dashboard' %}" class="btn btn-primary mr-1">
-                Publish Article
+                Publier l'article
             </a>
             <button type="button" class="btn btn-primary"
             data-toggle="modal" data-target="#filterModal">
-                Show Filters
+                Afficher les filtres
             </button>
             <!-- Modal -->
             <div class="modal fade" id="filterModal" tabindex="-1" role="dialog" aria-labelledby="filterModalTitle"
@@ -38,15 +38,15 @@
                 <div class="modal-dialog modal-dialog-centered" role="document">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h5 class="modal-title" id="filterModalTitle">Filter Articles</h5>
-                            <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <h5 class="modal-title" id="filterModalTitle">Filtrer les articles</h5>
+                            <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
                                 <span aria-hidden="true">&times;</span>
                             </button>
                         </div>
                         <div class="modal-body">
                             <form action="" method="get">
                                 {{ filter.form|crispy }}
-                                <button type="submit" class="btn btn-success">Filter</button>
+                                <button type="submit" class="btn btn-success">Filtrer</button>
                             </form>
                         </div>
                     </div>
@@ -60,10 +60,10 @@
                 <table id="articlesDataTable" class="table table-striped table-bordered w-100">
                     <thead>
                         <tr>
-                            <th>Title</th>
-                            <th>Author</th>
-                            <th>Status</th>
-                            <th>Category(s)</th>
+                            <th>Titre</th>
+                            <th>Auteur</th>
+                            <th>Statut</th>
+                            <th>Catégorie(s)</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -80,7 +80,7 @@
                                         method="post">
                                         {% csrf_token %}
                                         <button type="submit" class="btn btn-sm btn-danger">
-                                            Delete
+                                            Supprimer
                                         </button>
                                     </form>
 
@@ -89,19 +89,19 @@
                                         method="post">
                                         {% csrf_token %}
                                         <button type="submit" class="btn btn-sm btn-info">
-                                            Draft
+                                            Brouillon
                                         </button>
                                     </form>
 
                                     <a href="{% url 'articles:update' slug=article.slug %}"
                                         class="btn btn-sm btn-success">
-                                        Edit
+                                        Modifier
                                     </a>
                                 </td>
                             </tr>
                         {% empty %}
                             <tr>
-                                <td colspan="5" class="text-center text-muted py-4">No articles found.</td>
+                                <td colspan="5" class="text-center text-muted py-4">Aucun article trouvé.</td>
                             </tr>
                         {% endfor %}
                     </tbody>

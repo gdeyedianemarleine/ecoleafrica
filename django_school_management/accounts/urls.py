@@ -1,6 +1,7 @@
 from permission_handlers.basic import permission_error
 from django.urls import path, include
 from . import views
+from . import views_school_auth
 from .constants import AccountURLEnums
 
 app_name = 'account'
@@ -61,5 +62,40 @@ urlpatterns = [
         AccountURLEnums.add_user.value,
         views.add_user_view,
         name=AccountURLEnums.add_user.name
+    ),
+    path(
+        'create-account/',
+        views.create_staff_account_view,
+        name='create_staff_account',
+    ),
+    path(
+        'api/verify-school-code/',
+        views_school_auth.verify_school_code_api,
+        name='verify_school_code_api',
+    ),
+    path(
+        'school-auth/select/',
+        views_school_auth.select_school_step1,
+        name='school_auth_select',
+    ),
+    path(
+        'school-auth/reset/',
+        views_school_auth.reset_school_selection,
+        name='school_auth_reset',
+    ),
+    path(
+        'school-auth/switch/',
+        views_school_auth.switch_school_view,
+        name='school_auth_switch',
+    ),
+    path(
+        'invite/<str:token>/',
+        views_school_auth.accept_invitation_view,
+        name='accept_invitation',
+    ),
+    path(
+        'super-admin/login/',
+        views_school_auth.super_admin_login_view,
+        name='super_admin_login',
     ),
 ]

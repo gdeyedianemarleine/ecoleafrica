@@ -1,0 +1,757 @@
+{% extends 'dashboard.html' %}
+{% block title %}Génération en Excel | ECOLE PRO AFRICA{% endblock %}
+
+{% block extra_header %}
+<style>
+  .export-pill-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 15px;
+    border-radius: 11px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .export-pill-tab.is-active {
+    background: #1D63ED;
+    color: #FFFFFF;
+    box-shadow: 0 4px 12px rgba(29, 99, 237, 0.25);
+  }
+  .export-pill-tab.is-active i {
+    color: #FFFFFF !important;
+  }
+  .export-pill-tab:not(.is-active) {
+    background: #FFFFFF;
+    color: #334155;
+    border-color: #E2E8F0;
+  }
+  .export-pill-tab:not(.is-active):hover {
+    background: #EFF6FF;
+    color: #1D63ED;
+    border-color: #BFDBFE;
+  }
+
+  .export-item-btn {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: left;
+    height: 100%;
+    padding: 14px 15px;
+    border-radius: 14px;
+    border: 1px solid #E2E8F0;
+    background: #FFFFFF;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    box-shadow: 0 1px 4px rgba(6, 27, 68, 0.03);
+  }
+  .export-item-btn:hover {
+    border-color: #1D63ED;
+    background: #F8FBFF;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px -6px rgba(29, 99, 237, 0.18);
+  }
+  .export-item-btn.highlight-amber {
+    background: linear-gradient(135deg, #FFFBEB 0%, #FFFFFF 100%);
+    border-color: #FCD34D;
+  }
+  .export-item-btn.highlight-amber:hover {
+    border-color: #D97706;
+    background: #FEF3C7;
+  }
+  .export-item-btn.highlight-green {
+    background: linear-gradient(135deg, #ECFDF5 0%, #FFFFFF 100%);
+    border-color: #6EE7B7;
+  }
+  .export-item-btn.highlight-green:hover {
+    border-color: #059669;
+    background: #D1FAE5;
+  }
+
+  .format-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    background: #ECFDF5;
+    color: #047857;
+    border: 1px solid #A7F3D0;
+    white-space: nowrap;
+  }
+  .format-badge.badge-blue {
+    background: #EFF6FF;
+    color: #1D63ED;
+    border-color: #BFDBFE;
+  }
+  .format-badge.badge-amber {
+    background: #FFFBEB;
+    color: #B45309;
+    border-color: #FDE68A;
+  }
+</style>
+{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  <!-- En-tête moderne -->
+  <div class="welcome-banner">
+    <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2.5">
+          <i class="fas fa-file-excel"></i> Centre d'Exports Officiels DRENA / DESPS
+        </div>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1 flex items-center gap-2.5">
+          <i class="fas fa-table text-amber-300"></i>
+          <span>Génération de fichiers Excel (Élèves &amp; Personnels)</span>
+        </h2>
+        <p class="text-blue-100/90 text-sm">
+          Exportations normalisées ÉCOLE PRO AFRICA (.XLSX / .CSV) : DESPS, DFA-DPES, CIO, DOB, effectifs, rapports, pointeuse ABS, boursiers, WhatsApp et personnels.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-white/15 text-white border border-white/20">
+          <i class="fas fa-bolt text-amber-300 mr-1.5"></i> 16 exports en 1 clic
+        </span>
+        <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/25 text-emerald-100 border border-emerald-300/30">
+          <i class="fas fa-file-csv mr-1.5"></i> .XLSX / .CSV
+        </span>
+        <a href="{% url 'school_modules:statistiques_hub' %}"
+           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-bold no-underline transition">
+          <i class="fas fa-chart-pie text-amber-300"></i> Statistiques Effectifs
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Formulaire global pour les raccourcis en 1 clic -->
+  <form method="POST" id="oneClickExportForm" class="space-y-6">
+    {% csrf_token %}
+
+    <!-- Barre de filtres communs -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-soft">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 text-[#1D63ED] flex items-center justify-center shrink-0">
+            <i class="fas fa-sliders-h"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-base leading-tight m-0">
+              Filtres appliqués aux exports en 1 clic
+            </h3>
+            <p class="text-xs text-slate-500 m-0">Sélectionnez vos critères optionnels, puis cliquez sur la carte d'export souhaitée.</p>
+          </div>
+        </div>
+        <button type="reset" class="text-xs font-bold text-slate-500 hover:text-[#1D63ED] inline-flex items-center gap-1.5 self-start sm:self-auto bg-slate-50 hover:bg-blue-50 px-3 py-1.5 rounded-lg border border-slate-200 cursor-pointer transition">
+          <i class="fas fa-undo"></i> Réinitialiser les filtres
+        </button>
+      </div>
+
+      <div class="ecole-form grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div>
+          <label class="text-xs">Niveau / Classe</label>
+          <select name="department">
+            <option value="">Tous les niveaux</option>
+            {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="text-xs">Indice (1..20 / A..M)</label>
+          <select name="classe_indice">
+            <option value="">Tous les indices</option>
+            {% for idx in indices %}<option value="{{ idx }}">Indice {{ idx }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="text-xs">Trimestre</label>
+          <select name="trimestre">
+            {% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="text-xs">Format de fichier</label>
+          <select name="file_format">
+            <option value="xlsx">Excel (.xlsx — Recommandé)</option>
+            <option value="csv">CSV UTF-8 (point-virgule ; )</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-xs">Matière (saisie moy.)</label>
+          <select name="subject">
+            <option value="">Toutes</option>
+            {% for s in subjects %}<option value="{{ s.pk }}">{{ s.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="text-xs">Semestre / Période</label>
+          <select name="semester">
+            <option value="">Tous</option>
+            {% for sem in semesters %}<option value="{{ sem.pk }}">{{ sem }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="text-xs">Date début (période)</label>
+          <input type="date" name="date_start">
+        </div>
+        <div>
+          <label class="text-xs">Date fin (période)</label>
+          <input type="date" name="date_end">
+        </div>
+      </div>
+    </div>
+
+    <!-- Onglets de filtrage par catégorie (Bleu Royal #1D63ED) -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-2 shadow-soft flex flex-wrap items-center gap-2" id="exportCategoryTabs" role="tablist">
+      <button type="button" data-filter="all" class="export-tab-btn export-pill-tab is-active">
+        <i class="fas fa-th-large"></i> Toutes les catégories (16)
+      </button>
+      <button type="button" data-filter="desps" class="export-tab-btn export-pill-tab">
+        <i class="fas fa-landmark text-amber-600"></i> DESPS / CIO / DOB (7)
+      </button>
+      <button type="button" data-filter="rapports" class="export-tab-btn export-pill-tab">
+        <i class="fas fa-chart-bar text-blue-600"></i> Rapports &amp; Moyennes (3)
+      </button>
+      <button type="button" data-filter="scolarite" class="export-tab-btn export-pill-tab">
+        <i class="fas fa-users text-emerald-600"></i> Effectifs / WhatsApp / Boursiers (5)
+      </button>
+      <button type="button" data-filter="personnels" class="export-tab-btn export-pill-tab">
+        <i class="fas fa-chalkboard-teacher text-purple-600"></i> Personnels (1)
+      </button>
+    </div>
+
+    <!-- Grille responsive de cartes blanches à hauteur égale -->
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
+
+      <!-- Catégorie 1 : DESPS / Ministère (7 exports) -->
+      <div class="export-category-card bg-white rounded-2xl border border-slate-200 p-6 shadow-soft flex flex-col h-full" data-category="desps">
+        <div class="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
+              <i class="fas fa-landmark text-lg"></i>
+            </div>
+            <div>
+              <h3 class="font-display font-bold text-ecole-navy text-lg leading-tight m-0">DESPS / Ministère (CIO &amp; DOB)</h3>
+              <p class="text-xs text-slate-500 m-0">Fichiers officiels DESPS, DFA-DPES, CIO et DOB</p>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">7 exports</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+          <button type="submit" name="export_type" value="desps_classes" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                <i class="fas fa-layer-group text-xs"></i>
+              </span>
+              <span class="format-badge badge-amber">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Classes DESPS par niveau</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Effectifs &amp; matricules DESPS</div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="desps_moyennes" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                <i class="fas fa-calculator text-xs"></i>
+              </span>
+              <span class="format-badge badge-amber">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">ACTU_MOYENNE DESPS</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Moyennes trimestrielles DESPS</div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="transfert_desps" class="sm:col-span-2 export-item-btn highlight-amber group">
+            <div class="flex items-center justify-between gap-3 w-full">
+              <div class="flex items-center gap-3">
+                <span class="w-9 h-9 rounded-xl bg-amber-100 border border-amber-300 text-amber-700 flex items-center justify-center shrink-0">
+                  <i class="fas fa-cloud-upload-alt"></i>
+                </span>
+                <div>
+                  <div class="text-xs font-extrabold text-ecole-navy">Transfert direct des moyennes disciplinaires vers DESPS</div>
+                  <div class="text-[11px] text-amber-800/80">Export normalisé de remontée directe par trimestre et niveau</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="format-badge badge-amber">.XLSX / .CSV</span>
+                <i class="fas fa-arrow-right text-amber-700"></i>
+              </div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="dfa_dpes" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-[#1D63ED] flex items-center justify-center shrink-0">
+                <i class="fas fa-file-signature text-xs"></i>
+              </span>
+              <span class="format-badge badge-blue">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Fichiers DFA - DPES</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Liste administrative DFA-DPES</div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="cio" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-[#1D63ED] flex items-center justify-center shrink-0">
+                <i class="fas fa-compass text-xs"></i>
+              </span>
+              <span class="format-badge badge-blue">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Fichier CIO</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Trimestre &amp; fin d'année</div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="dob_identite" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+                <i class="fas fa-id-card text-xs"></i>
+              </span>
+              <span class="format-badge">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">DOB Identité élève</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">État civil &amp; identité DOB</div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="dob_moyennes" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+                <i class="fas fa-chart-line text-xs"></i>
+              </span>
+              <span class="format-badge">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">DOB ACTU_MOYENNE</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Moyennes DOB par trimestre</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Catégorie 2 : Rapports & Moyennes (3 exports) -->
+      <div class="export-category-card bg-white rounded-2xl border border-slate-200 p-6 shadow-soft flex flex-col justify-between h-full" data-category="rapports">
+        <div class="flex flex-col flex-1">
+          <div class="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-[#1D63ED] shrink-0">
+                <i class="fas fa-chart-bar text-lg"></i>
+              </div>
+              <div>
+                <h3 class="font-display font-bold text-ecole-navy text-lg leading-tight m-0">Rapports &amp; Moyennes</h3>
+                <p class="text-xs text-slate-500 m-0">Bilans trimestriels, annuels et feuilles de saisie</p>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-blue-50 text-[#1D63ED] border border-blue-200 shrink-0">3 exports</span>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 flex-1">
+            <button type="submit" name="export_type" value="rapport_trimestriel" class="export-item-btn group">
+              <div class="flex items-center justify-between gap-3 w-full">
+                <div class="flex items-center gap-3">
+                  <span class="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 text-[#1D63ED] flex items-center justify-center shrink-0">
+                    <i class="fas fa-file-alt"></i>
+                  </span>
+                  <div>
+                    <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Rapport trimestriel par classe (N°1 &amp; N°2)</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Synthèse des moyennes et statuts d'admission par classe</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="format-badge badge-blue">.XLSX / .CSV</span>
+                  <i class="fas fa-download text-slate-400 group-hover:text-[#1D63ED]"></i>
+                </div>
+              </div>
+            </button>
+
+            <button type="submit" name="export_type" value="moyennes_annuelles" class="export-item-btn group">
+              <div class="flex items-center justify-between gap-3 w-full">
+                <div class="flex items-center gap-3">
+                  <span class="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 text-[#1D63ED] flex items-center justify-center shrink-0">
+                    <i class="fas fa-award"></i>
+                  </span>
+                  <div>
+                    <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Moyennes trimestrielles et annuelles par niveau</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Consolidation des résultats sur l'année scolaire</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="format-badge badge-blue">.XLSX / .CSV</span>
+                  <i class="fas fa-download text-slate-400 group-hover:text-[#1D63ED]"></i>
+                </div>
+              </div>
+            </button>
+
+            <button type="submit" name="export_type" value="saisie_moyenne" class="export-item-btn group">
+              <div class="flex items-center justify-between gap-3 w-full">
+                <div class="flex items-center gap-3">
+                  <span class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                    <i class="fas fa-edit"></i>
+                  </span>
+                  <div>
+                    <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Fichier modèle pour saisie de moyenne</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">Feuille prête à remplir par matière et trimestre</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="format-badge badge-amber">.XLSX / .CSV</span>
+                  <i class="fas fa-download text-slate-400 group-hover:text-[#1D63ED]"></i>
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500 flex items-center gap-1.5">
+          <i class="fas fa-info-circle text-[#1D63ED]"></i>
+          Astuce : sélectionnez une matière dans la barre de filtres ci-dessus avant de générer le modèle de saisie.
+        </div>
+      </div>
+
+      <!-- Catégorie 3 : Scolarité / Pointeuse / WhatsApp (5 exports) -->
+      <div class="export-category-card bg-white rounded-2xl border border-slate-200 p-6 shadow-soft flex flex-col h-full" data-category="scolarite">
+        <div class="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
+              <i class="fas fa-users text-lg"></i>
+            </div>
+            <div>
+              <h3 class="font-display font-bold text-ecole-navy text-lg leading-tight m-0">Effectifs, Pointeuse, Boursiers &amp; WhatsApp</h3>
+              <p class="text-xs text-slate-500 m-0">Listes d'inscrits, boursiers/finances, absences pointeuse et contacts</p>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">5 exports</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+          <button type="submit" name="export_type" value="eleves_classe" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+                <i class="fas fa-user-graduate text-xs"></i>
+              </span>
+              <span class="format-badge">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Élèves inscrits par classe</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Registre complet d'effectifs</div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="eleves_periode" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-[#1D63ED] flex items-center justify-center shrink-0">
+                <i class="fas fa-calendar-alt text-xs"></i>
+              </span>
+              <span class="format-badge badge-blue">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Élèves inscrits par période</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Filtre date début / fin</div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="abs_pointeuse" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                <i class="fas fa-fingerprint text-xs"></i>
+              </span>
+              <span class="format-badge badge-amber">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Fichier ABS pointeuse</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Heures d'absence par élève</div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="boursiers_classe" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+                <i class="fas fa-coins text-xs"></i>
+              </span>
+              <span class="format-badge">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Élèves boursiers (Classe / Niveau)</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Boursiers &amp; demi-boursiers filtrés</div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="cio_fin_annee" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
+                <i class="fas fa-graduation-cap text-xs"></i>
+              </span>
+              <span class="format-badge badge-blue">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">CIO Fin d'Année &amp; Rapport Annuel</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Moyennes T1, T2, T3 &amp; Décision</div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="personnels_pp" class="export-item-btn group">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <span class="w-8 h-8 rounded-lg bg-purple-50 border border-purple-200 text-purple-600 flex items-center justify-center shrink-0">
+                <i class="fas fa-user-tie text-xs"></i>
+              </span>
+              <span class="format-badge">.XLSX / .CSV</span>
+            </div>
+            <div>
+              <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Liste Professeurs Principaux (PP)</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Classes, indices &amp; contacts PP</div>
+            </div>
+          </button>
+
+          <button type="submit" name="export_type" value="contacts_whatsapp" class="sm:col-span-2 export-item-btn highlight-green group">
+            <div class="flex items-center justify-between gap-3 w-full">
+              <div class="flex items-center gap-3">
+                <span class="w-9 h-9 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-700 flex items-center justify-center shrink-0">
+                  <i class="fab fa-whatsapp text-lg"></i>
+                </span>
+                <div>
+                  <div class="text-xs font-extrabold text-ecole-navy">Fichier contacts WhatsApp (Élèves &amp; Parents/Tuteurs)</div>
+                  <div class="text-[11px] text-emerald-800/80">Numéros prêts pour diffusion de groupe et communication parents</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="format-badge">.XLSX / .CSV</span>
+                <i class="fas fa-download text-emerald-700"></i>
+              </div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Catégorie 4 : Personnels (1 export) -->
+      <div class="export-category-card bg-white rounded-2xl border border-slate-200 p-6 shadow-soft flex flex-col justify-between h-full" data-category="personnels">
+        <div>
+          <div class="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600 shrink-0">
+                <i class="fas fa-chalkboard-teacher text-lg"></i>
+              </div>
+              <div>
+                <h3 class="font-display font-bold text-ecole-navy text-lg leading-tight m-0">Personnels &amp; Enseignants</h3>
+                <p class="text-xs text-slate-500 m-0">Corps enseignant et membres du personnel administratif</p>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-purple-50 text-purple-700 border border-purple-200 shrink-0">1 export</span>
+          </div>
+
+          <p class="text-xs text-slate-600 mb-4 leading-relaxed">
+            Générez en un clic le répertoire complet des enseignants et membres du personnel (identifiant, nom, email, téléphone, département/fonction et date d'enregistrement) au format Excel ÉCOLE PRO AFRICA.
+          </p>
+
+          <button type="submit" name="export_type" value="personnels" class="w-full export-item-btn group" style="background:linear-gradient(135deg,#F5F3FF 0%,#FFFFFF 100%);border-color:#DDD6FE;">
+            <div class="flex items-center justify-between gap-3 w-full">
+              <div class="flex items-center gap-3">
+                <span class="w-10 h-10 rounded-xl bg-purple-100 border border-purple-200 text-purple-700 flex items-center justify-center shrink-0">
+                  <i class="fas fa-file-excel text-lg"></i>
+                </span>
+                <div>
+                  <div class="text-sm font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Exporter la liste complète des personnels</div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">Téléchargement immédiat avec en-têtes Bleu Nuit &amp; filtres automatiques</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="format-badge">.XLSX / .CSV</span>
+                <i class="fas fa-download text-purple-600 group-hover:text-[#1D63ED]"></i>
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500 flex items-center gap-1.5">
+          <i class="fas fa-check-circle text-emerald-600"></i>
+          Colonnes ajustées automatiquement et première ligne figée pour une lecture fluide dans Excel.
+        </div>
+      </div>
+
+    </div>
+  </form>
+
+  <!-- Exportation personnalisée avancée (sélecteur universel + Transfert direct DESPS) -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft flex flex-col justify-between h-full">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-[#1D63ED] flex items-center justify-center shrink-0">
+              <i class="fas fa-sliders-h"></i>
+            </div>
+            <div>
+              <h3 class="font-display font-bold text-ecole-navy text-lg leading-tight m-0">Exportation personnalisée sur les élèves</h3>
+              <p class="text-xs text-slate-500 m-0">Sélecteur universel regroupant les 15 modèles d'export élèves.</p>
+            </div>
+          </div>
+          <span class="format-badge badge-blue">.XLSX / .CSV</span>
+        </div>
+
+        <form method="POST" class="ecole-form space-y-4">
+          {% csrf_token %}
+          <div>
+            <label>Type de fichier Excel à générer</label>
+            <select name="export_type" required>
+              <optgroup label="DESPS / Ministère">
+                <option value="desps_classes">Fichiers classes DESPS par niveau</option>
+                <option value="desps_moyennes">ACTU_MOYENNE DESPS via Excel</option>
+                <option value="transfert_desps">Transfert direct des moyennes disciplinaires vers DESPS</option>
+                <option value="dfa_dpes">Fichiers DFA - DPES</option>
+                <option value="cio">Fichier CIO (Trimestre &amp; Fin d'année)</option>
+                <option value="dob_identite">Fichier DOB pour identité élève</option>
+                <option value="dob_moyennes">Fichier DOB ACTU_MOYENNE par trimestre</option>
+              </optgroup>
+              <optgroup label="Rapports &amp; Moyennes">
+                <option value="rapport_trimestriel">Rapport trimestriel par classe (N°1 &amp; N°2)</option>
+                <option value="moyennes_annuelles">Moyennes trimestrielles et annuelles par niveau</option>
+                <option value="saisie_moyenne">Fichier modèle pour saisie de moyenne</option>
+              </optgroup>
+              <optgroup label="Scolarité / Pointeuse / WhatsApp">
+                <option value="eleves_classe">Élèves inscrits par classe</option>
+                <option value="eleves_periode">Élèves inscrits par période</option>
+                <option value="abs_pointeuse">Fichier ABS pour pointeuse</option>
+                <option value="boursiers">Élèves boursiers par classe / niveau</option>
+                <option value="contacts_whatsapp">Fichier contacts WhatsApp</option>
+              </optgroup>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label>Niveau / Classe</label>
+              <select name="department">
+                <option value="">Tous les niveaux</option>
+                {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div>
+              <label>Trimestre</label>
+              <select name="trimestre">
+                {% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label>Matière (pour saisie moyenne)</label>
+              <select name="subject">
+                <option value="">Toutes</option>
+                {% for s in subjects %}<option value="{{ s.pk }}">{{ s.name }}</option>{% endfor %}
+              </select>
+            </div>
+            <div>
+              <label>Semestre / Période</label>
+              <select name="semester">
+                <option value="">Tous</option>
+                {% for sem in semesters %}<option value="{{ sem.pk }}">{{ sem }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div><label>Date début (optionnel)</label><input type="date" name="date_start"></div>
+            <div><label>Date fin (optionnel)</label><input type="date" name="date_end"></div>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-full"><i class="fas fa-download mr-1.5"></i> Télécharger le fichier Excel</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-amber-200 p-6 shadow-soft flex flex-col justify-between h-full">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+              <i class="fas fa-cloud-upload-alt"></i>
+            </div>
+            <div>
+              <h3 class="font-display font-bold text-ecole-navy text-lg leading-tight m-0">Transfert direct des moyennes vers DESPS</h3>
+              <p class="text-xs text-slate-500 m-0">Remontée officielle normalisée pour la plateforme DESPS.</p>
+            </div>
+          </div>
+          <span class="format-badge badge-amber">.XLSX / .CSV</span>
+        </div>
+
+        <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+          Prépare rapidement le fichier normalisé de remontée directe des moyennes disciplinaires par trimestre et niveau pour la plateforme DESPS.
+        </p>
+
+        <form method="POST" class="ecole-form space-y-3">
+          {% csrf_token %}
+          <input type="hidden" name="export_type" value="transfert_desps">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label>Trimestre</label>
+              <select name="trimestre">{% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}</select>
+            </div>
+            <div>
+              <label>Niveau / Classe</label>
+              <select name="department">
+                <option value="">Tous les niveaux</option>
+                {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-warning text-white w-full">
+            <i class="fas fa-cloud-upload-alt mr-1.5"></i> Générer le transfert DESPS
+          </button>
+        </form>
+      </div>
+
+      <div class="mt-6 p-4 rounded-xl bg-[#EFF6FF] border border-blue-200 text-xs text-slate-700 space-y-1.5">
+        <div class="font-display font-bold text-ecole-navy flex items-center gap-1.5">
+          <i class="fas fa-award text-[#1D63ED]"></i> Standard Excel ÉCOLE PRO AFRICA
+        </div>
+        <ul class="list-disc list-inside space-y-1 text-[11px] mb-0">
+          <li>En-têtes Bleu Nuit (<code>#061B44</code>) avec police blanche en gras et filet doré</li>
+          <li>Première ligne figée (<code>A2</code>) et filtres automatiques activés</li>
+          <li>Largeur des colonnes ajustée automatiquement et bordures fines</li>
+          <li>Repli automatique en CSV UTF-8 (BOM) si nécessaire</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const tabs = document.querySelectorAll('.export-tab-btn');
+    const cards = document.querySelectorAll('.export-category-card');
+    if (!tabs.length || !cards.length) return;
+
+    tabs.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const filter = btn.getAttribute('data-filter');
+
+        tabs.forEach(function (t) {
+          t.classList.remove('is-active');
+        });
+        btn.classList.add('is-active');
+
+        cards.forEach(function (card) {
+          const cat = card.getAttribute('data-category');
+          if (filter === 'all' || cat === filter) {
+            card.style.display = '';
+          } else {
+            card.style.display = 'none';
+          }
+        });
+      });
+    });
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,275 @@
+{% extends 'dashboard.html' %}
+{% block title %}Coefficients des matières | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  <!-- En-tête -->
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3.5">
+      <div class="w-12 h-12 rounded-2xl bg-ecole-emerald text-white flex items-center justify-center shadow-soft shrink-0">
+        <i class="fas fa-balance-scale text-lg"></i>
+      </div>
+      <div>
+        <h2 class="font-display text-2xl font-extrabold text-ecole-navy m-0">Coefficients affectés aux matières</h2>
+        <p class="text-sm text-slate-500 m-0">Définissez, mettez à jour et vérifiez les coefficients par niveau / filière et matière.</p>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <form method="POST" style="display:inline;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="apply_mena_defaults">
+        <button type="submit" class="btn btn-success inline-flex items-center gap-1.5">
+          <i class="fas fa-magic"></i> Appliquer barème officiel MENA/DPFC
+        </button>
+      </form>
+      <a href="{% url 'school_modules:parametrage_hub' %}" class="btn btn-outline-primary">&larr; Retour Paramétrage</a>
+    </div>
+  </div>
+
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-medium flex items-center gap-2.5 border {% if 'error' in message.tags %}bg-rose-50 text-rose-700 border-rose-200{% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-ecole-emerald-soft text-ecole-emerald border-teal-200{% endif %}">
+          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Formulaire d'ajout / mise à jour -->
+  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft" id="coeffFormCard">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+      <h3 class="font-display font-bold text-ecole-navy text-base m-0 flex items-center gap-2">
+        <i class="fas fa-plus-circle text-ecole-emerald"></i> Ajouter ou modifier un coefficient
+      </h3>
+      <span class="text-xs text-slate-400">Si le couple Niveau + Matière existe déjà, son coefficient est mis à jour.</span>
+    </div>
+
+    <form method="POST" class="ecole-form grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+      {% csrf_token %}
+      <div class="md:col-span-4">
+        <label for="coeffDeptSelect">Niveau / Département <span class="text-rose-500">*</span></label>
+        <select name="department" id="coeffDeptSelect" required>
+          <option value="">Choisir un niveau...</option>
+          {% for d in departments %}
+            <option value="{{ d.pk }}">{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="md:col-span-4">
+        <label for="coeffSubjectSelect">Matière <span class="text-rose-500">*</span></label>
+        <select name="subject" id="coeffSubjectSelect" required>
+          <option value="">Choisir une matière...</option>
+          {% for s in subjects %}
+            <option value="{{ s.pk }}">{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="md:col-span-2">
+        <label for="coeffValueInput">Coefficient <span class="text-rose-500">*</span></label>
+        <input type="number" step="0.5" min="0.5" name="coefficient" id="coeffValueInput" value="1" required>
+      </div>
+      <div class="md:col-span-2">
+        <button type="submit" class="btn btn-primary w-full inline-flex items-center justify-center gap-1.5">
+          <i class="fas fa-save"></i> Enregistrer
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Tableau consultatif avec recherche & filtre par niveau -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+    <div class="p-4 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="font-display font-bold text-ecole-navy">Grille des coefficients</span>
+        <span id="coeffCountBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-ecole-emerald-soft text-ecole-emerald border border-teal-200/70">
+          {{ coefficients|length }} coefficient(s)
+        </span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="relative">
+          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+            <i class="fas fa-search text-xs"></i>
+          </span>
+          <input
+            type="text"
+            id="coeffSearchInput"
+            placeholder="Rechercher niveau ou matière..."
+            autocomplete="off"
+            class="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:border-ecole-emerald focus:outline-none bg-white"
+            style="min-width: 210px;"
+          >
+        </div>
+        <select id="coeffDeptFilter" class="px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:border-ecole-emerald focus:outline-none bg-white">
+          <option value="">Tous les niveaux</option>
+          {% for d in departments %}
+            <option value="{{ d.pk }}">{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead>
+          <tr>
+            <th>Niveau / Département</th>
+            <th>Matière</th>
+            <th class="text-center">Coefficient</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody id="coeffTableBody">
+          {% for c in coefficients %}
+            <tr
+              class="coeff-row"
+              data-search="{{ c.department.name|lower }} {{ c.subject.name|lower }}"
+              data-dept="{{ c.department_id }}"
+            >
+              <td class="align-middle">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-ecole-navy font-semibold text-xs">
+                  <i class="fas fa-layer-group text-ecole-gold text-[10px]"></i> {{ c.department.name }}
+                </span>
+              </td>
+              <td class="align-middle font-medium text-ecole-navy">{{ c.subject.name }}</td>
+              <td class="align-middle text-center">
+                <span class="inline-flex items-center justify-center min-w-[44px] px-2.5 py-1 rounded-full text-xs font-extrabold bg-ecole-emerald-soft text-ecole-emerald border border-teal-200/70">
+                  {{ c.coefficient }}
+                </span>
+              </td>
+              <td class="align-middle text-right">
+                <div class="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-primary btn-edit-coeff inline-flex items-center gap-1"
+                    data-dept="{{ c.department_id }}"
+                    data-subject="{{ c.subject_id }}"
+                    data-coeff="{{ c.coefficient }}"
+                  >
+                    <i class="fas fa-pen text-[10px]"></i> Modifier
+                  </button>
+                  <form method="POST" style="display:inline;" onsubmit="return confirm('Supprimer ce coefficient ?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_one">
+                    <input type="hidden" name="coeff_id" value="{{ c.pk }}">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Supprimer">
+                      <i class="fas fa-trash text-[10px]"></i>
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="4" class="text-center text-slate-500 py-8">
+                <div class="text-slate-300 mb-1"><i class="fas fa-balance-scale text-2xl"></i></div>
+                Aucun coefficient configuré pour le moment.
+              </td>
+            </tr>
+          {% endfor %}
+          <tr id="coeffNoMatchRow" class="hidden">
+            <td colspan="4" class="text-center text-slate-500 py-6 text-sm">Aucun coefficient ne correspond à votre filtre.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Référentiel officiel MENA / DPFC : Horaires du 1er et du 2nd cycles -->
+  {% if mena_horaires %}
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+    <div class="p-4 border-b border-slate-100 bg-blue-50/70 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h3 class="font-display font-bold text-ecole-navy text-base m-0">
+          <i class="fas fa-clock text-blue-600 mr-2"></i>Horaires officiels du 1er et du 2nd cycles — MENA / DPFC
+        </h3>
+        <p class="text-xs text-slate-500 m-0">Circulaire N° 02509 / MENA / DPFC du 21 juillet 2022 • ( ) = demi-classe / TP • QZ = quinzaine • fac = facultative</p>
+      </div>
+      <span class="badge badge-primary">Référentiel Côte d'Ivoire</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-bordered table-sm mb-0 text-xs">
+        <thead>
+          <tr>
+            <th style="min-width:155px;">Disciplines</th>
+            {% for lvl in mena_horaires.levels %}
+              <th class="text-center">{{ lvl }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for disc, vals in mena_horaires.rows %}
+            <tr>
+              <td class="font-bold text-ecole-navy">{{ disc }}</td>
+              {% for v in vals %}
+                <td class="text-center {% if v == '—' %}text-slate-300{% else %}font-medium{% endif %}">{{ v }}</td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr style="background:#EFF6FF;font-weight:800;">
+            <td class="text-ecole-navy">TOTAL HEBDOMADAIRE</td>
+            {% for tot in mena_horaires.totals %}
+              <td class="text-center text-blue-800">{{ tot }}</td>
+            {% endfor %}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+  (function () {
+    const searchInput = document.getElementById('coeffSearchInput');
+    const deptFilter = document.getElementById('coeffDeptFilter');
+    const rows = Array.from(document.querySelectorAll('#coeffTableBody .coeff-row'));
+    const noMatchRow = document.getElementById('coeffNoMatchRow');
+    const countBadge = document.getElementById('coeffCountBadge');
+
+    function filterCoeffs() {
+      const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      const dept = deptFilter ? deptFilter.value : '';
+      let visible = 0;
+      rows.forEach(function (row) {
+        const text = row.getAttribute('data-search') || '';
+        const rDept = row.getAttribute('data-dept') || '';
+        const show = (!q || text.indexOf(q) !== -1) && (!dept || rDept === dept);
+        row.style.display = show ? '' : 'none';
+        if (show) visible += 1;
+      });
+      if (noMatchRow) noMatchRow.classList.toggle('hidden', visible > 0 || rows.length === 0);
+      if (countBadge) countBadge.textContent = visible + ' / ' + rows.length + ' coefficient(s)';
+    }
+
+    if (searchInput) searchInput.addEventListener('input', filterCoeffs);
+    if (deptFilter) deptFilter.addEventListener('change', filterCoeffs);
+
+    // Pré-remplissage rapide du formulaire au clic sur "Modifier"
+    const deptSelect = document.getElementById('coeffDeptSelect');
+    const subjectSelect = document.getElementById('coeffSubjectSelect');
+    const valueInput = document.getElementById('coeffValueInput');
+    const formCard = document.getElementById('coeffFormCard');
+
+    document.querySelectorAll('.btn-edit-coeff').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (deptSelect) deptSelect.value = btn.getAttribute('data-dept');
+        if (subjectSelect) subjectSelect.value = btn.getAttribute('data-subject');
+        if (valueInput) {
+          valueInput.value = (btn.getAttribute('data-coeff') || '1').replace(',', '.');
+          valueInput.focus();
+          valueInput.select();
+        }
+        if (formCard) {
+          formCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
+    });
+  })();
+</script>
+{% endblock %}

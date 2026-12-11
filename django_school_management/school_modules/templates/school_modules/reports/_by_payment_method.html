@@ -1,0 +1,37 @@
+<!-- Par mode de paiement -->
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-striped table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Mode de paiement</th>
+                        <th class="text-end">Nombre transactions</th>
+                        <th class="text-end">Montant total</th>
+                        <th class="text-end">Moyenne</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in payment_method_report %}
+                    <tr>
+                        <td>{{ item.payment_method }}</td>
+                        <td class="text-end">{{ item.count }}</td>
+                        <td class="text-end">{{ item.total_amount|floatformat:0 }} FCFA</td>
+                        <td class="text-end">{{ item.avg_amount|floatformat:0 }} FCFA</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="text-center text-muted py-4">Aucune donnée</td></tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light fw-bold">
+                    <tr>
+                        <td>TOTAL</td>
+                        <td class="text-end">{{ totals.count }}</td>
+                        <td class="text-end">{{ totals.total_amount|floatformat:0 }} FCFA</td>
+                        <td class="text-end">{{ totals.avg_amount|floatformat:0 }} FCFA</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>

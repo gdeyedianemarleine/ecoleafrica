@@ -7,13 +7,15 @@ from django_school_management.students.constants import StudentsURLEnums
 from .views import students_views as views
 from .views import pdf_views
 from .views import report_views
+from . import enrollment_views
+from . import enrollment_exports
 
 app_name = "students"
 
 
 class DateConverter:
     # Convert a string passed as date in datetime object
-    regex = "\d{4}-\d{2}-\d{2}"
+    regex = r"\d{4}-\d{2}-\d{2}"
 
     def to_python(self, value):
         return datetime.strptime(value, "%Y-%m-%d")
@@ -45,6 +47,11 @@ urlpatterns = [
         StudentsURLEnums.all_student.value,
         views.students_view,
         name=StudentsURLEnums.all_student.name,
+    ),
+    path(
+        StudentsURLEnums.student_list.value,
+        views.StudentListView.as_view(),
+        name=StudentsURLEnums.student_list.name,
     ),
     path(
         StudentsURLEnums.alumnus.value,
@@ -160,5 +167,96 @@ urlpatterns = [
         StudentsURLEnums.reject_applicant.value,
         views.reject_applicant,
         name=StudentsURLEnums.reject_applicant.name,
+    ),
+    # --- Module d'inscription / réinscription (ÉCOLE PRO AFRICA) ---
+    path(
+        'enrollments/create/',
+        enrollment_views.enrollment_create,
+        name='enrollment_create',
+    ),
+    path(
+        'enrollments/<int:pk>/step/<str:step>/',
+        enrollment_views.enrollment_step,
+        name='enrollment_step',
+    ),
+    path(
+        'enrollments/<int:pk>/guardian/add/',
+        enrollment_views.enrollment_add_guardian,
+        name='enrollment_add_guardian',
+    ),
+    path(
+        'enrollments/<int:pk>/guardian/<int:guardian_pk>/remove/',
+        enrollment_views.enrollment_remove_guardian,
+        name='enrollment_remove_guardian',
+    ),
+    path(
+        'enrollments/<int:pk>/document/upload/',
+        enrollment_views.enrollment_upload_document,
+        name='enrollment_upload_document',
+    ),
+    path(
+        'enrollments/<int:pk>/document/<int:document_pk>/remove/',
+        enrollment_views.enrollment_remove_document,
+        name='enrollment_remove_document',
+    ),
+    path(
+        'enrollments/check-duplicate/',
+        enrollment_views.enrollment_check_duplicate,
+        name='enrollment_check_duplicate',
+    ),
+    path(
+        'enrollments/<int:pk>/matricule/',
+        enrollment_views.enrollment_generate_matricule,
+        name='enrollment_generate_matricule',
+    ),
+    path(
+        'enrollments/<int:pk>/fees/',
+        enrollment_views.enrollment_calculate_fees,
+        name='enrollment_calculate_fees',
+    ),
+    path(
+        'enrollments/',
+        enrollment_views.EnrollmentListView.as_view(),
+        name='enrollment_list',
+    ),
+    path(
+        'enrollments/<int:pk>/',
+        enrollment_views.EnrollmentDetailView.as_view(),
+        name='enrollment_detail',
+    ),
+    path(
+        'enrollments/<int:pk>/review/',
+        enrollment_views.enrollment_admin_review,
+        name='enrollment_admin_review',
+    ),
+    path(
+        'enrollments/<int:pk>/delete/',
+        enrollment_views.enrollment_delete,
+        name='enrollment_delete',
+    ),
+    path(
+        'enrollments/dashboard/',
+        enrollment_views.enrollment_dashboard,
+        name='enrollment_dashboard',
+    ),
+    path(
+        'enrollments/export/',
+        enrollment_exports.export_enrollments_list_excel,
+        name='enrollment_export_list',
+    ),
+    path(
+        'enrollments/<int:pk>/export/',
+        enrollment_exports.export_enrollment_excel,
+        name='enrollment_export',
+    ),
+    path(
+        'enrollments/<int:pk>/pdf/',
+        enrollment_exports.enrollment_pdf,
+        name='enrollment_pdf',
+    ),
+    path(
+        'enrollments/<int:pk>/qr/',
+        enrollment_exports.enrollment_qr_code,
+        name='enrollment_qr',
     ),
 ]

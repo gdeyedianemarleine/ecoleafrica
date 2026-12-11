@@ -1,0 +1,195 @@
+{% extends 'dashboard.html' %}
+{% block title %}Découpage trimestres &amp; dates limites | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  <!-- Bannière institutionnelle -->
+  <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+        <i class="fas fa-calendar-check"></i> Calendrier Académique
+      </span>
+      <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+        Découpage des trimestres &amp; dates d'expiration
+      </h2>
+      <p class="text-blue-100 text-sm mb-0">
+        Définissez les périodes d'arrêt des notes, les échéances de saisie et le verrouillage par trimestre.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'school_modules:teacher_deadlines' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold text-sm no-underline transition">
+        <i class="fas fa-user-clock"></i> Dates par Professeur
+      </a>
+      <a href="{% url 'school_modules:parametrage_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-ecole-navy hover:bg-blue-50 font-bold text-sm no-underline shadow-sm transition">
+        <i class="fas fa-arrow-left"></i> Retour Paramétrage
+      </a>
+    </div>
+  </div>
+
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200{% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- KPIs pastel des trimestres -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Trimestres</div>
+          <div class="stat-value font-display" id="kpiTrimTotal">{{ rows|length }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#1D63ED;">
+          <i class="fas fa-calendar-alt"></i>
+        </div>
+      </div>
+    </div>
+    <div class="stat-card kpi-green">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Ouverts à la saisie</div>
+          <div class="stat-value font-display text-emerald-700" id="kpiTrimOpen">0</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#059669;">
+          <i class="fas fa-lock-open"></i>
+        </div>
+      </div>
+    </div>
+    <div class="stat-card kpi-amber">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Verrouillés</div>
+          <div class="stat-value font-display text-amber-700" id="kpiTrimLocked">0</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#D97706;">
+          <i class="fas fa-lock"></i>
+        </div>
+      </div>
+    </div>
+    <div class="stat-card kpi-purple">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">À configurer</div>
+          <div class="stat-value font-display text-violet-700" id="kpiTrimUnset">0</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#7C3AED;">
+          <i class="fas fa-sliders-h"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cartes des trimestres -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    {% for num, label, obj in rows %}
+    <div class="js-trim-card bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden flex flex-col"
+         data-state="{% if obj and obj.is_locked %}locked{% elif obj and obj.entry_deadline %}open{% else %}unset{% endif %}">
+      <!-- Bandeau supérieur coloré -->
+      <div class="h-1.5 w-full" style="background:{% if num == 1 %}#1D63ED{% elif num == 2 %}#059669{% else %}#D97706{% endif %};"></div>
+
+      <div class="p-6 flex-1 flex flex-col">
+        <div class="flex items-center justify-between gap-2 mb-5 pb-3 border-b border-slate-100">
+          <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-xl text-white flex items-center justify-center font-display font-extrabold text-sm shadow-sm"
+                  style="background:{% if num == 1 %}#1D63ED{% elif num == 2 %}#059669{% else %}#D97706{% endif %};">
+              T{{ num }}
+            </span>
+            <h3 class="font-display font-bold text-ecole-navy text-base m-0">{{ label }}</h3>
+          </div>
+          {% if obj and obj.is_locked %}
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+              <i class="fas fa-lock text-[10px]"></i> Verrouillé
+            </span>
+          {% elif obj and obj.entry_deadline %}
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <i class="fas fa-lock-open text-[10px]"></i> Ouvert
+            </span>
+          {% else %}
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500">
+              Non configuré
+            </span>
+          {% endif %}
+        </div>
+
+        <form method="POST" class="ecole-form space-y-4 flex-1 flex flex-col justify-between" data-no-double-submit>
+          {% csrf_token %}
+          <input type="hidden" name="trimestre" value="{{ num }}">
+
+          <div class="space-y-3.5">
+            <div>
+              <label class="text-xs font-bold text-slate-600 flex items-center gap-1.5 mb-1">
+                <i class="far fa-calendar" style="color:#1D63ED;"></i> Date de début
+              </label>
+              <input type="date" name="start_date" class="w-full" value="{{ obj.start_date|date:'Y-m-d'|default:'' }}">
+            </div>
+
+            <div>
+              <label class="text-xs font-bold text-slate-600 flex items-center gap-1.5 mb-1">
+                <i class="far fa-calendar-times text-amber-600"></i> Date d'arrêt des notes (fin)
+              </label>
+              <input type="date" name="end_date" class="w-full" value="{{ obj.end_date|date:'Y-m-d'|default:'' }}">
+            </div>
+
+            <div>
+              <label class="text-xs font-bold text-slate-600 flex items-center gap-1.5 mb-1">
+                <i class="fas fa-hourglass-end text-ecole-navy"></i> Date limite de saisie des moyennes
+              </label>
+              <input type="date" name="entry_deadline" class="w-full" value="{{ obj.entry_deadline|date:'Y-m-d'|default:'' }}">
+            </div>
+
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border {% if obj.is_locked %}bg-rose-50/80 border-rose-200 text-rose-800{% else %}bg-slate-50 border-slate-200 text-slate-700{% endif %} cursor-pointer text-xs font-bold">
+              <input type="checkbox" name="is_locked" {% if obj.is_locked %}checked{% endif %} style="width:auto; margin:0;">
+              <span>Verrouiller la saisie pour ce trimestre</span>
+            </label>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100">
+            <button type="submit" class="btn btn-primary w-full py-2 font-bold inline-flex items-center justify-center gap-2">
+              <i class="fas fa-save"></i> Enregistrer {{ label }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Info complémentaire -->
+  <div class="rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 text-xs" style="background:#EFF6FF;border-color:#BFDBFE;color:#1E293B;">
+    <div class="flex items-center gap-2.5">
+      <i class="fas fa-info-circle text-sm" style="color:#1D63ED;"></i>
+      <span>Besoin d'accorder une dérogation ou une date personnalisée à un enseignant spécifique ?</span>
+    </div>
+    <a href="{% url 'school_modules:teacher_deadlines' %}" class="font-bold no-underline inline-flex items-center gap-1" style="color:#1D63ED;">
+      Gérer les dates limites par professeur <i class="fas fa-arrow-right text-[10px]"></i>
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  var cards = document.querySelectorAll('.js-trim-card');
+  var openCount = 0, lockedCount = 0, unsetCount = 0;
+  cards.forEach(function (c) {
+    var st = c.getAttribute('data-state');
+    if (st === 'locked') lockedCount++;
+    else if (st === 'open') openCount++;
+    else unsetCount++;
+  });
+  var elOpen = document.getElementById('kpiTrimOpen');
+  var elLocked = document.getElementById('kpiTrimLocked');
+  var elUnset = document.getElementById('kpiTrimUnset');
+  if (elOpen) elOpen.textContent = String(openCount);
+  if (elLocked) elLocked.textContent = String(lockedCount);
+  if (elUnset) elUnset.textContent = String(unsetCount);
+})();
+</script>
+{% endblock %}

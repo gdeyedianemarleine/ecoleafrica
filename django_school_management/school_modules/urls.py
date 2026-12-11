@@ -1,0 +1,144 @@
+from django.urls import path
+
+from django_school_management.accounts import views_school_auth
+from . import (
+    views_academic,
+    views_ecolemedia,
+    views_extra,
+    views_finance,
+    views_monecole,
+    views_reinscription,
+    views_rights,
+    views_stats_inscription,
+    views_tools,
+)
+
+from django_school_management.accounts import views_school_auth
+
+app_name = 'school_modules'
+
+urlpatterns = [
+    # 1. Paramétrage
+    path('parametrage/', views_academic.parametrage_hub, name='parametrage_hub'),
+    path('parametrage/utilisateurs/', views_academic.user_access_management, name='user_access'),
+    path('parametrage/privileges/', views_academic.user_privileges_matrix_view, name='user_privileges'),
+    path('parametrage/droits/', views_rights.permission_matrix_view, name='permission_matrix'),
+    path('parametrage/trimestres/', views_academic.grade_deadlines_view, name='grade_deadlines'),
+    path('parametrage/dates-profs/', views_extra.teacher_deadlines_view, name='teacher_deadlines'),
+    path('parametrage/coefficients/', views_academic.subject_coefficients_view, name='subject_coefficients'),
+    path('parametrage/caisse/', views_finance.fee_config_view, name='fee_config'),
+    path('parametrage/etablissement/', views_extra.institute_info_view, name='institute_info'),
+    path('parametrage/historique-connexions/', views_extra.login_history_view, name='login_history'),
+    path('parametrage/mots-de-passe/', views_extra.password_activation_view, name='password_activation'),
+
+    # 2. Inscription
+    path('inscription/', views_academic.inscription_hub, name='inscription_hub'),
+    path('inscription/nouvelle/', views_stats_inscription.inscription_complete_view, name='inscription_complete'),
+    path('inscription/reinscription/', views_reinscription.reinscription_ancien_view, name='reinscription_ancien'),
+    path('inscription/reinscription/<int:student_id>/', views_reinscription.reinscription_ancien_view, name='reinscription_ancien_detail'),
+    path('inscription/reinscription-collective/', views_reinscription.reinscription_collective_view, name='reinscription_collective'),
+    path('inscription/regles-passage/', views_reinscription.reinscription_admin_view, name='reinscription_admin'),
+    path('inscription/modifications/', views_stats_inscription.modif_inscription_view, name='modif_inscription'),
+    path('inscription/effectifs-reinscription/', views_extra.class_capacity_view, name='class_capacity'),
+
+    # 3. Gestion des profs
+    path('profs/', views_academic.profs_hub, name='profs_hub'),
+    path('profs/creer-compte/', views_extra.create_teacher_account_view, name='create_teacher_account'),
+
+    # 4. Statistiques élèves (6 points statistiques officiels)
+    path('statistiques/', views_stats_inscription.statistiques_advanced_view, name='statistiques_hub'),
+
+    # 5. Saisie des notes + Conduite & Absences
+    path('notes/', views_academic.notes_hub, name='notes_hub'),
+    path('notes/conduite-absences/', views_academic.conduite_absences_view, name='conduite_absences'),
+
+    # 6. Impressions
+    path('impressions/', views_academic.impressions_hub, name='impressions_hub'),
+    path('impressions/document/<str:doc_type>/', views_academic.print_document_view, name='print_document'),
+
+    # 7. Comptabilité
+    path('comptabilite/', views_finance.comptabilite_hub, name='comptabilite_hub'),
+    path('comptabilite/recu/<int:pk>/', views_finance.print_receipt_view, name='print_receipt'),
+
+    # 8. Autres actions & pointage personnel
+    path('autres-actions/', views_finance.autres_actions_hub, name='autres_actions_hub'),
+    path('autres-actions/pointage-personnel/', views_finance.staff_attendance_view, name='staff_attendance'),
+
+    # 9. Espace du personnel
+    path('personnel/', views_finance.espace_personnel_hub, name='espace_personnel'),
+
+    # 10. Génération en Excel
+    path('exports-excel/', views_tools.exports_excel_hub, name='exports_excel_hub'),
+
+    # 11. Gestion des messages SMS
+    path('sms/', views_tools.sms_hub, name='sms_hub'),
+
+    # 12. Prise de vue (Photos)
+    path('photos/', views_tools.photos_hub, name='photos_hub'),
+
+    # 13. Archives
+    path('archives/', views_finance.archives_hub, name='archives_hub'),
+
+    # 14. Emploi du temps & Console Super-Admin Multi-Établissements
+    path('emploi-du-temps/', views_extra.timetable_hub_view, name='timetable_hub'),
+    path('super-admin/', views_extra.super_admin_hub_view, name='super_admin_hub'),
+
+    # 15. Modules complémentaires EcoleMedia (Cahier de texte, Devoirs, Transferts, Répartition, Actualisation)
+    path('pedagogie/cahier-de-texte/', views_ecolemedia.cahier_de_texte_view, name='cahier_de_texte'),
+    path('pedagogie/devoirs/', views_ecolemedia.devoirs_notifications_view, name='devoirs_notifications'),
+    path('inscription/transferts/', views_ecolemedia.transferts_eleves_view, name='transferts_eleves'),
+    path('inscription/repartition-auto/', views_ecolemedia.repartition_auto_view, name='repartition_auto'),
+    path('inscription/actualisation/', views_ecolemedia.actualisation_eleves_view, name='actualisation_eleves'),
+    path('parametrage/conduite-moyenne/', views_ecolemedia.toggle_conduite_moyenne_view, name='toggle_conduite_moyenne'),
+    path('espace-enseignant/', views_ecolemedia.teacher_dashboard_ecolemedia_view, name='teacher_dashboard_ecolemedia'),
+
+    # 16b. Code école auto-gestion (School Code Self-Service)
+    path('code-ecole/', views_school_auth.school_code_self_service, name='school_code_self_service'),
+    path('code-ecole/regenerer/', views_school_auth.regenerate_school_access_code, name='regenerate_school_access_code'),
+    path('code-ecole/invitations/', views_school_auth.manage_school_invitations, name='manage_school_invitations'),
+
+    # 16. Modules complets MonEcoleNumerique (Contrôle DESPS/DECO, Recherche 8 critères & Personnel, Fiches Examens BEPC/BAC)
+    path('controle-desps/', views_monecole.controle_desps_view, name='controle_desps'),
+    path('recherche/', views_monecole.recherche_globale_view, name='recherche_globale'),
+    path('fiches-examens/', views_monecole.fiches_examens_view, name='fiches_examens'),
+    path('fiches-examens/imprimer/<str:doc_kind>/<str:exam_type>/', views_monecole.print_examen_doc_view, name='print_examen_doc'),
+    path('examen/etiquettes/<str:exam_type>/', views_monecole.print_examen_etiquettes_view, name='print_examen_etiquettes'),
+    path('autres-actions/remontee-desps/', views_monecole.remontee_moyennes_desps_view, name='remontee_desps'),
+    path('autres-actions/diagnostic-images/', views_monecole.diagnostic_images_pdf_view, name='diagnostic_images_pdf'),
+    path('autres-actions/edition-rapide-lv2-matricules/', views_monecole.edition_rapide_lv2_matricules_view, name='edition_rapide_lv2_matricules'),
+    path('comptabilite/fiche-preparametrage/', views_monecole.fiche_preparametrage_view, name='fiche_preparametrage'),
+
+    # =================================================================
+    # ECOLE PRO AFRICA - MODULE DE GESTION DES FRAIS SCOLAIRES
+    # =================================================================
+
+    # 17. Calendriers tarifaires
+    path('frais/tarifs/', views_finance.fee_schedule_list, name='fee_schedule_list'),
+    path('frais/tarifs/nouveau/', views_finance.fee_schedule_create, name='fee_schedule_create'),
+    path('frais/tarifs/modifier/<int:pk>/', views_finance.fee_schedule_update, name='fee_schedule_update'),
+
+    # 18. Facturation
+    path('frais/factures/', views_finance.fee_invoice_list, name='fee_invoice_list'),
+    path('frais/factures/nouvelle/', views_finance.fee_invoice_create, name='fee_invoice_create'),
+
+    # 19. Paiements
+    path('frais/paiements/', views_finance.record_payment_view, name='record_payment'),
+    path('frais/paiements/groupes/', views_finance.bulk_payment_view, name='bulk_payment'),
+
+    # 20. Caisse
+    path('caisse/sessions/', views_finance.cash_register_session_list, name='cash_register_session_list'),
+    path('caisse/ouvrir/', views_finance.cash_register_open, name='cash_register_open'),
+    path('caisse/clore/<int:pk>/', views_finance.cash_register_close, name='cash_register_close'),
+    path('caisse/mouvement/<int:pk>/', views_finance.cash_movement_create, name='cash_movement_create'),
+
+    # 21. Notifications SMS
+    path('sms/notifications/', views_finance.sms_notification_list, name='sms_notification_list'),
+    path('sms/envoi-batch/', views_finance.sms_bulk_send, name='sms_bulk_send'),
+
+    # 22. Rapports financiers
+    path('reports/financiers/', views_finance.finance_reports, name='finance_reports'),
+
+    # 23. Remboursements
+    path('frais/rembourser/<int:pk>/', views_finance.payment_refund_create, name='payment_refund_create'),
+    path('frais/audit/<int:pk>/', views_finance.payment_audit_trail, name='payment_audit_trail'),
+]

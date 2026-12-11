@@ -29,15 +29,15 @@ class TestStudentsViews(TestCase):
         student = AdmissionStudent.objects.create(
             name='TestStudent',
             photo=SimpleUploadedFile(
-                name='test_image.png', 
-                content=open(img_path, 'rb').read(), 
+                name='test_image.png',
+                content=open(img_path, 'rb').read(),
                 content_type='image/jpeg'
             ),
             fathers_name='testfather',
             mothers_name='testmother',
             date_of_birth=date.today(),
             email='tareqmonwer137@gmail.com',
-            city='13',
+            city=None,
             current_address='testaddress',
             permanent_address='testparmanentaddress',
             mobile_number='12121212',

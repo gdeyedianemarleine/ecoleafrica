@@ -1,0 +1,175 @@
+{% extends 'dashboard.html' %}
+{% block title %}Documents Financiers | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="container-fluid px-0">
+  {% include 'financial_documents/_nav.html' with active_tab='hub' %}
+
+  <!-- KPI Cards -->
+  <div class="row mb-4">
+    <div class="col-md-3 col-sm-6 mb-3">
+      <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #163A50 !important;">
+        <div class="card-body">
+          <div class="text-muted text-uppercase font-weight-bold" style="font-size: 0.72rem;">Reçus officiels émis</div>
+          <div class="h3 font-weight-bold mt-2 mb-1" style="color: #163A50;">{{ receipts_count }}</div>
+          <a href="{% url 'financial_documents:receipts_list' %}" class="small font-weight-bold" style="color: #008073;">Gérer les reçus &rarr;</a>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6 mb-3">
+      <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #008073 !important;">
+        <div class="card-body">
+          <div class="text-muted text-uppercase font-weight-bold" style="font-size: 0.72rem;">Bulletins de paie émis</div>
+          <div class="h3 font-weight-bold mt-2 mb-1" style="color: #008073;">{{ payslips_count }}</div>
+          <a href="{% url 'financial_documents:payroll_list' %}" class="small font-weight-bold" style="color: #163A50;">Gérer la paie &rarr;</a>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6 mb-3">
+      <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #2563EB !important;">
+        <div class="card-body">
+          <div class="text-muted text-uppercase font-weight-bold" style="font-size: 0.72rem;">Impressions &amp; Duplicatas</div>
+          <div class="h3 font-weight-bold mt-2 mb-1 text-primary">{{ prints_total }}</div>
+          <a href="{% url 'financial_documents:registry' %}" class="small font-weight-bold text-primary">Voir le registre &rarr;</a>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3 col-sm-6 mb-3">
+      <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #0D9488 !important;">
+        <div class="card-body">
+          <div class="text-muted text-uppercase font-weight-bold" style="font-size: 0.72rem;">Envois numériques</div>
+          <div class="h3 font-weight-bold mt-2 mb-1 text-info">{{ sent_count }}</div>
+          <a href="{% url 'financial_documents:audit_log' %}" class="small font-weight-bold text-info">Journal d'audit &rarr;</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modèles actifs & accès rapides -->
+  <div class="row mb-4">
+    <div class="col-lg-6 mb-3">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
+          <span class="font-weight-bold" style="color: #163A50;"><i class="fas fa-receipt mr-2 text-success"></i>Modèle Reçu de Paiement actif</span>
+          <a href="{% url 'financial_documents:customizer' %}?type=receipt" class="btn btn-sm btn-outline-primary">Personnaliser</a>
+        </div>
+        <div class="card-body">
+          <div class="d-flex align-items-center mb-3">
+            <span class="badge badge-pill mr-2 px-3 py-2 text-white" style="background: {{ receipt_tpl.primary_color }};">Principal {{ receipt_tpl.primary_color }}</span>
+            <span class="badge badge-pill mr-2 px-3 py-2 text-white" style="background: {{ receipt_tpl.secondary_color }};">Accent {{ receipt_tpl.secondary_color }}</span>
+            <span class="badge badge-light border px-2 py-1">{{ receipt_tpl.get_paper_format_display }}</span>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&format=A5_LANDSCAPE" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu A5 Paysage</a>
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&format=A5_PORTRAIT" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu A5 Portrait</a>
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&two_up=1" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu 2×A5 sur A4</a>
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&format=THERMAL_80" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Ticket 80 mm</a>
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&format=A5_LANDSCAPE&blank=1" target="_blank" class="btn btn-sm btn-outline-info mb-1">Modèle vierge PDF</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6 mb-3">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
+          <span class="font-weight-bold" style="color: #163A50;"><i class="fas fa-money-check-alt mr-2 text-info"></i>Modèle Bulletin de Paie actif</span>
+          <a href="{% url 'financial_documents:customizer' %}?type=payslip" class="btn btn-sm btn-outline-primary">Personnaliser</a>
+        </div>
+        <div class="card-body">
+          <div class="d-flex align-items-center mb-3">
+            <span class="badge badge-pill mr-2 px-3 py-2 text-white" style="background: {{ payslip_tpl.primary_color }};">Principal {{ payslip_tpl.primary_color }}</span>
+            <span class="badge badge-pill mr-2 px-3 py-2 text-white" style="background: {{ payslip_tpl.secondary_color }};">Accent {{ payslip_tpl.secondary_color }}</span>
+            <span class="badge badge-light border px-2 py-1">{{ payslip_tpl.get_paper_format_display }}</span>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=payslip&format=A4_PORTRAIT" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu A4 Portrait</a>
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=payslip&format=A4_LANDSCAPE" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu A4 Paysage</a>
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=payslip&format=A5_LANDSCAPE" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu A5 Compact</a>
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=payslip&format=A4_PORTRAIT&blank=1" target="_blank" class="btn btn-sm btn-outline-info mb-1">Modèle vierge PDF</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Derniers documents & Derniers logs -->
+  <div class="row">
+    <div class="col-lg-7 mb-4">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
+          <span class="font-weight-bold" style="color: #163A50;">Derniers documents émis</span>
+          <a href="{% url 'financial_documents:registry' %}" class="small font-weight-bold">Tout voir</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover table-sm mb-0">
+            <thead class="thead-light">
+              <tr>
+                <th>Numéro</th>
+                <th>Type</th>
+                <th>Destinataire</th>
+                <th class="text-right">Montant</th>
+                <th>Statut</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for doc in recent_docs %}
+                <tr>
+                  <td class="font-weight-bold">{{ doc.document_number }}</td>
+                  <td>
+                    {% if doc.doc_type == 'payslip' %}
+                      <span class="badge badge-info">Bulletin de paie</span>
+                    {% else %}
+                      <span class="badge badge-success">Reçu</span>
+                    {% endif %}
+                  </td>
+                  <td>{{ doc.recipient_name }}</td>
+                  <td class="text-right font-weight-bold">{{ doc.amount_total }} F</td>
+                  <td>
+                    {% if doc.status == 'cancelled' %}
+                      <span class="badge badge-danger">Annulé</span>
+                    {% elif doc.is_original_printed %}
+                      <span class="badge badge-warning">Duplicata ({{ doc.print_count }})</span>
+                    {% else %}
+                      <span class="badge badge-primary">Original</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <a href="{% url 'financial_documents:issued_document_pdf' doc.pk %}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2">PDF</a>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-4">Aucun document émis pour le moment.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5 mb-4">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
+          <span class="font-weight-bold" style="color: #163A50;">Journal d'audit récent</span>
+          <a href="{% url 'financial_documents:audit_log' %}" class="small font-weight-bold">Journal complet</a>
+        </div>
+        <div class="list-group list-group-flush">
+          {% for log in recent_audits %}
+            <div class="list-group-item py-2">
+              <div class="d-flex justify-content-between align-items-center">
+                <span class="badge badge-secondary">{{ log.get_action_display }}</span>
+                <small class="text-muted">{{ log.created|date:"d/m/Y H:i" }}</small>
+              </div>
+              <div class="small text-dark mt-1">{{ log.details|truncatechars:100 }}</div>
+              <small class="text-muted">Par {{ log.performed_by.username|default:"Système / Public" }}</small>
+            </div>
+          {% empty %}
+            <div class="p-4 text-center text-muted small">Aucune activité enregistrée.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

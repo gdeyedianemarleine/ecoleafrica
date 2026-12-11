@@ -1,0 +1,473 @@
+{% extends 'dashboard.html' %}
+{% block title %}Prise de Vue &amp; Photos Élèves | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-2.5 shadow-soft">
+          <i class="fas fa-check-circle text-emerald-600 shrink-0"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Bannière d'en-tête + Bouton Export ZIP mis en valeur -->
+  <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+        <i class="fas fa-id-badge"></i> Trombinoscope &amp; Cartes Scolaires
+      </span>
+      <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1 flex items-center gap-2.5">
+        <i class="fas fa-camera text-amber-300"></i>
+        <span>Prise de Vue &amp; Gestion des Photos</span>
+      </h2>
+      <p class="text-blue-100/90 text-sm mb-0">
+        Capture webcam en direct ou import fichier, suivi des élèves sans photo, suppression et exportation ZIP.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2.5">
+      <a href="?export=zip" class="inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#061B44] font-extrabold text-sm no-underline shadow-elevated hover:-translate-y-0.5 transition">
+        <i class="fas fa-file-archive text-base"></i>
+        <span>Exporter les photos (ZIP)</span>
+        <span class="px-2 py-0.5 rounded-full bg-[#061B44]/15 text-[#061B44] text-xs font-extrabold">{{ with_photo_count }}</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Cartes KPI Pastel -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Total élèves</div>
+          <div class="stat-value text-[#1D63ED]">{{ total_count }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-blue-100 text-[#1D63ED] text-lg">
+          <i class="fas fa-users"></i>
+        </div>
+      </div>
+      <div class="mt-2.5 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+        <i class="fas fa-user-graduate text-[#1D63ED]"></i> Effectif inscrit concerné
+      </div>
+    </div>
+
+    <div class="stat-card kpi-green">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Avec photo</div>
+          <div class="stat-value text-emerald-700">{{ with_photo_count }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-emerald-100 text-emerald-700 text-lg">
+          <i class="fas fa-check-circle"></i>
+        </div>
+      </div>
+      <div class="mt-2.5 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+        <i class="fas fa-portrait text-emerald-600"></i> Prêts pour cartes &amp; bulletins
+      </div>
+    </div>
+
+    <div class="stat-card kpi-amber">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Sans photo</div>
+          <div class="stat-value text-amber-700">{{ without_photo_count }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-amber-100 text-amber-700 text-lg">
+          <i class="fas fa-user-slash"></i>
+        </div>
+      </div>
+      <div class="mt-2.5 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
+        <i class="fas fa-camera-retro text-amber-600"></i> À capturer ou importer
+      </div>
+    </div>
+
+    <div class="stat-card kpi-purple">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Taux de couverture</div>
+          <div class="stat-value text-violet-700">
+            {% if total_count %}{% widthratio with_photo_count total_count 100 %}%{% else %}0%{% endif %}
+          </div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-violet-100 text-violet-700 text-lg">
+          <i class="fas fa-chart-pie"></i>
+        </div>
+      </div>
+      <div class="mt-2.5">
+        <div class="w-full h-2 rounded-full bg-violet-100 overflow-hidden">
+          <div class="h-full bg-violet-600 rounded-full transition-all duration-300" style="width: {% if total_count %}{% widthratio with_photo_count total_count 100 %}{% else %}0{% endif %}%;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Prise de photo (Upload ou Webcam HTML5) + Aperçu instantané -->
+  <div id="photo-capture-card" class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-50 text-[#1D63ED] flex items-center justify-center text-base shrink-0">
+          <i class="fas fa-portrait"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-extrabold text-ecole-navy text-lg m-0 leading-tight">Prendre ou importer une photo élève</h3>
+          <p class="text-xs text-slate-500 m-0">Choisissez un élève, capturez via la webcam ou importez une photo depuis votre poste.</p>
+        </div>
+      </div>
+      <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-[#1D63ED] border border-blue-100">
+        <i class="fas fa-video mr-1"></i>Webcam &amp; Import JPG/PNG
+      </span>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" class="ecole-form grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="upload_photo">
+      <input type="hidden" name="webcam_data" id="webcam_data">
+
+      <!-- Colonne 1 : Sélection élève + Fichier -->
+      <div class="rounded-xl bg-slate-50/70 border border-slate-200/80 p-4 flex flex-col justify-between space-y-4">
+        <div class="space-y-4">
+          <div class="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-[#1D63ED]">
+            <span class="w-5 h-5 rounded-full bg-[#1D63ED] text-white inline-flex items-center justify-center text-[10px]">1</span>
+            Élève &amp; fichier image
+          </div>
+          <div>
+            <label for="photo-student-select">Sélectionner l'élève</label>
+            <select name="student_id" id="photo-student-select" class="w-full" required>
+              <option value="">Choisir un élève...</option>
+              {% for s in students %}
+                <option value="{{ s.pk }}">{{ s.admission_student.name }} ({{ s.registration_number|default:s.temporary_id }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="photo-file-input">Importer un fichier image (ou utiliser la caméra)</label>
+            <div class="rounded-xl border-2 border-dashed border-slate-200 bg-white p-3 hover:border-[#1D63ED]/50 transition">
+              <input type="file" name="photo" id="photo-file-input" accept="image/*" class="w-full text-xs text-slate-600">
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary w-full py-2.5 text-sm font-bold shadow-sm">
+          <i class="fas fa-save mr-1.5"></i> Enregistrer la photo
+        </button>
+      </div>
+
+      <!-- Colonne 2 : Webcam HTML5 -->
+      <div class="rounded-xl bg-slate-50/70 border border-slate-200/80 p-4 flex flex-col justify-between space-y-3">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-ecole-navy">
+              <span class="w-5 h-5 rounded-full bg-[#1D63ED] text-white inline-flex items-center justify-center text-[10px]">2</span>
+              Caméra en direct
+            </span>
+            <span class="text-[11px] font-semibold text-slate-400"><i class="fas fa-video mr-1"></i>HTML5</span>
+          </div>
+          <video id="ecole-webcam" autoplay playsinline class="w-full rounded-xl bg-slate-900 object-cover border border-slate-800/40 shadow-inner" style="height: 210px;"></video>
+          <canvas id="ecole-canvas" class="hidden"></canvas>
+        </div>
+        <div class="space-y-2">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="startCam()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-[#1D63ED] text-[#1D63ED] bg-white hover:bg-[#1D63ED] hover:text-white transition cursor-pointer">
+              <i class="fas fa-play"></i>Activer
+            </button>
+            <button type="button" onclick="snapCam()" class="btn btn-sm btn-success px-3 py-1.5 text-xs font-bold">
+              <i class="fas fa-camera mr-1"></i>Capturer
+            </button>
+            <button type="button" onclick="stopCam()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-300 text-slate-600 bg-white hover:bg-slate-100 transition cursor-pointer">
+              <i class="fas fa-stop"></i>Arrêter
+            </button>
+          </div>
+          <div id="snap-status" class="text-xs text-emerald-700 font-bold min-h-[16px]"></div>
+        </div>
+      </div>
+
+      <!-- Colonne 3 : Aperçu instantané -->
+      <div class="rounded-xl bg-slate-50/70 border border-slate-200/80 p-4 flex flex-col justify-between space-y-3">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-ecole-navy">
+              <span class="w-5 h-5 rounded-full bg-[#1D63ED] text-white inline-flex items-center justify-center text-[10px]">3</span>
+              Aperçu instantané
+            </span>
+            <button type="button" id="clear-preview-btn" onclick="clearPreview()" class="hidden text-xs font-bold text-rose-600 hover:underline bg-transparent border-0 cursor-pointer">
+              <i class="fas fa-undo mr-1"></i>Réinitialiser
+            </button>
+          </div>
+          <div id="photo-preview-box" class="w-full rounded-xl border-2 border-dashed border-slate-300 bg-white flex flex-col items-center justify-center overflow-hidden relative" style="height: 210px;">
+            <div id="photo-preview-placeholder" class="text-center px-5 text-slate-400">
+              <i class="fas fa-user-circle text-4xl mb-2 block text-slate-300"></i>
+              <span class="text-xs leading-relaxed block">Sélectionnez un fichier ou capturez via la webcam pour prévisualiser ici.</span>
+            </div>
+            <img id="photo-preview-img" src="" alt="Aperçu photo élève" class="hidden w-full h-full object-contain bg-slate-900/5">
+          </div>
+        </div>
+        <div id="photo-preview-meta" class="hidden flex items-center justify-between gap-2 text-xs pt-1">
+          <span id="photo-preview-source" class="px-2.5 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800"></span>
+          <span id="photo-preview-info" class="text-slate-500 truncate max-w-[180px]"></span>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- Onglets : Photos prises / Sans photo -->
+  <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+    <div class="px-5 pt-4 pb-0 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/80">
+      <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Galerie photos élèves">
+        <button
+          type="button"
+          role="tab"
+          aria-selected="true"
+          data-photo-tab="with-photo"
+          class="photo-tab-btn px-4 py-2.5 text-sm font-display font-bold rounded-t-xl border-b-2 border-[#1D63ED] bg-white text-[#1D63ED] transition cursor-pointer"
+        >
+          <i class="fas fa-images mr-1.5"></i>Photos prises
+          <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-emerald-100 text-emerald-800 font-extrabold">{{ with_photo_count }}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected="false"
+          data-photo-tab="without-photo"
+          class="photo-tab-btn px-4 py-2.5 text-sm font-display font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-[#1D63ED] transition cursor-pointer bg-transparent"
+        >
+          <i class="fas fa-user-slash text-amber-500 mr-1.5"></i>Sans photo
+          <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800 font-extrabold">{{ without_photo_count }}</span>
+        </button>
+      </div>
+
+      <form method="GET" class="flex flex-wrap items-center gap-2 pb-3">
+        <div class="relative">
+          <i class="fas fa-search text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input type="text" name="q" value="{{ query }}" placeholder="Rechercher nom ou matricule..." class="form-control form-control-sm pl-8 pr-3 text-xs" style="min-width: 220px;">
+        </div>
+        <button type="submit" class="btn btn-sm btn-primary px-3">OK</button>
+        {% if query %}
+          <a href="{% url 'school_modules:photos_hub' %}" class="btn btn-sm btn-outline-secondary">Effacer</a>
+        {% endif %}
+      </form>
+    </div>
+
+    <!-- Panneau 1 : Photos prises (Grille) -->
+    <div id="photo-panel-with-photo" class="photo-tab-panel p-5">
+      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+        {% for s in with_photo %}
+          <div class="group rounded-2xl border border-slate-200/90 p-3 text-center bg-white hover:shadow-elevated hover:-translate-y-0.5 transition flex flex-col justify-between">
+            <div>
+              <div class="relative mb-2.5 overflow-hidden rounded-xl bg-slate-100">
+                <img src="{{ s.admission_student.photo.url }}" alt="{{ s.admission_student.name }}" class="w-full h-32 object-cover group-hover:scale-[1.03] transition duration-200">
+                <span class="absolute top-1.5 right-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/95 text-white shadow-sm">
+                  <i class="fas fa-check text-[9px]"></i>Photo OK
+                </span>
+              </div>
+              <div class="text-xs font-bold text-ecole-navy truncate" title="{{ s.admission_student.name }}">{{ s.admission_student.name }}</div>
+              <div class="text-[11px] text-slate-400 font-mono truncate mt-0.5">{{ s.registration_number|default:s.temporary_id }}</div>
+            </div>
+            <form method="POST" class="mt-2.5">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="delete_photo">
+              <input type="hidden" name="student_id" value="{{ s.pk }}">
+              <button type="submit" class="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition cursor-pointer">
+                <i class="fas fa-trash-alt text-[10px]"></i>Supprimer
+              </button>
+            </form>
+          </div>
+        {% empty %}
+          <div class="col-span-full text-center text-slate-500 py-10 text-sm">
+            <i class="fas fa-images text-slate-300 text-3xl mb-2 block"></i>
+            Aucune photo trouvée.
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Panneau 2 : Sans photo (Tableau) -->
+    <div id="photo-panel-without-photo" class="photo-tab-panel hidden">
+      <div class="table-responsive">
+        <table id="photos-without-table" class="table table-hover mb-0">
+          <thead>
+            <tr>
+              <th>Matricule</th>
+              <th>Élève</th>
+              <th>Classe</th>
+              <th>Statut</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in without_photo %}
+              <tr>
+                <td class="text-xs font-mono text-slate-600">{{ s.registration_number|default:s.temporary_id }}</td>
+                <td class="font-bold text-ecole-navy">{{ s.admission_student.name }}</td>
+                <td class="text-xs text-slate-600">{{ s.admission_student.choosen_department }}</td>
+                <td>
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                    <i class="fas fa-exclamation-triangle text-[10px]"></i>Sans photo
+                  </span>
+                </td>
+                <td class="text-right">
+                  <button
+                    type="button"
+                    onclick="selectStudentForPhoto('{{ s.pk }}')"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-[#1D63ED] border border-blue-200 hover:bg-[#1D63ED] hover:text-white transition cursor-pointer"
+                  >
+                    <i class="fas fa-camera"></i>Prendre photo
+                  </button>
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="5" class="text-center text-slate-500 py-8 text-sm">
+                  <i class="fas fa-check-circle text-emerald-400 text-2xl mb-2 block"></i>
+                  Tous les élèves ont une photo !
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  var activeStream = null;
+
+  function showPreview(src, sourceLabel, infoText, isWebcam) {
+    var img = document.getElementById('photo-preview-img');
+    var placeholder = document.getElementById('photo-preview-placeholder');
+    var meta = document.getElementById('photo-preview-meta');
+    var sourceEl = document.getElementById('photo-preview-source');
+    var infoEl = document.getElementById('photo-preview-info');
+    var clearBtn = document.getElementById('clear-preview-btn');
+    var box = document.getElementById('photo-preview-box');
+
+    img.src = src;
+    img.classList.remove('hidden');
+    placeholder.classList.add('hidden');
+    meta.classList.remove('hidden');
+    clearBtn.classList.remove('hidden');
+    sourceEl.textContent = sourceLabel;
+    sourceEl.className = isWebcam
+      ? 'px-2.5 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800'
+      : 'px-2.5 py-0.5 rounded-full font-bold bg-blue-100 text-[#1D63ED]';
+    infoEl.textContent = infoText || '';
+    box.classList.remove('border-dashed', 'border-slate-300');
+    box.classList.add('border-solid', 'border-[#1D63ED]');
+  }
+
+  function clearPreview() {
+    var img = document.getElementById('photo-preview-img');
+    var placeholder = document.getElementById('photo-preview-placeholder');
+    var meta = document.getElementById('photo-preview-meta');
+    var clearBtn = document.getElementById('clear-preview-btn');
+    var box = document.getElementById('photo-preview-box');
+    var fileInput = document.getElementById('photo-file-input');
+
+    img.src = '';
+    img.classList.add('hidden');
+    placeholder.classList.remove('hidden');
+    meta.classList.add('hidden');
+    clearBtn.classList.add('hidden');
+    document.getElementById('webcam_data').value = '';
+    document.getElementById('snap-status').textContent = '';
+    if (fileInput) fileInput.value = '';
+    box.classList.add('border-dashed', 'border-slate-300');
+    box.classList.remove('border-solid', 'border-[#1D63ED]');
+  }
+
+  function startCam() {
+    var video = document.getElementById('ecole-webcam');
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices.getUserMedia({ video: true }).then(function(stream) {
+        activeStream = stream;
+        video.srcObject = stream;
+        document.getElementById('snap-status').textContent = 'Caméra active. Cliquez sur Capturer.';
+      }).catch(function() {
+        alert("Impossible d'accéder à la caméra.");
+      });
+    } else {
+      alert("Votre navigateur ne prend pas en charge la capture vidéo.");
+    }
+  }
+
+  function stopCam() {
+    var video = document.getElementById('ecole-webcam');
+    if (activeStream) {
+      activeStream.getTracks().forEach(function(t) { t.stop(); });
+      activeStream = null;
+    }
+    if (video) video.srcObject = null;
+  }
+
+  function snapCam() {
+    var video = document.getElementById('ecole-webcam');
+    var canvas = document.getElementById('ecole-canvas');
+    if (!video.srcObject) {
+      alert("Activez d'abord la caméra.");
+      return;
+    }
+    canvas.width = video.videoWidth || 320;
+    canvas.height = video.videoHeight || 240;
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    var dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    document.getElementById('webcam_data').value = dataUrl;
+    var fileInput = document.getElementById('photo-file-input');
+    if (fileInput) fileInput.value = '';
+    document.getElementById('snap-status').textContent = 'Photo capturée ! Cliquez sur Enregistrer.';
+    showPreview(dataUrl, 'Capture webcam', canvas.width + '×' + canvas.height + ' px', true);
+  }
+
+  function selectStudentForPhoto(studentId) {
+    var sel = document.getElementById('photo-student-select');
+    if (sel) sel.value = studentId;
+    var card = document.getElementById('photo-capture-card');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // Aperçu instantané lors de la sélection d'un fichier image
+  (function() {
+    var fileInput = document.getElementById('photo-file-input');
+    if (fileInput) {
+      fileInput.addEventListener('change', function() {
+        var file = fileInput.files && fileInput.files[0];
+        if (!file) {
+          clearPreview();
+          return;
+        }
+        document.getElementById('webcam_data').value = '';
+        document.getElementById('snap-status').textContent = '';
+        var reader = new FileReader();
+        reader.onload = function(e) {
+          var sizeKb = Math.max(1, Math.round(file.size / 1024));
+          showPreview(e.target.result, 'Fichier importé', file.name + ' (' + sizeKb + ' Ko)', false);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Gestion des onglets Photos prises / Sans photo
+    var tabBtns = document.querySelectorAll('.photo-tab-btn');
+    var tabPanels = document.querySelectorAll('.photo-tab-panel');
+    tabBtns.forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var target = btn.getAttribute('data-photo-tab');
+        tabBtns.forEach(function(b) {
+          var active = b.getAttribute('data-photo-tab') === target;
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+          b.classList.toggle('border-[#1D63ED]', active);
+          b.classList.toggle('bg-white', active);
+          b.classList.toggle('text-[#1D63ED]', active);
+          b.classList.toggle('border-transparent', !active);
+          b.classList.toggle('bg-transparent', !active);
+          b.classList.toggle('text-slate-500', !active);
+        });
+        tabPanels.forEach(function(panel) {
+          panel.classList.toggle('hidden', panel.id !== 'photo-panel-' + target);
+        });
+      });
+    });
+  })();
+</script>
+{% endblock %}

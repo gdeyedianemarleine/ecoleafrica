@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Reçu {{ payment.receipt_number }} | {{ institute.name|default:"ECOLE PRO AFRICA" }}</title>
+  {% include "includes/_tailwind_head.html" %}
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 10mm 12mm;
+    }
+    * {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .avoid-break {
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      html, body {
+        background: #FFFFFF !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .receipt-sheet {
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .receipt-card {
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-ecole-cream p-4 sm:p-8 text-slate-900 font-sans">
+
+  <!-- Barre d'actions (masquée à l'impression) -->
+  <div class="no-print max-w-3xl mx-auto mb-5 bg-white rounded-2xl border border-slate-200 px-5 py-3 shadow-soft flex items-center justify-between gap-3">
+    <a href="javascript:window.close()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-ecole-navy text-sm font-semibold no-underline transition">
+      <i class="fas fa-times mr-1.5"></i>Fermer
+    </a>
+    <button onclick="window.print()" class="px-5 py-2.5 rounded-xl bg-ecole-emerald hover:bg-teal-800 text-white text-sm font-semibold shadow-sm cursor-pointer transition">
+      <i class="fas fa-print mr-1.5"></i> Imprimer le reçu (Double souche)
+    </button>
+  </div>
+
+  <div class="receipt-sheet max-w-3xl mx-auto space-y-5">
+
+    <!-- ================================================================= -->
+    <!-- SOUCHE 1 : SOUCHE ÉTABLISSEMENT (À conserver par la Comptabilité) -->
+    <!-- ================================================================= -->
+    <div class="receipt-card avoid-break bg-white rounded-2xl border-2 border-ecole-navy p-6 shadow-soft">
+      <!-- En-tête -->
+      <div class="flex items-start justify-between gap-4 border-b-2 border-ecole-navy/20 pb-3.5 mb-4">
+        <div class="flex items-center gap-3">
+          {% if institute and institute.logo %}
+            <img src="{{ institute.logo.url }}" alt="{{ institute.name }}" class="h-12 w-12 object-contain">
+          {% else %}
+            <div class="h-12 w-12 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center font-display font-extrabold text-lg">
+              {{ institute.name|default:"EP"|slice:":2"|upper }}
+            </div>
+          {% endif %}
+          <div>
+            <div class="font-display font-extrabold text-ecole-navy text-base uppercase leading-tight">{{ institute.name|default:"ECOLE PRO AFRICA" }}</div>
+            <div class="text-[11px] text-slate-500">Code : {{ institute.school_code|default:"—" }} &bull; Reçu officiel de paiement</div>
+          </div>
+        </div>
+        <div class="text-right">
+          <span class="inline-block px-2.5 py-0.5 rounded-md bg-ecole-navy text-white text-[10px] font-bold uppercase tracking-wider mb-1">
+            Souche Établissement
+          </span>
+          <div class="font-mono font-extrabold text-sm text-ecole-navy">N° {{ payment.receipt_number }}</div>
+          <div class="text-[11px] text-slate-500">Date : <strong>{{ payment.payment_date|date:"d/m/Y" }}</strong></div>
+        </div>
+      </div>
+
+      <!-- Détails du paiement -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs sm:text-sm mb-4">
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Élève :</span>
+          <strong class="text-ecole-navy uppercase text-right">{{ payment.student.admission_student.name }}</strong>
+        </div>
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Matricule :</span>
+          <strong class="font-mono text-ecole-navy">{{ payment.student.registration_number|default:payment.student.temporary_id|default:"—" }}</strong>
+        </div>
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Classe / Niveau :</span>
+          <strong>{{ payment.student.admission_student.choosen_department|default:"—" }}</strong>
+        </div>
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Année scolaire :</span>
+          <strong>{{ payment.student.ac_session|default:institute.current_session|default:"En cours" }}</strong>
+        </div>
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Objet du règlement :</span>
+          <strong class="text-ecole-navy">{{ payment.get_payment_type_display }}</strong>
+        </div>
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Mode de règlement :</span>
+          <strong>{{ payment.get_payment_method_display }}</strong>
+        </div>
+        {% if payment.note %}
+          <div class="sm:col-span-2 flex justify-between border-b border-slate-100 pb-1">
+            <span class="text-slate-500">Observation :</span>
+            <span class="text-slate-700 italic">{{ payment.note }}</span>
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Montant mis en évidence -->
+      <div class="rounded-xl bg-ecole-cream border border-slate-200 px-4 py-3 flex items-center justify-between mb-4">
+        <div>
+          <div class="text-[11px] font-bold uppercase text-slate-500">Montant encaissé (FCFA)</div>
+          {% if payment.recorded_by %}
+            <div class="text-[10px] text-slate-400">Enregistré par : {{ payment.recorded_by.get_full_name|default:payment.recorded_by.username }}</div>
+          {% endif %}
+        </div>
+        <div class="font-display text-2xl font-extrabold text-ecole-navy">{{ payment.amount }} <span class="text-sm font-bold text-slate-500">FCFA</span></div>
+      </div>
+
+      <!-- Signatures -->
+      <div class="grid grid-cols-2 gap-6 pt-1 text-center text-xs">
+        <div class="border border-dashed border-slate-300 rounded-lg p-2.5">
+          <div class="font-semibold text-slate-600">Signature du Payeur</div>
+          <div class="h-10"></div>
+        </div>
+        <div class="border border-slate-300 rounded-lg p-2.5 bg-ecole-cream/40">
+          <div class="font-bold text-ecole-navy">Cachet &amp; Signature Comptabilité</div>
+          <div class="h-10"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TRAIT DE DÉCOUPE                                                  -->
+    <!-- ================================================================= -->
+    <div class="flex items-center gap-3 py-1 text-slate-400">
+      <i class="fas fa-cut text-sm"></i>
+      <div class="flex-1 border-t-2 border-dashed border-slate-300"></div>
+      <span class="text-[10px] font-bold uppercase tracking-widest">Découper suivant les pointillés</span>
+      <div class="flex-1 border-t-2 border-dashed border-slate-300"></div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- SOUCHE 2 : SOUCHE PARENT / ÉLÈVE (Original à remettre au payeur)  -->
+    <!-- ================================================================= -->
+    <div class="receipt-card avoid-break bg-white rounded-2xl border-2 border-ecole-emerald p-6 shadow-soft">
+      <!-- En-tête -->
+      <div class="flex items-start justify-between gap-4 border-b-2 border-ecole-emerald/20 pb-3.5 mb-4">
+        <div class="flex items-center gap-3">
+          {% if institute and institute.logo %}
+            <img src="{{ institute.logo.url }}" alt="{{ institute.name }}" class="h-12 w-12 object-contain">
+          {% else %}
+            <div class="h-12 w-12 rounded-xl bg-ecole-emerald text-white flex items-center justify-center font-display font-extrabold text-lg">
+              {{ institute.name|default:"EP"|slice:":2"|upper }}
+            </div>
+          {% endif %}
+          <div>
+            <div class="font-display font-extrabold text-ecole-navy text-base uppercase leading-tight">{{ institute.name|default:"ECOLE PRO AFRICA" }}</div>
+            <div class="text-[11px] text-slate-500">Code : {{ institute.school_code|default:"—" }} &bull; Reçu officiel de paiement</div>
+          </div>
+        </div>
+        <div class="text-right">
+          <span class="inline-block px-2.5 py-0.5 rounded-md bg-ecole-emerald text-white text-[10px] font-bold uppercase tracking-wider mb-1">
+            Souche Parent / Élève
+          </span>
+          <div class="font-mono font-extrabold text-sm text-ecole-emerald">N° {{ payment.receipt_number }}</div>
+          <div class="text-[11px] text-slate-500">Date : <strong>{{ payment.payment_date|date:"d/m/Y" }}</strong></div>
+        </div>
+      </div>
+
+      <!-- Détails du paiement -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs sm:text-sm mb-4">
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Élève :</span>
+          <strong class="text-ecole-navy uppercase text-right">{{ payment.student.admission_student.name }}</strong>
+        </div>
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Matricule :</span>
+          <strong class="font-mono text-ecole-emerald">{{ payment.student.registration_number|default:payment.student.temporary_id|default:"—" }}</strong>
+        </div>
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Classe / Niveau :</span>
+          <strong>{{ payment.student.admission_student.choosen_department|default:"—" }}</strong>
+        </div>
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Année scolaire :</span>
+          <strong>{{ payment.student.ac_session|default:institute.current_session|default:"En cours" }}</strong>
+        </div>
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Objet du règlement :</span>
+          <strong class="text-ecole-navy">{{ payment.get_payment_type_display }}</strong>
+        </div>
+        <div class="flex justify-between border-b border-slate-100 pb-1">
+          <span class="text-slate-500">Mode de règlement :</span>
+          <strong>{{ payment.get_payment_method_display }}</strong>
+        </div>
+        {% if payment.note %}
+          <div class="sm:col-span-2 flex justify-between border-b border-slate-100 pb-1">
+            <span class="text-slate-500">Observation :</span>
+            <span class="text-slate-700 italic">{{ payment.note }}</span>
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Montant mis en évidence -->
+      <div class="rounded-xl bg-ecole-emerald-soft border border-teal-200 px-4 py-3 flex items-center justify-between mb-4">
+        <div>
+          <div class="text-[11px] font-bold uppercase text-teal-800">Montant versé (FCFA)</div>
+          <div class="text-[10px] text-teal-700">Conservez précieusement ce reçu comme justificatif de paiement.</div>
+        </div>
+        <div class="font-display text-2xl font-extrabold text-ecole-emerald">{{ payment.amount }} <span class="text-sm font-bold text-teal-700">FCFA</span></div>
+      </div>
+
+      <!-- Signatures -->
+      <div class="grid grid-cols-2 gap-6 pt-1 text-center text-xs">
+        <div class="border border-dashed border-slate-300 rounded-lg p-2.5">
+          <div class="font-semibold text-slate-600">Signature du Payeur</div>
+          <div class="h-10"></div>
+        </div>
+        <div class="border border-teal-200 rounded-lg p-2.5 bg-ecole-emerald-soft/40">
+          <div class="font-bold text-ecole-emerald">Cachet &amp; Signature Comptabilité</div>
+          <div class="h-10"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</body>
+</html>

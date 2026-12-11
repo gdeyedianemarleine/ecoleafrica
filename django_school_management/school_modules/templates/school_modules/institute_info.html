@@ -1,0 +1,242 @@
+{% extends 'dashboard.html' %}
+{% block title %}Infos Établissement | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-2xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border shadow-soft {% if 'error' in message.tags %}bg-rose-50 text-rose-700 border-rose-200{% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Bannière ÉCOLE PRO AFRICA -->
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+          <i class="fas fa-school"></i> Identité Institutionnelle
+        </span>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+          Informations de l'établissement
+        </h2>
+        <p class="text-blue-100/90 text-sm max-w-2xl mb-0">
+          Mettez à jour l'identité officielle affichée sur les bulletins, reçus, cartes scolaires et le portail.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <a href="{% url 'school_modules:parametrage_hub' %}" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-ecole-navy hover:bg-blue-50 text-xs font-bold no-underline shadow-sm transition">
+          <i class="fas fa-arrow-left text-[11px]"></i> Retour Paramétrage
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPIs Pastel -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue fade-in-up delay-1 flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="stat-label">Établissement</div>
+        <div class="font-display font-extrabold text-ecole-navy text-base leading-tight truncate mt-1">
+          {{ institute.name|default:"Non défini" }}
+        </div>
+      </div>
+      <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#DBEAFE;color:#1D63ED;">
+        <i class="fas fa-university text-base"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-green fade-in-up delay-2 flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="stat-label">Code École</div>
+        <div class="font-display font-extrabold text-ecole-navy text-lg leading-tight truncate mt-0.5 font-mono">
+          {{ institute.school_code|default:"Non défini" }}
+        </div>
+      </div>
+      <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#D1FAE5;color:#059669;">
+        <i class="fas fa-hashtag text-base"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-amber fade-in-up delay-3 flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Logo officiel</div>
+        <div class="font-display font-extrabold text-ecole-navy text-base leading-tight mt-1">
+          {% if institute and institute.logo %}Configuré{% else %}À ajouter{% endif %}
+        </div>
+      </div>
+      <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#FEF3C7;color:#D97706;">
+        <i class="fas fa-image text-base"></i>
+      </div>
+    </div>
+
+    <div class="stat-card kpi-purple fade-in-up delay-4 flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Devise / Slogan</div>
+        <div class="font-display font-extrabold text-ecole-navy text-base leading-tight mt-1">
+          {% if institute and institute.motto %}Renseignée{% else %}Non définie{% endif %}
+        </div>
+      </div>
+      <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#EDE9FE;color:#7C3AED;">
+        <i class="fas fa-quote-right text-base"></i>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+    <!-- Formulaire principal -->
+    <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center gap-3" style="background:linear-gradient(135deg,#F8FAFF 0%,#EFF6FF 100%);">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm" style="background:#1D63ED;color:#FFFFFF;">
+          <i class="fas fa-edit text-base"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-base m-0">Identité &amp; coordonnées institutionnelles</h3>
+          <p class="text-xs text-slate-500 m-0">Les modifications s'appliquent immédiatement sur l'ensemble des documents</p>
+        </div>
+      </div>
+
+      <form method="POST" enctype="multipart/form-data" data-no-double-submit class="ecole-form p-6 space-y-5">
+        {% csrf_token %}
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="md:col-span-2">
+            <label for="instName">Nom de l'établissement <span class="text-rose-500">*</span></label>
+            <input type="text" id="instName" name="name" value="{{ institute.name|default:'' }}" placeholder="Ex: Groupe Scolaire Excellence" class="w-full" required>
+          </div>
+          <div>
+            <label for="instCode">Code École</label>
+            <input type="text" id="instCode" name="school_code" value="{{ institute.school_code|default:'' }}" placeholder="Ex: ECD001" class="w-full font-mono">
+          </div>
+        </div>
+
+        <div>
+          <label for="instSiteTitle">Titre du site / portail</label>
+          <input type="text" id="instSiteTitle" name="site_title" value="{{ institute.site_title|default:'' }}" placeholder="Ex: Portail Académique - ECOLE PRO AFRICA" class="w-full">
+          <p class="text-[11px] text-slate-400 mt-1 mb-0">Affiché dans l'onglet du navigateur et sur la page d'accueil publique.</p>
+        </div>
+
+        <div>
+          <label for="instMotto">Devise / Slogan</label>
+          <textarea id="instMotto" name="motto" rows="3" placeholder="Ex: Discipline - Travail - Excellence" class="w-full">{{ institute.motto|default:'' }}</textarea>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-50/80 border border-dashed border-slate-300">
+          <label for="instLogoInput" class="block mb-1.5 flex items-center gap-2">
+            <i class="fas fa-cloud-upload-alt" style="color:#1D63ED;"></i>
+            Logo officiel de l'établissement
+          </label>
+          <input type="file" id="instLogoInput" name="logo" accept="image/*" class="form-control bg-white text-sm w-full">
+          <p class="text-[11px] text-slate-500 mt-1.5 mb-0">
+            <i class="fas fa-info-circle mr-1" style="color:#1D63ED;"></i>
+            Laissez vide pour conserver le logo actuel. Privilégiez un PNG carré ou transparent.
+          </p>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-3">
+          <button type="submit" class="btn btn-primary inline-flex items-center gap-2 px-5 py-2.5 shadow-sm">
+            <i class="fas fa-save"></i> Enregistrer les informations
+          </button>
+          <a href="{% url 'school_modules:parametrage_hub' %}" class="btn btn-outline-secondary rounded-xl">Annuler</a>
+        </div>
+      </form>
+    </div>
+
+    <!-- Aperçu en direct de la carte établissement -->
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+      <div class="p-6 text-center relative" style="background:linear-gradient(135deg,#061B44 0%,#0A2463 55%,#1D63ED 100%);">
+        <span class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/15 border border-white/20 text-amber-200 text-[10px] font-bold uppercase tracking-wider mb-3">
+          <i class="fas fa-eye text-[9px]"></i> Aperçu en direct
+        </span>
+        <div class="flex justify-center mb-3">
+          {% if institute and institute.logo %}
+            <img id="previewLogoImg" src="{{ institute.logo.url }}" alt="{{ institute.name }}" class="h-20 w-20 rounded-2xl object-contain bg-white p-2 shadow-md">
+          {% else %}
+            <div id="previewLogoFallback" class="h-20 w-20 rounded-2xl bg-white/15 border border-white/25 text-amber-300 flex items-center justify-center">
+              <i class="fas fa-school text-3xl"></i>
+            </div>
+            <img id="previewLogoImg" src="" alt="Logo" class="h-20 w-20 rounded-2xl object-contain bg-white p-2 shadow-md hidden">
+          {% endif %}
+        </div>
+        <h4 id="previewName" class="font-display font-extrabold text-white text-lg m-0 leading-snug">
+          {{ institute.name|default:"ECOLE PRO AFRICA" }}
+        </h4>
+        <div class="mt-2.5">
+          <span id="previewCode" class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/15 border border-white/25 text-amber-200 font-mono text-xs font-bold">
+            <i class="fas fa-hashtag text-[10px]"></i> {{ institute.school_code|default:"CODE" }}
+          </span>
+        </div>
+      </div>
+
+      <div class="p-5 space-y-3.5 text-sm">
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Titre du portail</div>
+          <div id="previewSiteTitle" class="font-bold text-ecole-navy mt-0.5">{{ institute.site_title|default:"Non renseigné" }}</div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Devise / Slogan</div>
+          <p id="previewMotto" class="text-slate-600 italic mt-0.5 mb-0 text-xs leading-relaxed">
+            « {{ institute.motto|default:"Discipline, Travail et Excellence" }} »
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+  (function () {
+    const nameInput = document.getElementById('instName');
+    const codeInput = document.getElementById('instCode');
+    const titleInput = document.getElementById('instSiteTitle');
+    const mottoInput = document.getElementById('instMotto');
+    const logoInput = document.getElementById('instLogoInput');
+
+    const previewName = document.getElementById('previewName');
+    const previewCode = document.getElementById('previewCode');
+    const previewTitle = document.getElementById('previewSiteTitle');
+    const previewMotto = document.getElementById('previewMotto');
+    const previewLogoImg = document.getElementById('previewLogoImg');
+    const previewLogoFallback = document.getElementById('previewLogoFallback');
+
+    if (nameInput && previewName) {
+      nameInput.addEventListener('input', function () {
+        previewName.textContent = nameInput.value.trim() || 'ECOLE PRO AFRICA';
+      });
+    }
+    if (codeInput && previewCode) {
+      codeInput.addEventListener('input', function () {
+        previewCode.innerHTML = '<i class="fas fa-hashtag text-[10px]"></i> ' + (codeInput.value.trim() || 'CODE');
+      });
+    }
+    if (titleInput && previewTitle) {
+      titleInput.addEventListener('input', function () {
+        previewTitle.textContent = titleInput.value.trim() || 'Non renseigné';
+      });
+    }
+    if (mottoInput && previewMotto) {
+      mottoInput.addEventListener('input', function () {
+        previewMotto.textContent = '« ' + (mottoInput.value.trim() || 'Discipline, Travail et Excellence') + ' »';
+      });
+    }
+    if (logoInput && previewLogoImg) {
+      logoInput.addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          previewLogoImg.src = ev.target.result;
+          previewLogoImg.classList.remove('hidden');
+          if (previewLogoFallback) previewLogoFallback.classList.add('hidden');
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+  })();
+</script>
+{% endblock %}

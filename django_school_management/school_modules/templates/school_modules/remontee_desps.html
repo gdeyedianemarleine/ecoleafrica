@@ -1,0 +1,173 @@
+{% extends 'dashboard.html' %}
+{% block title %}Remontée automatique des moyennes vers DESPS | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border bg-emerald-50 text-emerald-800 border-emerald-200">
+          <i class="fas fa-check-circle"></i><span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+          <i class="fas fa-cloud-upload-alt"></i> Transmission Officielle DESPS
+        </span>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+          Remontée automatique des moyennes vers DESPS
+        </h2>
+        <p class="text-blue-100/90 text-sm mb-0">
+          Vérification préalable des matricules nationaux et des moyennes coefficientées avant génération et transfert du lot officiel DESPS.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2 shrink-0">
+        <form method="POST" class="inline-flex gap-2">
+          {% csrf_token %}
+          <input type="hidden" name="department" value="{{ selected_dept }}">
+          <input type="hidden" name="semester" value="{{ selected_sem }}">
+          <button type="submit" name="action" value="export_desps" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-xs cursor-pointer border-0 shadow-sm">
+            <i class="fas fa-file-excel mr-1.5"></i>Télécharger le lot DESPS (.xlsx)
+          </button>
+          <button type="submit" name="action" value="transmit_desps" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-xs cursor-pointer border-0 shadow-sm">
+            <i class="fas fa-paper-plane mr-1.5"></i>Valider la remontée ({{ ready_rows|length }})
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPIs -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="stat-card kpi-green flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Prêts pour remontée DESPS</div>
+        <div class="stat-value font-display">{{ ready_rows|length }}</div>
+        <div class="text-xs font-semibold text-emerald-700/80 mt-1">Matricule + Moyenne pondérée OK</div>
+      </div>
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#D1FAE5;color:#059669;">
+        <i class="fas fa-check-circle"></i>
+      </div>
+    </div>
+    <div class="stat-card kpi-amber flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Dossiers incomplets / bloqués</div>
+        <div class="stat-value font-display">{{ blocked_rows|length }}</div>
+        <div class="text-xs font-semibold text-amber-700/80 mt-1">Matricule ou notes manquants</div>
+      </div>
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#FEF3C7;color:#D97706;">
+        <i class="fas fa-exclamation-triangle"></i>
+      </div>
+    </div>
+    <div class="stat-card kpi-blue flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Outil de correction rapide</div>
+        <div class="text-sm font-bold text-ecole-navy mt-1">
+          <a href="{% url 'school_modules:edition_rapide_lv2_matricules' %}?mode=sans_matricule" class="text-blue-600 no-underline hover:underline">
+            Compléter les matricules manquants &rarr;
+          </a>
+        </div>
+      </div>
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#DBEAFE;color:#1D63ED;">
+        <i class="fas fa-tools"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filtres -->
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-soft">
+    <form method="GET" class="ecole-form grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+      <div>
+        <label>Niveau / Classe</label>
+        <select name="department">
+          <option value="">Tous les niveaux</option>
+          {% for d in departments %}
+            <option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Trimestre / Semestre</label>
+        <select name="semester">
+          {% for s in semesters %}
+            <option value="{{ s.pk }}" {% if selected_sem == s.pk|stringformat:"s" %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary"><i class="fas fa-filter mr-1.5"></i>Actualiser l'aperçu DESPS</button>
+    </form>
+  </div>
+
+  {% if blocked_rows %}
+    <div class="bg-white rounded-2xl border border-amber-200 shadow-soft overflow-hidden">
+      <div class="p-4 border-b border-amber-100 bg-amber-50/60 flex items-center justify-between">
+        <h3 class="font-display font-bold text-amber-900 text-base mb-0">
+          <i class="fas fa-exclamation-triangle text-amber-600 mr-1.5"></i>Élèves en attente de régularisation avant remontée ({{ blocked_rows|length }})
+        </h3>
+        <a href="{% url 'school_modules:edition_rapide_lv2_matricules' %}?mode=sans_matricule" class="btn btn-warning btn-sm">
+          <i class="fas fa-edit mr-1"></i>Saisir les matricules
+        </a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="bg-slate-50">
+            <tr><th>IDEE</th><th>Élève</th><th>Classe</th><th>Anomalie bloquante</th></tr>
+          </thead>
+          <tbody>
+            {% for b in blocked_rows %}
+              <tr>
+                <td class="font-mono text-xs">{{ b.idee }}</td>
+                <td class="font-bold text-ecole-navy">{{ b.name }}</td>
+                <td class="text-xs">{{ b.classe }}</td>
+                <td class="text-xs font-bold text-amber-800">{{ b.reason }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- Dossiers prêts -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+    <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+      <h3 class="font-display font-bold text-ecole-navy text-base mb-0">
+        <i class="fas fa-check-double text-emerald-600 mr-1.5"></i>Lot officiel conforme prêt pour transfert DESPS ({{ ready_rows|length }})
+      </h3>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead class="bg-slate-50">
+          <tr>
+            <th>Matricule</th>
+            <th>Nom &amp; Prénoms</th>
+            <th>Classe</th>
+            <th>Statut</th>
+            <th class="text-center">Disciplines</th>
+            <th class="text-center">Moyenne Pondérée (/20)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in ready_rows %}
+            <tr>
+              <td class="font-mono text-xs font-bold text-blue-700">{{ r.matricule }}</td>
+              <td class="font-bold text-ecole-navy">{{ r.name }}</td>
+              <td class="text-xs">{{ r.classe }}</td>
+              <td class="text-xs">{{ r.statut }}</td>
+              <td class="text-center text-xs font-semibold">{{ r.nb_notes }}</td>
+              <td class="text-center font-extrabold {% if r.average >= 10 %}text-emerald-700{% else %}text-rose-600{% endif %}">{{ r.average }} / 20</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="text-center text-slate-500 py-8">Aucun dossier complet sur cette sélection.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

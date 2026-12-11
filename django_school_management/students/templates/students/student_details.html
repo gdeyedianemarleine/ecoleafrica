@@ -7,7 +7,7 @@
   <div id="student-detail-section--inner">
     <div class="container">
       <a href="{% url 'index_view' %}" class="btn btn-danger">
-        Dashboard
+        Tableau de bord
       </a>
       <a href="{% url 'students:delete_student' pk=student.pk %}" class="btn btn-danger">
         <i class="fas fa-trash-alt"></i>
@@ -26,23 +26,23 @@
             {{ student.admission_student.choosen_department }} {{ student.semester }}
           </h4>
           <h4>
-            Temporary ID: {{ student.temporary_id }}
+            ID temporaire : {{ student.temporary_id }}
           </h4>
           {% if student.roll %}
-          <h4>Roll: {{ student.roll }}</h4>
+          <h4>N° d'ordre : {{ student.roll }}</h4>
           {% endif %}
           {% if student.registration_number %}
-          <h4>Registration: {{ student.registration_number }}</h4>
+          <h4>Immatriculation : {{ student.registration_number }}</h4>
           {% endif %}
-          <h4>Session: {{ student.ac_session }}</h4>
+          <h4>Session : {{ student.ac_session }}</h4>
           {% if student.mobile %}
-          <h4>Mobile: {{ student.mobile }}</h4>
+          <h4>Téléphone portable : {{ student.mobile }}</h4>
           {% endif %}
           {% if student.email %}
-          <h4>Mail: {{ student.email }}</h4>
+          <h4>E-mail : {{ student.email }}</h4>
           {% endif %}
           {% if student.guardian_mobile %}
-          <h4>Guardian: {{ student.guardian_mobile }}</h4>
+          <h4>Tuteur : {{ student.guardian_mobile }}</h4>
           {% endif %}
         </div>
       </div>
@@ -54,15 +54,15 @@
   <div class="container-fluid">
     <div class="row mt-5">
       <div class="col-md-6">
-        <h3>Result Board</h3>
+        <h3>Tableau des résultats</h3>
         <table class='{% cycle "table table-striped table-bordered table-dark" "table table-striped table-bordered" %}'>
           <thead>
             <tr>
               <th scope="col">#</th>
-              <th scope="col">Subject</th>
+              <th scope="col">Matière</th>
               <th scope="col">Total</th>
-              <th scope="col">Theory</th>
-              <th scope="col">Practical</th>
+              <th scope="col">Théorie</th>
+              <th scope="col">Travaux pratiques</th>
             </tr>
           </thead>
           <tbody>

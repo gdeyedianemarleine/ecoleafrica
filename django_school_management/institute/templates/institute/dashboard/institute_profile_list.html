@@ -8,12 +8,12 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Institute Profiles</li>
+    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Profils de l'institut</li>
   </ol>
 </nav>
 
-<h4>Institute Profiles</h4>
+<h4>Profils de l'institut</h4>
 
 <div class="row">
   <div class="col-md-12">
@@ -21,9 +21,9 @@
       <table class="table border">
         <thead>
           <tr>
-            <th scope="col">SL</th>
-            <th scope="col">Name</th>
-            <th scope="col">Active</th>
+            <th scope="col">N°</th>
+            <th scope="col">Nom</th>
+            <th scope="col">Actif</th>
           </tr>
         </thead>
         <tbody>
@@ -34,15 +34,15 @@
               <a href="{{ profile.get_absolute_url }}">{{ profile.name }}</a></td>
             <td>
               {% if profile.active %}
-                <span class="badge badge-success">Active</span>
+                <span class="badge badge-success">Actif</span>
               {% else %}
-                <span class="badge badge-warning">Inactive</span>
+                <span class="badge badge-warning">Inactif</span>
               {% endif %}
             </td>
           </tr>
           {% empty %}
           <tr>
-            <td colspan="3" class="text-center text-muted py-4">No institute profiles found.</td>
+            <td colspan="3" class="text-center text-muted py-4">Aucun profil d'institut trouvé.</td>
           </tr>
           {% endfor %}
         </tbody>

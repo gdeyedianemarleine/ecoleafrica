@@ -4,12 +4,12 @@
 <div class="container-fluid">
   <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
-      <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-      <li class="breadcrumb-item active" aria-current="page">User Requests</li>
+      <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Demandes d'utilisateurs</li>
     </ol>
   </nav>
 
-  <h4>User Requests</h4>
+  <h4>Demandes d'utilisateurs</h4>
 
   {% if messages %}
       {% for message in messages %}
@@ -29,7 +29,7 @@
           <th scope="col">#</th>
           <th scope="col">Email</th>
           <th scope="col">ID</th>
-          <th scope="col">Approval Status</th>
+          <th scope="col">Approval Statut</th>
           <th scope="col">Requested Role</th>
           <th scope="col">Approval Action</th>
         </tr>
@@ -50,24 +50,24 @@
             <form class="d-inline" method="post"
               action="{% url account_urls.user_approval pk=user.pk approved=1 %}">
               {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-success">Approve</button>
+              <button type="submit" class="btn btn-sm btn-success">Approuver</button>
             </form>
             <a
               href="{% url account_urls.approval_with_modification pk=user.pk %}"
               class="btn btn-sm btn-primary"
               data-user-pk="{{ user.pk }}">
-              Modify &amp; Approve
+              Modify &amp; Approuver
             </a>
             <form class="d-inline" method="post"
               action="{% url account_urls.user_approval pk=user.pk approved=0 %}">
               {% csrf_token %}
-              <button type="submit" class="btn btn-sm btn-danger">Decline</button>
+              <button type="submit" class="btn btn-sm btn-danger">Refuser</button>
             </form>
           </td>
         </tr>
         {% empty %}
         <tr>
-          <td colspan="6" class="text-center text-muted py-4">No pending user requests.</td>
+          <td colspan="6" class="text-center text-muted py-4">Aucune demande d'utilisateur en attente.</td>
         </tr>
         {% endfor %}
       </tbody>

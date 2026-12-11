@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ doc_title }} | {{ institute.name|default:"ECOLE PRO AFRICA" }}</title>
+  {% include "includes/_tailwind_head.html" %}
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 10mm 12mm;
+    }
+    * {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .page-break {
+      page-break-after: always;
+      break-after: page;
+    }
+    .avoid-break {
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    .honor-frame {
+      border: 4px double #D97706;
+      box-shadow: inset 0 0 0 3px #FEF3C7, inset 0 0 0 4px #D97706;
+      background: linear-gradient(180deg, #FFFDF7 0%, #FFFFFF 35%, #FFFDF7 100%);
+    }
+    .badge-cut {
+      border: 1.5px dashed #94A3B8;
+      padding: 6px;
+      border-radius: 14px;
+      background: #FFFFFF;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      html, body {
+        background: #FFFFFF !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .print-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+      }
+      .print-page-card {
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        margin-bottom: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-ecole-cream p-4 sm:p-8 text-slate-900 font-sans">
+
+  <!-- Barre d'actions (masquée à l'impression) -->
+  <div class="no-print max-w-5xl mx-auto mb-6 bg-white rounded-2xl border border-slate-200 px-5 py-3.5 shadow-soft flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <a href="javascript:window.close()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-ecole-navy text-sm font-semibold no-underline transition">
+        <i class="fas fa-times mr-1.5"></i>Fermer
+      </a>
+      <span class="text-xs text-slate-500 hidden sm:inline">
+        Document : <strong class="text-ecole-navy">{{ doc_title }}</strong>
+        {% if doc_type != 'badges_personnel' %}&bull; {{ student_cards|length }} élève(s){% else %}&bull; {{ teachers|length }} membre(s){% endif %}
+      </span>
+    </div>
+    <button onclick="window.print()" class="px-5 py-2.5 rounded-xl bg-ecole-emerald hover:bg-teal-800 text-white text-sm font-semibold shadow-sm cursor-pointer transition">
+      <i class="fas fa-print mr-1.5"></i> Imprimer / Enregistrer en PDF
+    </button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 1. BULLETIN DE NOTES TRIMESTRIEL (1 page A4 complète par élève)       -->
+  <!-- ===================================================================== -->
+  {% if doc_type == 'bulletin' %}
+    {% for card in student_cards %}
+      <div class="print-page-card max-w-5xl mx-auto bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-soft mb-8 {% if not forloop.last %}page-break{% endif %}">
+        <!-- En-tête officiel du bulletin -->
+        <div class="flex items-start justify-between gap-4 border-b-2 border-ecole-navy pb-4 mb-5">
+          <div class="flex items-center gap-3.5">
+            {% if institute and institute.logo %}
+              <img src="{{ institute.logo.url }}" alt="{{ institute.name }}" class="h-16 w-16 object-contain rounded-lg border border-slate-100 p-1">
+            {% else %}
+              <div class="h-14 w-14 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center font-display font-extrabold text-xl">
+                {{ institute.name|default:"EP"|slice:":2"|upper }}
+              </div>
+            {% endif %}
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Ministère de l'Éducation Nationale &bull; Établissement Scolaire</div>
+              <h1 class="font-display text-lg sm:text-xl font-extrabold text-ecole-navy uppercase leading-tight">{{ institute.name|default:"ECOLE PRO AFRICA" }}</h1>
+              <div class="text-xs text-slate-600 mt-0.5">
+                Code : <strong>{{ institute.school_code|default:"—" }}</strong>
+                {% if institute.motto %} &bull; <em>« {{ institute.motto }} »</em>{% endif %}
+              </div>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="inline-block px-3 py-1 rounded-lg bg-ecole-navy text-white font-display text-xs font-bold uppercase tracking-wider">
+              Bulletin de Notes
+            </div>
+            <div class="text-sm font-bold text-ecole-emerald mt-1">
+              {% if trimestre == '1' %}1er Trimestre{% elif trimestre == '2' %}2e Trimestre{% elif trimestre == '3' %}3e Trimestre{% else %}Trimestre {{ trimestre }}{% endif %}
+            </div>
+            <div class="text-[11px] text-slate-500">
+              Année scolaire : <strong>{{ card.student.ac_session|default:institute.current_session|default:"En cours" }}</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Identité de l'élève -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 bg-ecole-cream border border-slate-200 rounded-xl p-4 mb-5 avoid-break">
+          <div class="sm:col-span-8 flex items-center gap-4">
+            {% if card.student.admission_student.photo %}
+              <img src="{{ card.student.admission_student.photo.url }}" alt="{{ card.student.admission_student.name }}" class="w-16 h-16 rounded-xl object-cover border-2 border-white shadow-sm shrink-0">
+            {% else %}
+              <div class="w-16 h-16 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center font-display font-bold text-2xl shrink-0">
+                {{ card.student.admission_student.name|slice:":1"|upper }}
+              </div>
+            {% endif %}
+            <div class="space-y-0.5">
+              <div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Élève</div>
+              <div class="font-display text-lg font-extrabold text-ecole-navy uppercase">{{ card.student.admission_student.name }}</div>
+              <div class="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-0.5">
+                <span>Matricule : <strong class="text-ecole-navy">{{ card.student.registration_number|default:card.student.temporary_id|default:"—" }}</strong></span>
+                {% if card.student.admission_student.date_of_birth %}
+                  <span>Né(e) le : <strong>{{ card.student.admission_student.date_of_birth|date:"d/m/Y" }}</strong></span>
+                {% endif %}
+                {% if card.student.admission_student.gender %}
+                  <span>Genre : <strong>{% if card.student.admission_student.gender == 'M' %}Masculin{% else %}Féminin{% endif %}</strong></span>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          <div class="sm:col-span-4 sm:border-l sm:border-slate-200 sm:pl-4 flex flex-col justify-center text-xs space-y-1">
+            <div class="flex justify-between">
+              <span class="text-slate-500">Classe / Niveau :</span>
+              <strong class="text-ecole-navy">{{ card.student.admission_student.choosen_department|default:"—" }} {% if card.student.extended_profile and card.student.extended_profile.classe_indice %}{{ card.student.extended_profile.classe_indice }}{% endif %}</strong>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Effectif évalué :</span>
+              <strong class="text-ecole-navy">{{ student_cards|length }} élève(s)</strong>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Absences / Conduite :</span>
+              <strong class="text-ecole-navy">{{ card.absence_hours|default:0 }} h {% if card.conduct_score is not None %}&bull; Cond. {{ card.conduct_score }}/20{% endif %}</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tableau des notes coefficientées (Conforme MENA Côte d'Ivoire) -->
+        <table class="w-full text-xs sm:text-sm border-collapse border border-slate-300 mb-5">
+          <thead>
+            <tr class="bg-ecole-navy text-white">
+              <th class="p-2.5 text-left border border-slate-400 font-semibold">Matière / Discipline</th>
+              <th class="p-2.5 text-center border border-slate-400 font-semibold w-24">Note Brute</th>
+              <th class="p-2.5 text-center border border-slate-400 font-semibold w-24">Moy. /20</th>
+              <th class="p-2.5 text-center border border-slate-400 font-semibold w-16">Coef.</th>
+              <th class="p-2.5 text-center border border-slate-400 font-semibold w-28">Moy. Pondérée</th>
+              <th class="p-2.5 text-left border border-slate-400 font-semibold w-36">Appréciation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in card.results %}
+              <tr class="{% cycle 'bg-white' 'bg-slate-50/70' %}">
+                <td class="p-2.5 border border-slate-300 font-semibold text-ecole-navy">{{ r.subject.name }}</td>
+                <td class="p-2.5 border border-slate-300 text-center text-slate-600">
+                  {% if r.scale_record %}{{ r.scale_record.raw_score }} / {{ r.scale_record.scale }}{% else %}{{ r.theory_marks|default:"—" }} / 20{% endif %}
+                </td>
+                <td class="p-2.5 border border-slate-300 text-center font-bold {% if r.score_20 >= 10 %}text-ecole-emerald{% else %}text-red-600{% endif %}">
+                  {{ r.score_20 }}
+                </td>
+                <td class="p-2.5 border border-slate-300 text-center font-bold text-slate-700">{{ r.coeff|default:1 }}</td>
+                <td class="p-2.5 border border-slate-300 text-center font-extrabold text-ecole-navy">{{ r.weighted_score }}</td>
+                <td class="p-2.5 border border-slate-300 text-xs italic text-slate-600">
+                  {% if r.score_20 >= 16 %}Très Bien
+                  {% elif r.score_20 >= 14 %}Bien
+                  {% elif r.score_20 >= 12 %}Assez Bien
+                  {% elif r.score_20 >= 10 %}Passable
+                  {% else %}Insuffisant{% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="6" class="p-5 text-center text-slate-500 border border-slate-300 italic">
+                  Aucune note enregistrée pour cet élève sur cette période.
+                </td>
+              </tr>
+            {% endfor %}
+            {% if card.results %}
+              <tr class="bg-blue-50/80 font-extrabold text-ecole-navy">
+                <td colspan="3" class="p-2.5 border border-slate-300 text-right uppercase text-xs">Totaux généraux coefficientés :</td>
+                <td class="p-2.5 border border-slate-300 text-center">{{ card.total_coeffs }}</td>
+                <td class="p-2.5 border border-slate-300 text-center text-blue-700">{{ card.total_weighted }}</td>
+                <td class="p-2.5 border border-slate-300 text-xs">Moy. = {{ card.average }} / 20</td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+
+        <!-- Synthèse : Moyenne générale, Rang & Mention automatique -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6 avoid-break">
+          <div class="rounded-xl border-2 border-ecole-emerald bg-ecole-emerald-soft/60 p-4 text-center">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Moyenne Générale</div>
+            <div class="font-display text-3xl font-extrabold text-ecole-emerald mt-1">{{ card.average }} <span class="text-base font-bold text-slate-500">/ 20</span></div>
+          </div>
+
+          <div class="rounded-xl border border-slate-300 bg-ecole-cream p-4 text-center">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Rang / Classement</div>
+            <div class="font-display text-3xl font-extrabold text-ecole-navy mt-1">
+              {{ card.rank }}<sup class="text-sm font-bold">{% if card.rank == 1 %}er{% else %}e{% endif %}</sup>
+              <span class="text-sm font-semibold text-slate-500">/ {{ student_cards|length }}</span>
+            </div>
+          </div>
+
+          <div class="rounded-xl border-2 {% if card.average >= 16 %}border-ecole-gold bg-ecole-gold-soft{% elif card.average >= 12 %}border-ecole-emerald bg-ecole-emerald-soft/40{% elif card.average >= 10 %}border-slate-300 bg-slate-50{% else %}border-red-300 bg-red-50{% endif %} p-4 text-center">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Mention &amp; Appréciation</div>
+            {% if card.average >= 16 %}
+              <div class="font-display text-xl font-extrabold text-ecole-gold mt-1">Très Bien</div>
+              <div class="text-[11px] font-semibold text-amber-800">Félicitations du Conseil</div>
+            {% elif card.average >= 14 %}
+              <div class="font-display text-xl font-extrabold text-ecole-emerald mt-1">Bien</div>
+              <div class="text-[11px] font-semibold text-teal-800">Tableau d'Honneur + Encouragements</div>
+            {% elif card.average >= 12 %}
+              <div class="font-display text-xl font-extrabold text-ecole-emerald mt-1">Assez Bien</div>
+              <div class="text-[11px] font-semibold text-teal-700">Tableau d'Honneur</div>
+            {% elif card.average >= 10 %}
+              <div class="font-display text-xl font-extrabold text-ecole-navy mt-1">Passable</div>
+              <div class="text-[11px] font-semibold text-slate-600">Peut mieux faire</div>
+            {% else %}
+              <div class="font-display text-xl font-extrabold text-red-700 mt-1">Insuffisant</div>
+              <div class="text-[11px] font-semibold text-red-600">Travail à renforcer</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Observation du conseil de classe -->
+        <div class="rounded-xl border border-slate-300 p-3.5 mb-6 avoid-break">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-ecole-navy mb-2">Décision &amp; Observations du Conseil de Classe</div>
+          <div class="h-10 border-b border-dotted border-slate-300"></div>
+        </div>
+
+        <!-- Zone Signatures -->
+        <div class="grid grid-cols-3 gap-4 pt-2 avoid-break">
+          <div class="rounded-xl border border-slate-200 p-3.5 text-center">
+            <div class="text-xs font-bold uppercase text-ecole-navy">Le Professeur Principal</div>
+            {% if card.prof_principal %}
+              <div class="text-xs font-bold text-slate-700 mt-0.5">{{ card.prof_principal.teacher.name }}</div>
+            {% else %}
+              <div class="text-[10px] text-slate-400">Nom, signature et date</div>
+            {% endif %}
+            <div class="h-14"></div>
+          </div>
+          <div class="rounded-xl border border-slate-200 p-3.5 text-center">
+            <div class="text-xs font-bold uppercase text-ecole-navy">Visa du Parent / Tuteur</div>
+            <div class="text-[10px] text-slate-400">Pris connaissance le .../.../......</div>
+            <div class="h-16"></div>
+          </div>
+          <div class="rounded-xl border-2 border-ecole-navy/30 bg-ecole-cream/40 p-3.5 text-center">
+            <div class="text-xs font-bold uppercase text-ecole-navy">Le Chef d'Établissement</div>
+            <div class="text-[10px] text-slate-500">Cachet officiel &amp; Signature</div>
+            <div class="h-16"></div>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-2 border-t border-slate-100 flex justify-between text-[10px] text-slate-400">
+          <span>{{ institute.name|default:"ECOLE PRO AFRICA" }} — Document officiel scolaire</span>
+          <span>Édité le {% now "d/m/Y à H:i" %}</span>
+        </div>
+      </div>
+    {% empty %}
+      <div class="max-w-3xl mx-auto bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500">
+        Aucun élève correspondant aux critères sélectionnés.
+      </div>
+    {% endfor %}
+
+  <!-- ===================================================================== -->
+  <!-- 2. ATTESTATION DE FRÉQUENTATION & CERTIFICAT DE SCOLARITÉ             -->
+  <!-- ===================================================================== -->
+  {% elif doc_type == 'attestation_frequentation' or doc_type == 'certificat_scolarite' %}
+    {% for card in student_cards %}
+      <div class="print-page-card max-w-4xl mx-auto bg-white rounded-2xl border-2 border-ecole-navy/20 p-8 sm:p-12 shadow-soft mb-8 {% if not forloop.last %}page-break{% endif %}">
+        <!-- En-tête administratif officiel -->
+        <div class="flex items-start justify-between gap-4 border-b-2 border-ecole-navy pb-5 mb-8">
+          <div class="flex items-center gap-4">
+            {% if institute and institute.logo %}
+              <img src="{{ institute.logo.url }}" alt="{{ institute.name }}" class="h-16 w-16 object-contain">
+            {% else %}
+              <div class="h-16 w-16 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center font-display font-extrabold text-2xl">
+                {{ institute.name|default:"EP"|slice:":2"|upper }}
+              </div>
+            {% endif %}
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-widest text-slate-500">Ministère de l'Éducation Nationale</div>
+              <h1 class="font-display text-xl font-extrabold text-ecole-navy uppercase">{{ institute.name|default:"ECOLE PRO AFRICA" }}</h1>
+              <div class="text-xs text-slate-600">
+                Code établissement : <strong>{{ institute.school_code|default:"—" }}</strong>
+                {% if institute.motto %} &bull; <em>{{ institute.motto }}</em>{% endif %}
+              </div>
+            </div>
+          </div>
+          <div class="text-right text-xs text-slate-600 shrink-0">
+            <div class="font-bold text-ecole-navy uppercase">Année Scolaire</div>
+            <div class="font-semibold text-ecole-emerald">{{ card.student.ac_session|default:institute.current_session|default:"En cours" }}</div>
+            <div class="mt-2 font-mono text-[11px] text-slate-500">
+              N° RÉF : {% if doc_type == 'attestation_frequentation' %}ATT{% else %}CERT{% endif %}-{{ card.student.pk }}-{% now "Y" %}
+            </div>
+          </div>
+        </div>
+
+        <!-- Titre encadré officiel -->
+        <div class="text-center my-8">
+          <div class="inline-block px-8 py-3 border-2 border-ecole-navy bg-ecole-cream rounded-xl">
+            <h2 class="font-display text-2xl font-extrabold text-ecole-navy uppercase tracking-wider mb-0">
+              {% if doc_type == 'attestation_frequentation' %}
+                Attestation de Fréquentation
+              {% else %}
+                Certificat de Scolarité
+              {% endif %}
+            </h2>
+          </div>
+        </div>
+
+        <!-- Corps juridique / administratif -->
+        <div class="space-y-5 text-[15px] leading-relaxed text-slate-800">
+          <p>
+            Je soussigné(e), le Chef d'Établissement de <strong class="text-ecole-navy uppercase">{{ institute.name|default:"ECOLE PRO AFRICA" }}</strong>
+            {% if institute.school_code %}(Code établissement : <strong>{{ institute.school_code }}</strong>){% endif %},
+            {% if doc_type == 'attestation_frequentation' %}
+              atteste et certifie sur l'honneur que l'élève désigné(e) ci-dessous :
+            {% else %}
+              certifie par la présente que l'élève identifié(e) ci-dessous est régulièrement inscrit(e) sur les registres officiels de notre établissement :
+            {% endif %}
+          </p>
+
+          <!-- Bloc d'identité structuré -->
+          <div class="rounded-xl border border-slate-300 bg-ecole-cream/70 p-5 my-4 avoid-break">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-sm">
+              <div>
+                <span class="text-slate-500 block text-xs uppercase font-semibold">Nom &amp; Prénoms</span>
+                <strong class="font-display text-base text-ecole-navy uppercase">{{ card.student.admission_student.name }}</strong>
+              </div>
+              <div>
+                <span class="text-slate-500 block text-xs uppercase font-semibold">N° Matricule / ID Scolaire</span>
+                <strong class="font-mono text-base text-ecole-emerald">{{ card.student.registration_number|default:card.student.temporary_id|default:"—" }}</strong>
+              </div>
+              <div>
+                <span class="text-slate-500 block text-xs uppercase font-semibold">Date de naissance</span>
+                <strong>{{ card.student.admission_student.date_of_birth|date:"d/m/Y"|default:"Non renseignée" }}</strong>
+              </div>
+              <div>
+                <span class="text-slate-500 block text-xs uppercase font-semibold">Genre</span>
+                <strong>{% if card.student.admission_student.gender == 'M' %}Masculin{% elif card.student.admission_student.gender == 'F' %}Féminin{% else %}—{% endif %}</strong>
+              </div>
+              <div>
+                <span class="text-slate-500 block text-xs uppercase font-semibold">Fils / Fille de (Père)</span>
+                <strong>{{ card.student.admission_student.fathers_name|default:"—" }}</strong>
+              </div>
+              <div>
+                <span class="text-slate-500 block text-xs uppercase font-semibold">Et de (Mère)</span>
+                <strong>{{ card.student.admission_student.mothers_name|default:"—" }}</strong>
+              </div>
+              <div>
+                <span class="text-slate-500 block text-xs uppercase font-semibold">Classe / Niveau</span>
+                <strong class="text-ecole-navy">{{ card.student.admission_student.choosen_department|default:"—" }} ({{ card.student.semester|default:"—" }})</strong>
+              </div>
+              <div>
+                <span class="text-slate-500 block text-xs uppercase font-semibold">Année scolaire</span>
+                <strong>{{ card.student.ac_session|default:institute.current_session|default:"En cours" }}</strong>
+              </div>
+            </div>
+          </div>
+
+          {% if doc_type == 'attestation_frequentation' %}
+            <p>
+              Fréquente régulièrement et assidûment les cours au sein de notre établissement en classe de
+              <strong class="text-ecole-navy">{{ card.student.admission_student.choosen_department|default:"—" }}</strong>
+              au titre de l'année scolaire <strong>{{ card.student.ac_session|default:institute.current_session|default:"en cours" }}</strong>,
+              et satisfait aux obligations scolaires et disciplinaires en vigueur.
+            </p>
+            <p>
+              En foi de quoi, la présente attestation de fréquentation lui est délivrée pour servir et valoir ce que de droit.
+            </p>
+          {% else %}
+            <p>
+              Est effectivement scolarisé(e) au sein de <strong class="text-ecole-navy">{{ institute.name|default:"ECOLE PRO AFRICA" }}</strong>
+              en qualité d'élève régulier(ère) en classe de <strong class="text-ecole-navy">{{ card.student.admission_student.choosen_department|default:"—" }}</strong>
+              pour l'année scolaire <strong>{{ card.student.ac_session|default:institute.current_session|default:"en cours" }}</strong>,
+              et jouit pleinement des droits et prérogatives attachés à ce statut.
+            </p>
+            <p>
+              En foi de quoi, le présent certificat de scolarité est établi et délivré à l'intéressé(e) pour servir et valoir ce que de droit.
+            </p>
+          {% endif %}
+        </div>
+
+        <!-- Date, Lieu & Cadre Signature / Cachet -->
+        <div class="mt-12 flex flex-col sm:flex-row justify-between items-end gap-6 avoid-break">
+          <div class="text-xs text-slate-500 max-w-xs">
+            <div class="font-semibold text-ecole-navy mb-1">Mentions administratives :</div>
+            <p class="mb-0">Toute rature, surcharge ou photocopie non certifiée annule la validité du présent document officiel.</p>
+          </div>
+          <div class="w-full sm:w-72 text-center">
+            <div class="text-sm text-slate-700 mb-3">
+              Fait à {% if institute and institute.country %}<strong>{{ institute.country.name }}</strong>{% else %}..........................{% endif %}, le <strong>{% now "d/m/Y" %}</strong>
+            </div>
+            <div class="rounded-xl border-2 border-ecole-navy/40 bg-ecole-cream/50 p-4">
+              <div class="text-xs font-extrabold uppercase text-ecole-navy">Le Chef d'Établissement</div>
+              <div class="text-[11px] text-slate-500">(Signature &amp; Cachet officiel)</div>
+              <div class="h-24"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% empty %}
+      <div class="max-w-3xl mx-auto bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500">
+        Aucun élève trouvé. Veuillez sélectionner un élève ou une classe depuis le Hub Impressions.
+      </div>
+    {% endfor %}
+
+  <!-- ===================================================================== -->
+  <!-- 3. FICHE OFFICIELLE D'INSCRIPTION                                     -->
+  <!-- ===================================================================== -->
+  {% elif doc_type == 'fiche_inscription' %}
+    {% for card in student_cards %}
+      <div class="print-page-card max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-soft mb-8 {% if not forloop.last %}page-break{% endif %}">
+        <!-- En-tête officiel -->
+        <div class="flex items-center justify-between border-b-2 border-ecole-navy pb-4 mb-6">
+          <div class="flex items-center gap-3.5">
+            {% if institute and institute.logo %}
+              <img src="{{ institute.logo.url }}" alt="{{ institute.name }}" class="h-14 w-14 object-contain">
+            {% else %}
+              <div class="h-14 w-14 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center font-display font-extrabold text-xl">
+                {{ institute.name|default:"EP"|slice:":2"|upper }}
+              </div>
+            {% endif %}
+            <div>
+              <h1 class="font-display text-lg font-extrabold text-ecole-navy uppercase">{{ institute.name|default:"ECOLE PRO AFRICA" }}</h1>
+              <div class="text-xs text-slate-500">Code établissement : {{ institute.school_code|default:"—" }} &bull; Année : {{ card.student.ac_session|default:institute.current_session|default:"En cours" }}</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="font-display text-base font-extrabold text-ecole-gold uppercase">Fiche Officielle d'Inscription</div>
+            <div class="text-xs font-mono text-slate-500">Dossier N° INS-{{ card.student.pk }}-{% now "Y" %}</div>
+          </div>
+        </div>
+
+        <!-- Section 1 : Identité -->
+        <div class="mb-5 avoid-break">
+          <div class="bg-ecole-navy text-white px-4 py-1.5 rounded-t-xl text-xs font-bold uppercase tracking-wider">1. Identité de l'Élève</div>
+          <div class="border border-t-0 border-slate-300 rounded-b-xl p-4 flex flex-col sm:flex-row gap-5 items-start">
+            <div class="shrink-0">
+              {% if card.student.admission_student.photo %}
+                <img src="{{ card.student.admission_student.photo.url }}" alt="{{ card.student.admission_student.name }}" class="w-24 h-28 rounded-xl object-cover border-2 border-slate-200">
+              {% else %}
+                <div class="w-24 h-28 rounded-xl bg-ecole-cream border-2 border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400 text-xs">
+                  <i class="fas fa-user text-2xl mb-1"></i>Photo
+                </div>
+              {% endif %}
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm flex-1 w-full">
+              <div><span class="text-xs text-slate-500 block">Nom &amp; Prénoms</span><strong class="text-ecole-navy uppercase">{{ card.student.admission_student.name }}</strong></div>
+              <div><span class="text-xs text-slate-500 block">Matricule / N° Temporaire</span><strong class="font-mono text-ecole-emerald">{{ card.student.registration_number|default:card.student.temporary_id|default:"—" }}</strong></div>
+              <div><span class="text-xs text-slate-500 block">Date de naissance</span><strong>{{ card.student.admission_student.date_of_birth|date:"d/m/Y"|default:"—" }}</strong></div>
+              <div><span class="text-xs text-slate-500 block">Genre</span><strong>{% if card.student.admission_student.gender == 'M' %}Masculin{% elif card.student.admission_student.gender == 'F' %}Féminin{% else %}—{% endif %}</strong></div>
+              <div><span class="text-xs text-slate-500 block">Téléphone élève</span><strong>{{ card.student.admission_student.mobile_number|default:"—" }}</strong></div>
+              <div><span class="text-xs text-slate-500 block">Email</span><strong>{{ card.student.admission_student.email|default:"—" }}</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 2 : Filiation & Coordonnées -->
+        <div class="mb-5 avoid-break">
+          <div class="bg-ecole-emerald text-white px-4 py-1.5 rounded-t-xl text-xs font-bold uppercase tracking-wider">2. Filiation &amp; Contacts des Parents / Tuteurs</div>
+          <div class="border border-t-0 border-slate-300 rounded-b-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            <div><span class="text-xs text-slate-500 block">Nom du Père</span><strong>{{ card.student.admission_student.fathers_name|default:"—" }}</strong></div>
+            <div><span class="text-xs text-slate-500 block">Nom de la Mère</span><strong>{{ card.student.admission_student.mothers_name|default:"—" }}</strong></div>
+            <div><span class="text-xs text-slate-500 block">Téléphone Parent / Tuteur</span><strong>{{ card.student.guardian_mobile|default:card.student.admission_student.guardian_mobile_number|default:"—" }}</strong></div>
+            <div><span class="text-xs text-slate-500 block">Ville / Localité</span><strong>{{ card.student.admission_student.city|default:"—" }}</strong></div>
+            <div class="sm:col-span-2"><span class="text-xs text-slate-500 block">Adresse de résidence</span><strong>{{ card.student.admission_student.current_address|default:card.student.admission_student.permanent_address|default:"—" }}</strong></div>
+          </div>
+        </div>
+
+        <!-- Section 3 : Affectation Pédagogique & Scolarité -->
+        <div class="mb-6 avoid-break">
+          <div class="bg-ecole-gold text-white px-4 py-1.5 rounded-t-xl text-xs font-bold uppercase tracking-wider">3. Affectation Pédagogique &amp; Situation d'Inscription</div>
+          <div class="border border-t-0 border-slate-300 rounded-b-xl p-4 grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+            <div><span class="text-xs text-slate-500 block">Classe / Département</span><strong class="text-ecole-navy">{{ card.student.admission_student.choosen_department|default:"—" }}</strong></div>
+            <div><span class="text-xs text-slate-500 block">Semestre / Niveau</span><strong>{{ card.student.semester|default:"—" }}</strong></div>
+            <div><span class="text-xs text-slate-500 block">Promotion / Batch</span><strong>{{ card.student.batch|default:"—" }}</strong></div>
+            <div><span class="text-xs text-slate-500 block">Année scolaire</span><strong>{{ card.student.ac_session|default:institute.current_session|default:"—" }}</strong></div>
+            <div><span class="text-xs text-slate-500 block">Date d'admission</span><strong>{{ card.student.admission_student.admission_date|date:"d/m/Y"|default:card.student.created|date:"d/m/Y" }}</strong></div>
+            <div><span class="text-xs text-slate-500 block">Droits d'inscription</span>
+              <strong>{% if card.student.admission_student.paid %}<span class="text-ecole-emerald">Réglés</span>{% else %}<span class="text-ecole-gold">À vérifier à la caisse</span>{% endif %}</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Signatures -->
+        <div class="grid grid-cols-2 gap-6 pt-2 avoid-break">
+          <div class="rounded-xl border border-slate-300 p-4 text-center">
+            <div class="text-xs font-bold uppercase text-ecole-navy">Signature du Parent / Tuteur</div>
+            <div class="text-[11px] text-slate-400">Lu et approuvé — Règlement intérieur</div>
+            <div class="h-20"></div>
+          </div>
+          <div class="rounded-xl border-2 border-ecole-navy/30 bg-ecole-cream/50 p-4 text-center">
+            <div class="text-xs font-bold uppercase text-ecole-navy">La Direction / Scolarité</div>
+            <div class="text-[11px] text-slate-500">Cachet &amp; Signature — Le {% now "d/m/Y" %}</div>
+            <div class="h-20"></div>
+          </div>
+        </div>
+      </div>
+    {% empty %}
+      <div class="max-w-3xl mx-auto bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500">
+        Aucun élève trouvé pour la fiche d'inscription.
+      </div>
+    {% endfor %}
+
+  <!-- ===================================================================== -->
+  <!-- 4. TABLEAU D'HONNEUR (Mise en page honorifique dorée)                 -->
+  <!-- ===================================================================== -->
+  {% elif doc_type == 'tableau_honneur' %}
+    {% if student_cards|length == 1 %}
+      {% with card=student_cards.0 %}
+        <!-- Diplôme Individuel d'Honneur -->
+        <div class="print-page-card honor-frame max-w-4xl mx-auto rounded-2xl p-8 sm:p-12 shadow-soft text-center">
+          <div class="flex items-center justify-center gap-3 mb-2">
+            {% if institute and institute.logo %}
+              <img src="{{ institute.logo.url }}" alt="{{ institute.name }}" class="h-14 w-14 object-contain">
+            {% endif %}
+            <div class="text-left">
+              <div class="text-[11px] font-bold uppercase tracking-widest text-amber-700">{{ institute.name|default:"ECOLE PRO AFRICA" }}</div>
+              <div class="text-xs text-slate-500">Année scolaire : {{ card.student.ac_session|default:institute.current_session|default:"En cours" }} &bull; Trimestre {{ trimestre }}</div>
+            </div>
+          </div>
+
+          <div class="my-6">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-ecole-gold-soft border-2 border-ecole-gold text-ecole-gold text-3xl mb-3">
+              <i class="fas fa-award"></i>
+            </div>
+            <h1 class="font-display text-3xl sm:text-4xl font-extrabold text-ecole-navy uppercase tracking-widest">Tableau d'Honneur</h1>
+            <div class="w-32 h-1 bg-ecole-gold mx-auto mt-3 rounded-full"></div>
+          </div>
+
+          <p class="text-sm uppercase tracking-widest text-slate-500 mt-6 mb-2">Décerné avec fierté à l'élève</p>
+          <div class="font-display text-2xl sm:text-3xl font-extrabold text-ecole-navy uppercase mb-2">{{ card.student.admission_student.name }}</div>
+          <div class="text-sm text-slate-600 mb-6">
+            Classe : <strong class="text-ecole-navy">{{ card.student.admission_student.choosen_department|default:"—" }}</strong>
+            &bull; Matricule : <strong class="font-mono">{{ card.student.registration_number|default:card.student.temporary_id|default:"—" }}</strong>
+          </div>
+
+          <div class="inline-flex flex-wrap items-center justify-center gap-6 px-8 py-4 rounded-2xl bg-ecole-gold-soft/80 border border-amber-300 mb-8">
+            <div>
+              <div class="text-[11px] font-bold uppercase text-amber-800">Moyenne Générale</div>
+              <div class="font-display text-2xl font-extrabold text-ecole-navy">{{ card.average }} / 20</div>
+            </div>
+            <div class="w-px h-10 bg-amber-300 hidden sm:block"></div>
+            <div>
+              <div class="text-[11px] font-bold uppercase text-amber-800">Mention</div>
+              <div class="font-display text-2xl font-extrabold text-ecole-gold">
+                {% if card.average >= 16 %}Très Bien{% elif card.average >= 14 %}Bien{% elif card.average >= 12 %}Assez Bien{% elif card.average >= 10 %}Passable{% else %}Encouragements{% endif %}
+              </div>
+            </div>
+          </div>
+
+          <p class="text-sm text-slate-600 max-w-xl mx-auto italic mb-10">
+            Pour son travail exemplaire, son assiduité et l'excellence de ses résultats scolaires au cours du
+            {% if trimestre == '1' %}1er Trimestre{% elif trimestre == '2' %}2e Trimestre{% elif trimestre == '3' %}3e Trimestre{% else %}Trimestre {{ trimestre }}{% endif %}.
+          </p>
+
+          <div class="grid grid-cols-2 gap-8 pt-4 text-center max-w-2xl mx-auto">
+            <div>
+              <div class="text-xs font-bold uppercase text-ecole-navy">Le Conseil de Classe</div>
+              <div class="h-16 border-b border-dotted border-amber-400"></div>
+            </div>
+            <div>
+              <div class="text-xs font-bold uppercase text-ecole-navy">Le Chef d'Établissement</div>
+              <div class="text-[11px] text-slate-500">Fait le {% now "d/m/Y" %}</div>
+              <div class="h-14 border-b border-dotted border-amber-400"></div>
+            </div>
+          </div>
+        </div>
+      {% endwith %}
+    {% else %}
+      <!-- Tableau d'Honneur Collectif (Classe / Établissement) -->
+      <div class="print-page-card honor-frame max-w-5xl mx-auto rounded-2xl p-6 sm:p-10 shadow-soft">
+        <div class="text-center border-b-2 border-ecole-gold pb-6 mb-6">
+          <div class="flex items-center justify-center gap-3 mb-3">
+            {% if institute and institute.logo %}
+              <img src="{{ institute.logo.url }}" alt="{{ institute.name }}" class="h-14 w-14 object-contain">
+            {% endif %}
+            <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-ecole-gold text-white text-xl shadow-sm">
+              <i class="fas fa-trophy"></i>
+            </div>
+          </div>
+          <div class="text-xs font-bold uppercase tracking-widest text-amber-800">{{ institute.name|default:"ECOLE PRO AFRICA" }}</div>
+          <h1 class="font-display text-3xl font-extrabold text-ecole-navy uppercase tracking-wider mt-1">Tableau d'Honneur</h1>
+          <div class="text-sm font-semibold text-ecole-gold mt-1">
+            {% if trimestre == '1' %}1er Trimestre{% elif trimestre == '2' %}2e Trimestre{% elif trimestre == '3' %}3e Trimestre{% else %}Trimestre {{ trimestre }}{% endif %}
+            &bull; Palmarès des Meilleurs Élèves
+          </div>
+        </div>
+
+        <table class="w-full text-sm border-collapse border border-amber-300 mb-8">
+          <thead>
+            <tr class="bg-ecole-navy text-ecole-gold-light">
+              <th class="p-3 text-center border border-amber-400/50 w-16">Rang</th>
+              <th class="p-3 text-left border border-amber-400/50">Matricule</th>
+              <th class="p-3 text-left border border-amber-400/50">Nom &amp; Prénoms</th>
+              <th class="p-3 text-left border border-amber-400/50">Classe</th>
+              <th class="p-3 text-center border border-amber-400/50 w-28">Moyenne</th>
+              <th class="p-3 text-center border border-amber-400/50 w-36">Mention</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for card in student_cards %}
+              <tr class="{% cycle 'bg-white' 'bg-amber-50/50' %}">
+                <td class="p-3 border border-amber-200 text-center font-display font-extrabold">
+                  {% if card.rank == 1 %}
+                    <span class="inline-block px-2 py-0.5 rounded-full bg-ecole-gold text-white text-xs">1er ★</span>
+                  {% elif card.rank == 2 %}
+                    <span class="inline-block px-2 py-0.5 rounded-full bg-slate-400 text-white text-xs">2e</span>
+                  {% elif card.rank == 3 %}
+                    <span class="inline-block px-2 py-0.5 rounded-full bg-amber-700 text-white text-xs">3e</span>
+                  {% else %}
+                    {{ card.rank }}e
+                  {% endif %}
+                </td>
+                <td class="p-3 border border-amber-200 font-mono text-xs text-slate-600">{{ card.student.registration_number|default:card.student.temporary_id|default:"—" }}</td>
+                <td class="p-3 border border-amber-200 font-bold text-ecole-navy uppercase">{{ card.student.admission_student.name }}</td>
+                <td class="p-3 border border-amber-200 text-slate-700">{{ card.student.admission_student.choosen_department|default:"—" }}</td>
+                <td class="p-3 border border-amber-200 text-center font-display font-extrabold text-ecole-emerald">{{ card.average }} / 20</td>
+                <td class="p-3 border border-amber-200 text-center font-bold text-xs">
+                  {% if card.average >= 16 %}
+                    <span class="px-2.5 py-1 rounded-full bg-ecole-gold-soft text-amber-900 border border-amber-300">Très Bien</span>
+                  {% elif card.average >= 14 %}
+                    <span class="px-2.5 py-1 rounded-full bg-ecole-emerald-soft text-ecole-emerald border border-teal-200">Bien</span>
+                  {% elif card.average >= 12 %}
+                    <span class="px-2.5 py-1 rounded-full bg-slate-100 text-ecole-navy border border-slate-200">Assez Bien</span>
+                  {% elif card.average >= 10 %}
+                    <span class="px-2.5 py-1 rounded-full bg-slate-50 text-slate-600">Passable</span>
+                  {% else %}
+                    <span class="text-slate-400">—</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="6" class="p-8 text-center text-slate-500">Aucun élève éligible au tableau d'honneur.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+
+        <div class="flex justify-between items-end pt-4 avoid-break">
+          <div class="text-xs text-slate-500">Édité le {% now "d/m/Y" %} &bull; {{ institute.name|default:"ECOLE PRO AFRICA" }}</div>
+          <div class="text-center w-64">
+            <div class="text-xs font-bold uppercase text-ecole-navy">Le Chef d'Établissement</div>
+            <div class="text-[11px] text-slate-500">Cachet &amp; Signature</div>
+            <div class="h-16"></div>
+          </div>
+        </div>
+      </div>
+    {% endif %}
+
+  <!-- ===================================================================== -->
+  <!-- 5. BADGES & CARTES FORMAT DÉCOUPE (Élèves, Contrôle, Entrée, Staff)   -->
+  <!-- ===================================================================== -->
+  {% elif doc_type == 'badges_personnel' %}
+    <div class="print-sheet max-w-5xl mx-auto bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-soft">
+      <div class="no-print flex items-center justify-between border-b border-slate-200 pb-3 mb-5">
+        <div class="text-xs font-semibold text-slate-600"><i class="fas fa-cut text-ecole-gold mr-1.5"></i>Planche de badges du personnel — Découper suivant les pointillés</div>
+        <div class="text-xs text-slate-500">{{ teachers|length }} badge(s)</div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        {% for t in teachers %}
+          <div class="badge-cut avoid-break">
+            <div class="rounded-xl overflow-hidden border-2 border-ecole-navy bg-white">
+              <!-- Bandeau supérieur -->
+              <div class="bg-ecole-navy px-4 py-2.5 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  {% if institute and institute.logo %}
+                    <img src="{{ institute.logo.url }}" alt="" class="h-6 w-6 object-contain bg-white rounded p-0.5">
+                  {% endif %}
+                  <span class="font-display text-xs font-extrabold text-white uppercase tracking-wide">{{ institute.name|default:"ECOLE PRO AFRICA" }}</span>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-ecole-gold text-white text-[10px] font-bold uppercase">Personnel</span>
+              </div>
+              <!-- Corps du badge -->
+              <div class="p-4 flex items-center gap-4">
+                <div class="w-16 h-20 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center font-display font-extrabold text-2xl shrink-0 overflow-hidden border border-slate-200">
+                  {{ t.name|slice:":1"|upper }}
+                </div>
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-ecole-emerald">Badge Officiel d'Accès</div>
+                  <div class="font-display font-extrabold text-ecole-navy text-base leading-tight truncate">{{ t.name }}</div>
+                  <div class="text-xs font-semibold text-ecole-gold">{{ t.designation|default:"Enseignant" }}</div>
+                  <div class="text-[11px] text-slate-500 font-mono">ID : {{ t.employee_id|default:t.pk }}</div>
+                  {% if t.mobile %}
+                    <div class="text-[11px] text-slate-500"><i class="fas fa-phone-alt mr-1"></i>{{ t.mobile }}</div>
+                  {% endif %}
+                </div>
+              </div>
+              <!-- Pied de carte -->
+              <div class="bg-ecole-cream px-4 py-1.5 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500">
+                <span>Code : {{ institute.school_code|default:"—" }}</span>
+                <span class="font-semibold text-ecole-navy">Année {{ institute.current_session|default:"En cours" }}</span>
+              </div>
+            </div>
+          </div>
+        {% empty %}
+          <p class="text-sm text-slate-500 col-span-2 text-center py-8">Aucun personnel enregistré.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+  {% elif doc_type == 'badges_eleves' or doc_type == 'badges_controle' or doc_type == 'carte_entree' %}
+    <div class="print-sheet max-w-5xl mx-auto bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-soft">
+      <div class="no-print flex items-center justify-between border-b border-slate-200 pb-3 mb-5">
+        <div class="text-xs font-semibold text-slate-600"><i class="fas fa-cut text-ecole-emerald mr-1.5"></i>Planche « {{ doc_title }} » — Découper suivant les pointillés</div>
+        <div class="text-xs text-slate-500">{{ student_cards|length }} carte(s)</div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        {% for card in student_cards %}
+          <div class="badge-cut avoid-break">
+            <div class="rounded-xl overflow-hidden border-2 {% if doc_type == 'badges_controle' %}border-ecole-gold{% elif doc_type == 'carte_entree' %}border-ecole-emerald{% else %}border-ecole-navy{% endif %} bg-white">
+              <!-- Bandeau supérieur différencié -->
+              <div class="{% if doc_type == 'badges_controle' %}bg-ecole-gold{% elif doc_type == 'carte_entree' %}bg-ecole-emerald{% else %}bg-ecole-navy{% endif %} px-4 py-2 flex items-center justify-between">
+                <div class="flex items-center gap-2 min-w-0">
+                  {% if institute and institute.logo %}
+                    <img src="{{ institute.logo.url }}" alt="" class="h-6 w-6 object-contain bg-white rounded p-0.5 shrink-0">
+                  {% endif %}
+                  <span class="font-display text-xs font-extrabold text-white uppercase truncate">{{ institute.name|default:"ECOLE PRO AFRICA" }}</span>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-white/20 text-white text-[10px] font-bold uppercase shrink-0">
+                  {% if doc_type == 'badges_controle' %}Contrôle{% elif doc_type == 'carte_entree' %}Carte d'Entrée{% else %}Carte Élève{% endif %}
+                </span>
+              </div>
+
+              <!-- Corps du badge -->
+              <div class="p-3.5 flex items-center gap-3.5">
+                {% if card.student.admission_student.photo %}
+                  <img src="{{ card.student.admission_student.photo.url }}" alt="{{ card.student.admission_student.name }}" class="w-16 h-20 rounded-xl object-cover border border-slate-300 shrink-0">
+                {% else %}
+                  <div class="w-16 h-20 rounded-xl bg-ecole-emerald-soft text-ecole-emerald flex items-center justify-center font-display font-extrabold text-2xl shrink-0 border border-teal-200">
+                    {{ card.student.admission_student.name|slice:":1"|upper }}
+                  </div>
+                {% endif %}
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  <div class="font-display font-extrabold text-ecole-navy text-sm uppercase leading-tight truncate">{{ card.student.admission_student.name }}</div>
+                  <div class="text-xs text-slate-700">Classe : <strong class="text-ecole-navy">{{ card.student.admission_student.choosen_department|default:"—" }}</strong></div>
+                  <div class="text-xs font-mono font-bold text-ecole-emerald">MAT : {{ card.student.registration_number|default:card.student.temporary_id|default:"—" }}</div>
+                  {% if card.student.admission_student.date_of_birth %}
+                    <div class="text-[11px] text-slate-500">Né(e) le : {{ card.student.admission_student.date_of_birth|date:"d/m/Y" }}</div>
+                  {% endif %}
+                  {% if card.student.guardian_mobile or card.student.admission_student.guardian_mobile_number %}
+                    <div class="text-[10px] text-slate-500">Urgence : {{ card.student.guardian_mobile|default:card.student.admission_student.guardian_mobile_number }}</div>
+                  {% endif %}
+                </div>
+              </div>
+
+              <!-- Pied de badge -->
+              <div class="bg-ecole-cream px-3.5 py-1.5 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-600">
+                <span>Année : <strong>{{ card.student.ac_session|default:institute.current_session|default:"En cours" }}</strong></span>
+                <span class="font-bold uppercase {% if doc_type == 'badges_controle' %}text-ecole-gold{% else %}text-ecole-navy{% endif %}">
+                  {% if doc_type == 'badges_controle' %}Accès Examens / Portail{% elif doc_type == 'carte_entree' %}Entrée Autorisée{% else %}Visa Direction{% endif %}
+                </span>
+              </div>
+            </div>
+          </div>
+        {% empty %}
+          <p class="text-sm text-slate-500 col-span-2 text-center py-8">Aucun élève trouvé.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+  <!-- ===================================================================== -->
+  <!-- 6. LISTE DE CLASSE & PROCÈS-VERBAL DES RÉSULTATS TRIMESTRIELS         -->
+  <!-- ===================================================================== -->
+  {% else %}
+    <div class="print-sheet max-w-5xl mx-auto bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-soft">
+      <!-- En-tête officiel -->
+      <div class="flex items-center justify-between border-b-2 border-ecole-navy pb-5 mb-6">
+        <div class="flex items-center gap-4">
+          {% if institute and institute.logo %}
+            <img src="{{ institute.logo.url }}" alt="{{ institute.name }}" class="h-14 w-14 object-contain">
+          {% else %}
+            <div class="h-14 w-14 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center font-display font-extrabold text-xl">
+              {{ institute.name|default:"EP"|slice:":2"|upper }}
+            </div>
+          {% endif %}
+          <div>
+            <h1 class="font-display text-xl font-extrabold text-ecole-navy uppercase">{{ institute.name|default:"ECOLE PRO AFRICA" }}</h1>
+            <p class="text-xs text-slate-500 mb-0">
+              Code établissement : {{ institute.school_code|default:"—" }}
+              &bull; Trimestre {{ trimestre }}
+              &bull; Effectif : <strong>{{ student_cards|length }} élève(s)</strong>
+            </p>
+          </div>
+        </div>
+        <div class="text-right">
+          <div class="font-display text-lg font-bold text-ecole-emerald uppercase">{{ doc_title }}</div>
+          <div class="text-xs text-slate-500">Édité le {% now "d/m/Y à H:i" %}</div>
+        </div>
+      </div>
+
+      {% if doc_type == 'liste_classe' %}
+        <table class="w-full text-xs sm:text-sm border-collapse border border-slate-300">
+          <thead>
+            <tr class="bg-ecole-navy text-white">
+              <th class="p-2.5 text-center border border-slate-400 w-12">N°</th>
+              <th class="p-2.5 text-left border border-slate-400 w-32">Matricule</th>
+              <th class="p-2.5 text-left border border-slate-400">Nom &amp; Prénoms</th>
+              <th class="p-2.5 text-center border border-slate-400 w-16">Genre</th>
+              <th class="p-2.5 text-left border border-slate-400">Classe / Niveau</th>
+              <th class="p-2.5 text-left border border-slate-400 w-32">Contact Parent</th>
+              <th class="p-2.5 text-center border border-slate-400 w-28">Émargement</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for card in student_cards %}
+              <tr class="{% cycle 'bg-white' 'bg-slate-50/70' %}">
+                <td class="p-2.5 border border-slate-300 text-center font-semibold">{{ forloop.counter }}</td>
+                <td class="p-2.5 border border-slate-300 font-mono text-xs">{{ card.student.registration_number|default:card.student.temporary_id|default:"—" }}</td>
+                <td class="p-2.5 border border-slate-300 font-semibold text-ecole-navy uppercase">{{ card.student.admission_student.name }}</td>
+                <td class="p-2.5 border border-slate-300 text-center">{{ card.student.admission_student.gender|default:"—" }}</td>
+                <td class="p-2.5 border border-slate-300">{{ card.student.admission_student.choosen_department|default:"—" }}</td>
+                <td class="p-2.5 border border-slate-300 text-xs">{{ card.student.guardian_mobile|default:card.student.admission_student.guardian_mobile_number|default:"—" }}</td>
+                <td class="p-2.5 border border-slate-300"></td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="7" class="p-6 text-center text-slate-500">Aucun élève trouvé.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <!-- Procès-verbal des résultats trimestriels -->
+        <table class="w-full text-xs sm:text-sm border-collapse border border-slate-300">
+          <thead>
+            <tr class="bg-ecole-navy text-white">
+              <th class="p-2.5 text-center border border-slate-400 w-16">Rang</th>
+              <th class="p-2.5 text-left border border-slate-400 w-32">Matricule</th>
+              <th class="p-2.5 text-left border border-slate-400">Nom &amp; Prénoms</th>
+              <th class="p-2.5 text-left border border-slate-400">Classe / Niveau</th>
+              <th class="p-2.5 text-center border border-slate-400 w-24">Moyenne</th>
+              <th class="p-2.5 text-center border border-slate-400 w-32">Mention</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for card in student_cards %}
+              <tr class="{% cycle 'bg-white' 'bg-slate-50/70' %}">
+                <td class="p-2.5 border border-slate-300 text-center font-bold">{{ card.rank }}{% if card.rank == 1 %}er{% else %}e{% endif %}</td>
+                <td class="p-2.5 border border-slate-300 font-mono text-xs">{{ card.student.registration_number|default:card.student.temporary_id|default:"—" }}</td>
+                <td class="p-2.5 border border-slate-300 font-semibold text-ecole-navy uppercase">{{ card.student.admission_student.name }}</td>
+                <td class="p-2.5 border border-slate-300">{{ card.student.admission_student.choosen_department|default:"—" }}</td>
+                <td class="p-2.5 border border-slate-300 text-center font-bold {% if card.average >= 10 %}text-ecole-emerald{% else %}text-red-600{% endif %}">{{ card.average }} / 20</td>
+                <td class="p-2.5 border border-slate-300 text-center text-xs font-semibold">
+                  {% if card.average >= 16 %}Très Bien
+                  {% elif card.average >= 14 %}Bien
+                  {% elif card.average >= 12 %}Assez Bien
+                  {% elif card.average >= 10 %}Passable
+                  {% else %}<span class="text-red-600">Insuffisant</span>{% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="6" class="p-6 text-center text-slate-500">Aucun élève trouvé.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+
+      <div class="mt-8 grid grid-cols-2 gap-8 pt-4 avoid-break">
+        <div class="text-center">
+          <div class="text-xs font-bold uppercase text-ecole-navy">Le Directeur des Études / Censeur</div>
+          <div class="h-16"></div>
+        </div>
+        <div class="text-center">
+          <div class="text-xs font-bold uppercase text-ecole-navy">Le Chef d'Établissement</div>
+          <div class="text-[11px] text-slate-500">Cachet &amp; Signature — Le {% now "d/m/Y" %}</div>
+          <div class="h-16"></div>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+
+</body>
+</html>

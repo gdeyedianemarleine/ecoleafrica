@@ -73,34 +73,34 @@
 
 {% block onboarding_content %}
 <div class="onboarding-card">
-  <h2>Review & Launch</h2>
-  <p class="subtitle">Everything looks good? You can always change these from the dashboard later.</p>
+  <h2>Vérification et lancement</h2>
+  <p class="subtitle">Tout semble correct ? Vous pourrez toujours modifier ces informations plus tard depuis le tableau de bord.</p>
 
   <div class="review-section">
     <div class="review-section-title">
-      <span>Institute Profile</span>
-      <a href="{% url 'institute:onboarding_step1' %}"><i class="fas fa-pen" style="margin-right: 4px;"></i> Edit</a>
+      <span>Profil de l'institut</span>
+      <a href="{% url 'institute:onboarding_step1' %}"><i class="fas fa-pen" style="margin-right: 4px;"></i> Modifier</a>
     </div>
     <div class="review-card">
       <div class="review-row">
-        <span class="review-label">Name</span>
+        <span class="review-label">Nom</span>
         <span class="review-value">{{ institute.name }}</span>
       </div>
       {% if institute.country %}
       <div class="review-row">
-        <span class="review-label">Country</span>
+        <span class="review-label">Pays</span>
         <span class="review-value">{{ institute.country.name }}</span>
       </div>
       {% endif %}
       {% if institute.motto %}
       <div class="review-row">
-        <span class="review-label">Motto</span>
+        <span class="review-label">Devise</span>
         <span class="review-value">{{ institute.motto|truncatewords:12 }}</span>
       </div>
       {% endif %}
       {% if institute.date_of_estashment %}
       <div class="review-row">
-        <span class="review-label">Established</span>
+        <span class="review-label">Création</span>
         <span class="review-value">{{ institute.date_of_estashment }}</span>
       </div>
       {% endif %}
@@ -109,8 +109,8 @@
 
   <div class="review-section">
     <div class="review-section-title">
-      <span>Academics</span>
-      <a href="{% url 'institute:onboarding_step2' %}"><i class="fas fa-pen" style="margin-right: 4px;"></i> Edit</a>
+      <span>Enseignement</span>
+      <a href="{% url 'institute:onboarding_step2' %}"><i class="fas fa-pen" style="margin-right: 4px;"></i> Modifier</a>
     </div>
     <div class="review-card">
       <div class="review-row">
@@ -126,7 +126,7 @@
       {% endif %}
       {% if session %}
       <div class="review-row" style="margin-top: 8px;">
-        <span class="review-label">Academic Session</span>
+        <span class="review-label">Session académique</span>
         <span class="review-value">{{ session }}</span>
       </div>
       {% endif %}
@@ -135,18 +135,18 @@
 
   <div class="launch-info">
     <i class="fas fa-rocket"></i>
-    <h5 style="font-weight: 700; margin: 0;">Ready to go!</h5>
-    <p>You'll be taken to your dashboard where you can start adding teachers, students, and more.</p>
+    <h5 style="font-weight: 700; margin: 0;">Prêt à démarrer !</h5>
+    <p>Vous serez dirigé vers votre tableau de bord, où vous pourrez commencer à ajouter des enseignants, des étudiants, et plus encore.</p>
   </div>
 
   <form method="post">
     {% csrf_token %}
     <div class="onboarding-actions">
       <a href="{% url 'institute:onboarding_step2' %}" class="btn-onboard btn-onboard-secondary">
-        <i class="fas fa-arrow-left"></i> Back
+        <i class="fas fa-arrow-left"></i> Retour
       </a>
       <button type="submit" class="btn-onboard btn-onboard-success">
-        <i class="fas fa-rocket"></i> Launch Dashboard
+        <i class="fas fa-rocket"></i> Ouvrir le tableau de bord
       </button>
     </div>
   </form>

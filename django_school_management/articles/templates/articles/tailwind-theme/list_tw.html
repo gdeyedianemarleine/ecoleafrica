@@ -1,230 +1,159 @@
+{% extends 'website/partials/website_base.html' %}
 {% load static %}
 
-<!DOCTYPE html>
-<html lang="en">
+{% block title %}Blog &amp; Actualités | {{ request_institute.name|default:"ECOLE PRO AFRICA" }}{% endblock %}
 
-<head>
-    <meta charset="UTF-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DPI BLOG | Learn, Share and Practice Writing Skills</title>
-    <link href="https://unpkg.com/tailwindcss@^2/dist/tailwind.min.css" rel="stylesheet" />
-    <link rel="stylesheet" href="{% static 'articles/css/tw_theme.css' %}" />
-    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.15.2/css/all.css"
-        integrity="sha384-vSIIfh2YWi9wW0r9iZe7RJPrKwp6bG+s9QZMoITbCckVJqGCCRhc+ccxNcdpHuYu" crossorigin="anonymous" />
-</head>
+{% block main_content %}
+  {% include 'website/partials/website_navbar.html' %}
 
-<body>
-    <section id="hero-section">
-        <!-- This example requires Tailwind CSS v2.0+ -->
-
-        <div class="container mx-auto">
-            {% include "articles/tailwind-theme/_navbar.html" %}
-
-            <!-- hero banner -->
-            <div class="banner w-full">
-                <div class="banner-bg w-full">
-                    <img src="{{ latest_featured_article.featured_image.url }}" 
-                        class="w-full h-full"
-                        alt="{{ latest_featured_article.title }}" />
-                </div>
-                <div class="banner-cta">
-                    <a href="" class="title"> {{ latest_featured_article.title }} </a>
-                    <a href="{{ latest_featured_article.get_absolute_url }}" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-4 rounded-full">
-                        Learn More
-                    </a>
-                </div>
-            </div>
-
-            <!-- second navbar -->
-            {% include "articles/tailwind-theme/_registered_navlinks.html" %}
+  <!-- Hero Blog -->
+  <section class="ecole-hero-bg text-white py-14 sm:py-16">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div class="lg:col-span-6 space-y-4">
+          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold uppercase tracking-wider text-ecole-gold-light">
+            <i class="fas fa-newspaper"></i> Journal de l'établissement
+          </span>
+          <h1 class="font-display text-3xl sm:text-5xl font-extrabold tracking-tight">
+            Blog &amp; Actualités
+          </h1>
+          <p class="text-slate-200 text-sm sm:text-base max-w-xl leading-relaxed">
+            Apprendre, partager et suivre la vie académique, culturelle et sportive de {{ request_institute.name|default:"ECOLE PRO AFRICA" }}.
+          </p>
+          <div class="pt-2">
+            <a href="{% url 'articles:all_articles' %}" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-ecole-gold hover:bg-ecole-gold-light text-white text-sm font-semibold transition">
+              Tous les articles <i class="fas fa-arrow-right text-xs"></i>
+            </a>
+          </div>
         </div>
-    </section>
 
-
-    <!-- Popular articles -->
-    <section id="most-popular" class="mt-12">
-        <div class="container mx-auto w-4/5 2xl:w-3/5">
-            <div class="section-title uppercase w-full">Most Popular</div>
-            <div class="section-wrapper grid grid-cols-3 gap-10">
-                {% for article in highlights %}
-                    <div class="single-article">
-                        <div class="img-wrapper h-60">
-                            <a href="">
-                                <img class="object-fill w-full h-full rounded-xl shadow-xl" 
-                                    src="{{ article.featured_image.url }}" alt="{{ article.title }}">
-                            </a>
-                        </div>
-                        <div class="category-pill my-5 py-1 px-2 bg-red-100 text-red-400 text-center inline-block rounded-xl
-                        font-bold uppercase">
-                            <a href="{{ article.categories.first.get_absolute_url }}">
-                                {{ article.categories.first|default:"uncategorized" }}
-                            </a>
-                        </div>
-                        <div class="sa-title mb-3 w-full capitalize text-2xl font-bold gray-700">
-                            <a href="{{ article.get_absolute_url }}">
-                                {{ article.title }}
-                            </a>
-                        </div>
-                        <div class="sa-short-desc w-full text-justify text-gray-600">
-                            <a href="">
-                                {{ article.short_description }}
-                            </a>
-                        </div>
-                        <div class="sa-meta"></div>
-                    </div>
-                {% endfor %}
+        {% if latest_featured_article %}
+        <div class="lg:col-span-6">
+          <a href="{{ latest_featured_article.get_absolute_url }}" class="group block relative rounded-2xl overflow-hidden border border-white/15 shadow-2xl aspect-[16/9] bg-ecole-navy-dark">
+            {% if latest_featured_article.featured_image %}
+              <img
+                src="{{ latest_featured_article.featured_image.url }}"
+                alt="{{ latest_featured_article.title }}"
+                class="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+              />
+            {% endif %}
+            <div class="absolute inset-0 bg-gradient-to-t from-ecole-navy-dark via-ecole-navy/50 to-transparent"></div>
+            <div class="absolute bottom-0 inset-x-0 p-6">
+              <span class="inline-block px-2.5 py-1 rounded-md bg-ecole-gold text-white text-[11px] font-bold uppercase tracking-wider mb-2">
+                À la une
+              </span>
+              <h2 class="font-display text-xl sm:text-2xl font-bold text-white group-hover:text-ecole-gold-light transition">
+                {{ latest_featured_article.title }}
+              </h2>
             </div>
+          </a>
         </div>
-    </section>
+        {% endif %}
+      </div>
+    </div>
+  </section>
 
-    <!-- Recent articles -->
-    <section id="recents" class="mt-12">
-        <div class="container mx-auto w-4/5 2xl:w-3/5">
-            <div class="section-title uppercase w-full">Recently Published</div>
-            <div class="section-wrapper grid grid-cols-3 gap-10">
-                {% for article in articles %}
-                    <div class="single-article">
-                        <div class="img-wrapper h-60">
-                            <a href="{{ article.get_absolute_url }}">
-                                <img class="object-fill w-full h-full rounded-xl shadow-xl" 
-                                    src="{{ article.featured_image.url }}" 
-                                    alt="{{ article.title }}">
-                            </a>
-                        </div>
-                        <div class="category-pill my-5 py-1 px-2 bg-red-100 text-red-400 text-center inline-block rounded-xl
-                            font-bold uppercase">
-                            <a href="{{ article.categories.first.get_absolute_url }}">
-                                {{ article.categories.first }}
-                            </a>
-                        </div>
-                        <div class="sa-title mb-3 w-full capitalize text-2xl font-bold gray-700">
-                            <a href="{{ article.get_absolute_url }}">
-                                {{ article.title }}
-                            </a>
-                        </div>
-                        <div class="sa-short-desc w-full text-justify text-gray-600">
-                            <a href="{{ article.get_absolute_url }}">
-                                {{ article.title }}
-                            </a>
-                        </div>
-                        <div class="sa-meta"></div>
-                    </div>
-                {% endfor %}
+  <!-- Catégories -->
+  {% if registered_navlinks %}
+  <div class="bg-white border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center gap-2 overflow-x-auto">
+      <a href="{% url 'articles:all_articles' %}" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-ecole-navy text-white shrink-0">
+        Tout
+      </a>
+      {% for category in registered_navlinks %}
+        <a href="{{ category.get_absolute_url }}" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-ecole-emerald-soft hover:text-ecole-emerald transition shrink-0">
+          {{ category }}
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Articles populaires -->
+  {% if highlights %}
+  <section id="most-popular" class="py-14">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between mb-8">
+        <h2 class="font-display text-2xl font-extrabold text-ecole-navy flex items-center gap-2.5">
+          <span class="w-1.5 h-7 rounded-full bg-ecole-gold"></span>
+          Les plus populaires
+        </h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+        {% for article in highlights %}
+          <article class="group bg-white rounded-2xl overflow-hidden border border-slate-200/80 shadow-soft hover:shadow-elevated transition flex flex-col">
+            <a href="{{ article.get_absolute_url }}" class="block aspect-[16/10] bg-slate-100 overflow-hidden">
+              {% if article.featured_image %}
+                <img class="object-cover w-full h-full group-hover:scale-105 transition duration-300" src="{{ article.featured_image.url }}" alt="{{ article.title }}" />
+              {% else %}
+                <div class="w-full h-full ecole-emerald-gradient flex items-center justify-center text-white/70">
+                  <i class="fas fa-newspaper text-4xl"></i>
+                </div>
+              {% endif %}
+            </a>
+            <div class="p-6 flex-1 flex flex-col">
+              {% if article.categories.first %}
+                <a href="{{ article.categories.first.get_absolute_url }}" class="inline-block self-start px-2.5 py-1 rounded-md bg-ecole-gold-soft text-ecole-gold text-[11px] font-bold uppercase tracking-wider mb-3">
+                  {{ article.categories.first }}
+                </a>
+              {% endif %}
+              <h3 class="font-display text-lg font-bold text-ecole-navy group-hover:text-ecole-emerald transition mb-2">
+                <a href="{{ article.get_absolute_url }}">{{ article.title }}</a>
+              </h3>
+              <p class="text-sm text-slate-600 leading-relaxed flex-1">
+                {{ article.short_description|default:""|truncatechars:120 }}
+              </p>
             </div>
+          </article>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- Publiés récemment -->
+  <section id="recents" class="py-14 bg-white border-t border-slate-200/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between mb-8">
+        <h2 class="font-display text-2xl font-extrabold text-ecole-navy flex items-center gap-2.5">
+          <span class="w-1.5 h-7 rounded-full bg-ecole-emerald"></span>
+          Publiés récemment
+        </h2>
+      </div>
+      {% if articles %}
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+          {% for article in articles %}
+            <article class="group bg-ecole-cream rounded-2xl overflow-hidden border border-slate-200/80 shadow-soft hover:shadow-elevated transition flex flex-col">
+              <a href="{{ article.get_absolute_url }}" class="block aspect-[16/10] bg-slate-100 overflow-hidden">
+                {% if article.featured_image %}
+                  <img class="object-cover w-full h-full group-hover:scale-105 transition duration-300" src="{{ article.featured_image.url }}" alt="{{ article.title }}" />
+                {% else %}
+                  <div class="w-full h-full ecole-emerald-gradient flex items-center justify-center text-white/70">
+                    <i class="fas fa-newspaper text-4xl"></i>
+                  </div>
+                {% endif %}
+              </a>
+              <div class="p-6 flex-1 flex flex-col">
+                {% if article.categories.first %}
+                  <a href="{{ article.categories.first.get_absolute_url }}" class="inline-block self-start px-2.5 py-1 rounded-md bg-ecole-emerald-soft text-ecole-emerald text-[11px] font-bold uppercase tracking-wider mb-3">
+                    {{ article.categories.first }}
+                  </a>
+                {% endif %}
+                <h3 class="font-display text-lg font-bold text-ecole-navy group-hover:text-ecole-emerald transition mb-2">
+                  <a href="{{ article.get_absolute_url }}">{{ article.title }}</a>
+                </h3>
+                <p class="text-sm text-slate-600 leading-relaxed flex-1">
+                  {{ article.short_description|default:""|truncatechars:120 }}
+                </p>
+              </div>
+            </article>
+          {% endfor %}
         </div>
-    </section>
-
-    <!-- Newsletter -->
-    <section id="newsletter" class="bg-gray-200">
-        <div class="container mx-auto flex flex-row justify-center">
-            <div class="newsletter-area py-10">
-                <div class="section-title text-gray-900">
-                    Subscribe Our Newsletter
-                </div>
-                <form id="newsletter-form"
-                    action="{% url 'articles:newsletter'%}"
-                    method="POST">
-                    {% csrf_token %}
-                    <div class="input-container w-50 flex items-center">
-                        <input class="email-input w-full" type="email" 
-                            name="email" id="email" placeholder="Join our newsletter">
-                        <button type="submit"
-                            class="nl-submit-btn bg-blue-600 text-white shadow-lg">
-                            Submit
-                        </button>
-                    </div>
-                </form>
-            </div>
+      {% else %}
+        <div class="rounded-2xl border border-slate-200 bg-ecole-cream p-12 text-center text-slate-500">
+          Aucun article publié pour le moment.
         </div>
-    </section>
-
-
-    <!-- Footer -->
-    <footer class="bg-blue-700 py-20 text-white">
-        <div class="container mx-auto w-4/5 2xl:w-3/5">
-            <div class="section-wrapper grid grid-cols-4 gap-10">
-                <div class="widget contact-widget">
-                    <div class="widget-title font-bold mb-3">
-                        Contact Us
-                    </div>
-                    <div class="widget-list">
-                        <a href="">
-                            Hourse 2B, <br>
-                            Road 12, Mirpur Road, <br>
-                            Dhanmondi, Dhaka - 1209
-                        </a>
-                    </div>
-                </div>
-
-                <div class="widget imporantlinks-widget">
-                    <div class="widget-title font-bold mb-3">
-                        Important Links
-                    </div>
-                    <div class="widget-list flex flex-col">
-                        <a href="">Corona Info</a>
-                        <a href="">Admission</a>
-                        <a href="">Blog</a>
-                        <a href="">BSDI</a>
-                        <a href="">Courses</a>
-                    </div>
-                </div>
-
-                <div class="widget sitemap-widget">
-                    <div class="widget-title font-bold mb-3">
-                        Sitemap
-                    </div>
-                    <div class="widget-list flex flex-col">
-                        <a href="">Administrative</a>
-                        <a href="">Departments</a>
-                        <a href="">News</a>
-                        <a href="">Mission and Vision</a>
-                        <a href="">Career</a>
-                    </div>
-                </div>
-
-                <div class="widget sitemap-widget">
-                    <div class="widget-title font-bold mb-3">
-                        Follow
-                    </div>
-                    <div class="widget-list grid grid-cols-5">
-                        <a href="">
-                            <i class="fab fa-facebook"></i>
-                        </a>
-                        <a href="">
-                            <i class="fab fa-youtube"></i>
-                        </a>
-                        <a href="">
-                            <i class="fab fa-instagram-square"></i>
-                        </a>
-                        <a href="">
-                            <i class="fab fa-linkedin"></i>
-                        </a>
-                        <a href="">
-                            <i class="fab fa-twitter-square"></i>
-                        </a>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </footer>
-
-    <!-- JS -->
-    <script>
-        const userBtn = document.getElementById("user-menu");
-        const userDropdown = document.getElementById("user-menu-dropdown");
-
-        const mobileMenu = document.getElementById("mobile-menu");
-        const moobileMenuBtn = document.getElementById("mobile-menu-toggler");
-
-        userBtn.addEventListener("click", () => {
-            userDropdown.classList.toggle("hidden");
-        });
-
-        moobileMenuBtn.addEventListener("click", () => {
-            mobileMenu.classList.toggle("hidden");
-        });
-    </script>
-</body>
-
-</html>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

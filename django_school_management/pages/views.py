@@ -11,17 +11,10 @@ from django_school_management.students.tasks import send_admission_confirmation_
 
 
 def index(request):
-    blog_count = Article.objects.count()
-    departments = Department.objects.all()
-    if blog_count >= 3:
-        recent_blogs = Article.objects.order_by('-created')[:3]
-    else:
-        recent_blogs = Article.objects.order_by('-created')[:blog_count]
-    ctx = {
-        'recent_blogs': recent_blogs,
-        'departments': departments,
-    }
-    return render(request, 'website/index.html', ctx)
+    """La page d'accueil vitrine est supprimée : redirection directe vers le tableau de bord ou la connexion."""
+    if request.user.is_authenticated:
+        return redirect('index_view')
+    return redirect('account_login')
 
 
 def online_admission(request):

@@ -1,75 +1,77 @@
 """
 Backend d'authentification personnalisé pour ECOLE_PRO_AFRICA.
-Supporte l'authentification par:
-- Email (standard)
-- School Code (nouveau)
+Supporte :
+- Authentification en 2 étapes : (code unique 4 chiffres ou alternatif + email/username + mot de passe)
+  avec vérification d'appartenance à l'établissement (User.institute ou UserSchoolMembership, sauf superuser).
+- Authentification directe par school_code + mot de passe (rétrocompatibilité).
 """
 
-from django.contrib.auth.backends import ModelBackend
+import re
+
 from django.contrib.auth import get_user_model
+from django.contrib.auth.backends import ModelBackend
 from django.db.models import Q
+
+from .views_school_auth import resolve_school_by_code, user_belongs_to_school
 
 User = get_user_model()
 
 
 class SchoolCodeBackend(ModelBackend):
     """
-    Backend d'authentification permettant la connexion via school_code.
-
-    Cette authentification permet à un utilisateur de se connecter en utilisant
-    le code de son école au lieu de son nom d'utilisateur/email.
-
-    Flow:
-    1. L'utilisateur entre son school_code et son mot de passe
-    2. Le système trouve l'InstituteProfile correspondant au school_code
-    3. Le système trouve les utilisateurs associés à cet institut
-    4. Le système valide le mot de passe
+    Backend d'authentification permettant la connexion via code unique d'établissement
+    (en 2 étapes avec vérification d'appartenance, ou rétrocompatibilité directe).
     """
 
-    def authenticate(self, request, username=None, password=None, **kwargs):
-        if username is None or password is None:
+    def authenticate(
+        self,
+        request,
+        username=None,
+        password=None,
+        email=None,
+        school_code=None,
+        **kwargs,
+    ):
+        if password is None:
             return None
 
-        user = None
+        # 1. Authentification en 2 étapes explicite (school_code + email/username + password)
+        if school_code:
+            institute, _, error_msg, _ = resolve_school_by_code(school_code)
+            if error_msg or institute is None:
+                return None
 
-        # Vérifier si le username ressemble à un school_code
-        # Les school codes ont généralement le format: XXX### (ex: ECD001)
-        if self._is_school_code_format(username):
-            # Rechercher par school_code
-            try:
-                from django_school_management.institute.models import InstituteProfile
-                institute = InstituteProfile.objects.get(school_code__iexact=username)
+            identifier = (email or username or "").strip()
+            if not identifier:
+                return None
 
-                # Chercher les utilisateurs de cet institut par institute
-                # L'authentification school_code doit correspondre à l'institut
-                users_queryset = User.objects.filter(institute=institute)
-
-                for user in users_queryset:
-                    if user.check_password(password):
+            candidates = User.objects.filter(
+                Q(email__iexact=identifier) | Q(username__iexact=identifier)
+            )
+            for user in candidates:
+                if user.check_password(password) and self.user_can_authenticate(user):
+                    if user_belongs_to_school(user, institute):
                         return user
+            return None
 
-            except InstituteProfile.DoesNotExist:
-                return None
-            except Exception:
+        # 2. Authentification directe par school_code (ex: login='ECD001')
+        if username and self._is_school_code_format(username):
+            institute, _, error_msg, _ = resolve_school_by_code(username)
+            if error_msg or institute is None:
                 return None
 
-        # Fallback vers authentification standard par email/username
-        # Cette partie est gérée par le ModelBackend standard via allauth
+            users_queryset = User.objects.filter(institute=institute)
+            for user in users_queryset:
+                if user.check_password(password) and self.user_can_authenticate(user):
+                    return user
+
+        # Fallback vers allauth.account.auth_backends.AuthenticationBackend / ModelBackend
         return None
 
     def _is_school_code_format(self, username):
-        """
-        Détermine si le nom d'utilisateur ressemble à un school_code.
-        Format attendu: 3 lettres + 3 chiffres (ex: ECD001, SCH002)
-        """
-        if not username:
+        if not username or len(username) < 5:
             return False
-        if len(username) < 5:
-            return False
-
-        # Vérifier le format: lettres suivies de chiffres
-        import re
-        pattern = r'^[A-Za-z]{3}\d{3,}$'
+        pattern = r"^[A-Za-z]{3}\d{3,}$"
         return bool(re.match(pattern, username))
 
     def get_user(self, user_id):

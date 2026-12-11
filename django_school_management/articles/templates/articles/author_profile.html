@@ -175,7 +175,7 @@
                 <input id="profile-image-upload" type="file"
                        name="profile-picture" accept="image/*"
                        style="display:none;">
-                <img id="profile-image" title="Upload new profile picture"
+                <img id="profile-image" title="Téléverser une nouvelle photo de profil"
                   style="cursor:pointer;"
                   {% if author.profile.profile_picture %}
                     src="{{ author.profile.profile_picture.url }}"
@@ -204,7 +204,7 @@
                 <i class="fas fa-feather-alt"></i>
               </div>
               <div class="adi-text">
-                {{ author.article_set.count|default:"No"}} Article(s)
+                {{ author.article_set.count|default:"No"}} article(s)
               </div>
             </div>
             <!-- <div class="auth-desc-item">
@@ -243,7 +243,7 @@
               <button type="button" class="btn btn-primary" 
                 data-toggle="modal" 
                 data-target="#bd-edit-profile-modal-lg">
-                Edit Profile
+                Modifier le profil
               </button>
               <!-- MODAL -->
               <div class="modal fade" id="bd-edit-profile-modal-lg" 
@@ -254,8 +254,8 @@
                   <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
                     <div class="modal-content modal-profile">
                       <div class="modal-header">
-                        <h5 class="modal-title">Edit Your Profile</h5>
-                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <h5 class="modal-title">Modifier votre profil</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
                           <span aria-hidden="true">&times;</span>
                         </button>
                       </div>
@@ -269,8 +269,8 @@
                         {% endif %}
                       </div>
                       <div class="modal-footer">
-                        <button type="button" class="btn-modal-close" data-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn-modal-save">Save Changes</button>
+                        <button type="button" class="btn-modal-close" data-dismiss="modal">Annuler</button>
+                        <button type="submit" class="btn-modal-save">Enregistrer les modifications</button>
                       </div>
                     </div>
                   </div>
@@ -285,7 +285,7 @@
               {% for message in messages %}
                 <div class="alert {{ message.tags }} alert-dismissible fade show" role="alert">
                   <strong>{{ message }}</strong>
-                  <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                  <button type="button" class="close" data-dismiss="alert" aria-label="Fermer">
                     <span aria-hidden="true">&times;</span>
                   </button>
                 </div>
@@ -308,12 +308,12 @@
     <div class="container border py-2 px-3 bg-light">
       <div class="row justify-content-between align-items-center">
         <div class="col-6">
-          <h5>Author Articles</h5>
+          <h5>Articles de l'auteur</h5>
         </div>
         {% if user == author %}
         <div class="col-6 d-flex justify-content-end">
-          <a href="{% url 'articles:create' %}" class="btn btn-primary"> Write Article </a>
-          <a href="" class="btn btn-primary"> Manage </a>
+          <a href="{% url 'articles:create' %}" class="btn btn-primary"> Écrire un article </a>
+          <a href="" class="btn btn-primary"> Gérer </a>
         </div>
         {% endif %}
       </div>

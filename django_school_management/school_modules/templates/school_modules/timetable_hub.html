@@ -1,0 +1,758 @@
+{% extends 'dashboard.html' %}
+{% block title %}Emploi du Temps | ECOLE PRO AFRICA{% endblock %}
+
+{% block extra_header %}
+<style>
+  .tt-hub {
+    font-family: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+    color: #0F172A;
+  }
+  .tt-font-display {
+    font-family: 'Baloo 2', 'Nunito', ui-sans-serif, system-ui, sans-serif;
+  }
+
+  /* Bandeau titre */
+  .tt-hero {
+    background: linear-gradient(135deg, #061B44 0%, #0A2E6E 55%, #0F766E 100%);
+    border-radius: 1.25rem;
+    padding: 1.5rem 1.75rem;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 10px 28px -8px rgba(6, 27, 68, 0.25);
+  }
+  .tt-hero::after {
+    content: "";
+    position: absolute;
+    right: -40px;
+    top: -40px;
+    width: 210px;
+    height: 210px;
+    border-radius: 9999px;
+    background: radial-gradient(circle, rgba(245, 158, 11, 0.24) 0%, rgba(245, 158, 11, 0) 70%);
+    pointer-events: none;
+  }
+
+  /* 4 cartes KPI pastel */
+  .tt-kpi-card {
+    border-radius: 1rem;
+    padding: 1.05rem 1.2rem;
+    border: 1px solid transparent;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+  }
+  .tt-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 20px -10px rgba(15, 23, 42, 0.16);
+  }
+  .tt-kpi-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 0.9rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+  }
+  .tt-kpi-blue   { background: #EFF6FF; border-color: #DBEAFE; }
+  .tt-kpi-blue   .tt-kpi-icon { background: #DBEAFE; color: #1D4ED8; }
+  .tt-kpi-blue   .tt-kpi-val  { color: #1E3A8A; }
+
+  .tt-kpi-green  { background: #ECFDF5; border-color: #D1FAE5; }
+  .tt-kpi-green  .tt-kpi-icon { background: #D1FAE5; color: #047857; }
+  .tt-kpi-green  .tt-kpi-val  { color: #064E3B; }
+
+  .tt-kpi-violet { background: #F5F3FF; border-color: #EDE9FE; }
+  .tt-kpi-violet .tt-kpi-icon { background: #EDE9FE; color: #6D28D9; }
+  .tt-kpi-violet .tt-kpi-val  { color: #4C1D95; }
+
+  .tt-kpi-amber  { background: #FFFBEB; border-color: #FEF3C7; }
+  .tt-kpi-amber  .tt-kpi-icon { background: #FEF3C7; color: #B45309; }
+  .tt-kpi-amber  .tt-kpi-val  { color: #78350F; }
+
+  /* Barre filtres & actions */
+  .tt-toolbar {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 1rem;
+    padding: 0.9rem 1.15rem;
+    box-shadow: 0 2px 12px -2px rgba(6, 27, 68, 0.05);
+  }
+  .tt-select {
+    appearance: none;
+    background-color: #F8FAFC;
+    border: 1px solid #CBD5E1;
+    border-radius: 0.75rem;
+    padding: 0.5rem 2.2rem 0.5rem 0.9rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: #061B44;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 20 20' fill='%23475569'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .tt-select:focus {
+    outline: none;
+    border-color: #1D63ED;
+    box-shadow: 0 0 0 3px rgba(29, 99, 237, 0.12);
+    background-color: #FFFFFF;
+  }
+
+  .tt-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border-radius: 0.75rem;
+    padding: 0.55rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    border: 1px solid transparent;
+    line-height: 1.25;
+  }
+  .tt-btn-primary {
+    background: #1D63ED;
+    color: #FFFFFF;
+    box-shadow: 0 4px 12px -4px rgba(29, 99, 237, 0.45);
+  }
+  .tt-btn-primary:hover {
+    background: #154EC2;
+    color: #FFFFFF;
+  }
+  .tt-btn-amber {
+    background: #FEF3C7;
+    color: #92400E;
+    border-color: #FDE68A;
+  }
+  .tt-btn-amber:hover {
+    background: #FDE68A;
+    color: #78350F;
+  }
+  .tt-btn-ghost {
+    background: #F8FAFC;
+    color: #334155;
+    border-color: #E2E8F0;
+  }
+  .tt-btn-ghost:hover {
+    background: #F1F5F9;
+    color: #061B44;
+  }
+
+  /* Panneau repliable d'ajout de créneau */
+  .tt-add-panel {
+    background: #FFFFFF;
+    border: 1px solid #DBEAFE;
+    border-radius: 1.15rem;
+    padding: 1.35rem 1.5rem;
+    box-shadow: 0 10px 26px -12px rgba(29, 99, 237, 0.18);
+  }
+  .tt-add-panel.tt-hidden {
+    display: none;
+  }
+  .tt-field label {
+    display: block;
+    font-size: 0.74rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #475569;
+    margin-bottom: 0.35rem;
+  }
+  .tt-field input,
+  .tt-field select {
+    width: 100%;
+    border-radius: 0.65rem;
+    border: 1px solid #CBD5E1;
+    background: #F8FAFC;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #0F172A;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  }
+  .tt-field input:focus,
+  .tt-field select:focus {
+    outline: none;
+    border-color: #1D63ED;
+    background: #FFFFFF;
+    box-shadow: 0 0 0 3px rgba(29, 99, 237, 0.12);
+  }
+
+  /* Colonnes des jours */
+  .tt-day-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 1.15rem;
+    overflow: hidden;
+    box-shadow: 0 4px 16px -6px rgba(6, 27, 68, 0.07);
+    display: flex;
+    flex-direction: column;
+  }
+  .tt-day-header {
+    background: linear-gradient(90deg, #061B44 0%, #0C2D6B 100%);
+    color: #FFFFFF;
+    padding: 0.85rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .tt-day-count {
+    background: rgba(255, 255, 255, 0.14);
+    color: #FDE68A;
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 0.2rem 0.6rem;
+    border-radius: 9999px;
+    white-space: nowrap;
+  }
+  .tt-day-body {
+    padding: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    flex: 1;
+    background: #FAFCFF;
+  }
+
+  /* Cartes de créneaux pastel */
+  .tt-slot-card {
+    position: relative;
+    border-radius: 0.85rem;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid var(--tt-border, #DBEAFE);
+    border-left: 4px solid var(--tt-accent, #2563EB);
+    background: var(--tt-bg, #EFF6FF);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.18s ease;
+  }
+  .tt-slot-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px -8px rgba(15, 23, 42, 0.18);
+  }
+  .tt-slot-card.tt-dimmed {
+    opacity: 0.28;
+  }
+  .tt-slot-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 0.16rem 0.5rem;
+    border-radius: 9999px;
+    background: var(--tt-pill-bg, #DBEAFE);
+    color: var(--tt-pill-text, #1D4ED8);
+    letter-spacing: 0.01em;
+  }
+  .tt-slot-subject {
+    font-family: 'Baloo 2', 'Nunito', sans-serif;
+    font-weight: 800;
+    font-size: 0.98rem;
+    line-height: 1.25;
+    color: var(--tt-title, #1E3A8A);
+    margin-top: 0.38rem;
+    margin-bottom: 0.28rem;
+  }
+  .tt-slot-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.65rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #475569;
+  }
+  .tt-slot-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+  }
+  .tt-slot-meta i {
+    color: var(--tt-accent, #2563EB);
+    font-size: 0.7rem;
+    opacity: 0.85;
+  }
+
+  /* Bouton supprimer discret */
+  .tt-delete-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 9999px;
+    border: none;
+    background: rgba(255, 255, 255, 0.72);
+    color: #94A3B8;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.72rem;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    opacity: 0.65;
+  }
+  .tt-slot-card:hover .tt-delete-btn {
+    opacity: 1;
+  }
+  .tt-delete-btn:hover {
+    background: #FEE2E2;
+    color: #DC2626;
+    opacity: 1;
+  }
+
+  /* Palette cyclique 6 couleurs pastel (bleu / vert / violet / ambre / rose / cyan) */
+  .tt-color-0 {
+    --tt-bg: #EFF6FF; --tt-border: #DBEAFE; --tt-accent: #2563EB;
+    --tt-pill-bg: #DBEAFE; --tt-pill-text: #1D4ED8; --tt-title: #1E3A8A;
+  }
+  .tt-color-1 {
+    --tt-bg: #ECFDF5; --tt-border: #D1FAE5; --tt-accent: #059669;
+    --tt-pill-bg: #D1FAE5; --tt-pill-text: #047857; --tt-title: #064E3B;
+  }
+  .tt-color-2 {
+    --tt-bg: #F5F3FF; --tt-border: #EDE9FE; --tt-accent: #7C3AED;
+    --tt-pill-bg: #EDE9FE; --tt-pill-text: #6D28D9; --tt-title: #4C1D95;
+  }
+  .tt-color-3 {
+    --tt-bg: #FFFBEB; --tt-border: #FEF3C7; --tt-accent: #D97706;
+    --tt-pill-bg: #FEF3C7; --tt-pill-text: #B45309; --tt-title: #78350F;
+  }
+  .tt-color-4 {
+    --tt-bg: #FFF1F2; --tt-border: #FFE4E6; --tt-accent: #E11D48;
+    --tt-pill-bg: #FFE4E6; --tt-pill-text: #BE123C; --tt-title: #881337;
+  }
+  .tt-color-5 {
+    --tt-bg: #ECFEFF; --tt-border: #CFFAFE; --tt-accent: #0891B2;
+    --tt-pill-bg: #CFFAFE; --tt-pill-text: #0E7490; --tt-title: #164E63;
+  }
+
+  /* Légende des matières */
+  .tt-legend-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 1.15rem;
+    padding: 1.1rem 1.35rem;
+    box-shadow: 0 2px 12px -4px rgba(6, 27, 68, 0.05);
+  }
+  .tt-legend-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.48rem;
+    padding: 0.35rem 0.78rem;
+    border-radius: 9999px;
+    background: var(--tt-bg, #EFF6FF);
+    border: 1px solid var(--tt-border, #DBEAFE);
+    color: var(--tt-title, #1E3A8A);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.14s ease, box-shadow 0.14s ease, opacity 0.15s ease;
+  }
+  .tt-legend-chip:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px -4px rgba(15, 23, 42, 0.14);
+  }
+  .tt-legend-chip.tt-active {
+    box-shadow: 0 0 0 2px var(--tt-accent, #2563EB);
+  }
+  .tt-legend-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 9999px;
+    background: var(--tt-accent, #2563EB);
+    flex-shrink: 0;
+  }
+  .tt-legend-count {
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 0.05rem 0.4rem;
+    border-radius: 9999px;
+    background: var(--tt-pill-bg, #DBEAFE);
+    color: var(--tt-pill-text, #1D4ED8);
+  }
+
+  /* Impression propre */
+  @media print {
+    .sidebar, .header, .epa-school-context-bar, .tt-no-print, .tt-delete-form {
+      display: none !important;
+    }
+    .page-container, .main-content, #mainContent {
+      padding: 0 !important;
+      margin: 0 !important;
+      background: #FFFFFF !important;
+    }
+    .tt-hero, .tt-kpi-card, .tt-day-header, .tt-slot-card, .tt-legend-chip {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .tt-day-card {
+      break-inside: avoid;
+      box-shadow: none !important;
+    }
+  }
+</style>
+{% endblock %}
+
+{% block dashboard-body %}
+<div class="tt-hub space-y-5">
+  {% if messages %}
+    <div class="space-y-2 tt-no-print">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold bg-ecole-emerald-soft text-ecole-emerald border border-teal-200 flex items-center gap-2">
+          <i class="fas fa-check-circle"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- 1. Bandeau titre -->
+  <div class="tt-hero flex flex-wrap items-center justify-between gap-4">
+    <div class="relative z-10">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-amber-200 text-xs font-bold mb-2">
+        <i class="fas fa-calendar-alt"></i>
+        <span>Planning Scolaire Hebdomadaire</span>
+      </div>
+      <h2 class="tt-font-display text-2xl md:text-3xl font-extrabold text-white mb-1 leading-tight">
+        <i class="fas fa-calendar-week text-amber-400 mr-2"></i>Emploi du Temps
+      </h2>
+      <p class="text-slate-200 text-sm mb-0">
+        Visualisez, organisez et imprimez les séances de cours du lundi au samedi par classe, matière, enseignant et salle.
+      </p>
+    </div>
+    <div class="relative z-10 flex flex-wrap items-center gap-2.5 tt-no-print">
+      <button type="button" id="tt-toggle-add-hero" onclick="ttToggleAddPanel()" class="tt-btn tt-btn-amber">
+        <i class="fas fa-plus-circle"></i>
+        <span>Nouveau créneau</span>
+      </button>
+      <button type="button" onclick="window.print()" class="tt-btn" style="background: rgba(255,255,255,0.14); color: #FFFFFF; border-color: rgba(255,255,255,0.24);">
+        <i class="fas fa-print"></i>
+        <span>Imprimer</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 4 cartes KPI pastel -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="tt-kpi-card tt-kpi-blue">
+      <div class="tt-kpi-icon"><i class="fas fa-clock"></i></div>
+      <div>
+        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Séances planifiées</div>
+        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight" id="tt-kpi-slots-count">0</div>
+      </div>
+    </div>
+    <div class="tt-kpi-card tt-kpi-green">
+      <div class="tt-kpi-icon"><i class="fas fa-school"></i></div>
+      <div>
+        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Classes</div>
+        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight">{{ departments|length }}</div>
+      </div>
+    </div>
+    <div class="tt-kpi-card tt-kpi-violet">
+      <div class="tt-kpi-icon"><i class="fas fa-book-open"></i></div>
+      <div>
+        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Matières</div>
+        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight">{{ subjects|length }}</div>
+      </div>
+    </div>
+    <div class="tt-kpi-card tt-kpi-amber">
+      <div class="tt-kpi-icon"><i class="fas fa-chalkboard-teacher"></i></div>
+      <div>
+        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Enseignants</div>
+        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight">{{ teachers|length }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Barre de filtres & actions -->
+  <div class="tt-toolbar flex flex-wrap items-center justify-between gap-3 tt-no-print">
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="flex items-center gap-2 text-sm font-extrabold text-ecole-navy">
+        <i class="fas fa-filter text-blue-600"></i>
+        <span>Filtrer par classe :</span>
+      </div>
+      <form method="GET" class="flex items-center gap-2 mb-0">
+        <select name="department" class="tt-select" onchange="this.form.submit()" aria-label="Filtrer par classe">
+          <option value="">Toutes les classes</option>
+          {% for d in departments %}
+            <option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      {% if selected_dept %}
+        <a href="?" class="text-xs font-bold text-blue-600 hover:underline no-underline">
+          <i class="fas fa-undo-alt mr-1"></i>Réinitialiser
+        </a>
+      {% endif %}
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" onclick="window.print()" class="tt-btn tt-btn-ghost">
+        <i class="fas fa-print text-slate-600"></i>
+        <span>Imprimer</span>
+      </button>
+      <button type="button" id="tt-toggle-add-btn" onclick="ttToggleAddPanel()" class="tt-btn tt-btn-primary" aria-expanded="false" aria-controls="tt-add-panel">
+        <i class="fas fa-plus" id="tt-toggle-add-icon"></i>
+        <span id="tt-toggle-add-label">Ajouter un créneau</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Panneau repliable : Ajout d'un créneau -->
+  <div id="tt-add-panel" class="tt-add-panel tt-hidden tt-no-print">
+    <div class="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
+      <div class="flex items-center gap-2.5">
+        <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 inline-flex items-center justify-center">
+          <i class="fas fa-calendar-plus"></i>
+        </span>
+        <div>
+          <h3 class="tt-font-display font-bold text-ecole-navy text-base mb-0">Ajouter un créneau</h3>
+          <p class="text-xs text-slate-500 mb-0">Renseignez le jour, l'horaire, la classe, la matière, l'enseignant et la salle.</p>
+        </div>
+      </div>
+      <button type="button" onclick="ttToggleAddPanel(false)" class="tt-btn tt-btn-ghost" style="padding: 0.35rem 0.65rem;" aria-label="Fermer le panneau">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+
+    <form method="POST" class="ecole-form grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3.5 items-end">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="add_slot">
+
+      <div class="tt-field">
+        <label>Jour</label>
+        <select name="day_of_week">
+          {% for num, label in day_choices %}
+            <option value="{{ num }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="tt-field">
+        <label>Début</label>
+        <input type="time" name="start_time" value="08:00" required>
+      </div>
+
+      <div class="tt-field">
+        <label>Fin</label>
+        <input type="time" name="end_time" value="09:00" required>
+      </div>
+
+      <div class="tt-field">
+        <label>Classe</label>
+        <select name="department" required>
+          {% for d in departments %}
+            <option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="tt-field">
+        <label>Matière</label>
+        <select name="subject" required>
+          {% for s in subjects %}
+            <option value="{{ s.pk }}">{{ s.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="tt-field">
+        <label>Professeur</label>
+        <select name="teacher">
+          <option value="">—</option>
+          {% for t in teachers %}
+            <option value="{{ t.pk }}">{{ t.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="tt-field">
+        <label>Salle</label>
+        <input type="text" name="room" placeholder="Salle A1">
+      </div>
+
+      <div class="sm:col-span-2 lg:col-span-4 xl:col-span-7 flex items-center justify-end gap-2 pt-2">
+        <button type="button" onclick="ttToggleAddPanel(false)" class="tt-btn tt-btn-ghost">Annuler</button>
+        <button type="submit" class="tt-btn tt-btn-primary">
+          <i class="fas fa-check"></i>
+          <span>Ajouter le créneau</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 3. Grille hebdomadaire Lundi -> Samedi -->
+  <div>
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="tt-font-display font-extrabold text-ecole-navy text-lg mb-0 flex items-center gap-2">
+        <i class="fas fa-th-large text-blue-600 text-base"></i>
+        <span>Grille hebdomadaire (Lundi &rarr; Samedi)</span>
+      </h3>
+      <span class="text-xs font-bold text-slate-500 hidden sm:inline" id="tt-filter-hint">
+        Cliquez sur une matière dans la légende en bas pour la mettre en évidence
+      </span>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4" id="tt-week-grid">
+      {% for day_num, day_label, day_slots in days_grouped %}
+        <div class="tt-day-card">
+          <div class="tt-day-header">
+            <span class="tt-font-display font-extrabold text-base tracking-wide">{{ day_label }}</span>
+            <span class="tt-day-count">{{ day_slots|length }} cours</span>
+          </div>
+
+          <div class="tt-day-body">
+            {% for slot in day_slots %}
+              <div class="tt-slot-card tt-color-0" data-subject-id="{{ slot.subject.pk }}">
+                <div class="flex items-start justify-between gap-2">
+                  <span class="tt-slot-time">
+                    <i class="far fa-clock"></i>
+                    {{ slot.start_time|time:"H:i" }} &ndash; {{ slot.end_time|time:"H:i" }}
+                  </span>
+
+                  <form method="POST" class="tt-delete-form mb-0">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_slot">
+                    <input type="hidden" name="slot_id" value="{{ slot.pk }}">
+                    <button type="submit" class="tt-delete-btn" title="Supprimer ce créneau" aria-label="Supprimer ce créneau">
+                      <i class="fas fa-times"></i>
+                    </button>
+                  </form>
+                </div>
+
+                <div class="tt-slot-subject">{{ slot.subject.name }}</div>
+
+                <div class="tt-slot-meta">
+                  <span><i class="fas fa-users"></i>{{ slot.department.name }}</span>
+                  {% if slot.teacher %}
+                    <span><i class="fas fa-user-tie"></i>{{ slot.teacher.name }}</span>
+                  {% endif %}
+                  {% if slot.room %}
+                    <span><i class="fas fa-door-open"></i>{{ slot.room }}</span>
+                  {% endif %}
+                </div>
+              </div>
+            {% empty %}
+              <div class="flex flex-col items-center justify-center text-center py-8 px-3 text-slate-400">
+                <i class="far fa-calendar text-2xl mb-1.5 opacity-50"></i>
+                <span class="text-xs font-bold">Aucun cours planifié</span>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- 4. Légende des matières -->
+  <div class="tt-legend-card">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <div class="flex items-center gap-2">
+        <i class="fas fa-palette text-violet-600"></i>
+        <h4 class="tt-font-display font-extrabold text-ecole-navy text-base mb-0">Légende des matières</h4>
+      </div>
+      <button type="button" id="tt-clear-highlight" onclick="ttHighlightSubject(null)" class="text-xs font-bold text-blue-600 hover:underline bg-transparent border-0 cursor-pointer hidden tt-no-print">
+        Afficher toutes les matières
+      </button>
+    </div>
+
+    {% if subjects %}
+      <div class="flex flex-wrap gap-2" id="tt-legend-list">
+        {% for s in subjects %}
+          <button type="button"
+                  class="tt-legend-chip tt-color-0"
+                  data-subject-id="{{ s.pk }}"
+                  onclick="ttHighlightSubject('{{ s.pk }}')">
+            <span class="tt-legend-dot"></span>
+            <span>{{ s.name }}</span>
+            <span class="tt-legend-count" data-count-for="{{ s.pk }}">0</span>
+          </button>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-xs text-slate-400 font-semibold mb-0">Aucune matière enregistrée pour le moment.</p>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+  (function () {
+    // 1. Attribution cyclique déterministe des 6 couleurs pastel par matière
+    var PALETTE_SIZE = 6;
+    var subjectColorMap = {};
+    var legendChips = document.querySelectorAll('#tt-legend-list .tt-legend-chip');
+    legendChips.forEach(function (chip, idx) {
+      var sid = chip.getAttribute('data-subject-id');
+      var colorIdx = idx % PALETTE_SIZE;
+      subjectColorMap[sid] = colorIdx;
+      chip.classList.remove('tt-color-0');
+      chip.classList.add('tt-color-' + colorIdx);
+    });
+
+    // 2. Coloration des créneaux + comptage total et par matière
+    var slotCards = document.querySelectorAll('#tt-week-grid .tt-slot-card');
+    var countsBySubject = {};
+    slotCards.forEach(function (card) {
+      var sid = card.getAttribute('data-subject-id');
+      var colorIdx = (sid in subjectColorMap)
+        ? subjectColorMap[sid]
+        : (Math.abs(parseInt(sid, 10) || 0) % PALETTE_SIZE);
+      card.classList.remove('tt-color-0');
+      card.classList.add('tt-color-' + colorIdx);
+      countsBySubject[sid] = (countsBySubject[sid] || 0) + 1;
+    });
+
+    var kpiSlots = document.getElementById('tt-kpi-slots-count');
+    if (kpiSlots) {
+      kpiSlots.textContent = slotCards.length;
+    }
+
+    document.querySelectorAll('[data-count-for]').forEach(function (badge) {
+      var sid = badge.getAttribute('data-count-for');
+      badge.textContent = countsBySubject[sid] || 0;
+    });
+
+    // 3. Mise en évidence interactive d'une matière depuis la légende
+    var activeSubjectId = null;
+    window.ttHighlightSubject = function (sid) {
+      activeSubjectId = (sid && activeSubjectId === sid) ? null : sid;
+      slotCards.forEach(function (card) {
+        var match = !activeSubjectId || card.getAttribute('data-subject-id') === activeSubjectId;
+        card.classList.toggle('tt-dimmed', !match);
+      });
+      legendChips.forEach(function (chip) {
+        var isActive = activeSubjectId && chip.getAttribute('data-subject-id') === activeSubjectId;
+        chip.classList.toggle('tt-active', !!isActive);
+      });
+      var clearBtn = document.getElementById('tt-clear-highlight');
+      if (clearBtn) {
+        clearBtn.classList.toggle('hidden', !activeSubjectId);
+      }
+    };
+
+    // 4. Ouverture / fermeture du panneau d'ajout de créneau
+    window.ttToggleAddPanel = function (forceState) {
+      var panel = document.getElementById('tt-add-panel');
+      var btn = document.getElementById('tt-toggle-add-btn');
+      var icon = document.getElementById('tt-toggle-add-icon');
+      var label = document.getElementById('tt-toggle-add-label');
+      if (!panel) return;
+
+      var willOpen = (typeof forceState === 'boolean')
+        ? forceState
+        : panel.classList.contains('tt-hidden');
+
+      panel.classList.toggle('tt-hidden', !willOpen);
+      if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (icon) icon.className = willOpen ? 'fas fa-times' : 'fas fa-plus';
+      if (label) label.textContent = willOpen ? 'Fermer le formulaire' : 'Ajouter un créneau';
+
+      if (willOpen) {
+        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    };
+  })();
+</script>
+{% endblock %}

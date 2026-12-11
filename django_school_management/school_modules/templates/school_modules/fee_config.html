@@ -1,0 +1,493 @@
+{% extends 'dashboard.html' %}
+{% block title %}Droits d'inscription et scolarité | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block extra_header %}
+<style>
+  .fee-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.38rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .fee-filter-pill:hover {
+    border-color: #1D63ED;
+    color: #1D63ED;
+    background: #EFF6FF;
+  }
+  .fee-filter-pill.is-active {
+    background: #1D63ED;
+    border-color: #1D63ED;
+    color: #FFFFFF;
+    box-shadow: 0 2px 8px rgba(29, 99, 237, 0.25);
+  }
+  .fee-filter-pill.pill-emerald.is-active {
+    background: #059669;
+    border-color: #059669;
+    color: #FFFFFF;
+    box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
+  }
+  .fee-filter-pill.pill-gold.is-active {
+    background: #D97706;
+    border-color: #D97706;
+    color: #FFFFFF;
+    box-shadow: 0 2px 8px rgba(217, 119, 6, 0.25);
+  }
+  .cycle-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .cycle-badge.is-primaire {
+    background: #ECFDF5;
+    color: #059669;
+    border: 1px solid #A7F3D0;
+  }
+  .cycle-badge.is-secondaire {
+    background: #EFF6FF;
+    color: #1D63ED;
+    border: 1px solid #BFDBFE;
+  }
+  .cycle-badge.is-examen {
+    background: #FFFBEB;
+    color: #B45309;
+    border: 1px solid #FDE68A;
+  }
+  .statut-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .statut-badge.is-affecte {
+    background: #ECFDF5;
+    color: #047857;
+    border: 1px solid #A7F3D0;
+  }
+  .statut-badge.is-non-affecte {
+    background: #FFFBEB;
+    color: #B45309;
+    border: 1px solid #FDE68A;
+  }
+</style>
+{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  <!-- Bannière institutionnelle -->
+  <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+        <i class="fas fa-sliders-h"></i> Paramétrage Caisse
+      </span>
+      <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+        Droits d'inscription et scolarité
+      </h2>
+      <p class="text-blue-100 text-sm mb-0">
+        Saisie, modification et consultation des grilles tarifaires par cycle (Primaire / Secondaire) et statut (Affecté / Non Affecté).
+      </p>
+    </div>
+    <a href="{% url 'school_modules:comptabilite_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold text-sm no-underline transition">
+      <i class="fas fa-arrow-left"></i> Retour Comptabilité
+    </a>
+  </div>
+
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200{% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- KPIs pastel par Cycle & Statut -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card kpi-blue">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Grilles configurées</div>
+          <div class="stat-value font-display" id="kpi-total">{{ configs|length }}</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#1D63ED;">
+          <i class="fas fa-layer-group"></i>
+        </div>
+      </div>
+    </div>
+    <div class="stat-card kpi-green">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Cycle Primaire</div>
+          <div class="stat-value font-display text-emerald-700" id="kpi-primaire">0</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#059669;">
+          <i class="fas fa-child"></i>
+        </div>
+      </div>
+    </div>
+    <div class="stat-card kpi-purple">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Cycle Secondaire</div>
+          <div class="stat-value font-display text-violet-700" id="kpi-secondaire">0</div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#7C3AED;">
+          <i class="fas fa-graduation-cap"></i>
+        </div>
+      </div>
+    </div>
+    <div class="stat-card kpi-amber">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="stat-label">Affectés / Non Affectés</div>
+          <div class="stat-value font-display text-amber-700">
+            <span id="kpi-affecte">0</span> <span class="text-slate-300 text-lg">/</span> <span id="kpi-non-affecte">0</span>
+          </div>
+        </div>
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm" style="background:#D97706;">
+          <i class="fas fa-user-tag"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Formulaire Saisie ou modification des tarifs -->
+  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background:#EFF6FF;color:#1D63ED;">
+          <i class="fas fa-plus-circle text-lg"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">
+            Saisie ou modification des tarifs
+          </h3>
+          <p class="text-xs text-slate-500 mb-0">Définissez les frais d'inscription, la scolarité annuelle et les autres frais par cycle et statut élève.</p>
+        </div>
+      </div>
+      <div class="rounded-xl px-4 py-2 text-right border" style="background:#EFF6FF;border-color:#BFDBFE;">
+        <div class="text-[11px] font-bold uppercase tracking-wider" style="color:#1D63ED;">Total dû calculé</div>
+        <div class="font-display font-extrabold text-lg text-ecole-navy" id="fee-live-total">0 FCFA</div>
+      </div>
+    </div>
+
+    <form method="POST" class="ecole-form grid grid-cols-1 md:grid-cols-3 gap-4" data-no-double-submit>
+      {% csrf_token %}
+      <div>
+        <label>Cycle</label>
+        <select name="cycle" class="w-full" required>
+          {% for code, label in cycles %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Statut élève</label>
+        <select name="statut" class="w-full" required>
+          {% for code, label in statuts %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Niveau / Classe (libellé)</label>
+        <input type="text" name="niveau_label" class="w-full" placeholder="Ex: CP1, CM2, 6ème, 3ème, Tle D">
+      </div>
+      {% if departments %}
+      <div>
+        <label>Classe / Département lié (optionnel)</label>
+        <select name="department" class="w-full">
+          <option value="">Tous / Non spécifié</option>
+          {% for dept in departments %}
+            <option value="{{ dept.pk }}">{{ dept.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div>
+        <label>Droit d'inscription (FCFA)</label>
+        <input type="number" name="droit_inscription" id="input-inscription" class="w-full" min="0" step="500" value="0" required>
+      </div>
+      <div>
+        <label>Scolarité annuelle (FCFA)</label>
+        <input type="number" name="scolarite_annuelle" id="input-scolarite" class="w-full" min="0" step="500" value="0" required>
+      </div>
+      <div>
+        <label>Autres frais (FCFA)</label>
+        <input type="number" name="autres_frais" id="input-autres" class="w-full" min="0" step="500" value="0">
+      </div>
+      <div class="md:col-span-3 flex items-center justify-end pt-3 mt-1 border-t border-slate-100">
+        <button type="submit" class="btn btn-primary px-5 py-2 font-bold inline-flex items-center gap-2">
+          <i class="fas fa-save"></i> Enregistrer le tarif
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Tableau filtrable des grilles tarifaires -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+    <div class="p-4 sm:p-5 border-b border-slate-100 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background:#EFF6FF;color:#1D63ED;">
+            <i class="fas fa-table"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-base mb-0">
+              Grilles tarifaires enregistrées
+            </h3>
+            <p class="text-xs text-slate-500 mb-0">
+              <span id="fee-visible-count" class="font-bold text-ecole-navy">{{ configs|length }}</span> tarif(s) affiché(s) sur {{ configs|length }}
+            </p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative">
+            <i class="fas fa-search text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input type="search" id="fee-search" data-table-filter="#fee-config-table" placeholder="Filtrer par niveau ou classe..." class="form-control form-control-sm pl-8" style="min-width: 230px;" autocomplete="off">
+          </div>
+          <button type="button" id="fee-reset-btn" class="btn btn-sm btn-outline-secondary rounded-lg font-semibold">
+            <i class="fas fa-undo mr-1"></i>Réinitialiser
+          </button>
+        </div>
+      </div>
+
+      <!-- Barre de filtres rapides : Cycle + Statut -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Cycle :</span>
+          <button type="button" class="fee-filter-pill is-active js-cycle-filter" data-cycle="all">Tous</button>
+          <button type="button" class="fee-filter-pill pill-emerald js-cycle-filter" data-cycle="PRIMAIRE">
+            <i class="fas fa-child"></i> Primaire
+          </button>
+          <button type="button" class="fee-filter-pill js-cycle-filter" data-cycle="SECONDAIRE_GROUP">
+            <i class="fas fa-graduation-cap"></i> Secondaire (tous)
+          </button>
+          <button type="button" class="fee-filter-pill js-cycle-filter" data-cycle="1ER CYCLE">1er Cycle</button>
+          <button type="button" class="fee-filter-pill js-cycle-filter" data-cycle="2ND CYCLE">2nd Cycle</button>
+          <button type="button" class="fee-filter-pill pill-gold js-cycle-filter" data-cycle="EXAMEN">
+            <i class="fas fa-award"></i> Examen
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Statut :</span>
+          <button type="button" class="fee-filter-pill is-active js-statut-filter" data-statut="all">Tous</button>
+          <button type="button" class="fee-filter-pill pill-emerald js-statut-filter" data-statut="Affecté">
+            <i class="fas fa-check-circle"></i> Affecté
+          </button>
+          <button type="button" class="fee-filter-pill pill-gold js-statut-filter" data-statut="Non Affecté">
+            <i class="fas fa-user-tag"></i> Non Affecté
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover mb-0 align-middle" id="fee-config-table">
+        <thead>
+          <tr>
+            <th>Cycle</th>
+            <th>Statut</th>
+            <th>Niveau / Classe</th>
+            <th class="text-right">Inscription</th>
+            <th class="text-right">Scolarité</th>
+            <th class="text-right">Autres frais</th>
+            <th class="text-right">Total dû</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for cfg in configs %}
+            <tr class="js-fee-row"
+                data-cycle="{{ cfg.cycle }}"
+                data-cycle-group="{% if cfg.cycle == 'PRIMAIRE' %}PRIMAIRE{% else %}SECONDAIRE_GROUP{% endif %}"
+                data-statut="{{ cfg.statut }}"
+                data-search="{{ cfg.cycle|lower }} {{ cfg.get_cycle_display|lower }} {{ cfg.statut|lower }} {{ cfg.niveau_label|default:''|lower }} {{ cfg.department|default:''|lower }}">
+              <td>
+                <span class="cycle-badge {% if cfg.cycle == 'PRIMAIRE' %}is-primaire{% elif cfg.cycle == 'EXAMEN' %}is-examen{% else %}is-secondaire{% endif %}">
+                  <i class="fas {% if cfg.cycle == 'PRIMAIRE' %}fa-child{% elif cfg.cycle == 'EXAMEN' %}fa-award{% else %}fa-graduation-cap{% endif %}"></i>
+                  {{ cfg.get_cycle_display }}
+                </span>
+              </td>
+              <td>
+                <span class="statut-badge {% if cfg.statut == 'Affecté' %}is-affecte{% else %}is-non-affecte{% endif %}">
+                  <i class="fas {% if cfg.statut == 'Affecté' %}fa-check-circle{% else %}fa-user-tag{% endif %}"></i>
+                  {{ cfg.statut }}
+                </span>
+              </td>
+              <td>
+                <div class="font-bold text-ecole-navy">{{ cfg.niveau_label|default:cfg.department|default:"Tous niveaux" }}</div>
+                {% if cfg.niveau_label and cfg.department %}
+                  <div class="text-xs text-slate-400">{{ cfg.department }}</div>
+                {% endif %}
+              </td>
+              <td class="text-right whitespace-nowrap text-slate-700 font-semibold">
+                <span class="js-fcfa">{{ cfg.droit_inscription }}</span> FCFA
+              </td>
+              <td class="text-right whitespace-nowrap text-slate-700 font-semibold">
+                <span class="js-fcfa">{{ cfg.scolarite_annuelle }}</span> FCFA
+              </td>
+              <td class="text-right whitespace-nowrap text-slate-500">
+                <span class="js-fcfa">{{ cfg.autres_frais }}</span> FCFA
+              </td>
+              <td class="text-right whitespace-nowrap font-extrabold" style="color:#1D63ED;">
+                <span class="js-fcfa">{{ cfg.total_du }}</span> FCFA
+              </td>
+            </tr>
+          {% empty %}
+            <tr id="fee-empty-initial">
+              <td colspan="7" class="text-center text-slate-500 py-8">
+                <i class="fas fa-sliders-h text-2xl text-slate-300 mb-2 block"></i>
+                Aucun tarif enregistré pour le moment.
+              </td>
+            </tr>
+          {% endfor %}
+          <tr id="fee-empty-filtered" data-epa-filter-empty="true" style="display:none;">
+            <td colspan="7" class="text-center text-slate-500 py-8">
+              <i class="fas fa-filter text-2xl text-slate-300 mb-2 block"></i>
+              Aucun tarif ne correspond aux filtres sélectionnés.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  var fmt = new Intl.NumberFormat('fr-FR');
+
+  // 1. Formatage FCFA
+  document.querySelectorAll('.js-fcfa').forEach(function (el) {
+    var num = parseFloat((el.textContent || '').replace(/\s+/g, '').replace(',', '.'));
+    if (!isNaN(num)) el.textContent = fmt.format(num);
+  });
+
+  // 2. Calcul en direct du Total dû dans le formulaire
+  var inInsc = document.getElementById('input-inscription');
+  var inScol = document.getElementById('input-scolarite');
+  var inAutr = document.getElementById('input-autres');
+  var liveTotal = document.getElementById('fee-live-total');
+  function updateLiveTotal() {
+    var total = (parseFloat(inInsc && inInsc.value) || 0)
+              + (parseFloat(inScol && inScol.value) || 0)
+              + (parseFloat(inAutr && inAutr.value) || 0);
+    if (liveTotal) liveTotal.textContent = fmt.format(total) + ' FCFA';
+  }
+  [inInsc, inScol, inAutr].forEach(function (inp) {
+    if (inp) inp.addEventListener('input', updateLiveTotal);
+  });
+  updateLiveTotal();
+
+  // 3. Calcul des KPIs par Cycle & Statut
+  var rows = document.querySelectorAll('.js-fee-row');
+  var countPrimaire = 0, countSecondaire = 0, countAffecte = 0, countNonAffecte = 0;
+  rows.forEach(function (r) {
+    if (r.getAttribute('data-cycle') === 'PRIMAIRE') countPrimaire++;
+    else countSecondaire++;
+    if (r.getAttribute('data-statut') === 'Affecté') countAffecte++;
+    else countNonAffecte++;
+  });
+  var elP = document.getElementById('kpi-primaire');
+  var elS = document.getElementById('kpi-secondaire');
+  var elA = document.getElementById('kpi-affecte');
+  var elNA = document.getElementById('kpi-non-affecte');
+  if (elP) elP.textContent = countPrimaire;
+  if (elS) elS.textContent = countSecondaire;
+  if (elA) elA.textContent = countAffecte;
+  if (elNA) elNA.textContent = countNonAffecte;
+
+  // 4. Filtres rapides (Cycle + Statut + Recherche texte)
+  var activeCycle = 'all';
+  var activeStatut = 'all';
+  var searchInput = document.getElementById('fee-search');
+  var visibleCountEl = document.getElementById('fee-visible-count');
+  var emptyFilteredRow = document.getElementById('fee-empty-filtered');
+
+  function applyFilters() {
+    var q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+    var visible = 0;
+    rows.forEach(function (row) {
+      var rCycle = row.getAttribute('data-cycle');
+      var rGroup = row.getAttribute('data-cycle-group');
+      var rStatut = row.getAttribute('data-statut');
+      var rSearch = row.getAttribute('data-search') || '';
+
+      var okCycle = activeCycle === 'all'
+                 || (activeCycle === 'SECONDAIRE_GROUP' && rGroup === 'SECONDAIRE_GROUP')
+                 || rCycle === activeCycle;
+      var okStatut = activeStatut === 'all' || rStatut === activeStatut;
+      var okSearch = !q || rSearch.indexOf(q) !== -1;
+
+      var show = okCycle && okStatut && okSearch;
+      row.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+    if (visibleCountEl) visibleCountEl.textContent = visible;
+    if (emptyFilteredRow) {
+      emptyFilteredRow.style.display = (rows.length > 0 && visible === 0) ? '' : 'none';
+    }
+  }
+
+  document.querySelectorAll('.js-cycle-filter').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.js-cycle-filter').forEach(function (b) { b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      activeCycle = btn.getAttribute('data-cycle');
+      applyFilters();
+    });
+  });
+
+  document.querySelectorAll('.js-statut-filter').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.js-statut-filter').forEach(function (b) { b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      activeStatut = btn.getAttribute('data-statut');
+      applyFilters();
+    });
+  });
+
+  if (searchInput) {
+    searchInput.addEventListener('input', function () {
+      window.setTimeout(applyFilters, 0);
+    });
+    searchInput.addEventListener('search', function () {
+      window.setTimeout(applyFilters, 0);
+    });
+  }
+
+  var resetBtn = document.getElementById('fee-reset-btn');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', function () {
+      activeCycle = 'all';
+      activeStatut = 'all';
+      if (searchInput) searchInput.value = '';
+      document.querySelectorAll('.js-cycle-filter').forEach(function (b) {
+        b.classList.toggle('is-active', b.getAttribute('data-cycle') === 'all');
+      });
+      document.querySelectorAll('.js-statut-filter').forEach(function (b) {
+        b.classList.toggle('is-active', b.getAttribute('data-statut') === 'all');
+      });
+      applyFilters();
+    });
+  }
+})();
+</script>
+{% endblock %}

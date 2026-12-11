@@ -1,0 +1,125 @@
+{% extends "school_modules/base.html" %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1 class="h3">Factures Frais Scolaires</h1>
+            <p class="text-muted">Gestion des factures et échéanciers</p>
+        </div>
+        <div class="col-md-6 text-end">
+            <a href="{% url 'school_modules:fee_invoice_create' %}" class="btn btn-primary">
+                <i class="bi bi-plus-circle me-1"></i> Nouvelle facture
+            </a>
+        </div>
+    </div>
+
+    <!-- Filtres -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label">Recherche</label>
+                    <input type="text" name="q" class="form-control" value="{{ query }}" placeholder="Numéro facture, élève...">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Statut</label>
+                    <select name="status" class="form-select">
+                        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Tous</option>
+                        <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Brouillon</option>
+                        <option value="issued" {% if status_filter == 'issued' %}selected{% endif %}>Émise</option>
+                        <option value="partially_paid" {% if status_filter == 'partially_paid' %}selected{% endif %}>Partiellement payée</option>
+                        <option value="paid" {% if status_filter == 'paid' %}selected{% endif %}>Payée</option>
+                        <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Annulée</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Type</label>
+                    <select name="type" class="form-select">
+                        <option value="all" {% if type_filter == 'all' %}selected{% endif %}>Tous</option>
+                        <option value="registration" {% if type_filter == 'registration' %}selected{% endif %}>Inscription</option>
+                        <option value="tuition" {% if type_filter == 'tuition' %}selected{% endif %}>Scolarité</option>
+                        <option value="canteen" {% if type_filter == 'canteen' %}selected{% endif %}>Cantine</option>
+                        <option value="transport" {% if type_filter == 'transport' %}selected{% endif %}>Transport</option>
+                        <option value="uniform" {% if type_filter == 'uniform' %}selected{% endif %}>Tenue</option>
+                        <option value="other" {% if type_filter == 'other' %}selected{% endif %}>Autre</option>
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" class="btn btn-outline-primary w-100">Filtrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Tableau des factures -->
+    <div class="card">
+        <div class="card-body">
+            {% if invoices %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Numéro</th>
+                            <th>Élève</th>
+                            <th>Type</th>
+                            <th>Date émission</th>
+                            <th>Date échéance</th>
+                            <th>Montant</th>
+                            <th>Payé</th>
+                            <th>Reste</th>
+                            <th>Statut</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for inv in invoices %}
+                        <tr>
+                            <td><code>{{ inv.invoice_number }}</code></td>
+                            <td>
+                                {{ inv.student.admission_student.name }}
+                                <br><small class="text-muted">{{ inv.student.admission_student.matricule|default:"—" }}</small>
+                            </td>
+                            <td>
+                                <span class="badge bg-info">{{ inv.get_invoice_type_display }}</span>
+                            </td>
+                            <td>{{ inv.issue_date|date:"d/m/Y" }}</td>
+                            <td>{{ inv.due_date|date:"d/m/Y" }}</td>
+                            <td class="text-end fw-bold">{{ inv.total_amount|floatformat:0 }} FCFA</td>
+                            <td class="text-end text-success">
+                                {{ inv.total_amount|sub:inv.remaining_balance|floatformat:0 }} FCFA
+                            </td>
+                            <td class="text-end text-danger fw-bold">
+                                {{ inv.remaining_balance|floatformat:0 }} FCFA
+                            </td>
+                            <td>
+                                <span class="badge bg-{% if inv.status == 'paid' %}success{% elif inv.status == 'partially_paid' %}warning{% elif inv.status == 'cancelled' %}danger{% elif inv.status == 'draft' %}secondary{% else %}primary{% endif %}">
+                                    {{ inv.get_status_display }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="#" class="btn btn-outline-primary" title="Voir échéances">
+                                        <i class="bi bi-list-ol"></i>
+                                    </a>
+                                    <a href="#" class="btn btn-outline-success" title="Encaisser">
+                                        <i class="bi bi-cash-stack"></i>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-5">
+                <i class="bi bi-receipt display-1 text-muted"></i>
+                <p class="text-muted mt-3">Aucune facture trouvée</p>
+                <a href="{% url 'school_modules:fee_invoice_create' %}" class="btn btn-primary">Créer la première</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

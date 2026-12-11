@@ -1,28 +1,26 @@
 {% load static %}
 <!doctype html>
-<html>
+<html lang="fr">
 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,shrink-to-fit=no">
-  <title>Dashboard</title>
+  <title>{% block title %}Tableau de bord | {{ request_institute.name|default:"ECOLE PRO AFRICA" }}{% endblock %}</title>
   <!-- FONT AWESOME KIT -->
   <script src="https://kit.fontawesome.com/16475baae0.js" crossorigin="anonymous"></script>
-  <!-- GOOGLE FONTS -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <!-- Fontello -->
   <link rel="stylesheet" href="{% static 'css/fontello/animation.css' %}">
   <link rel="stylesheet" href="{% static 'css/fontello/fontello-codes.css' %}">
   <link rel="stylesheet" href="{% static 'css/fontello/fontello-embedded.css' %}">
   <link rel="stylesheet" href="{% static 'css/fontello/fontello.css' %}">
-  {% block extra_header %}
-
-  {% endblock %}
+  {% block extra_header %}{% endblock %}
   <!-- CUSTOM CSS -->
   <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
-  <link rel="icon" href="{% static 'images/favicon.png' %}">
+  {% if request_institute and request_institute.favicon %}
+    <link rel="icon" href="{{ request_institute.favicon.url }}">
+  {% else %}
+    <link rel="icon" href="{% static 'images/favicon.png' %}">
+  {% endif %}
   <style>
     #loader {
       transition: all .3s ease-in-out;
@@ -31,56 +29,40 @@
       position: fixed;
       height: 100vh;
       width: 100%;
-      background: #f1f5f9;
+      background: #F8F9F7;
       z-index: 90000
     }
-
     #loader.fadeOut {
       opacity: 0;
       visibility: hidden
     }
-
     .spinner {
       width: 40px;
       height: 40px;
       position: absolute;
       top: calc(50% - 20px);
       left: calc(50% - 20px);
-      background-color: #6366f1;
+      background-color: #0F766E;
       border-radius: 100%;
       -webkit-animation: sk-scaleout 1s infinite ease-in-out;
       animation: sk-scaleout 1s infinite ease-in-out
     }
-
     @-webkit-keyframes sk-scaleout {
-      0% {
-        -webkit-transform: scale(0)
-      }
-
-      100% {
-        -webkit-transform: scale(1);
-        opacity: 0
-      }
+      0% { -webkit-transform: scale(0) }
+      100% { -webkit-transform: scale(1); opacity: 0 }
     }
-
     @keyframes sk-scaleout {
-      0% {
-        -webkit-transform: scale(0);
-        transform: scale(0)
-      }
-
-      100% {
-        -webkit-transform: scale(1);
-        transform: scale(1);
-        opacity: 0
-      }
+      0% { -webkit-transform: scale(0); transform: scale(0) }
+      100% { -webkit-transform: scale(1); transform: scale(1); opacity: 0 }
     }
   </style>
   <!-- Utility classes & Themify icons (adminatorinlines) -->
-  <link href="{% static 'css/adminatorinlines.css' %}" rel="stylesheet"> 
-  <!-- Bootstrap 4 -->
+  <link href="{% static 'css/adminatorinlines.css' %}" rel="stylesheet">
+  <!-- Bootstrap 4 (compatibilité crispy_bootstrap4 et vues existantes) -->
   <link href="{% static 'css/bootstrap.min.css' %}" rel="stylesheet">
-  <!-- Modern Dashboard Override -->
+  <!-- Tailwind CSS v3 + Design System ECOLE PRO AFRICA (preflight désactivé pour cohabitation Bootstrap) -->
+  {% include "includes/_tailwind_head.html" with disable_preflight=True %}
+  <!-- ECOLE PRO AFRICA Dashboard Skin -->
   <link href="{% static 'css/dashboard-modern.css' %}" rel="stylesheet">
 </head>
 
@@ -89,7 +71,7 @@
     <div class="spinner"></div>
   </div>
   <script>
-  window.addEventListener('load', function load() {
+    window.addEventListener('load', function load() {
       const loader = document.getElementById('loader');
       setTimeout(function () {
         loader.classList.add('fadeOut');
@@ -101,9 +83,8 @@
     {% include "_sidebar.html" %}
 
     <div class="page-container">
-      <!-- HEADER NABVAR START -->
+      <!-- HEADER NAVBAR -->
       {% include "_dashboard_header_navbar.html" %}
-      <!-- HEADER NABVAR END -->
 
       <main class="main-content bgc-grey-100">
         <div id="mainContent">
@@ -111,114 +92,651 @@
 
             {% if request_institute and not request_institute.onboarding_completed %}
             <!-- ONBOARDING INCOMPLETE BANNER -->
-            <div class="fade-in-up" style="background: linear-gradient(135deg, #eef2ff, #e0e7ff); border: 1px solid #c7d2fe; border-radius: 10px; padding: 20px 24px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
-              <div style="display: flex; align-items: center; gap: 12px;">
-                <div style="background: #6366f1; color: #fff; width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+            <div class="fade-in-up rounded-2xl border border-amber-200 bg-amber-50/90 p-4 mb-5 flex flex-wrap items-center justify-between gap-4">
+              <div class="flex items-center gap-3.5">
+                <div class="w-10 h-10 rounded-xl bg-ecole-gold text-white flex items-center justify-center shrink-0 shadow-sm">
                   <i class="fas fa-cog"></i>
                 </div>
                 <div>
-                  <div style="font-weight: 700; font-size: 0.95rem; color: #312e81;">School setup is incomplete</div>
-                  <div style="font-size: 0.82rem; color: #4338ca;">Complete the setup wizard to unlock all features.</div>
+                  <div class="font-display font-bold text-ecole-navy text-sm sm:text-base">
+                    La configuration initiale de l'établissement est disponible
+                  </div>
+                  <div class="text-xs sm:text-sm text-slate-600">
+                    Personnalisez les informations officielles et le logo de votre établissement.
+                  </div>
                 </div>
               </div>
-              <a href="{% url 'institute:onboarding_step1' %}" style="background: #6366f1; color: #fff; padding: 8px 20px; border-radius: 8px; font-weight: 600; font-size: 0.85rem; text-decoration: none; white-space: nowrap;">
-                Continue Setup <i class="fas fa-arrow-right" style="margin-left: 6px;"></i>
+              <a href="{% url 'school_modules:institute_info' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-ecole-gold hover:bg-ecole-gold-light text-white font-semibold text-xs sm:text-sm no-underline shadow-sm transition">
+                Configurer l'école <i class="fas fa-arrow-right text-xs"></i>
               </a>
             </div>
             {% endif %}
 
-            <!-- WELCOME BANNER -->
+            <!-- WELCOME BANNER ÉPURÉE (Une seule bannière claire et aérée, sans redondance) -->
             <div class="welcome-banner fade-in-up">
-              <h2>Welcome back{% if user.first_name %}, {{ user.first_name }}{% endif %}</h2>
-              <p>Here's what's happening with your school today.</p>
+              <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2 mb-2">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                      <i class="fas fa-school"></i> {{ request_institute.name|default:"ÉCOLE PRO AFRICA" }}
+                      {% if request_institute.school_code %}&bull; #{{ request_institute.school_code }}{% endif %}
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/25 border border-emerald-300/30 text-[11px] font-bold text-emerald-100">
+                      <i class="fas fa-calendar-check"></i> {{ active_academic_year|default:"2025 - 2026" }}
+                    </span>
+                  </div>
+                  <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+                    Bienvenue{% if user.first_name %}, {{ user.first_name }}{% else %}, {{ user.username|title }}{% endif %}
+                  </h2>
+                  <p class="text-blue-100/90 text-sm mb-0">
+                    Pilotage centralisé des 16 modules académiques, financiers et administratifs de votre établissement.
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                  <a href="{% url 'school_modules:recherche_globale' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs sm:text-sm font-bold no-underline transition">
+                    <i class="fas fa-search text-amber-300"></i> Recherche
+                  </a>
+                  <a href="{% url 'school_modules:impressions_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs sm:text-sm font-bold no-underline transition">
+                    <i class="fas fa-print text-amber-300"></i> Bulletins &amp; États
+                  </a>
+                  <a href="{% url 'school_modules:parametrage_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white text-xs sm:text-sm font-bold no-underline shadow-sm transition">
+                    <i class="fas fa-sliders-h"></i> Paramétrage
+                  </a>
+                </div>
+              </div>
             </div>
 
-            <!-- STAT CARDS -->
-            <div class="row" style="margin: 0 -8px;">
-              <div class="col-lg-3 col-md-6" style="padding: 0 8px; margin-bottom: 16px;">
-                <div class="stat-card fade-in-up delay-1">
-                  <div style="display: flex; align-items: flex-start; justify-content: space-between;">
-                    <div>
-                      <div class="stat-label">Total Students</div>
-                      <div class="stat-value">{{ total_students }}</div>
-                    </div>
-                    <div class="stat-icon indigo">
-                      <i class="fas fa-user-graduate"></i>
-                    </div>
+            <!-- 4 CARTES KPI EN FRANÇAIS PROPRE -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+              <a href="{% url 'students:admitted_student_list' %}" class="stat-card kpi-blue fade-in-up delay-1 no-underline">
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <div class="stat-label">Élèves inscrits</div>
+                    <div class="stat-value font-display">{{ total_students|default:0 }}</div>
                   </div>
-                  <div class="stat-footer">
-                    <i class="fas fa-users" style="margin-right: 4px;"></i> Active enrollments
+                  <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#DBEAFE;color:#1D63ED;">
+                    <i class="fas fa-user-graduate text-base"></i>
+                  </div>
+                </div>
+                <div class="stat-footer text-blue-700 font-semibold">
+                  <i class="fas fa-users mr-1"></i> Dossiers scolaires actifs
+                </div>
+              </a>
+
+              <a href="{% url 'school_modules:profs_hub' %}" class="stat-card kpi-green fade-in-up delay-2 no-underline">
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <div class="stat-label">Corps enseignant</div>
+                    <div class="stat-value font-display">{{ total_teachers|default:0 }}</div>
+                  </div>
+                  <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#D1FAE5;color:#059669;">
+                    <i class="fas fa-chalkboard-teacher text-base"></i>
+                  </div>
+                </div>
+                <div class="stat-footer text-emerald-700 font-semibold">
+                  <i class="fas fa-user-tie mr-1"></i> Professeurs &amp; PP
+                </div>
+              </a>
+
+              <a href="{% url 'school_modules:class_capacity' %}" class="stat-card kpi-purple fade-in-up delay-3 no-underline">
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <div class="stat-label">Niveaux &amp; Filières</div>
+                    <div class="stat-value font-display">{{ total_departments|default:0 }}</div>
+                  </div>
+                  <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#EDE9FE;color:#7C3AED;">
+                    <i class="fas fa-layer-group text-base"></i>
+                  </div>
+                </div>
+                <div class="stat-footer text-purple-700 font-semibold">
+                  <i class="fas fa-sitemap mr-1"></i> Indices 1..20 et A..M
+                </div>
+              </a>
+
+              <a href="{% url 'school_modules:exports_excel_hub' %}" class="stat-card kpi-amber fade-in-up delay-4 no-underline">
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <div class="stat-label">Modules &amp; Exports</div>
+                    <div class="stat-value font-display">16</div>
+                  </div>
+                  <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background:#FEF3C7;color:#D97706;">
+                    <i class="fas fa-file-excel text-base"></i>
+                  </div>
+                </div>
+                <div class="stat-footer text-amber-700 font-semibold">
+                  <i class="fas fa-check-circle mr-1"></i> DESPS, DECO, CIO &amp; Caisse
+                </div>
+              </a>
+            </div>
+
+            <!-- ACTIONS RAPIDES (8 tuiles façon maquette ÉCOLE PRO AFRICA) -->
+            <div class="mt-4 mb-6 fade-in-up">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h3 class="font-display text-lg font-extrabold text-ecole-navy flex items-center gap-2 m-0">
+                  <span class="w-1.5 h-6 rounded-full bg-ecole-royal inline-block"></span>
+                  Actions rapides
+                </h3>
+                <span class="text-xs font-semibold text-slate-500">Accès direct aux opérations quotidiennes</span>
+              </div>
+              <div class="epa-quick-grid grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
+                <a href="{% url 'school_modules:inscription_complete' %}" class="epa-quick-tile group bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline flex flex-col items-center text-center gap-2">
+                  <span class="w-11 h-11 rounded-xl flex items-center justify-center text-base group-hover:scale-105 transition" style="background:#EFF6FF;color:#1D63ED;">
+                    <i class="fas fa-user-plus"></i>
+                  </span>
+                  <span class="font-bold text-xs text-ecole-navy leading-tight">Nouvel élève</span>
+                </a>
+                <a href="{% url 'school_modules:reinscription_ancien' %}" class="epa-quick-tile group bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline flex flex-col items-center text-center gap-2">
+                  <span class="w-11 h-11 rounded-xl flex items-center justify-center text-base group-hover:scale-105 transition" style="background:#F5F3FF;color:#7C3AED;">
+                    <i class="fas fa-user-check"></i>
+                  </span>
+                  <span class="font-bold text-xs text-ecole-navy leading-tight">Réinscription</span>
+                </a>
+                <a href="{% url 'school_modules:notes_hub' %}" class="epa-quick-tile group bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline flex flex-col items-center text-center gap-2">
+                  <span class="w-11 h-11 rounded-xl flex items-center justify-center text-base group-hover:scale-105 transition" style="background:#ECFDF5;color:#059669;">
+                    <i class="fas fa-pen-alt"></i>
+                  </span>
+                  <span class="font-bold text-xs text-ecole-navy leading-tight">Saisir les notes</span>
+                </a>
+                <a href="{% url 'school_modules:impressions_hub' %}" class="epa-quick-tile group bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline flex flex-col items-center text-center gap-2">
+                  <span class="w-11 h-11 rounded-xl flex items-center justify-center text-base group-hover:scale-105 transition" style="background:#EEF2FF;color:#0A2463;">
+                    <i class="fas fa-file-alt"></i>
+                  </span>
+                  <span class="font-bold text-xs text-ecole-navy leading-tight">Générer bulletins</span>
+                </a>
+                <a href="{% url 'school_modules:comptabilite_hub' %}" class="epa-quick-tile group bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline flex flex-col items-center text-center gap-2">
+                  <span class="w-11 h-11 rounded-xl flex items-center justify-center text-base group-hover:scale-105 transition" style="background:#FFFBEB;color:#D97706;">
+                    <i class="fas fa-coins"></i>
+                  </span>
+                  <span class="font-bold text-xs text-ecole-navy leading-tight">Encaisser paiement</span>
+                </a>
+                <a href="{% url 'school_modules:timetable_hub' %}" class="epa-quick-tile group bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline flex flex-col items-center text-center gap-2">
+                  <span class="w-11 h-11 rounded-xl flex items-center justify-center text-base group-hover:scale-105 transition" style="background:#F0F9FF;color:#0284C7;">
+                    <i class="fas fa-calendar-week"></i>
+                  </span>
+                  <span class="font-bold text-xs text-ecole-navy leading-tight">Emploi du temps</span>
+                </a>
+                <a href="{% url 'school_modules:sms_hub' %}" class="epa-quick-tile group bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline flex flex-col items-center text-center gap-2">
+                  <span class="w-11 h-11 rounded-xl flex items-center justify-center text-base group-hover:scale-105 transition" style="background:#FFF1F2;color:#E11D48;">
+                    <i class="fas fa-sms"></i>
+                  </span>
+                  <span class="font-bold text-xs text-ecole-navy leading-tight">Envoyer SMS</span>
+                </a>
+                <a href="{% url 'school_modules:statistiques_hub' %}" class="epa-quick-tile group bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline flex flex-col items-center text-center gap-2">
+                  <span class="w-11 h-11 rounded-xl flex items-center justify-center text-base group-hover:scale-105 transition" style="background:#F0FDF4;color:#16A34A;">
+                    <i class="fas fa-chart-pie"></i>
+                  </span>
+                  <span class="font-bold text-xs text-ecole-navy leading-tight">Statistiques</span>
+                </a>
+              </div>
+            </div>
+
+            <!-- NOUVEAUTÉS & MODULES RAPIDES (Style EcoleMedia) -->
+            <div class="mt-4 mb-6">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h3 class="font-display text-lg font-extrabold text-ecole-navy flex items-center gap-2 m-0">
+                  <span class="w-1.5 h-6 rounded-full bg-ecole-gold inline-block"></span>
+                  Nouveautés &amp; Outils Pédagogiques
+                </h3>
+                <button type="button" onclick="openEpaNewsModal()" class="btn btn-sm btn-outline-primary">
+                  <i class="fas fa-bullhorn mr-1"></i> Voir les mises à jour
+                </button>
+              </div>
+              <div class="acl-cards-grid">
+                <!-- Carte 1 : Actualisation élèves -->
+                <div class="acl-card accent-gold">
+                  <div class="acl-card-body">
+                    <div class="flex items-center justify-between mb-3">
+                      <div class="acl-card-icon" style="background:#FEF9E7;color:#E8A020;"><i class="fas fa-sync-alt"></i></div>
+                      <span class="acl-new-badge"><i class="fas fa-star"></i> NOUVEAU</span>
+                    </div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-amber-600 mb-1">Module DESPS</div>
+                    <h4 class="font-bold text-slate-900 text-base mb-1">Actualisation élèves</h4>
+                    <p class="m-0">Contrôle qualité automatique des dossiers (matricules, doublons, photos, LV2 et contacts WhatsApp).</p>
+                  </div>
+                  <div class="acl-card-footer">
+                    <a href="{% url 'school_modules:actualisation_eleves' %}" class="btn btn-warning btn-sm w-full font-bold text-white" style="background:#E8A020;border-color:#E8A020;">
+                      Accéder au module <i class="fas fa-arrow-right ml-1"></i>
+                    </a>
+                  </div>
+                </div>
+
+                <!-- Carte 2 : Cahier de texte & Devoirs -->
+                <div class="acl-card accent-blue">
+                  <div class="acl-card-body">
+                    <div class="flex items-center justify-between mb-3">
+                      <div class="acl-card-icon" style="background:#EFF6FF;color:#1D63ED;"><i class="fas fa-book-open"></i></div>
+                      <span class="acl-path">Pédagogie</span>
+                    </div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-blue-600 mb-1">Suivi de classe</div>
+                    <h4 class="font-bold text-slate-900 text-base mb-1">Cahier de texte &amp; Devoirs</h4>
+                    <p class="m-0">Consignez les séances de cours, programmez les devoirs et diffusez les alertes aux parents.</p>
+                  </div>
+                  <div class="acl-card-footer flex gap-2">
+                    <a href="{% url 'school_modules:cahier_de_texte' %}" class="btn btn-primary btn-sm flex-1">Cahier de texte</a>
+                    <a href="{% url 'school_modules:devoirs_notifications' %}" class="btn btn-outline-primary btn-sm flex-1">Devoirs</a>
+                  </div>
+                </div>
+
+                <!-- Carte 3 : Transferts & Répartition auto -->
+                <div class="acl-card accent-green">
+                  <div class="acl-card-body">
+                    <div class="flex items-center justify-between mb-3">
+                      <div class="acl-card-icon" style="background:#F0FDF4;color:#16A34A;"><i class="fas fa-exchange-alt"></i></div>
+                      <span class="acl-path">Multi-Écoles</span>
+                    </div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-600 mb-1">Scolarité avancée</div>
+                    <h4 class="font-bold text-slate-900 text-base mb-1">Transferts &amp; Répartition auto</h4>
+                    <p class="m-0">Gérez les transferts d'élèves entre établissements et l'équilibrage automatique des classes.</p>
+                  </div>
+                  <div class="acl-card-footer flex gap-2">
+                    <a href="{% url 'school_modules:transferts_eleves' %}" class="btn btn-success btn-sm flex-1">Transferts</a>
+                    <a href="{% url 'school_modules:repartition_auto' %}" class="btn btn-outline-success btn-sm flex-1">Répartition</a>
                   </div>
                 </div>
               </div>
-              <div class="col-lg-3 col-md-6" style="padding: 0 8px; margin-bottom: 16px;">
-                <div class="stat-card fade-in-up delay-2">
-                  <div style="display: flex; align-items: flex-start; justify-content: space-between;">
-                    <div>
-                      <div class="stat-label">Total Teachers</div>
-                      <div class="stat-value">{{ total_teachers }}</div>
+            </div>
+
+            <!-- ANALYTIQUE ÉTABLISSEMENT (2 cartes visuelles Chart.js sur données réelles) -->
+            <div class="mt-4 mb-6 fade-in-up">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h3 class="font-display text-lg font-extrabold text-ecole-navy flex items-center gap-2 m-0">
+                  <span class="w-1.5 h-6 rounded-full bg-ecole-emerald inline-block"></span>
+                  Vue analytique de l'établissement
+                </h3>
+                <a href="{% url 'school_modules:statistiques_hub' %}" class="btn btn-sm btn-outline-primary">
+                  <i class="fas fa-chart-bar mr-1"></i> États statistiques officiels
+                </a>
+              </div>
+              <div class="row" style="margin: 0 -8px;">
+                <!-- Carte analytique 1 : Répartition globale (Doughnut) -->
+                <div class="col-lg-6" style="padding: 0 8px; margin-bottom: 16px;">
+                  <div class="bg-white rounded-2xl border border-slate-200/80 shadow-soft p-5 h-full flex flex-col">
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                      <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-blue-600">Structure institutionnelle</div>
+                        <h4 class="font-display font-bold text-ecole-navy text-base m-0">Répartition Élèves, Enseignants &amp; {{ department_label|default:"Département" }}s</h4>
+                      </div>
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold" style="background:#EFF6FF;color:#1D63ED;">
+                        <i class="fas fa-circle text-[7px]"></i> Données temps réel
+                      </span>
                     </div>
-                    <div class="stat-icon green">
-                      <i class="fas fa-chalkboard-teacher"></i>
+                    <div class="relative flex-1 flex items-center justify-center" style="min-height: 230px; max-height: 260px;">
+                      <canvas id="epaChartDistribution" aria-label="Graphique de répartition des effectifs"></canvas>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 pt-3 mt-3 border-t border-slate-100 text-center">
+                      <div class="rounded-xl p-2" style="background:#EFF6FF;">
+                        <div class="text-[11px] font-semibold text-slate-500">Élèves</div>
+                        <div class="text-base font-extrabold text-ecole-navy">{{ total_students|default:0 }}</div>
+                      </div>
+                      <div class="rounded-xl p-2" style="background:#ECFDF5;">
+                        <div class="text-[11px] font-semibold text-slate-500">Enseignants</div>
+                        <div class="text-base font-extrabold text-ecole-navy">{{ total_teachers|default:0 }}</div>
+                      </div>
+                      <div class="rounded-xl p-2" style="background:#FFFBEB;">
+                        <div class="text-[11px] font-semibold text-slate-500">{{ department_label|default:"Département" }}s</div>
+                        <div class="text-base font-extrabold text-ecole-navy">{{ total_departments|default:0 }}</div>
+                      </div>
                     </div>
                   </div>
-                  <div class="stat-footer">
-                    <i class="fas fa-briefcase" style="margin-right: 4px;"></i> Faculty members
+                </div>
+
+                <!-- Carte analytique 2 : Comparatif & Ratios d'encadrement (Bar) -->
+                <div class="col-lg-6" style="padding: 0 8px; margin-bottom: 16px;">
+                  <div class="bg-white rounded-2xl border border-slate-200/80 shadow-soft p-5 h-full flex flex-col">
+                    <div class="flex items-start justify-between gap-3 mb-3">
+                      <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Pilotage &amp; Encadrement</div>
+                        <h4 class="font-display font-bold text-ecole-navy text-base m-0">Volume d'effectifs &amp; Indicateurs de capacité</h4>
+                      </div>
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold" style="background:#ECFDF5;color:#059669;">
+                        <i class="fas fa-chart-column"></i> Synthèse
+                      </span>
+                    </div>
+                    <div class="relative flex-1 flex items-center justify-center" style="min-height: 230px; max-height: 260px;">
+                      <canvas id="epaChartIndicators" aria-label="Graphique des indicateurs de capacité"></canvas>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 pt-3 mt-3 border-t border-slate-100">
+                      <div class="rounded-xl px-3 py-2 flex items-center justify-between" style="background:#F8FAFC;border:1px solid #E2E8F0;">
+                        <span class="text-xs font-semibold text-slate-600">Ratio Élèves / Prof</span>
+                        <span id="epaRatioStudentTeacher" class="text-sm font-extrabold text-ecole-navy">&mdash;</span>
+                      </div>
+                      <div class="rounded-xl px-3 py-2 flex items-center justify-between" style="background:#F8FAFC;border:1px solid #E2E8F0;">
+                        <span class="text-xs font-semibold text-slate-600">Élèves / {{ department_label|default:"Unité" }}</span>
+                        <span id="epaRatioStudentDept" class="text-sm font-extrabold text-ecole-navy">&mdash;</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
-              <div class="col-lg-3 col-md-6" style="padding: 0 8px; margin-bottom: 16px;">
-                <div class="stat-card fade-in-up delay-3">
-                  <div style="display: flex; align-items: flex-start; justify-content: space-between;">
-                    <div>
-                      <div class="stat-label">{{ department_label }}s</div>
-                      <div class="stat-value">{{ total_departments }}</div>
-                    </div>
-                    <div class="stat-icon blue">
-                      <i class="fas fa-building"></i>
-                    </div>
-                  </div>
-                  <div class="stat-footer">
-                    <i class="fas fa-sitemap" style="margin-right: 4px;"></i> Academic units
-                  </div>
+            </div>
+
+            <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+            <script>
+              (function () {
+                var distCanvas = document.getElementById('epaChartDistribution');
+                var indCanvas = document.getElementById('epaChartIndicators');
+                if (!distCanvas || !indCanvas || typeof Chart === 'undefined') return;
+
+                var totalStudents = Number({{ total_students|default:0 }}) || 0;
+                var totalTeachers = Number({{ total_teachers|default:0 }}) || 0;
+                var totalDepartments = Number({{ total_departments|default:0 }}) || 0;
+                var deptLabel = "{{ department_label|default:'Département'|escapejs }}s";
+
+                var ratioSTEl = document.getElementById('epaRatioStudentTeacher');
+                var ratioSDEl = document.getElementById('epaRatioStudentDept');
+                if (ratioSTEl) {
+                  ratioSTEl.textContent = totalTeachers > 0
+                    ? (totalStudents / totalTeachers).toFixed(1) + ' : 1'
+                    : '—';
+                }
+                if (ratioSDEl) {
+                  ratioSDEl.textContent = totalDepartments > 0
+                    ? Math.round(totalStudents / totalDepartments) + ' moy.'
+                    : '—';
+                }
+
+                var hasData = (totalStudents + totalTeachers + totalDepartments) > 0;
+
+                new Chart(distCanvas.getContext('2d'), {
+                  type: 'doughnut',
+                  data: {
+                    labels: hasData ? ['Élèves', 'Enseignants', deptLabel] : ['Aucune donnée enregistrée'],
+                    datasets: [{
+                      data: hasData ? [totalStudents, totalTeachers, totalDepartments] : [1],
+                      backgroundColor: hasData ? ['#1D63ED', '#059669', '#D97706'] : ['#E2E8F0'],
+                      borderColor: '#FFFFFF',
+                      borderWidth: 3,
+                      hoverOffset: 6
+                    }]
+                  },
+                  options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '64%',
+                    plugins: {
+                      legend: {
+                        position: 'bottom',
+                        labels: {
+                          usePointStyle: true,
+                          pointStyle: 'circle',
+                          padding: 16,
+                          color: '#334155',
+                          font: { family: 'Nunito, sans-serif', size: 12, weight: '600' }
+                        }
+                      },
+                      tooltip: {
+                        backgroundColor: '#061B44',
+                        padding: 10,
+                        cornerRadius: 8,
+                        callbacks: {
+                          label: function (ctx) {
+                            if (!hasData) return ' Aucune donnée disponible';
+                            return ' ' + ctx.label + ' : ' + ctx.parsed;
+                          }
+                        }
+                      }
+                    }
+                  }
+                });
+
+                new Chart(indCanvas.getContext('2d'), {
+                  type: 'bar',
+                  data: {
+                    labels: ['Élèves inscrits', 'Enseignants', deptLabel],
+                    datasets: [{
+                      label: 'Effectif actuel',
+                      data: [totalStudents, totalTeachers, totalDepartments],
+                      backgroundColor: [
+                        'rgba(29, 99, 237, 0.88)',
+                        'rgba(5, 150, 105, 0.88)',
+                        'rgba(217, 119, 6, 0.88)'
+                      ],
+                      borderColor: ['#1D63ED', '#059669', '#D97706'],
+                      borderWidth: 1.5,
+                      borderRadius: 10,
+                      maxBarThickness: 56
+                    }]
+                  },
+                  options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                      legend: { display: false },
+                      tooltip: {
+                        backgroundColor: '#061B44',
+                        padding: 10,
+                        cornerRadius: 8
+                      }
+                    },
+                    scales: {
+                      y: {
+                        beginAtZero: true,
+                        ticks: {
+                          precision: 0,
+                          color: '#64748B',
+                          font: { family: 'Roboto, sans-serif', size: 11 }
+                        },
+                        grid: { color: '#F1F5F9' }
+                      },
+                      x: {
+                        ticks: {
+                          color: '#0A2463',
+                          font: { family: 'Nunito, sans-serif', size: 12, weight: '600' }
+                        },
+                        grid: { display: false }
+                      }
+                    }
+                  }
+                });
+              })();
+            </script>
+
+            <!-- MENU GENERAL ORGANISE PAR ONGLETS DE CATEGORIES -->
+            <div class="mt-6">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <h3 class="font-display text-lg font-extrabold text-ecole-navy flex items-center gap-2 m-0">
+                  <span class="w-1.5 h-6 rounded-full bg-ecole-gold inline-block"></span>
+                  Modules de Gestion de l'Établissement
+                </h3>
+                <div class="flex flex-wrap gap-1.5" id="moduleTabBar">
+                  <button type="button" class="btn btn-sm btn-primary module-cat-tab" data-cat="all"><i class="fas fa-th-large mr-1"></i>Tous</button>
+                  <button type="button" class="btn btn-sm btn-outline-primary module-cat-tab" data-cat="scolarite"><i class="fas fa-user-graduate mr-1"></i>Scolarité</button>
+                  <button type="button" class="btn btn-sm btn-outline-primary module-cat-tab" data-cat="pedagogie"><i class="fas fa-book-open mr-1"></i>Pédagogie &amp; Notes</button>
+                  <button type="button" class="btn btn-sm btn-outline-primary module-cat-tab" data-cat="finances"><i class="fas fa-coins mr-1"></i>Finances &amp; Stats</button>
+                  <button type="button" class="btn btn-sm btn-outline-primary module-cat-tab" data-cat="comm"><i class="fas fa-comments mr-1"></i>Communication</button>
+                  <button type="button" class="btn btn-sm btn-outline-primary module-cat-tab" data-cat="admin"><i class="fas fa-sliders-h mr-1"></i>Administration</button>
                 </div>
               </div>
-              <div class="col-lg-3 col-md-6" style="padding: 0 8px; margin-bottom: 16px;">
-                <div class="stat-card fade-in-up delay-4">
-                  <div style="display: flex; align-items: flex-start; justify-content: space-between;">
-                    <div>
-                      <div class="stat-label">Total Parents</div>
-                      <div class="stat-value" style="color: var(--text-muted);">&mdash;</div>
-                    </div>
-                    <div class="stat-icon warning">
-                      <i class="fas fa-user-friends"></i>
-                    </div>
-                  </div>
-                  <div class="stat-footer">
-                    <i class="fas fa-clock" style="margin-right: 4px;"></i> Coming soon
-                  </div>
-                </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" id="moduleCardsGrid">
+                <a href="{% url 'school_modules:inscription_hub' %}" data-cat="scolarite" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-ecole-emerald text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-user-plus"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Inscription &amp; Réinscription</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Nouvelles inscriptions, anciens élèves, affectés &amp; effectifs.</p>
+                </a>
+                <a href="{% url 'school_modules:actualisation_eleves' %}" data-cat="scolarite" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-sync-alt"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Actualisation &amp; Transferts</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Contrôle qualité DESPS, répartition auto &amp; transferts.</p>
+                </a>
+                <a href="{% url 'school_modules:profs_hub' %}" data-cat="pedagogie" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-ecole-gold text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-chalkboard-teacher"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Gestion des Profs &amp; PP</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Comptes profs, Professeurs Principaux, attributions &amp; classes.</p>
+                </a>
+                <a href="{% url 'school_modules:cahier_de_texte' %}" data-cat="pedagogie" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-book-open"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Cahier de texte &amp; Devoirs</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Séances de cours, devoirs programmés &amp; emploi du temps.</p>
+                </a>
+                <a href="{% url 'school_modules:notes_hub' %}" data-cat="pedagogie" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-ecole-emerald text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-pen-alt"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Saisie des Notes (/10, /20, /40)</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Barèmes /10 /20 /40, non classés, vue annuelle &amp; conduite.</p>
+                </a>
+                <a href="{% url 'school_modules:impressions_hub' %}" data-cat="pedagogie" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-print"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Bulletins &amp; Impressions</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Bulletins, tableaux d'honneur, badges &amp; certificats.</p>
+                </a>
+                <a href="{% url 'school_modules:fiches_examens' %}" data-cat="pedagogie" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-tags"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Fiches pour Examens</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Bordereaux &amp; étiquettes de table BEPC, TESTOR et BAC.</p>
+                </a>
+                <a href="{% url 'school_modules:controle_desps' %}" data-cat="scolarite" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-balance-scale"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Contrôle Liste &amp; Moyennes</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Croisement automatique École vs fichiers DESPS / DECO.</p>
+                </a>
+                <a href="{% url 'school_modules:recherche_globale' %}" data-cat="scolarite" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-search"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Recherche Élèves &amp; Personnels</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">8 critères officiels élèves + annuaire enseignants &amp; PP.</p>
+                </a>
+                <a href="{% url 'school_modules:espace_personnel' %}" data-cat="admin" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-id-badge"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Espace du Personnel</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Portail enseignants primaire/secondaire &amp; administratif.</p>
+                </a>
+                <a href="{% url 'school_modules:archives_hub' %}" data-cat="admin" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-slate-600 text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-archive"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Archives Scolaires</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Consultation des activités et résultats des années passées.</p>
+                </a>
+                <a href="{% url 'school_modules:comptabilite_hub' %}" data-cat="finances" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-ecole-gold text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-coins"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Comptabilité &amp; Caisse</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Scolarité, reçus, réductions, dépenses &amp; relances.</p>
+                </a>
+                <a href="{% url 'school_modules:statistiques_hub' %}" data-cat="finances" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-chart-pie"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Statistiques Élèves</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">6 états officiels par niveau, classe, âge, nationalité, LV2.</p>
+                </a>
+                <a href="{% url 'school_modules:exports_excel_hub' %}" data-cat="finances" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-file-excel"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Génération en Excel</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Exports DESPS, CIO, DOB, rapports &amp; contacts WhatsApp.</p>
+                </a>
+                <a href="{% url 'school_modules:sms_hub' %}" data-cat="comm" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-ecole-gold text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-sms"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Gestion des Messages</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">SMS Info, absences, devoirs, moyennes &amp; relances.</p>
+                </a>
+                <a href="{% url 'school_modules:photos_hub' %}" data-cat="comm" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-ecole-navy text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-camera"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Prise de Vue</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Capture webcam, suivi sans photo &amp; export ZIP.</p>
+                </a>
+                <a href="{% url 'school_modules:parametrage_hub' %}" data-cat="admin" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-sliders-h"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Paramétrage &amp; Droits</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">Établissement, utilisateurs, trimestres &amp; coefficients MENA.</p>
+                </a>
+                <a href="{% url 'school_modules:autres_actions_hub' %}" data-cat="admin" class="module-tile group bg-white rounded-2xl p-5 border border-slate-200/80 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-slate-800 text-ecole-gold-light flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-th-large"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Autres Actions &amp; Archives</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">DESPS, pointage personnel, espace personnel &amp; archives.</p>
+                </a>
+                {% if user.is_superuser %}
+                <a href="{% url 'platform_admin:console' %}" data-cat="admin" class="module-tile group bg-white rounded-2xl p-5 border border-amber-300 shadow-soft hover:shadow-elevated hover:-translate-y-0.5 transition no-underline block">
+                  <div class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center mb-3 group-hover:scale-105 transition"><i class="fas fa-crown"></i></div>
+                  <div class="font-display font-bold text-ecole-navy text-sm">Gouvernance Super-Admin SaaS</div>
+                  <p class="text-xs text-slate-500 mt-1 mb-0">24 modules, 240 permissions, plans, facturation &amp; audit.</p>
+                </a>
+                {% endif %}
               </div>
             </div>
 
           {% endblock dashboard-body %}
-          
         </div>
       </main>
       <footer class="bdT ta-c p-30 lh-0 fsz-sm c-grey-600">
-        <span>All rights reserved.</span>
+        <span>&copy; {% now "Y" %} {{ request_institute.name|default:"ECOLE PRO AFRICA" }} &mdash; Tous droits réservés.</span>
       </footer>
     </div>
   </div>
-  
+
+  <!-- Bouton flottant retour en haut -->
+  <button type="button" id="epaScrollTopBtn" class="epa-scroll-top" aria-label="Retour en haut">
+    <i class="fas fa-chevron-up"></i>
+  </button>
+
+  <!-- Modal Nouveautés et mises à jour (style EcoleMedia) -->
+  <div id="epaNewsModal" style="display:none;position:fixed;inset:0;background:rgba(6,27,68,0.55);z-index:2000;align-items:center;justify-content:center;padding:20px;">
+    <div style="background:#fff;border-radius:16px;max-width:540px;width:100%;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.25);">
+      <div style="background:linear-gradient(135deg,#0A2463 0%,#042954 100%);color:#fff;padding:18px 22px;display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-weight:900;font-size:17px;"><i class="fas fa-sparkles mr-2" style="color:#FBBF24;"></i>Nouveautés et mises à jour</div>
+        <button type="button" onclick="closeEpaNewsModal()" style="background:none;border:0;color:#fff;font-size:20px;cursor:pointer;">&times;</button>
+      </div>
+      <div style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;gap:12px;padding:12px;border-radius:12px;background:#EFF6FF;border:1px solid #BFDBFE;">
+          <div style="width:42px;height:42px;border-radius:10px;background:linear-gradient(135deg,#1D63ED,#0A2463);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="fas fa-exchange-alt"></i></div>
+          <div style="font-size:13px;color:#1E293B;">
+            <div style="font-weight:800;color:#0A2463;margin-bottom:2px;">Transfert d'élèves entre établissements</div>
+            Transférez les dossiers élèves d'un établissement à un autre depuis <strong>Inscription &rarr; Transferts inter-établissements</strong>.
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;padding:12px;border-radius:12px;background:#FFFBEB;border:1px solid #FDE68A;">
+          <div style="width:42px;height:42px;border-radius:10px;background:linear-gradient(135deg,#E8A020,#C47D0E);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="fas fa-magic"></i></div>
+          <div style="font-size:13px;color:#1E293B;">
+            <div style="font-weight:800;color:#92400E;margin-bottom:2px;">Répartition automatique des classes &amp; Actualisation DESPS</div>
+            Équilibrez automatiquement garçons/filles par classe et contrôlez la conformité DESPS des dossiers en un clic.
+          </div>
+        </div>
+      </div>
+      <div style="padding:12px 20px;background:#F8FAFC;border-top:1px solid #E2E8F0;text-align:right;">
+        <button type="button" onclick="closeEpaNewsModal()" class="btn btn-primary btn-sm px-4">Compris</button>
+      </div>
+    </div>
+  </div>
+
   <!-- jQuery + Popper + Bootstrap JS -->
   <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.1/dist/umd/popper.min.js"></script>
   <script type="text/javascript" src="{% static 'js/bootstrap.min.js' %}"></script>
   <!-- Sidebar interactions + active menu state -->
   <script type="text/javascript" src="{% static 'js/sidebar.js' %}"></script>
-  {% block extrajs %}
-  {% endblock %}
+  <script>
+    function openEpaNewsModal() {
+      var m = document.getElementById('epaNewsModal');
+      if (m) m.style.display = 'flex';
+    }
+    function closeEpaNewsModal() {
+      var m = document.getElementById('epaNewsModal');
+      if (m) m.style.display = 'none';
+      try { sessionStorage.setItem('epa_news_seen', '1'); } catch (e) {}
+    }
+    (function () {
+      var btn = document.getElementById('epaScrollTopBtn');
+      if (btn) {
+        window.addEventListener('scroll', function () {
+          btn.style.display = window.scrollY > 260 ? 'flex' : 'none';
+        });
+        btn.addEventListener('click', function () {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      }
+      var catBtns = document.querySelectorAll('.module-cat-tab');
+      var tiles = document.querySelectorAll('#moduleCardsGrid .module-tile');
+      catBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          var cat = b.getAttribute('data-cat');
+          catBtns.forEach(function (x) {
+            x.classList.remove('btn-primary');
+            x.classList.add('btn-outline-primary');
+          });
+          b.classList.remove('btn-outline-primary');
+          b.classList.add('btn-primary');
+          tiles.forEach(function (t) {
+            t.style.display = (cat === 'all' || t.getAttribute('data-cat') === cat) ? '' : 'none';
+          });
+        });
+      });
+    })();
+  </script>
+  <script type="text/javascript" src="{% static 'js/ecole-ui.js' %}"></script>
+  {% block extrajs %}{% endblock %}
 </body>
 
 </html>

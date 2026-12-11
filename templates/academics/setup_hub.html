@@ -100,46 +100,46 @@
 <div class="dashboard-body-page">
   <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
-      <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-      <li class="breadcrumb-item active" aria-current="page">Setup overview</li>
+      <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Aperçu de la configuration</li>
     </ol>
   </nav>
 
   <header class="page-header">
-    <h1 class="page-title">Setup overview</h1>
+    <h1 class="page-title">Aperçu de la configuration</h1>
     <p class="page-subtitle">
-      Configure your institute's academic structure step by step. Complete each section so admissions, batches, and result entry work correctly for staff and students.
+      Configurez la structure académique de votre établissement étape par étape. Terminez chaque section pour que les admissions, les promotions et la saisie des résultats fonctionnent correctement pour le personnel et les étudiants.
     </p>
     <div class="page-meta">
       {% if request_institute.current_session %}
       <span class="current-session-pill">
         <i class="fas fa-calendar-alt" style="margin-right: 6px;"></i>
-        Current session: {{ request_institute.current_session }}
+        Année en cours : {{ request_institute.current_session }}
       </span>
       {% else %}
       <span class="current-session-pill" style="background: #fef2f2; color: #b91c1c;">
         <i class="fas fa-exclamation-circle" style="margin-right: 6px;"></i>
-        No current session set
+        Aucune année en cours définie
       </span>
       {% endif %}
     </div>
   </header>
 
   <div class="recommended-order">
-    <strong>Recommended order:</strong> Set up Academic Sessions first and mark one as current, then add {{ department_label_plural }} and {{ semester_label_plural }}. After that, create Batches for each session and {{ department_label }}, add Subjects, and finally define Subject groups so result entry shows the right subjects per {{ department_label }} and {{ semester_label }}.
+    <strong>Ordre recommandé :</strong> Configurez d'abord les années académiques et définissez-en une comme année en cours, puis ajoutez les {{ department_label_plural|lower }} et les {{ semester_label_plural|lower }}. Créez ensuite les promotions pour chaque année et chaque {{ department_label|lower }}, ajoutez les matières, et définissez enfin les groupes de matières pour que la saisie des résultats affiche les bonnes matières par {{ department_label|lower }} et par {{ semester_label|lower }}.
   </div>
 
   <div class="setup-overview">
     <div class="setup-card">
       <div class="setup-card__top">
         <span class="setup-card__icon sessions"><i class="fas fa-calendar-alt"></i></span>
-        {% if has_sessions %}<span class="setup-card__badge done">Done</span>{% else %}<span class="setup-card__badge todo">Set up</span>{% endif %}
+        {% if has_sessions %}<span class="setup-card__badge done">Terminé</span>{% else %}<span class="setup-card__badge todo">À configurer</span>{% endif %}
       </div>
-      <a href="{% url academic_urls.academic_sessions %}" class="setup-card__title">Academic sessions</a>
-      <p class="setup-card__desc">Define academic years (e.g. 2024–2025). One session is used as the current year for new admissions and reports. Set or change the current session from the sessions list.</p>
+      <a href="{% url academic_urls.academic_sessions %}" class="setup-card__title">Années académiques</a>
+      <p class="setup-card__desc">Définissez les années académiques (ex. 2024–2025). Une année sert d'année en cours pour les nouvelles admissions et les rapports. Définissez ou modifiez l'année en cours depuis la liste des années.</p>
       {% if academic_sessions %}
       <div class="setup-card__list">
-        <span class="setup-card__list-label">Existing sessions</span>
+        <span class="setup-card__list-label">Années existantes</span>
         <div class="setup-card__list-items">
           {% for session in academic_sessions %}
           <span class="setup-card__item {% if current_session_id == session.pk %}current{% endif %}">{{ session }}</span>
@@ -147,19 +147,19 @@
         </div>
       </div>
       {% endif %}
-      <a href="{% url academic_urls.academic_sessions %}" class="setup-card__action">{% if has_sessions %}Manage sessions <i class="fas fa-arrow-right"></i>{% else %}Add first session <i class="fas fa-arrow-right"></i>{% endif %}</a>
+      <a href="{% url academic_urls.academic_sessions %}" class="setup-card__action">{% if has_sessions %}Gérer les années <i class="fas fa-arrow-right"></i>{% else %}Ajouter la première année <i class="fas fa-arrow-right"></i>{% endif %}</a>
     </div>
 
     <div class="setup-card">
       <div class="setup-card__top">
         <span class="setup-card__icon departments"><i class="fas fa-building"></i></span>
-        {% if has_departments %}<span class="setup-card__badge done">Done</span>{% else %}<span class="setup-card__badge todo">Set up</span>{% endif %}
+        {% if has_departments %}<span class="setup-card__badge done">Terminé</span>{% else %}<span class="setup-card__badge todo">À configurer</span>{% endif %}
       </div>
       <a href="{% url academic_urls.departments %}" class="setup-card__title">{{ department_label_plural }}</a>
-      <p class="setup-card__desc">Create {{ department_label|lower }}s for your institute. Each {{ department_label|lower }} can have a head, batches, and its own subject groups. Required before creating batches.</p>
+      <p class="setup-card__desc">Créez les {{ department_label|lower }}s de votre établissement. Chaque {{ department_label|lower }} peut avoir un responsable, des promotions et ses propres groupes de matières. Requis avant de créer les promotions.</p>
       {% if departments %}
       <div class="setup-card__list">
-        <span class="setup-card__list-label">Existing {{ department_label|lower }}s</span>
+        <span class="setup-card__list-label">{{ department_label|lower }}s existants</span>
         <div class="setup-card__list-items">
           {% for dept in departments %}
           <span class="setup-card__item">{{ dept.name }}{% if dept.short_name %} ({{ dept.short_name }}){% endif %}</span>
@@ -167,19 +167,19 @@
         </div>
       </div>
       {% endif %}
-      <a href="{% url academic_urls.departments %}" class="setup-card__action">{% if has_departments %}Manage {{ department_label_plural }} <i class="fas fa-arrow-right"></i>{% else %}Add {{ department_label }} <i class="fas fa-arrow-right"></i>{% endif %}</a>
+      <a href="{% url academic_urls.departments %}" class="setup-card__action">{% if has_departments %}Gérer les {{ department_label_plural|lower }} <i class="fas fa-arrow-right"></i>{% else %}Ajouter un {{ department_label|lower }} <i class="fas fa-arrow-right"></i>{% endif %}</a>
     </div>
 
     <div class="setup-card">
       <div class="setup-card__top">
         <span class="setup-card__icon semesters"><i class="fas fa-layer-group"></i></span>
-        {% if has_semesters %}<span class="setup-card__badge done">Done</span>{% else %}<span class="setup-card__badge todo">Set up</span>{% endif %}
+        {% if has_semesters %}<span class="setup-card__badge done">Terminé</span>{% else %}<span class="setup-card__badge todo">À configurer</span>{% endif %}
       </div>
       <a href="{% url academic_urls.all_semester %}" class="setup-card__title">{{ semester_label_plural }}</a>
-      <p class="setup-card__desc">Add {{ semester_label|lower }}s such as 1st, 2nd, 3rd. You can add one at a time or create multiple at once (e.g. 1–6). Used in subject groups and result entry.</p>
+      <p class="setup-card__desc">Ajoutez des {{ semester_label|lower }}s tels que 1, 2, 3. Vous pouvez en ajouter un à la fois ou en créer plusieurs à la fois (ex. 1–6). Utilisés dans les groupes de matières et la saisie des résultats.</p>
       {% if semesters %}
       <div class="setup-card__list">
-        <span class="setup-card__list-label">Existing {{ semester_label|lower }}s</span>
+        <span class="setup-card__list-label">{{ semester_label|lower }}s existants</span>
         <div class="setup-card__list-items">
           {% for sem in semesters %}
           <span class="setup-card__item">{{ sem }}</span>
@@ -187,19 +187,19 @@
         </div>
       </div>
       {% endif %}
-      <a href="{% url academic_urls.all_semester %}" class="setup-card__action">{% if has_semesters %}Manage {{ semester_label_plural }} <i class="fas fa-arrow-right"></i>{% else %}Add {{ semester_label_plural }} <i class="fas fa-arrow-right"></i>{% endif %}</a>
+      <a href="{% url academic_urls.all_semester %}" class="setup-card__action">{% if has_semesters %}Gérer les {{ semester_label_plural|lower }} <i class="fas fa-arrow-right"></i>{% else %}Ajouter les {{ semester_label_plural|lower }} <i class="fas fa-arrow-right"></i>{% endif %}</a>
     </div>
 
     <div class="setup-card">
       <div class="setup-card__top">
         <span class="setup-card__icon batches"><i class="fas fa-users"></i></span>
-        {% if has_batches %}<span class="setup-card__badge done">Done</span>{% else %}<span class="setup-card__badge todo">Set up</span>{% endif %}
+        {% if has_batches %}<span class="setup-card__badge done">Terminé</span>{% else %}<span class="setup-card__badge todo">À configurer</span>{% endif %}
       </div>
-      <a href="{% url academic_urls.batch_list %}" class="setup-card__title">Batches</a>
-      <p class="setup-card__desc">Create batches by combining an academic session and a {{ department_label|lower }} (e.g. Science Batch 1 for 2024–25). Students are assigned to a batch; the list shows how many students are in each batch.</p>
+      <a href="{% url academic_urls.batch_list %}" class="setup-card__title">Promotions</a>
+      <p class="setup-card__desc">Créez des promotions en combinant une année académique et un {{ department_label|lower }} (ex. Promotion 1 Sciences pour 2024–25). Les étudiants sont affectés à une promotion ; la liste indique combien d'étudiants compte chaque promotion.</p>
       {% if batches %}
       <div class="setup-card__list">
-        <span class="setup-card__list-label">Recent batches</span>
+        <span class="setup-card__list-label">Promotions récentes</span>
         <div class="setup-card__list-items">
           {% for batch in batches %}
           <span class="setup-card__item">{{ batch.department.name }} {{ batch.number }} ({{ batch.year }})</span>
@@ -207,19 +207,19 @@
         </div>
       </div>
       {% endif %}
-      <a href="{% url academic_urls.batch_list %}" class="setup-card__action">{% if has_batches %}Manage batches <i class="fas fa-arrow-right"></i>{% else %}Add batch <i class="fas fa-arrow-right"></i>{% endif %}</a>
+      <a href="{% url academic_urls.batch_list %}" class="setup-card__action">{% if has_batches %}Gérer les promotions <i class="fas fa-arrow-right"></i>{% else %}Ajouter une promotion <i class="fas fa-arrow-right"></i>{% endif %}</a>
     </div>
 
     <div class="setup-card">
       <div class="setup-card__top">
         <span class="setup-card__icon subjects"><i class="fas fa-book"></i></span>
-        {% if has_subjects %}<span class="setup-card__badge done">Done</span>{% else %}<span class="setup-card__badge todo">Set up</span>{% endif %}
+        {% if has_subjects %}<span class="setup-card__badge done">Terminé</span>{% else %}<span class="setup-card__badge todo">À configurer</span>{% endif %}
       </div>
-      <a href="{% url academic_urls.subject_list %}" class="setup-card__title">Subjects</a>
-      <p class="setup-card__desc">Add subjects offered by your institute (name, code, theory/practical marks, optional instructor). Subjects are then grouped by {{ department_label|lower }} and {{ semester_label|lower }} for result entry.</p>
+      <a href="{% url academic_urls.subject_list %}" class="setup-card__title">Matières</a>
+      <p class="setup-card__desc">Ajoutez les matières proposées par votre établissement (nom, code, notes de théorie/pratique, enseignant facultatif). Les matières sont ensuite regroupées par {{ department_label|lower }} et par {{ semester_label|lower }} pour la saisie des résultats.</p>
       {% if subjects %}
       <div class="setup-card__list">
-        <span class="setup-card__list-label">Existing subjects</span>
+        <span class="setup-card__list-label">Matières existantes</span>
         <div class="setup-card__list-items">
           {% for subj in subjects %}
           <span class="setup-card__item">{{ subj.name }} ({{ subj.subject_code }})</span>
@@ -227,19 +227,19 @@
         </div>
       </div>
       {% endif %}
-      <a href="{% url academic_urls.subject_list %}" class="setup-card__action">{% if has_subjects %}Manage subjects <i class="fas fa-arrow-right"></i>{% else %}Add subject <i class="fas fa-arrow-right"></i>{% endif %}</a>
+      <a href="{% url academic_urls.subject_list %}" class="setup-card__action">{% if has_subjects %}Gérer les matières <i class="fas fa-arrow-right"></i>{% else %}Ajouter une matière <i class="fas fa-arrow-right"></i>{% endif %}</a>
     </div>
 
     <div class="setup-card">
       <div class="setup-card__top">
         <span class="setup-card__icon groups"><i class="fas fa-sitemap"></i></span>
-        {% if has_subject_groups %}<span class="setup-card__badge done">Done</span>{% else %}<span class="setup-card__badge todo">Set up</span>{% endif %}
+        {% if has_subject_groups %}<span class="setup-card__badge done">Terminé</span>{% else %}<span class="setup-card__badge todo">À configurer</span>{% endif %}
       </div>
-      <a href="{% url 'result:subject_groups' %}" class="setup-card__title">Subject groups</a>
-      <p class="setup-card__desc">Define which subjects apply to each {{ department_label|lower }} and {{ semester_label|lower }}. Result entry uses these groups to show the correct subjects. You can copy from an existing group to save time.</p>
+      <a href="{% url 'result:subject_groups' %}" class="setup-card__title">Groupes de matières</a>
+      <p class="setup-card__desc">Définissez les matières applicables à chaque {{ department_label|lower }} et à chaque {{ semester_label|lower }}. La saisie des résultats utilise ces groupes pour afficher les bonnes matières. Vous pouvez copier un groupe existant pour gagner du temps.</p>
       {% if subject_groups %}
       <div class="setup-card__list">
-        <span class="setup-card__list-label">Existing groups</span>
+        <span class="setup-card__list-label">Groupes existants</span>
         <div class="setup-card__list-items">
           {% for sg in subject_groups %}
           <span class="setup-card__item">{{ sg.department.name }} – {{ sg.semester }}</span>
@@ -247,7 +247,7 @@
         </div>
       </div>
       {% endif %}
-      <a href="{% url 'result:subject_groups' %}" class="setup-card__action">{% if has_subject_groups %}Manage groups <i class="fas fa-arrow-right"></i>{% else %}Create subject group <i class="fas fa-arrow-right"></i>{% endif %}</a>
+      <a href="{% url 'result:subject_groups' %}" class="setup-card__action">{% if has_subject_groups %}Gérer les groupes <i class="fas fa-arrow-right"></i>{% else %}Créer un groupe de matières <i class="fas fa-arrow-right"></i>{% endif %}</a>
     </div>
   </div>
 </div>

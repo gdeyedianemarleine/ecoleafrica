@@ -5,15 +5,15 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
         <li class="breadcrumb-item">
-            <a href="{% url 'students:students_dashboard_index' %}">Applicants</a>
+            <a href="{% url 'students:students_dashboard_index' %}">Candidats</a>
         </li>
-        <li class="breadcrumb-item active" aria-current="page">Update Applicant</li>
+        <li class="breadcrumb-item active" aria-current="page">Modifier le candidat</li>
     </ol>
 </nav>
 
-<h4 class="mb-3">Update Applicant Information</h4>
+<h4 class="mb-3">Modifier les informations du candidat</h4>
 <div class="row">
     <div class="col-md-7">
         <div class="card">
@@ -22,7 +22,7 @@
                     {% csrf_token %}
                     {{ form|crispy }}
                     <div>
-                        <button type="submit" class="btn btn-primary">Update</button>
+                        <button type="submit" class="btn btn-primary">Modifier</button>
                     </div>
                 </form>
             </div>
@@ -31,35 +31,35 @@
     <div class="col-md-5">
         {% if show_counseling %}
         <div class="card p-3 mb-3">
-            <h6 class="mb-3">Add Counseling Data</h6>
+            <h6 class="mb-3">Ajouter les données de suivi</h6>
             <form action="{% url 'students:add_counseling_data' student_id=applicant.id %}" method="post">
                 {% csrf_token %}
                 {{ counseling_form|crispy }}
-                <button type="submit" class="btn btn-primary">Save Changes</button>
+                <button type="submit" class="btn btn-primary">Enregistrer les modifications</button>
             </form>
         </div>
         {% endif %}
         <div class="list-group card mb-3">
-            <li class="list-group-item active">Student Information</li>
-            <li class="list-group-item"><b>Requested {{ department_label }}: </b>{{ applicant.department_choice }}</li>
+            <li class="list-group-item active">Informations de l'étudiant</li>
+            <li class="list-group-item"><b>{{ department_label }} souhaité : </b>{{ applicant.department_choice }}</li>
         </div>
         {% if show_counseling %}
         <ul class="list-group card">
-            <li class="list-group-item active">Counseling Information</li>
+            <li class="list-group-item active">Informations de suivi</li>
             {% for record in counseling_records.all %}
                 <li class="list-group-item">
                     {{ record }} <br>
                     <span class="badge badge-primary mr-1">
-                        <strong>Comment by:</strong>
+                        <strong>Commentaire de :</strong>
                         {{ record.counselor }}
                     </span>
                     <span class="badge badge-info text-light">
-                        <strong>Date:</strong>
+                        <strong>Date :</strong>
                         {{ record.created|date:"d b Y "}}
                     </span>
                 </li>
             {% empty %}
-                <li class="list-group-item text-muted">No counseling records yet.</li>
+                <li class="list-group-item text-muted">Aucun enregistrement de suivi pour le moment.</li>
             {% endfor %}
         </ul>
         {% endif %}

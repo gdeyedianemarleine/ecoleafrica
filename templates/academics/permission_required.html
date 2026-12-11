@@ -3,13 +3,13 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Permission Required</li>
+    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Permission requise</li>
   </ol>
 </nav>
 
-<h4>Permission Required</h4>
+<h4>Permission requise</h4>
 <div class="alert alert-warning">
-    You are not authorized for this action, <strong>please contact the administrator</strong>.
+    Vous n'êtes pas autorisé à effectuer cette action, <strong>veuillez contacter l'administrateur</strong>.
 </div>
 {% endblock %}

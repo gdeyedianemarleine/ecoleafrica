@@ -7,7 +7,7 @@
     <div id="student-detail-section--inner">
         <div class="container">
             <a href="{% url 'index_view' %}" class="btn btn-danger">
-                Dashboard
+                Tableau de bord
             </a>
             <a href="{% url 'students:delete_student' pk=student.pk %}" class="btn btn-danger">
                 <i class="fas fa-trash-alt"></i>
@@ -22,15 +22,15 @@
                 <div class="col-8">
                     <h2>{{ student.name }}</h2>
                     <h4>{{ student.department }} {{ student.semester }}</h4>
-                    <h4>Session: {{ student.ac_session }}</h4>
+                    <h4>Session : {{ student.ac_session }}</h4>
                     {% if student.mobile %}
-                    <h4>Mobile: {{ student.mobile }}</h4>
+                    <h4>Téléphone portable : {{ student.mobile }}</h4>
                     {% endif %}
                     {% if student.email %}
-                    <h4>Mail: {{ student.email }}</h4>
+                    <h4>E-mail : {{ student.email }}</h4>
                     {% endif %}
                     {% if student.guardian_mobile %}
-                    <h4>Guardian: {{ student.guardian_mobile }}</h4>
+                    <h4>Tuteur : {{ student.guardian_mobile }}</h4>
                     {% endif %}
                 </div>
             </div>
@@ -42,12 +42,12 @@
     <div class="container">
         <div class="row">
             <div class="col-8">
-                <h3>Result(s):</h3>
+                <h3>Résultat(s) :</h3>
                 <table class="table table-bordered">
                     <thead>
                         <tr>
-                            <th scope="col">Subject</th>
-                            <th scope="col">Marks</th>
+                            <th scope="col">Matière</th>
+                            <th scope="col">Notes</th>
                             <th scope="col">GPA</th>
                         </tr>
                     </thead>

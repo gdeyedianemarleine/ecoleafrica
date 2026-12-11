@@ -1,0 +1,46 @@
+{% load static %}
+<!-- Google Fonts: Baloo 2 & Nunito (grainesdereussite.lovable.app) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<!-- Font Awesome 6 -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+<!-- Tailwind CSS v3 CDN -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    {% if disable_preflight %}
+    corePlugins: { preflight: false },
+    {% endif %}
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Nunito', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+          display: ['"Baloo 2"', 'Nunito', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        },
+        colors: {
+          ecole: {
+            navy: '#061B44',
+            'navy-light': '#0A2463',
+            'navy-dark': '#041230',
+            'navy-gold': '#F59E0B',
+            royal: '#1D63ED',
+            'royal-hover': '#154EC2',
+            emerald: '#059669',
+            'emerald-light': '#10B981',
+            'emerald-soft': '#ECFDF5',
+            gold: '#D97706',
+            'gold-light': '#F59E0B',
+            'gold-soft': '#FEF3C7',
+            cream: '#F3F6FB',
+          }
+        },
+        boxShadow: {
+          'soft': '0 2px 12px -2px rgba(6, 27, 68, 0.06)',
+          'elevated': '0 14px 36px -6px rgba(6, 27, 68, 0.14)',
+        }
+      }
+    }
+  }
+</script>
+<link rel="stylesheet" href="{% static 'css/ecole-theme.css' %}">

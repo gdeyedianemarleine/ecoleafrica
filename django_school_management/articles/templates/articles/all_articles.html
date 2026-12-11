@@ -36,15 +36,15 @@
     <div class="row">
       <div class="col-md-12 d-flex justify-content-center">
         <!-- start pagination -->
-        <nav aria-label="Page navigation example">
+        <nav aria-label="Exemple de navigation par page">
           <ul class="pagination">
             {% if page_obj.has_previous %}
               <li class="page-item">
-                <a class="page-link" href="?page=1">&laquo; first</a>
+                <a class="page-link" href="?page=1">&laquo; premier</a>
               </li>
               <li class="page-item">
                 <a class="page-link" href="?page={{ page_obj.previous_page_number }}">
-                  prev
+                  préc.
                 </a>
               </li>
             {% endif %}
@@ -68,12 +68,12 @@
             {% if page_obj.has_next %}
               <li class="page-item">
                 <a class="page-link" href="?page={{ page_obj.next_page_number }}">
-                  next
+                  suiv.
                 </a>
               </li>
               <li class="page-item">
                 <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}">
-                  last &raquo;
+                  dernier &raquo;
                 </a>
               </li>
             {% endif %}

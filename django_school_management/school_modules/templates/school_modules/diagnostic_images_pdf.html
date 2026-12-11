@@ -1,0 +1,123 @@
+{% extends 'dashboard.html' %}
+{% block title %}Diagnostic &amp; Correction Images PDF | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border bg-emerald-50 text-emerald-800 border-emerald-200">
+          <i class="fas fa-check-circle"></i><span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <div class="welcome-banner fade-in-up">
+    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div>
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
+          <i class="fas fa-file-pdf"></i> Fiabilité Impressions &amp; Badges
+        </span>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
+          Corriger une erreur image liée à une impression PDF
+        </h2>
+        <p class="text-blue-100/90 text-sm mb-0">
+          Analyse automatique des photos élèves (fichiers manquants, images corrompues, profils CMYK ou dimensions excessives) et réparation RGB en 1 clic.
+        </p>
+      </div>
+      <a href="{% url 'school_modules:photos_hub' %}" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-xs no-underline shrink-0">
+        <i class="fas fa-camera mr-1.5"></i>Aller à la Prise de Vue
+      </a>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="stat-card kpi-green flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Photos valides PDF</div>
+        <div class="stat-value font-display">{{ valid_photos }}</div>
+        <div class="text-xs font-semibold text-emerald-700/80 mt-1">Format RGB / Dimensions OK</div>
+      </div>
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#D1FAE5;color:#059669;">
+        <i class="fas fa-check-circle"></i>
+      </div>
+    </div>
+    <div class="stat-card kpi-amber flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Erreurs images détectées</div>
+        <div class="stat-value font-display">{{ anomalies|length }}</div>
+        <div class="text-xs font-semibold text-amber-700/80 mt-1">À convertir ou réinitialiser</div>
+      </div>
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#FEF3C7;color:#D97706;">
+        <i class="fas fa-exclamation-triangle"></i>
+      </div>
+    </div>
+    <div class="stat-card kpi-blue flex items-center justify-between gap-3">
+      <div>
+        <div class="stat-label">Élèves sans photo</div>
+        <div class="stat-value font-display">{{ no_photo_count }}</div>
+        <div class="text-xs font-semibold text-blue-700/80 mt-1">Initiales affichées sans erreur</div>
+      </div>
+      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#DBEAFE;color:#1D63ED;">
+        <i class="fas fa-user-circle"></i>
+      </div>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+    <div class="p-4 border-b border-slate-100">
+      <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Résultat du diagnostic d'intégrité des photos élèves</h3>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead class="bg-slate-50">
+          <tr>
+            <th>Matricule</th>
+            <th>Élève</th>
+            <th>Classe</th>
+            <th>Anomalie détectée</th>
+            <th class="text-right">Action corrective</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in anomalies %}
+            <tr>
+              <td class="font-mono text-xs font-bold">{{ item.student.registration_number|default:item.student.temporary_id }}</td>
+              <td class="font-bold text-ecole-navy">{{ item.student.admission_student.name }}</td>
+              <td class="text-xs">{{ item.student.admission_student.choosen_department|default:"—" }}</td>
+              <td class="text-xs font-semibold text-rose-700">{{ item.issue }}</td>
+              <td class="text-right space-x-1">
+                {% if item.can_repair %}
+                  <form method="POST" style="display:inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="repair_photo">
+                    <input type="hidden" name="student_id" value="{{ item.student.pk }}">
+                    <button type="submit" class="btn btn-success btn-sm">
+                      <i class="fas fa-magic mr-1"></i>Convertir RGB
+                    </button>
+                  </form>
+                {% endif %}
+                <form method="POST" style="display:inline;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="clear_photo">
+                  <input type="hidden" name="student_id" value="{{ item.student.pk }}">
+                  <button type="submit" class="btn btn-outline-danger btn-sm">
+                    <i class="fas fa-eraser mr-1"></i>Réinitialiser
+                  </button>
+                </form>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="5" class="text-center text-emerald-700 font-semibold py-8">
+                <i class="fas fa-shield-alt mr-1.5"></i>Aucune erreur image détectée ! Toutes les photos enregistrées sont 100% compatibles avec l'impression PDF des bulletins et badges.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,447 @@
+{% extends 'dashboard.html' %}
+{% block title %}Inscription &amp; Réinscription | ECOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    <div class="space-y-2">
+      {% for message in messages %}
+        <div class="rounded-xl px-4 py-3 text-sm font-medium flex items-center gap-2 border {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200{% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-ecole-emerald-soft text-ecole-emerald border-teal-200{% endif %}">
+          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <span>{{ message }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <!-- Bannière d'en-tête -->
+  <div class="welcome-banner">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h2 class="font-display text-2xl font-extrabold text-white mb-1">
+          <i class="fas fa-user-plus text-ecole-gold-light mr-2"></i>Inscription &amp; Réinscription des élèves
+        </h2>
+        <p class="text-slate-200 text-sm mb-0">
+          Gérez les nouvelles inscriptions, réinscriptions, capacités des classes, importations d'affectés/orientés et matricules.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="{% url 'school_modules:inscription_complete' %}" class="btn btn-sm bg-ecole-emerald text-white border-0 font-semibold px-3 py-2 rounded-xl shadow-soft hover:opacity-95 no-underline">
+          <i class="fas fa-plus-circle mr-1.5"></i>Nouvelle inscription
+        </a>
+        <a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-sm bg-ecole-royal text-white border-0 font-semibold px-3 py-2 rounded-xl shadow-soft hover:opacity-95 no-underline">
+          <i class="fas fa-user-check mr-1.5"></i>Réinscrire un ancien élève
+        </a>
+        <a href="{% url 'school_modules:class_capacity' %}" class="btn btn-sm bg-ecole-gold text-white border-0 font-semibold px-3 py-2 rounded-xl shadow-soft hover:opacity-95 no-underline">
+          <i class="fas fa-sync-alt mr-1.5"></i>Fixation effectifs
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Navigation rapide & Indicateurs clés -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+    <a href="{% url 'school_modules:class_capacity' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block group">
+      <div class="flex items-center justify-between mb-3">
+        <div class="w-10 h-10 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center">
+          <i class="fas fa-users-cog"></i>
+        </div>
+        <span class="text-xs font-bold uppercase text-ecole-gold">Effectifs</span>
+      </div>
+      <div class="font-display font-bold text-ecole-navy text-base leading-snug">Réinscription &amp; Fixation effectifs</div>
+      <div class="text-xs text-slate-500 mt-1">Plafonds par classe &amp; reconduction</div>
+    </a>
+
+    <a href="{% url 'students:add_student' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block group">
+      <div class="flex items-center justify-between mb-3">
+        <div class="w-10 h-10 rounded-xl bg-ecole-emerald text-white flex items-center justify-center">
+          <i class="fas fa-user-plus"></i>
+        </div>
+        <span class="text-xs font-bold uppercase text-ecole-emerald">Action rapide</span>
+      </div>
+      <div class="font-display font-bold text-ecole-navy text-base leading-snug">Nouvelle inscription</div>
+      <div class="text-xs text-slate-500 mt-1">Enregistrer un nouvel élève</div>
+    </a>
+
+    <a href="{% url 'students:all_applicants' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block">
+      <div class="flex items-center justify-between mb-2">
+        <div class="w-10 h-10 rounded-xl bg-slate-100 text-ecole-navy flex items-center justify-center">
+          <i class="fas fa-file-signature"></i>
+        </div>
+        <span class="text-xs font-bold uppercase text-slate-400">Candidats</span>
+      </div>
+      <div class="font-display font-extrabold text-ecole-navy text-2xl">{{ total_applicants }}</div>
+      <div class="text-xs text-slate-500 mt-0.5">Tous les dossiers candidats</div>
+    </a>
+
+    <a href="{% url 'students:admitted_student_list' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block">
+      <div class="flex items-center justify-between mb-2">
+        <div class="w-10 h-10 rounded-xl bg-ecole-emerald-soft text-ecole-emerald flex items-center justify-center">
+          <i class="fas fa-user-graduate"></i>
+        </div>
+        <span class="text-xs font-bold uppercase text-slate-400">Inscrits</span>
+      </div>
+      <div class="font-display font-extrabold text-ecole-emerald text-2xl">{{ total_enrolled }}</div>
+      <div class="text-xs text-slate-500 mt-0.5">Liste des élèves admis</div>
+    </a>
+
+    <a href="{% url 'students:unpaid_registrants' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block">
+      <div class="flex items-center justify-between mb-2">
+        <div class="w-10 h-10 rounded-xl bg-amber-50 text-ecole-gold flex items-center justify-center">
+          <i class="fas fa-clock"></i>
+        </div>
+        <span class="text-xs font-bold uppercase text-slate-400">Impayés</span>
+      </div>
+      <div class="font-display font-extrabold text-ecole-gold text-2xl">{{ unpaid_count }}</div>
+      <div class="text-xs text-slate-500 mt-0.5">En attente de paiement</div>
+    </a>
+  </div>
+
+  <!-- Outils d'importation et de mise à jour des matricules -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Importer affectés & orientés -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft flex flex-col justify-between">
+      <div>
+        <div class="flex items-center gap-3 mb-2">
+          <div class="w-9 h-9 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center shrink-0">
+            <i class="fas fa-file-csv"></i>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Importer les nouveaux affectés &amp; orientés</h3>
+            <p class="text-xs text-slate-500 mb-0">Importation groupée par fichier CSV (séparateur point-virgule).</p>
+          </div>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600 my-4">
+          <span class="font-semibold text-ecole-navy">Colonnes attendues :</span>
+          <code class="ml-1 text-ecole-emerald">nom;pere;mere;email;telephone;tuteur;adresse</code>
+        </div>
+      </div>
+      <form method="POST" enctype="multipart/form-data" class="ecole-form space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="import_affectes">
+        <div>
+          <label for="csvFileInput">Fichier CSV (.csv)</label>
+          <input type="file" id="csvFileInput" name="csv_file" accept=".csv" required>
+        </div>
+        <button type="submit" class="btn btn-primary">
+          <i class="fas fa-upload mr-1.5"></i>Importer le fichier
+        </button>
+      </form>
+    </div>
+
+    <!-- Modifier / Ajouter matricule -->
+    <div id="matricule-card" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft transition">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-9 h-9 rounded-xl bg-ecole-emerald text-white flex items-center justify-center shrink-0">
+          <i class="fas fa-id-card"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Modifier ou ajouter un matricule / N° Roll</h3>
+          <p class="text-xs text-slate-500 mb-0">Sélectionnez un élève ci-dessous ou cliquez sur « Matricule » dans le tableau.</p>
+        </div>
+      </div>
+      <form method="POST" class="ecole-form space-y-3" id="matriculeForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_matricule">
+        <div>
+          <label for="matriculeStudentSelect">Élève</label>
+          <select name="student_id" id="matriculeStudentSelect" required>
+            <option value="">Choisir un élève...</option>
+            {% for s in students %}
+              <option value="{{ s.pk }}"
+                      data-reg="{{ s.registration_number|default:'' }}"
+                      data-roll="{{ s.roll|default:'' }}">
+                {{ s.admission_student.name }} ({{ s.registration_number|default:s.temporary_id|default:"Sans matricule" }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="matriculeRegInput">Nouveau Matricule</label>
+            <input type="text" id="matriculeRegInput" name="registration_number" placeholder="Ex: 25CI01">
+          </div>
+          <div>
+            <label for="matriculeRollInput">N° IDEE / Roll</label>
+            <input type="text" id="matriculeRollInput" name="roll" placeholder="Ex: 1042">
+          </div>
+        </div>
+        <div class="pt-1 flex items-center justify-between gap-2">
+          <button type="submit" class="btn btn-primary">
+            <i class="fas fa-save mr-1.5"></i>Mettre à jour
+          </button>
+          <span id="matriculeHint" class="text-xs text-slate-400"></span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Tableau consultable et filtrable des 50 derniers élèves inscrits -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+    <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-ecole-navy text-white flex items-center justify-center shrink-0">
+          <i class="fas fa-list-ul"></i>
+        </div>
+        <div>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">
+            50 derniers élèves inscrits
+            <span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-ecole-emerald-soft text-ecole-emerald">
+              <span id="visibleStudentsCount">{{ students|length }}</span>&nbsp;/&nbsp;{{ students|length }}
+            </span>
+          </h3>
+          <p class="text-xs text-slate-500 mb-0">Recherchez et filtrez instantanément par nom, matricule, classe ou statut de paiement.</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="{% url 'students:admitted_student_list' %}" class="btn btn-sm btn-outline-primary">
+          <i class="fas fa-external-link-alt mr-1"></i>Liste complète
+        </a>
+        <a href="{% url 'school_modules:class_capacity' %}" class="btn btn-sm btn-outline-secondary">
+          <i class="fas fa-sync-alt mr-1"></i>Réinscrire
+        </a>
+      </div>
+    </div>
+
+    <!-- Barre de filtres JS -->
+    <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-100 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+      <div class="md:col-span-5">
+        <label for="studentSearchInput" class="block text-xs font-semibold text-slate-600 mb-1">Recherche rapide</label>
+        <div class="relative">
+          <input type="text" id="studentSearchInput" class="form-control form-control-sm" placeholder="Nom, matricule, N° Roll ou ID temporaire...">
+        </div>
+      </div>
+      <div class="md:col-span-3">
+        <label for="studentClassFilter" class="block text-xs font-semibold text-slate-600 mb-1">Classe / Département</label>
+        <select id="studentClassFilter" class="form-control form-control-sm">
+          <option value="">Toutes les classes</option>
+        </select>
+      </div>
+      <div class="md:col-span-3">
+        <label for="studentStatusFilter" class="block text-xs font-semibold text-slate-600 mb-1">Statut</label>
+        <select id="studentStatusFilter" class="form-control form-control-sm">
+          <option value="">Tous les statuts</option>
+          <option value="paid">Inscrit (Payé)</option>
+          <option value="unpaid">En attente paiement</option>
+          <option value="no_reg">Sans matricule</option>
+        </select>
+      </div>
+      <div class="md:col-span-1">
+        <button type="button" id="resetStudentFilters" class="btn btn-sm btn-outline-secondary w-full" title="Réinitialiser les filtres">
+          <i class="fas fa-undo"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Tableau -->
+    <div class="table-responsive">
+      <table class="table table-hover mb-0" id="recentStudentsTable">
+        <thead>
+          <tr>
+            <th class="text-xs uppercase text-slate-500">#</th>
+            <th class="text-xs uppercase text-slate-500">Élève</th>
+            <th class="text-xs uppercase text-slate-500">Matricule / ID</th>
+            <th class="text-xs uppercase text-slate-500">N° Roll</th>
+            <th class="text-xs uppercase text-slate-500">Classe / Niveau</th>
+            <th class="text-xs uppercase text-slate-500">Statut</th>
+            <th class="text-xs uppercase text-slate-500 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="recentStudentsBody">
+          {% for s in students %}
+            {% with dept=s.admission_student.choosen_department|default:s.admission_student.department_choice %}
+            <tr class="js-student-row"
+                data-search="{{ s.admission_student.name|lower }} {{ s.registration_number|default:''|lower }} {{ s.temporary_id|default:''|lower }} {{ s.roll|default:''|lower }} {{ dept.name|default:''|lower }}"
+                data-class="{{ dept.name|default:'Non assignée' }}"
+                data-paid="{% if s.admission_student.paid %}paid{% else %}unpaid{% endif %}"
+                data-has-reg="{% if s.registration_number %}yes{% else %}no{% endif %}">
+              <td class="text-xs text-slate-400 font-medium">{{ forloop.counter }}</td>
+              <td>
+                <div class="font-semibold text-ecole-navy">{{ s.admission_student.name }}</div>
+                {% if s.admission_student.mobile_number %}
+                  <div class="text-xs text-slate-400"><i class="fas fa-phone-alt mr-1"></i>{{ s.admission_student.mobile_number }}</div>
+                {% endif %}
+              </td>
+              <td>
+                {% if s.registration_number %}
+                  <span class="font-mono text-xs font-bold px-2 py-1 rounded-lg bg-slate-100 text-ecole-navy">{{ s.registration_number }}</span>
+                {% elif s.temporary_id %}
+                  <span class="font-mono text-xs px-2 py-1 rounded-lg bg-amber-50 text-amber-800" title="ID temporaire">{{ s.temporary_id }}</span>
+                {% else %}
+                  <span class="text-xs text-slate-400 italic">Non attribué</span>
+                {% endif %}
+              </td>
+              <td class="text-sm text-slate-600 font-mono">{{ s.roll|default:"—" }}</td>
+              <td>
+                <div class="font-medium text-slate-700 text-sm">{{ dept.name|default:"Non assignée" }}</div>
+                {% if s.semester %}
+                  <div class="text-xs text-slate-400">{{ s.semester }}{% if s.batch %} &bull; {{ s.batch }}{% endif %}</div>
+                {% endif %}
+              </td>
+              <td>
+                {% if s.admission_student.paid %}
+                  <span class="badge badge-success">Inscrit (Payé)</span>
+                {% else %}
+                  <span class="badge badge-warning">En attente paiement</span>
+                {% endif %}
+              </td>
+              <td class="text-right whitespace-nowrap">
+                <button type="button"
+                        class="btn btn-sm btn-outline-primary js-edit-matricule"
+                        data-student-id="{{ s.pk }}"
+                        data-reg="{{ s.registration_number|default:'' }}"
+                        data-roll="{{ s.roll|default:'' }}"
+                        title="Modifier le matricule ou N° Roll">
+                  <i class="fas fa-id-badge mr-1"></i>Matricule
+                </button>
+                <a href="{% url 'students:student_details' s.pk %}" class="btn btn-sm btn-outline-secondary ml-1" title="Voir le dossier élève">
+                  <i class="fas fa-eye"></i>
+                </a>
+              </td>
+            </tr>
+            {% endwith %}
+          {% empty %}
+            <tr>
+              <td colspan="7" class="text-center text-slate-500 py-8">
+                <i class="fas fa-user-graduate text-2xl text-slate-300 mb-2 block"></i>
+                Aucun élève inscrit pour le moment.
+              </td>
+            </tr>
+          {% endfor %}
+          <tr id="studentEmptyFilterRow" style="display: none;">
+            <td colspan="7" class="text-center text-slate-500 py-8">
+              <i class="fas fa-search text-xl text-slate-300 mb-2 block"></i>
+              Aucun élève ne correspond aux filtres sélectionnés.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extrajs %}
+<script>
+(function () {
+  var rows = Array.prototype.slice.call(document.querySelectorAll('.js-student-row'));
+  var searchInput = document.getElementById('studentSearchInput');
+  var classFilter = document.getElementById('studentClassFilter');
+  var statusFilter = document.getElementById('studentStatusFilter');
+  var resetBtn = document.getElementById('resetStudentFilters');
+  var countEl = document.getElementById('visibleStudentsCount');
+  var emptyRow = document.getElementById('studentEmptyFilterRow');
+
+  // Remplir dynamiquement le filtre des classes à partir des lignes du tableau
+  if (classFilter && rows.length) {
+    var classes = [];
+    rows.forEach(function (row) {
+      var cls = row.getAttribute('data-class') || '';
+      if (cls && classes.indexOf(cls) === -1) {
+        classes.push(cls);
+      }
+    });
+    classes.sort();
+    classes.forEach(function (cls) {
+      var opt = document.createElement('option');
+      opt.value = cls;
+      opt.textContent = cls;
+      classFilter.appendChild(opt);
+    });
+  }
+
+  function normalize(str) {
+    return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+
+  function applyFilters() {
+    var q = normalize(searchInput ? searchInput.value.trim() : '');
+    var selectedClass = classFilter ? classFilter.value : '';
+    var selectedStatus = statusFilter ? statusFilter.value : '';
+    var visible = 0;
+
+    rows.forEach(function (row) {
+      var hay = normalize(row.getAttribute('data-search'));
+      var rowClass = row.getAttribute('data-class') || '';
+      var rowPaid = row.getAttribute('data-paid') || '';
+      var hasReg = row.getAttribute('data-has-reg') || '';
+
+      var matchQuery = !q || hay.indexOf(q) !== -1;
+      var matchClass = !selectedClass || rowClass === selectedClass;
+      var matchStatus = true;
+      if (selectedStatus === 'paid') {
+        matchStatus = rowPaid === 'paid';
+      } else if (selectedStatus === 'unpaid') {
+        matchStatus = rowPaid === 'unpaid';
+      } else if (selectedStatus === 'no_reg') {
+        matchStatus = hasReg === 'no';
+      }
+
+      var show = matchQuery && matchClass && matchStatus;
+      row.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+
+    if (countEl) countEl.textContent = visible;
+    if (emptyRow) emptyRow.style.display = (rows.length > 0 && visible === 0) ? '' : 'none';
+  }
+
+  if (searchInput) searchInput.addEventListener('input', applyFilters);
+  if (classFilter) classFilter.addEventListener('change', applyFilters);
+  if (statusFilter) statusFilter.addEventListener('change', applyFilters);
+  if (resetBtn) {
+    resetBtn.addEventListener('click', function () {
+      if (searchInput) searchInput.value = '';
+      if (classFilter) classFilter.value = '';
+      if (statusFilter) statusFilter.value = '';
+      applyFilters();
+    });
+  }
+
+  // Pré-remplissage rapide du formulaire Matricule / N° Roll
+  var selectEl = document.getElementById('matriculeStudentSelect');
+  var regInput = document.getElementById('matriculeRegInput');
+  var rollInput = document.getElementById('matriculeRollInput');
+  var hintEl = document.getElementById('matriculeHint');
+  var matriculeCard = document.getElementById('matricule-card');
+
+  function syncMatriculeHint() {
+    if (!selectEl || !hintEl) return;
+    var opt = selectEl.options[selectEl.selectedIndex];
+    if (!opt || !opt.value) {
+      hintEl.textContent = '';
+      return;
+    }
+    var currentReg = opt.getAttribute('data-reg') || 'aucun';
+    var currentRoll = opt.getAttribute('data-roll') || 'aucun';
+    hintEl.textContent = 'Actuel : Matricule ' + currentReg + ' • Roll ' + currentRoll;
+  }
+
+  if (selectEl) {
+    selectEl.addEventListener('change', syncMatriculeHint);
+  }
+
+  document.querySelectorAll('.js-edit-matricule').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var sid = btn.getAttribute('data-student-id');
+      var reg = btn.getAttribute('data-reg') || '';
+      var roll = btn.getAttribute('data-roll') || '';
+      if (selectEl) {
+        selectEl.value = sid;
+        syncMatriculeHint();
+      }
+      if (regInput) regInput.value = reg;
+      if (rollInput) rollInput.value = roll;
+      if (matriculeCard) {
+        matriculeCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        matriculeCard.classList.add('ring-2', 'ring-teal-400');
+        setTimeout(function () {
+          matriculeCard.classList.remove('ring-2', 'ring-teal-400');
+        }, 1600);
+      }
+      if (regInput) regInput.focus();
+    });
+  });
+})();
+</script>
+{% endblock %}

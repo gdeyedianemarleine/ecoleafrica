@@ -1,0 +1,212 @@
+{% extends 'dashboard.html' %}
+{% block title %}Console Super-Admin Multi-Établissements | ÉCOLE PRO AFRICA{% endblock %}
+
+{% block dashboard-body %}
+<div class="space-y-6">
+  {% if messages %}
+    {% for message in messages %}
+      <div class="rounded-xl px-4 py-3 text-sm font-medium {% if 'warning' in message.tags %}bg-amber-50 text-amber-800 border border-amber-200{% elif 'error' in message.tags %}bg-red-50 text-red-700 border border-red-200{% else %}bg-emerald-50 text-emerald-800 border border-emerald-200{% endif %}">
+        {{ message }}
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-2">
+        <i class="fas fa-crown"></i> Supervision SaaS Multi-Établissements
+      </span>
+      <h2 class="text-2xl font-black text-white mb-1">Console Super-Administrateur</h2>
+      <p class="text-blue-100 text-sm mb-0">Créez des établissements avec code unique 4 chiffres + UUID, gérez leur cycle de vie et émettez des invitations sécurisées.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="{% url 'platform_admin:console' %}" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold text-sm no-underline shadow-sm">
+        <i class="fas fa-shield-alt mr-1.5"></i> Gouvernance SaaS (24 Modules / 240 Droits)
+      </a>
+      <a href="/inside/" target="_blank" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-sm no-underline border border-white/20">
+        <i class="fas fa-cogs mr-1.5"></i> Console Django Admin
+      </a>
+    </div>
+  </div>
+
+  <!-- KPIs consolidés -->
+  <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+    <div class="stat-card kpi-blue"><div class="stat-label">Établissements</div><div class="stat-value">{{ institutes|length }}</div></div>
+    <div class="stat-card kpi-purple"><div class="stat-label">Utilisateurs ({{ total_superusers }} SA)</div><div class="stat-value">{{ total_users }}</div></div>
+    <div class="stat-card kpi-amber"><div class="stat-label">Élèves inscrits</div><div class="stat-value">{{ total_students }}</div></div>
+    <div class="stat-card kpi-green"><div class="stat-label">Recettes Scolarité</div><div class="stat-value">{{ total_payments }} F</div></div>
+    <div class="stat-card kpi-rose"><div class="stat-label">SMS Traités</div><div class="stat-value">{{ total_sms }}</div></div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Colonne gauche : Création établissement + Invitations -->
+    <div class="space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h3 class="font-bold text-slate-900 text-lg mb-1"><i class="fas fa-school text-blue-600 mr-2"></i>Créer un établissement</h3>
+        <p class="text-xs text-slate-500 mb-4">Laissez le code vide pour générer automatiquement un code unique à 4 chiffres (zéros initiaux conservés) + UUID interne.</p>
+        <form method="POST" class="ecole-form space-y-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_school">
+          <div>
+            <label>Nom de l'établissement *</label>
+            <input type="text" name="name" placeholder="Ex: Collège Moderne d'Abidjan" required>
+          </div>
+          <div>
+            <label>Code unique (optionnel — auto 4 chiffres si vide)</label>
+            <input type="text" name="school_code" placeholder="Ex: 0042 (auto si vide)" maxlength="16">
+          </div>
+          <div>
+            <label>Devise / Slogan</label>
+            <textarea name="motto" rows="2" placeholder="Discipline - Travail - Succès"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary w-full"><i class="fas fa-plus-circle mr-1.5"></i> Créer & générer le code</button>
+        </form>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h3 class="font-bold text-slate-900 text-lg mb-1"><i class="fas fa-envelope-open-text text-emerald-600 mr-2"></i>Invitation sécurisée</h3>
+        <p class="text-xs text-slate-500 mb-4">Générez un lien d'activation personnel (valable 72h) rattaché à un établissement.</p>
+        <form method="POST" class="ecole-form space-y-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_invitation">
+          <div>
+            <label>Établissement *</label>
+            <select name="school_id" required>
+              {% for inst in institutes %}
+                <option value="{{ inst.pk }}">{{ inst.name }} ({{ inst.school_code|default:"—" }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label>Email de l'invité *</label>
+            <input type="email" name="email" placeholder="ex. prof@ecole.ci" required>
+          </div>
+          <div>
+            <label>Rôle attribué *</label>
+            <select name="role" required>
+              <option value="teacher">Enseignant / Professeur</option>
+              <option value="staff">Personnel administratif</option>
+              <option value="accountant">Comptable / Économe</option>
+              <option value="parent">Parent d'élève</option>
+              <option value="student">Élève</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-success w-full"><i class="fas fa-paper-plane mr-1.5"></i> Générer le lien d'invitation</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Colonne droite : Liste des établissements & cycle de vie des codes -->
+    <div class="lg:col-span-2 space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <span class="font-bold text-slate-900"><i class="fas fa-key text-blue-600 mr-2"></i>Établissements & Codes d'accès uniques</span>
+          <span class="text-xs text-slate-500">La régénération ne supprime aucune donnée scolaire</span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover mb-0 align-middle">
+            <thead>
+              <tr>
+                <th>Établissement & UUID</th>
+                <th>Code unique</th>
+                <th>Statut</th>
+                <th>Actions de cycle de vie</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for inst in institutes %}
+                <tr>
+                  <td>
+                    <div class="font-bold text-slate-900">{{ inst.name }}</div>
+                    {% if inst.access_code_entry %}
+                      <div class="text-[11px] font-mono text-slate-400">UUID: {{ inst.access_code_entry.internal_uuid }}</div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <span class="inline-block px-3 py-1 rounded-lg bg-blue-50 border border-blue-200 font-mono font-black text-blue-800 text-base tracking-widest">
+                      {% if inst.access_code_entry %}{{ inst.access_code_entry.access_code }}{% else %}{{ inst.school_code|default:"—" }}{% endif %}
+                    </span>
+                  </td>
+                  <td>
+                    {% if inst.access_code_entry and inst.access_code_entry.status == 'revoked' %}
+                      <span class="badge badge-danger">Code révoqué</span>
+                    {% elif not inst.active or inst.access_code_entry and inst.access_code_entry.status == 'suspended' %}
+                      <span class="badge badge-warning">Suspendu</span>
+                    {% else %}
+                      <span class="badge badge-success">Actif</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <div class="flex flex-wrap gap-1.5">
+                      {% if not inst.active or inst.access_code_entry and inst.access_code_entry.status != 'active' %}
+                        <form method="POST" style="display:inline;">
+                          {% csrf_token %}
+                          <input type="hidden" name="action" value="set_active_school">
+                          <input type="hidden" name="school_id" value="{{ inst.pk }}">
+                          <button type="submit" class="btn btn-sm btn-success" title="Réactiver"><i class="fas fa-play"></i> Réactiver</button>
+                        </form>
+                      {% else %}
+                        <form method="POST" style="display:inline;">
+                          {% csrf_token %}
+                          <input type="hidden" name="action" value="suspend_school">
+                          <input type="hidden" name="school_id" value="{{ inst.pk }}">
+                          <button type="submit" class="btn btn-sm btn-warning" title="Suspendre et révoquer les sessions"><i class="fas fa-pause"></i> Suspendre</button>
+                        </form>
+                      {% endif %}
+                      <form method="POST" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="regenerate_code">
+                        <input type="hidden" name="school_id" value="{{ inst.pk }}">
+                        <button type="submit" class="btn btn-sm btn-outline-primary" title="Régénérer le code sans perte de données"><i class="fas fa-sync-alt"></i> Régénérer</button>
+                      </form>
+                      <form method="POST" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="revoke_code">
+                        <input type="hidden" name="school_id" value="{{ inst.pk }}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Révoquer le code"><i class="fas fa-ban"></i> Révoquer</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-center text-slate-500 py-6">Aucun établissement enregistré.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {% if recent_invitations %}
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 font-bold text-slate-900">
+          <i class="fas fa-user-plus text-emerald-600 mr-2"></i>Invitations récentes
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Email</th><th>Établissement</th><th>Rôle</th><th>Lien / Statut</th></tr></thead>
+            <tbody>
+              {% for inv in recent_invitations %}
+                <tr>
+                  <td class="font-medium">{{ inv.email }}</td>
+                  <td>{{ inv.institute.name }}</td>
+                  <td><span class="badge badge-info">{{ inv.get_role_display }}</span></td>
+                  <td>
+                    {% if inv.accepted_at %}
+                      <span class="text-emerald-600 text-xs font-bold"><i class="fas fa-check"></i> Activée</span>
+                    {% elif not inv.is_valid %}
+                      <span class="text-slate-400 text-xs">Expirée</span>
+                    {% else %}
+                      <code class="text-xs text-blue-700">/account/invite/{{ inv.token }}/</code>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

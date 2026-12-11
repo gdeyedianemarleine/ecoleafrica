@@ -9,12 +9,12 @@
 <div class="container">
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Publish Article</li>
+            <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Publier l'article</li>
         </ol>
     </nav>
 
-    <h4>Publish Article</h4>
+    <h4>Publier l'article</h4>
 
     <div class="row">
         <div class="col-md-12">
@@ -25,7 +25,7 @@
                         {% csrf_token %}
                         {{ form|crispy }}
                         <div class="d-flex justify-content-end">
-                            <button type="submit" class="btn btn-primary">Publish</button>
+                            <button type="submit" class="btn btn-primary">Publier</button>
                         </div>
                     </form>
                 </div>

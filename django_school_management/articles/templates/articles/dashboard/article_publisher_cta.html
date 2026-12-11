@@ -5,28 +5,28 @@
     <div class="container">
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
-                <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-                <li class="breadcrumb-item active" aria-current="page">Publish Article</li>
+                <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Publier l'article</li>
             </ol>
         </nav>
 
-        <h4>Select Publishing Medium</h4>
+        <h4>Sélectionner le support de publication</h4>
 
         <div class="row justify-content-center">
             <div class="col-12 mb-5">
                 <p class="m-0">
-                    This widget let's you choose to publish articles in other mediums
-                    (currently, wordpress sites only). Please make your choices from the options below.
-                    If you do not have any other medium, just click to skip. <br>
-                    <i>If you want to add your existing Publishing medium, click to add Publishing medium button.</i>
+                    Ce widget vous permet de choisir de publier des articles sur d'autres supports
+                    (actuellement, les sites WordPress uniquement). Veuillez faire vos choix parmi les options ci-dessous.
+                    Si vous n'avez aucun autre support, cliquez simplement pour passer cette étape. <br>
+                    <i>Si vous souhaitez ajouter votre support de publication existant, cliquez sur le bouton Ajouter un support de publication.</i>
                 </p>
             </div>
             <div class="col-6">
                 <a href="{% url 'articles:publish_article_from_dashboard' %}" class="btn btn-primary">
-                    SKIP &amp; Publish Here
+                    PASSER ET PUBLIER ICI
                 </a>
                 <a href="" class="btn btn-outline-success">
-                    Add Publishing Medium
+                    Ajouter un support de publication
                 </a>
             </div>
             <div class="col-sm-12 col-md-6">
@@ -57,7 +57,7 @@
                     </div>
 
                     <a href="" class="btn btn-outline-success">
-                        Publish in Selected Medium(s)
+                        Publier sur le(s) support(s) sélectionné(s)
                     </a>
                 </form>
             </div>

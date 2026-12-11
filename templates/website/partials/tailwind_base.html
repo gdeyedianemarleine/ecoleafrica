@@ -1,18 +1,27 @@
+{% load static %}
+
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{% block title %}Annonces | {{ request_institute.name|default:"ECOLE PRO AFRICA" }}{% endblock %}</title>
+    {% if request_institute and request_institute.favicon %}
+      <link rel="shortcut icon" href="{{ request_institute.favicon.url }}" type="image/png" />
+    {% endif %}
+    {% include "includes/_tailwind_head.html" %}
+    {% block extra_css %}{% endblock %}
+  </head>
 
-<head>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Notices | {{ request_institute }}</title>
-    <link href="https://unpkg.com/tailwindcss@^2/dist/tailwind.min.css" rel="stylesheet" />
-</head>
+  <body class="bg-ecole-cream text-slate-900 min-h-screen flex flex-col">
+    {% include "website/partials/tailwind_navbar.html" %}
 
-<body>
-    {% include 'website/partials/tailwind_navbar.html' %}
+    <main class="flex-1">
+      {% block content %}{% endblock content %}
+    </main>
 
-    {% block content %}
-    {% endblock content %}
-</body>
+    {% include "website/partials/website_footer.html" %}
+    {% block extra_js %}{% endblock %}
+  </body>
 </html>

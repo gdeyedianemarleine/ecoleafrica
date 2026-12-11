@@ -3,13 +3,13 @@
 {% block dashboard-body %}
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Dashboard</a></li>
-        <li class="breadcrumb-item">Administrative</li>
-        <li class="breadcrumb-item active" aria-current="page">Groups</li>
+        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
+        <li class="breadcrumb-item">Administration</li>
+        <li class="breadcrumb-item active" aria-current="page">Groupes</li>
     </ol>
 </nav>
 
-<h4>Groups</h4>
+<h4>Groupes</h4>
 
 <div class="row">
     <div class="col-md-12">
@@ -17,9 +17,9 @@
             <table class="table border">
                 <thead class="thead-dark">
                     <tr>
-                        <th scope="col">Group Name</th>
-                        <th scope="col">Users In Group</th>
-                        <th scope="col">Created By</th>
+                        <th scope="col">Nom du groupe</th>
+                        <th scope="col">Utilisateurs dans le groupe</th>
+                        <th scope="col">Créé par</th>
                         <th scope="col">Permissions</th>
                     </tr>
                 </thead>
@@ -43,7 +43,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="4" class="text-center text-muted py-4">No data found.</td>
+                        <td colspan="4" class="text-center text-muted py-4">Aucune donnée trouvée.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

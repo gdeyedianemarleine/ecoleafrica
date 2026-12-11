@@ -1,0 +1,101 @@
+{% extends "school_modules/base.html" %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <h1 class="h3">{{ title }}</h1>
+            <p class="text-muted">Ouvrir une nouvelle session de caisse</p>
+        </div>
+        <div class="col-md-6 text-end">
+            <a href="{% url 'school_modules:cash_session_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i> Retour
+            </a>
+        </div>
+    </div>
+
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">Ouverture de session</h5>
+                </div>
+                <div class="card-body">
+                    <form method="POST" novalidate>
+                        {% csrf_token %}
+
+                        <div class="alert alert-info">
+                            <i class="bi bi-info-circle me-2"></i>
+                            L'ouverture d'une session initialise le fonds de caisse. Une seule session peut être ouverte par opérateur à la fois.
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.initial_amount.id_for_label }}" class="form-label">{{ form.initial_amount.label }} <span class="text-danger">*</span></label>
+                            {{ form.initial_amount }}
+                            <div class="form-text">Montant initial du fonds de caisse (espèces disponibles au démarrage)</div>
+                            {% if form.initial_amount.errors %}
+                            <div class="text-danger small">{{ form.initial_amount.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="{{ form.notes.id_for_label }}" class="form-label">{{ form.notes.label }}</label>
+                            {{ form.notes }}
+                            <div class="form-text">Notes optionnelles (ex: provenance du fonds, responsable, etc.)</div>
+                            {% if form.notes.errors %}
+                            <div class="text-danger small">{{ form.notes.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-success btn-lg">
+                                <i class="bi bi-unlock me-1"></i> Ouvrir la session
+                            </button>
+                            <a href="{% url 'school_modules:cash_session_list' %}" class="btn btn-outline-secondary">Annuler</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Sessions actives -->
+            {% if active_sessions %}
+            <div class="card mt-4">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">Sessions actuellement ouvertes</h5>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Numéro</th>
+                                    <th>Opérateur</th>
+                                    <th>Ouverte le</th>
+                                    <th>Fonds initial</th>
+                                    <th>Encaissé</th>
+                                    <th>Décaissé</th>
+                                    <th>Solde théorique</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for session in active_sessions %}
+                                <tr>
+                                    <td><code>{{ session.session_number }}</code></td>
+                                    <td>{{ session.operator.get_full_name }}</td>
+                                    <td>{{ session.opened_at|date:"d/m/Y H:i" }}</td>
+                                    <td>{{ session.initial_amount|floatformat:0 }} FCFA</td>
+                                    <td class="text-success">{{ session.total_in|floatformat:0 }} FCFA</td>
+                                    <td class="text-danger">{{ session.total_out|floatformat:0 }} FCFA</td>
+                                    <td class="fw-bold">{{ session.theoretical_balance|floatformat:0 }} FCFA</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
