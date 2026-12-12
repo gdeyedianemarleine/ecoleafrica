@@ -166,11 +166,12 @@ class CreateStaffAccountServiceTests(TestCase):
 
 class CreateStaffAccountViewTests(TestCase):
     def setUp(self):
+        # Administrateur ÉCOLE (non-superuser) : l'espace école est
+        # cloisonné, un Super-Administrateur ne peut pas y naviguer.
         self.admin = User.objects.create_user(
             username='adminvue', email='adminvue@example.com',
             password=MOT_DE_PASSE,
         )
-        self.admin.is_superuser = True
         self.admin.is_staff = True
         self.admin.approval_status = 'a'
         self.admin.requested_role = 'admin'

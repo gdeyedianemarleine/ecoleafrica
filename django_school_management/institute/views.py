@@ -30,7 +30,9 @@ class InstituteProfileConfigListView(ListView):
 
 class InstituteProfileConfigDashboard(UpdateView):
     model = InstituteProfile
-    fields = '__all__'
+    fields = ['name', 'motto', 'site_title', 'site_favicon', 'logo', 'logo_small',
+              'date_of_estashment', 'country', 'institute_type', 'current_session',
+              'curriculum', 'super_admin_index_title']
     pk_url_kwarg = 'institute_pk'
     template_name = 'institute/dashboard/config_form.html'
 

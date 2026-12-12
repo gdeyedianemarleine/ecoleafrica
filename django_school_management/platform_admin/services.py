@@ -141,6 +141,7 @@ def rotate_school_code_atomic(actor, institute, reason=''):
             created_by=actor,
         )
     institute.school_code = new_code
+    institute._allow_school_code_change = True
     institute.save(update_fields=['school_code'])
     log_platform_audit(
         actor=actor,

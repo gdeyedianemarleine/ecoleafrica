@@ -109,9 +109,10 @@
           </div>
           <div>
             <label for="instCode">Code École</label>
-            <input type="text" id="instCode" name="school_code" value="{{ institute.school_code|default:'' }}" placeholder="Ex: ECD001" class="w-full font-mono">
+            <input type="text" id="instCode" name="school_code" value="{{ institute.school_code|default:'' }}" placeholder="Ex: ECD001" class="w-full font-mono" disabled>
           </div>
         </div>
+        <p class="text-[11px] text-slate-400 mb-0">Le code établissement ne peut être modifié que par un Super-Administrateur.</p>
 
         <div>
           <label for="instSiteTitle">Titre du site / portail</label>
@@ -207,11 +208,6 @@
     if (nameInput && previewName) {
       nameInput.addEventListener('input', function () {
         previewName.textContent = nameInput.value.trim() || 'ECOLE PRO AFRICA';
-      });
-    }
-    if (codeInput && previewCode) {
-      codeInput.addEventListener('input', function () {
-        previewCode.innerHTML = '<i class="fas fa-hashtag text-[10px]"></i> ' + (codeInput.value.trim() || 'CODE');
       });
     }
     if (titleInput && previewTitle) {

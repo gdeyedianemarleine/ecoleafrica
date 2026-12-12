@@ -28,9 +28,12 @@ from .models import (
     CYCLE_CHOICES,
     GRADE_SCALE_CHOICES,
     MON_ECOLE_MODULES,
+    TRIMESTRE_CALENDAR_INFO,
     TRIMESTRE_CHOICES,
     DeletedGradeLog,
     GradeDeadline,
+    apply_default_trimestres,
+    ensure_default_trimestres,
     GradeScaleRecord,
     ProfesseurPrincipal,
     SchoolModuleSettings,
@@ -261,7 +264,12 @@ def user_privileges_matrix_view(request):
 
 @login_required
 def grade_deadlines_view(request):
+    ensure_default_trimestres()
     if request.method == 'POST':
+        if request.POST.get('action') == 'apply_defaults':
+            apply_default_trimestres()
+            messages.success(request, 'Découpage des trois trimestres défini sur les dates par défaut.')
+            return redirect('school_modules:grade_deadlines')
         trimestre = int(request.POST.get('trimestre', 1))
         obj, _ = GradeDeadline.objects.get_or_create(trimestre=trimestre)
         obj.start_date = request.POST.get('start_date') or None
@@ -274,7 +282,7 @@ def grade_deadlines_view(request):
 
     deadlines = {d.trimestre: d for d in GradeDeadline.objects.all()}
     rows = [(num, label, deadlines.get(num)) for num, label in TRIMESTRE_CHOICES]
-    return render(request, 'school_modules/grade_deadlines.html', {'rows': rows})
+    return render(request, 'school_modules/grade_deadlines.html', {'rows': rows, 'calendar_info': TRIMESTRE_CALENDAR_INFO})
 
 
 MENA_HORAIRES_TABLE = {

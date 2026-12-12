@@ -1,0 +1,120 @@
+"""
+Cloisonnement strict entre l'espace ÉCOLE (utilisateurs clients) et
+l'espace SUPER-ADMIN (plateforme multi-établissements).
+
+Règles appliquées aux utilisateurs authentifiés :
+- Un superuser ne peut pas naviguer dans l'espace école : toute URL école
+  le redirige vers la console Super-Admin.
+- Un utilisateur école (non-superuser) ne peut pas naviguer dans l'espace
+  Super-Admin (console plateforme / administration Django) : toute URL
+  Super-Admin le redirige vers son tableau de bord école.
+  Seuls les opérateurs plateforme explicitement assignés
+  (`OperatorRoleAssignment` actif) conservent l'accès à la console,
+  sans jamais pouvoir entrer dans l'administration Django.
+
+Les pages publiques, de connexion et de déconnexion ne sont jamais bloquées.
+"""
+
+from django.conf import settings
+from django.contrib import messages
+from django.shortcuts import redirect
+from django.urls import reverse
+
+# Préfixes d'URL réservés à l'espace école (utilisateurs authentifiés).
+SCHOOL_PREFIXES = (
+    '/dashboard/',
+    '/account/',
+    '/academics/',
+    '/students/',
+    '/teachers/',
+    '/result/',
+    '/institute/',
+    '/modules/',
+    '/documents-financiers/',
+    '/notices/dashboard/',
+)
+
+# Exceptions dans l'espace école : connexion Super-Admin et déconnexions
+# doivent rester accessibles depuis n'importe quel espace.
+SCHOOL_EXEMPT_PREFIXES = (
+    '/account/super-admin/',
+    '/account/auth/logout/',
+    '/accounts/logout/',
+)
+
+SUPERADMIN_PREFIX = '/platform/'
+
+
+def _django_admin_prefix():
+    slug = (getattr(settings, 'DJANGO_ADMIN_URL', 'inside') or 'inside').strip('/')
+    return f'/{slug}/'
+
+
+def _is_platform_operator(user):
+    try:
+        from django_school_management.platform_admin.models import (
+            OperatorRoleAssignment,
+        )
+    except Exception:
+        return False
+    return OperatorRoleAssignment.objects.filter(
+        user=user, is_active=True
+    ).exists()
+
+
+class SpaceSeparationMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        user = getattr(request, 'user', None)
+        if user is not None and user.is_authenticated:
+            path = request.path
+
+            if getattr(user, 'is_superuser', False):
+                response = self._block_school_space_for_superuser(request, path)
+                if response is not None:
+                    return response
+            else:
+                response = self._block_superadmin_space_for_school_user(
+                    request, path
+                )
+                if response is not None:
+                    return response
+
+        return self.get_response(request)
+
+    def _block_school_space_for_superuser(self, request, path):
+        if path.startswith(SCHOOL_EXEMPT_PREFIXES):
+            return None
+        if not path.startswith(SCHOOL_PREFIXES):
+            return None
+        messages.error(
+            request,
+            "Espace réservé aux Super-Administrateurs : veuillez utiliser "
+            "la console Super-Admin pour la gestion multi-établissements.",
+        )
+        try:
+            return redirect(reverse('platform_admin:console'))
+        except Exception:
+            return redirect('/platform/')
+
+    def _block_superadmin_space_for_school_user(self, request, path):
+        admin_prefix = _django_admin_prefix()
+        if path.startswith(admin_prefix):
+            messages.error(
+                request,
+                "Accès refusé : l'administration Super-Admin est "
+                "strictement réservée aux Super-Administrateurs.",
+            )
+            return redirect(reverse('index_view'))
+        if path.startswith(SUPERADMIN_PREFIX) and not _is_platform_operator(
+            request.user
+        ):
+            messages.error(
+                request,
+                "Accès refusé : la console Super-Admin est strictement "
+                "réservée aux Super-Administrateurs.",
+            )
+            return redirect(reverse('index_view'))
+        return None

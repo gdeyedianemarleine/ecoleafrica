@@ -312,6 +312,11 @@
               Utiliser un code alternatif (alphanumérique)
             </button>
           </div>
+
+          <div style="text-align:center; margin-top:10px; font-size:12.5px; color:#475569;">
+            Pas encore de compte ?
+            <a href="{% url 'account:register' %}" style="color:#1D63ED;font-weight:700;text-decoration:none;">Inscrivez-vous</a>
+          </div>
         </section>
 
         <!-- ÉCRAN 2 : Authentification personnalisée -->
@@ -375,20 +380,18 @@
               <i class="fas fa-sign-in-alt"></i> Se connecter
             </button>
 
-            <a href="{% url 'account:school_auth_reset' %}" class="btn-secondary" id="changeSchoolBtn">
-              <i class="fas fa-exchange-alt"></i> Changer d'établissement
-            </a>
           </form>
 
           <div style="margin-top:14px;padding:10px 12px;border-radius:10px;background:#F8FAFC;border:1px dashed #CBD5E1;font-size:12px;color:#475569;text-align:center;">
             <i class="fas fa-envelope-open-text" style="color:#1D63ED;"></i>
-            Pas encore de compte ? L'activation s'effectue uniquement via le <strong>lien d'invitation</strong> envoyé par votre établissement.
+            Pas encore de compte ?
+            <a href="{% url 'account:register' %}" style="color:#1D63ED;font-weight:700;text-decoration:none;">Créez votre compte personnel</a>
+            — activation après validation par l'administration de votre établissement.
           </div>
         </section>
 
         <div class="card-footer-links">
           <button type="button" id="openHelpBtn"><i class="fas fa-headset"></i> Assistance</button>
-          <a href="{% url 'account:super_admin_login' %}"><i class="fas fa-crown"></i> Espace Super-Admin</a>
         </div>
       </div>
     </main>
@@ -406,7 +409,7 @@
       </p>
       <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:12px;font-size:13px;color:#334155;margin-bottom:16px;">
         <div><strong>Support technique :</strong> support@ecoleproafrica.ci</div>
-        <div><strong>Activation personnel :</strong> utilisez le lien d'invitation reçu par email.</div>
+        <div><strong>Activation personnel :</strong> inscrivez-vous via la page d'inscription ou utilisez le lien d'invitation reçu par email.</div>
       </div>
       <button type="button" class="btn-primary" id="closeHelpBtn">Fermer</button>
     </div>

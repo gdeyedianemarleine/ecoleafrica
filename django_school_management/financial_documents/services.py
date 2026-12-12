@@ -35,6 +35,7 @@ from .models import (
     IssuedFinancialDocument,
     PayrollEntry,
 )
+from .payroll_rules import compute_cnps_employee, compute_cmu_employee, compute_its_tax
 from .number_to_words import amount_to_fcfa_words, format_fcfa
 from .pdf_engine import (
     merge_pdfs,
@@ -327,6 +328,21 @@ def build_payslip_snapshot(payroll_entry, institute, template, doc_number):
 def build_sample_snapshot(doc_type, institute, template):
     """Données fictives de prévisualisation fidèles aux modèles de démonstration."""
     if doc_type == DOC_TYPE_PAYSLIP:
+        # Calculs automatiques conformes aux règles ivoiriennes 2026 (payroll_rules):
+        # - CNPS salarié: 6.3% du traitement de base seul (220 000 XOF) = 13 860 XOF
+        # - ITS: barème progressif sur salaire brut 240 000 XOF
+        #   = 150k*0% + (240k-150k)*10% = 9 000 XOF
+        # - CMU: forfait 1 000 XOF (obligatoire)
+        base_salary = Decimal('220000')
+        primes = Decimal('20000')
+        indemnites = Decimal('0')
+        gross_salary = base_salary + primes + indemnites  # 240 000 XOF
+        cnps_employee = compute_cnps_employee(base_salary, primes)
+        its_tax = compute_its_tax(gross_salary)  # 9 000
+        cmu_employee = compute_cmu_employee()  # 1 000
+        salary_advance = Decimal('10000')
+        total_deductions = cnps_employee + its_tax + cmu_employee + salary_advance
+        net_to_pay = gross_salary - total_deductions
         return {
             'document_number': 'BP-2026-11-0042',
             'employer_name': template.get_effective_school_name(),
@@ -344,26 +360,26 @@ def build_sample_snapshot(doc_type, institute, template):
             'payment_method': 'Virement',
             'payment_reference': 'DEMO-042',
             'base_qty_label': '1 mois',
-            'base_salary': 220000,
-            'primes': 20000,
-            'indemnites': 10000,
+            'base_salary': int(base_salary),
+            'primes': int(primes),
+            'indemnites': 0,
             'overtime_hours': '0 h',
             'overtime_amount': 0,
             'benefits_in_kind': 0,
-            'gross_salary': 250000,
-            'cnps_employee': 15750,
-            'its_tax': 15000,
-            'cmu_employee': 1000,
+            'gross_salary': int(gross_salary),
+            'cnps_employee': int(cnps_employee),
+            'its_tax': int(its_tax),
+            'cmu_employee': int(cmu_employee),
             'salary_advance': 10000,
             'other_deductions': 0,
-            'total_deductions': 41750,
-            'net_to_pay': 208250,
-            'net_in_words': amount_to_fcfa_words(208250),
+            'total_deductions': int(total_deductions),
+            'net_to_pay': int(net_to_pay),
+            'net_in_words': amount_to_fcfa_words(int(net_to_pay)),
             'cnps_employer': 20500,
             'other_employer_charges': 1500,
             'total_employer_charges': 22000,
-            'employer_total_cost': 272000,
-            'observations': 'Aperçu de démonstration — personnalisation visuelle en direct.',
+            'employer_total_cost': int(gross_salary + 22000),
+            'observations': 'Aperçu de démonstration — calculs automatiques CNPS/ITS/CMU en vigueur.',
         }
     return {
         'document_number': 'REC-2026-000125',

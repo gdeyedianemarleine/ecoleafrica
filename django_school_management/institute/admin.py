@@ -12,10 +12,16 @@ from .models import (
 class InstituteProfileResource(resources.ModelResource):
     class Meta:
         model = InstituteProfile
+        exclude = ('school_code',)
 
 
 class InstituteProfileAdmin(ImportExportModelAdmin):
     resource_class = InstituteProfileResource
+    list_display = ('name', 'school_code', 'active', 'institute_type')
+    readonly_fields = ('school_code', 'created_by')
+    fields = ('name', 'school_code', 'motto', 'site_title', 'site_favicon', 'logo', 'logo_small',
+              'date_of_estashment', 'country', 'institute_type', 'current_session', 'curriculum',
+              'active', 'super_admin_index_title', 'created_by')
 
 
 class WidgetListItemResource(resources.ModelResource):

@@ -69,7 +69,7 @@ class SchoolModulesFixtureMixin:
             requested_role='admin',
             approval_status='a',
             is_staff=True,
-            is_superuser=True,
+            # NON-superuser : administrateur d'école (espaces cloisonnés)
             is_active=True,
         )
         self.other_user = User.objects.create_user(
@@ -941,6 +941,21 @@ class MonEcoleNumeriqueAndScaleTests(SchoolModulesFixtureMixin, APITestCase):
         self.assertEqual(get_resp.status_code, 200)
         self.assertEqual(len(get_resp.context['annual_rows']), 1)
         self.assertEqual(get_resp.context['annual_rows'][0]['annual_avg'], 15.0)
+
+    def test_notes_hub_renders_grade_deadline_date(self):
+        # Régression : entry_deadline est un DateField, le format
+        # « d/m/Y H:i » levait TypeError dans le template.
+        from datetime import date
+
+        from django_school_management.school_modules.models import GradeDeadline
+
+        GradeDeadline.objects.create(
+            trimestre=self.semester.number,
+            entry_deadline=date(2026, 12, 20),
+        )
+        resp = self.client.get(reverse('school_modules:notes_hub'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '20/12/2026')
 
     def test_professeur_principal_assignment_and_bulletin_display(self):
         from django_school_management.school_modules.models import (

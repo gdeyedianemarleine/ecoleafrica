@@ -13,6 +13,20 @@ admin.site.site_header = 'Django Administration'
 admin.site.site_title = 'Django Site Admin'
 admin.site.index_title = 'Django Administration'
 
+
+def _super_admin_only_has_permission(request):
+    """Administration Django = espace Super-Admin uniquement.
+
+    Cloisonnement école / Super-Admin : même un personnel école avec
+    `is_staff=True` ne peut pas entrer dans l'administration Django.
+    """
+    return bool(
+        request.user.is_authenticated and request.user.is_superuser
+    )
+
+
+admin.site.has_permission = _super_admin_only_has_permission
+
 DJANGO_ADMIN_URL = settings.DJANGO_ADMIN_URL + '/'
 urlpatterns = [
     # Health check for load balancers / k8s

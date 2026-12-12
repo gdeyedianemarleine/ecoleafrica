@@ -26,8 +26,6 @@ def institute_info_view(request):
     institute = InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
     if request.method == 'POST' and institute:
         institute.name = request.POST.get('name', institute.name)
-        if hasattr(institute, 'school_code'):
-            institute.school_code = request.POST.get('school_code', institute.school_code)
         if hasattr(institute, 'motto'):
             institute.motto = request.POST.get('motto', institute.motto)
         if hasattr(institute, 'site_title'):
@@ -324,6 +322,7 @@ def super_admin_hub_view(request):
                 },
             )
             target.school_code = new_code
+            target._allow_school_code_change = True
             target.active = True
             target.save(update_fields=['school_code', 'active'])
             messages.success(

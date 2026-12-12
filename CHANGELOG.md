@@ -6,6 +6,19 @@ Toutes les modifications notables apportées à ce projet seront documentées da
 ### Réinscription des anciens élèves (formulaire de référence)
 
 ### Corrigé
+
+## [Lot 1.0.3 patch] - 2026-12-12
+### Connexion PostgreSQL & UnicodeDecodeError
+
+### Corrigé
+- **`config/settings/base.py`** — Correction de l'erreur `UnicodeDecodeError` au login :
+  - `CONN_MAX_AGE=60` : réutilise les connexions PostgreSQL pendant 60 secondes au lieu d'en ouvrir une nouvelle à chaque requête, réduisant l'exposition aux échecs DNS transitoires du pooler Supabase.
+  - `CONN_HEALTH_CHECKS=True` : Django vérifie et rafraîchit les connexions mortes avant utilisation, évitant les erreurs « server closed the connection unexpectedly ».
+  - Cause racine : messages d'erreur libpq en CP-1252 (`Hôte inconnu`) sur Windows FR contenant le caractère 0xf4 (`ô`), qui échouait le décodage UTF-8 de psycopg2.
+
+### Testé
+- `test_school_code_auth` : 15/15 tests passent ✅
+- `manage.py check` OK
 - **`school_modules/views_reinscription.py`** — Le POST de réinscription échouait (re-render 200 au lieu de redirection 302) :
   - Résolution du niveau cible : le formulaire de référence envoie `libelleniveau` (+ `libelleindice`) et non `target_department_id`. Le niveau demandé est désormais normalisé (`normalize_level_and_serie`) et résolu strictement parmi les classes compatibles de l'évaluation serveur — aucun contournement possible par un élève bloqué.
   - Noms de champs du formulaire alignés : `lieunaiss`→`lieu_naissance`, `libellestatut_affecte`→`statut_affecte`, `libelleindice`→`classe_indice`, `etab_passe`→`etablissement_anterieur`, `maladie`→`maladie_chronique`, `idhandicap`→`handicap`, `idorphelin`→`statut_orphelin`, `idtypeparent`→`correspondant_type`, `telephonewh`→`whatsapp_correspondant` (les anciennes clés ne lisaient jamais la saisie).
@@ -78,3 +91,16 @@ Toutes les modifications notables apportées à ce projet seront documentées da
 ### Tests
 - Nouveau `accounts/tests/test_staff_account_creation.py` : 15 tests (service + vue) — voir `RAPPORT_TESTS.md`.
 - Alignement `cmpte.php.html` : ajout du quartier `ATTIEKOI` oublié dans `QUARTIERS` (+ test) ; suite comptes portée à 49 tests OK.
+
+### Sécurité — Séparation stricte école / Super-Admin
+- Backends cloisonnés : `SchoolCodeBackend` refuse les superusers, nouveau `SuperAdminBackend` refuse les non-superusers.
+- Formulaire de connexion école : rejet explicite des Super-Administrateurs avec message FR (« utilisez l'espace Super-Admin dédié »), audit journalisé.
+- Nouveau `SpaceSeparationMiddleware` : un superuser connecté est redirigé hors de l'espace école vers la console Super-Admin ; un utilisateur école est redirigé hors de `/platform/` et de l'administration Django vers son tableau de bord (les opérateurs plateforme assignés conservent la console, jamais Django admin).
+- Administration Django (`/inside/`) : `has_permission` limité aux superusers (un personnel école `is_staff` ne peut plus y entrer).
+- Tests : nouveau `test_space_separation.py` (9 tests) ; adaptations des acteurs de tests existants (administrateurs école non-superusers) ; suites comptes (58), plateforme+financier (32) au vert.
+
+### Inscription utilisateur publique (espace école)
+- Nouvelle page `/account/register/` (`account:register`, template `account/school_register.html`) reprenant les champs « Création de compte personnel » de `cmpte.php.html`, accessible sans compte après sélection de l'établissement (code à 4 chiffres) sur la page de connexion.
+- Le service `create_staff_account` accepte un acteur anonyme (`actor=None`) : compte systématiquement en attente d'approbation (`p`), fonctions privilégiées (Directeur général/Fondateur) refusées, rattaché à l'établissement sélectionné.
+- Page de connexion école (`/accounts/login/`) : suppression des liens « Changer d'établissement » et « Espace Super-Admin » ; ajout des liens « Inscrivez-vous » / « Créez votre compte personnel ». Le portail Super-Admin reste accessible par son URL directe `/super-admin/`.
+- Tests : `test_public_registration.py` (5 tests) ; suite comptes complète portée à 63 tests OK.

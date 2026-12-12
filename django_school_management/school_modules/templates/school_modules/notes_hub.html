@@ -584,7 +584,7 @@
                 {% endif %}
               </div>
               <p class="text-xs text-slate-600 mb-0">
-                Date limite : <strong>{% if dl and dl.entry_deadline %}{{ dl.entry_deadline|date:"d/m/Y H:i" }}{% else %}Non définie{% endif %}</strong>
+                Date limite : <strong>{% if dl and dl.entry_deadline %}{{ dl.entry_deadline|date:"d/m/Y" }}{% else %}Non définie{% endif %}</strong>
               </p>
             </div>
             <form method="POST">

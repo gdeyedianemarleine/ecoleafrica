@@ -96,6 +96,21 @@ class SchoolAccessCodeSecurityTests(TestCase):
             password=self.password,
         )
 
+        # Administrateur d'école (NON-superuser) pour les pages école :
+        # les espaces école et Super-Admin sont strictement cloisonnés.
+        self.admin_a = User.objects.create_user(
+            username="admin_a",
+            email="admin_a@ecole-a.ci",
+            password=self.password,
+            institute=self.school_a,
+            requested_role="admin",
+            approval_status="a",
+            is_active=True,
+        )
+        UserSchoolMembership.objects.create(
+            user=self.admin_a, institute=self.school_a, role="admin", is_active=True
+        )
+
     def _verify_code(self, client, code):
         return client.post(
             reverse("account:verify_school_code_api"),
@@ -301,7 +316,7 @@ class SchoolAccessCodeSecurityTests(TestCase):
     # Bonus : Vérification page Coefficients MENA/DPFC & Formulaire de réinscription 2 étapes
     def test_17_coefficients_mena_and_reinscription_ancien_flow(self):
         client = Client()
-        client.force_login(self.superuser)
+        client.force_login(self.admin_a)
 
         # Page coefficients + horaires officiels MENA
         r_coeff = client.get(reverse("school_modules:subject_coefficients"))
@@ -406,7 +421,7 @@ class SchoolAccessCodeSecurityTests(TestCase):
 
     def test_18_ecolemedia_modules_smoke_and_workflows(self):
         client = Client()
-        client.force_login(self.superuser)
+        client.force_login(self.admin_a)
         for url_name in (
             "school_modules:cahier_de_texte",
             "school_modules:devoirs_notifications",

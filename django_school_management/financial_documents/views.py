@@ -265,9 +265,10 @@ def payroll_list_view(request):
                 overtime_hours=(request.POST.get('overtime_hours') or '0 h').strip(),
                 overtime_amount=_parse_dec(request.POST.get('overtime_amount')),
                 benefits_in_kind=_parse_dec(request.POST.get('benefits_in_kind')),
-                cnps_employee=_parse_dec(request.POST.get('cnps_employee')),
-                its_tax=_parse_dec(request.POST.get('its_tax')),
-                cmu_employee=_parse_dec(request.POST.get('cmu_employee')),
+                # CNPS/ITS/CMU are auto-calculated from payroll_rules.py
+                cnps_employee=Decimal('0'),
+                its_tax=Decimal('0'),
+                cmu_employee=Decimal('0'),
                 salary_advance=_parse_dec(request.POST.get('salary_advance')),
                 other_deductions=_parse_dec(request.POST.get('other_deductions')),
                 cnps_employer=_parse_dec(request.POST.get('cnps_employer')),
@@ -693,10 +694,13 @@ def verify_document_view(request, token):
         request=request,
     )
 
+    # NB : on ne passe volontairement PAS snapshot_data au contexte. verify.html
+    # ne l'utilise jamais (il lit uniquement les champs simples de doc) et tout
+    # contexte financier immuable inutile est une surface de fuite, notamment
+    # via les panneaux de débogage (Django Debug Toolbar pprint le contexte).
     return render(request, 'financial_documents/verify.html', {
         'found': True,
         'doc': doc,
         'is_authentic': is_authentic,
         'show_confidential': show_confidential,
-        'snapshot': doc.snapshot_data,
     })

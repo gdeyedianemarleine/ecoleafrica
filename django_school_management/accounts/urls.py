@@ -69,6 +69,11 @@ urlpatterns = [
         name='create_staff_account',
     ),
     path(
+        'register/',
+        views.register_view,
+        name='register',
+    ),
+    path(
         'api/verify-school-code/',
         views_school_auth.verify_school_code_api,
         name='verify_school_code_api',

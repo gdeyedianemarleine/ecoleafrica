@@ -1,8 +1,11 @@
+from datetime import date
+
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Sum
 from django.utils import timezone
 from model_utils.models import TimeStampedModel
 
@@ -234,6 +237,56 @@ class GradeDeadline(TimeStampedModel):
 
     def __str__(self):
         return f"{self.get_trimestre_display()} (limite: {self.entry_deadline})"
+
+
+DEFAULT_TRIMESTRE_DATES = {
+    1: {
+        'start_date': date(2026, 9, 14),
+        'end_date': date(2026, 12, 4),
+        'entry_deadline': date(2026, 12, 4),
+    },
+    2: {
+        'start_date': date(2026, 12, 7),
+        'end_date': date(2027, 3, 12),
+        'entry_deadline': date(2027, 3, 12),
+    },
+    3: {
+        'start_date': date(2027, 3, 15),
+        'end_date': date(2027, 6, 11),
+        'entry_deadline': date(2027, 6, 11),
+    },
+}
+
+TRIMESTRE_CALENDAR_INFO = [
+    'Congés de Noël / Nouvel An : jusqu\'au 3 janvier 2027.',
+    'Vacances de février : du 5 au 14 février 2027.',
+    'Pâques : du 19 mars au 4 avril 2027.',
+    'Examens et délibérations : du 14 juin au 30 juillet 2027.',
+    'Grandes vacances : du 30 juillet au 12 septembre 2027.',
+    'Rentrée scolaire 2027-2028 fixée au 13 septembre 2027.',
+]
+
+
+def ensure_default_trimestres():
+    """Crée automatiquement les trois trimestres (avec les dates par défaut)."""
+    for num in (1, 2, 3):
+        GradeDeadline.objects.get_or_create(
+            trimestre=num,
+            defaults=dict(DEFAULT_TRIMESTRE_DATES[num], is_locked=False),
+        )
+
+
+def apply_default_trimestres():
+    """Force les trois trimestres sur les dates par défaut."""
+    for num in (1, 2, 3):
+        obj, _ = GradeDeadline.objects.get_or_create(
+            trimestre=num,
+            defaults=dict(DEFAULT_TRIMESTRE_DATES[num], is_locked=False),
+        )
+        for field, value in DEFAULT_TRIMESTRE_DATES[num].items():
+            setattr(obj, field, value)
+        obj.is_locked = False
+        obj.save()
 
 
 class SubjectCoefficient(TimeStampedModel):
@@ -2130,11 +2183,3 @@ class ReenrollmentAuditLog(TimeStampedModel):
 
     def __str__(self):
         return f"[{self.outcome.upper()}] {self.student} : {self.previous_level} -> {self.requested_level}"
-
-
-
-
-
-
-
-

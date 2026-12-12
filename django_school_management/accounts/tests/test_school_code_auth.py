@@ -232,15 +232,18 @@ class TwoStepSchoolAuthFlowTest(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertNotIn('_auth_user_id', self.client.session)
 
-    def test_two_step_login_allows_superuser_any_school(self):
+    def test_two_step_login_refuses_superuser_any_school(self):
+        # Cloisonnement des espaces : un Super-Administrateur ne se
+        # connecte jamais depuis l'espace école, même avec un code valide.
         self.client.post('/account/api/verify-school-code/', {'school_code': 'ESP001'})
         res = self.client.post('/accounts/login/', {
             'school_code': 'ESP001',
             'login': 'super@ecolepro.ci',
             'password': 'SuperPassword123!',
         })
-        self.assertEqual(res.status_code, 302)
-        self.assertEqual(int(self.client.session.get('_auth_user_id', 0)), self.superuser.pk)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Ce compte est un compte Super-Administrateur')
+        self.assertNotIn('_auth_user_id', self.client.session)
 
 
     def test_super_admin_login_rejects_regular_user_and_accepts_superuser(self):

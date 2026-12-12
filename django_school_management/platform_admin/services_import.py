@@ -465,6 +465,7 @@ def normalize_all_access_codes_to_4_digits(actor):
         new_code = c if (len(c) == 4 and c.isdigit()) else _allocate_short_code(used_codes)
         if inst.school_code != new_code:
             inst.school_code = new_code
+            inst._allow_school_code_change = True
             insts_to_update.append(inst)
         if entry:
             if entry.access_code != new_code:

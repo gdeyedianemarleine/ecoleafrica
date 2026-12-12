@@ -275,6 +275,7 @@ class SchoolAccessCodeViewSet(viewsets.ModelViewSet):
         code_obj.status = SchoolAccessCode.STATUS_ACTIVE
         code_obj.save(update_fields=['access_code', 'status'])
         code_obj.institute.school_code = new_code
+        code_obj.institute._allow_school_code_change = True
         code_obj.institute.save(update_fields=['school_code'])
         return Response(self.get_serializer(code_obj).data)
 

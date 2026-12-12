@@ -23,6 +23,13 @@ class SchoolCodeBackend(ModelBackend):
     (en 2 étapes avec vérification d'appartenance, ou rétrocompatibilité directe).
     """
 
+    def user_can_authenticate(self, user):
+        # Séparation stricte des espaces : un superuser ne se connecte
+        # JAMAIS via l'espace école (voir SuperAdminBackend pour l'inverse).
+        if getattr(user, 'is_superuser', False):
+            return False
+        return super().user_can_authenticate(user)
+
     def authenticate(
         self,
         request,
@@ -73,6 +80,43 @@ class SchoolCodeBackend(ModelBackend):
             return False
         pattern = r"^[A-Za-z]{3}\d{3,}$"
         return bool(re.match(pattern, username))
+
+    def get_user(self, user_id):
+        # Restauration de session volontairement neutre : la séparation
+        # des espaces est appliquée à l'authentification (ci-dessus),
+        # au formulaire école et par SpaceSeparationMiddleware.
+        try:
+            return User.objects.get(pk=user_id)
+        except User.DoesNotExist:
+            return None
+
+
+class SuperAdminBackend(ModelBackend):
+    """
+    Backend réservé à l'espace Super-Admin (multi-établissements) :
+    seuls les comptes `is_superuser=True` peuvent s'y authentifier.
+    Aucun compte école (même administrateur d'établissement) n'est accepté.
+    """
+
+    def user_can_authenticate(self, user):
+        if not getattr(user, 'is_superuser', False):
+            return False
+        return bool(getattr(user, 'is_active', True))
+
+    def authenticate(self, request, username=None, password=None,
+                     email=None, **kwargs):
+        if password is None:
+            return None
+        identifier = (email or username or '').strip()
+        if not identifier:
+            return None
+        candidates = User.objects.filter(
+            Q(email__iexact=identifier) | Q(username__iexact=identifier)
+        )
+        for user in candidates:
+            if user.check_password(password) and self.user_can_authenticate(user):
+                return user
+        return None
 
     def get_user(self, user_id):
         try:

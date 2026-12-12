@@ -170,6 +170,27 @@
       Gérer les dates limites par professeur <i class="fas fa-arrow-right text-[10px]"></i>
     </a>
   </div>
+
+  <form method="post" action="{% url 'school_modules:grade_deadlines' %}" class="mt-4">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="apply_defaults">
+    <button type="submit" class="btn btn-primary py-2 px-4 font-bold inline-flex items-center gap-2">
+      <i class="fas fa-magic"></i> Appliquer le découpage par défaut
+    </button>
+  </form>
+
+  <!-- Dates clés de l'année scolaire -->
+  <div class="rounded-2xl border p-4 text-xs" style="background:#F8FAFC;border-color:#E2E8F0;color:#334155;">
+    <div class="font-bold mb-2 flex items-center gap-2">
+      <i class="fas fa-calendar"></i>
+      <span>Dates clés de l'année scolaire</span>
+    </div>
+    <ul class="list-disc pl-5 space-y-1">
+      {% for info in calendar_info %}
+      <li>{{ info }}</li>
+      {% endfor %}
+    </ul>
+  </div>
 </div>
 {% endblock %}
 

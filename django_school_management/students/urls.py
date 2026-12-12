@@ -9,6 +9,7 @@ from .views import pdf_views
 from .views import report_views
 from . import enrollment_views
 from . import enrollment_exports
+from . import enrollment_import
 
 app_name = "students"
 
@@ -243,6 +244,11 @@ urlpatterns = [
         'enrollments/export/',
         enrollment_exports.export_enrollments_list_excel,
         name='enrollment_export_list',
+    ),
+    path(
+        'enrollments/import/',
+        enrollment_import.import_enrollment_excel,
+        name='enrollment_import_excel',
     ),
     path(
         'enrollments/<int:pk>/export/',

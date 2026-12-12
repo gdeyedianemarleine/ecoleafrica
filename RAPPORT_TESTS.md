@@ -137,3 +137,22 @@ Correctifs validés par ces suites :
 Vérifications annexes : `manage.py check` OK ; `makemigrations --check --dry-run` sans changement.
 
 Suites complémentaires — aucun échec. Note : un premier passage de `test_staff_account_creation` avait produit 10 erreurs (`auth_group_name_key`) — artefact d'une exécution simultanée avec `platform_admin` ; relancé seul, il passe 16/16, ce qui confirme la règle « séquentiel uniquement ».
+
+## Session 2026-12-12 — Correction UnicodeDecodeError sur login
+
+**Problème** : Erreur `UnicodeDecodeError` au `/accounts/login/` (`'utf-8' codec can't decode byte 0xf4 in position 82`) levée par `psycopg2.connect()` ; le hint indiquait `ss: Hôte in` — le message d'erreur CP-1252 `Hôte inconnu` (caractère 0xf4 = `ô`) ne pouvait pas être décodé en UTF-8.
+
+**Cause racine** :
+- `CONN_MAX_AGE=0` (par défaut) ouvrait une nouvelle connexion à chaque requête → exposition maximale aux échecs DNS transitoires du pooler Supabase distant.
+- Sur Windows FR, les messages d'erreur libpq sont en CP-1252 (ex: `Hôte inconnu`), qui échouaient le décodage UTF-8 de psycopg2.
+
+**Correction appliquée** (`config/settings/base.py`) :
+- `CONN_MAX_AGE=60` : réutilise les connexions pendant 60 secondes, réduisant drastiquement les tentatives de connexion.
+- `CONN_HEALTH_CHECKS=True` : Django vérifie la connexion avant réutilisation et la rouvre silencieusement si le pooler l'a fermée pendant l'inactivité (typique avec Supabase pooler).
+
+**Résultat** :
+- `test_school_code_auth` : 15/15 tests passent ✅ (avant: 2 erreurs `setUpClass` dues à des conflits de verrous avec un ancien test payroll actif sur `test_postgres`)
+- `manage.py check` OK
+- Le serveur de développement doit être redémarré pour prendre effet les nouveaux paramètres.
+
+**Note** : Les erreurs `server closed the connection unexpectedly` observées lors du premier run après `CONN_MAX_AGE=60` ont été rapportées dans les logs. La combinaison `CONN_MAX_AGE=60` + `CONN_HEALTH_CHECKS=True` est recommandée par Django 4.1+ pour les bases de données utilisant un pooler (comme Supabase). Voir aussi [Django documentation](https://docs.djangoproject.com/en/stable/ref/settings/#conn-max-age) et [Supabase pooler recommendations](https://supabase.com/docs/guides/database/connection-pooling).

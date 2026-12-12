@@ -1,0 +1,40 @@
+{% extends 'layout.html' %}
+{% load crispy_forms_tags %}
+
+{% block content %}
+<section id="register-section">
+  <div class="container">
+    <div class="row justify-content-center py-5">
+      <div class="col-12 col-md-8 col-lg-7">
+        <h1 class="text-center">Inscription utilisateur</h1>
+        <p class="text-center">
+          Établissement : <strong>{{ selected_school.name }}</strong>
+          (code {{ selected_school.school_code }})
+        </p>
+        <p class="text-center text-muted">
+          Veuillez renseigner les champs ci-dessous pour créer votre compte
+          personnel. Votre compte sera activé après validation par
+          l'administration de votre établissement.
+        </p>
+
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger">
+            {% for error in form.non_field_errors %}{{ error }}<br>{% endfor %}
+          </div>
+        {% endif %}
+
+        <form method="post" action="" autocomplete="off">
+            {% csrf_token %}
+            {{ form|crispy }}
+            <button type="reset" class="btn btn-outline-secondary">Réinitialiser</button>
+            <button type="submit" class="btn btn-primary">Valider l'inscription</button>
+        </form>
+
+        <a class="d-block mt-3" href="{% url 'account_login' %}">
+            Retour à la connexion
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

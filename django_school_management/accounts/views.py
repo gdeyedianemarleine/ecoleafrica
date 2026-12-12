@@ -238,6 +238,64 @@ def create_staff_account_view(request):
     )
 
 
+def register_view(request):
+    """
+    Inscription utilisateur publique (espace école), basée sur les champs
+    « Création de compte personnel » : réservée aux personnes sans compte.
+    L'établissement doit d'abord être sélectionné (code à 4 chiffres) sur
+    la page de connexion ; le compte créé reste en attente de validation
+    par l'administration de l'établissement.
+    """
+    from .views_school_auth import get_selected_school_from_session
+
+    selected_school = get_selected_school_from_session(request)
+    if selected_school is None:
+        messages.error(
+            request,
+            "Veuillez d'abord sélectionner votre établissement "
+            "(code à 4 chiffres) sur la page de connexion.",
+        )
+        return redirect('account_login')
+
+    if request.method == 'POST':
+        form = StaffAccountCreationForm(request.POST)
+        if form.is_valid():
+            try:
+                create_staff_account(
+                    actor=None,
+                    data=form.cleaned_data,
+                    institute=selected_school,
+                )
+            except ValidationError as exc:
+                if hasattr(exc, 'message_dict'):
+                    for champ, messages_erreur in exc.message_dict.items():
+                        for message in messages_erreur:
+                            form.add_error(
+                                champ if champ in form.fields else None,
+                                message,
+                            )
+                else:
+                    for message in exc.messages:
+                        form.add_error(None, message)
+            except PermissionError as exc:
+                form.add_error(None, str(exc))
+            else:
+                messages.success(
+                    request,
+                    "Votre compte a été créé avec succès. Il est en "
+                    "attente de validation par l'administration de "
+                    f"{selected_school.name}.",
+                )
+                return redirect('account_login')
+    else:
+        form = StaffAccountCreationForm()
+    return render(
+        request,
+        'account/school_register.html',
+        {'form': form, 'selected_school': selected_school},
+    )
+
+
 class AccountListView(LoginRequiredNoPermissionMixin, UserPassesTestMixin, ListView):
     model = User
     queryset = User.objects.exclude(is_superuser=True)

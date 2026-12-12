@@ -12,10 +12,14 @@ User = get_user_model()
 
 class InscriptionCompleteTests(TestCase):
     def setUp(self):
-        self.admin = User.objects.create_superuser(
+        # Administrateur d'école NON-superuser (espaces cloisonnés)
+        self.admin = User.objects.create_user(
             username='admin_insc',
             email='admin@ecole.ci',
             password='Password123!',
+            is_staff=True,
+            approval_status='a',
+            requested_role='admin',
         )
         self.client = Client()
         self.client.force_login(self.admin)

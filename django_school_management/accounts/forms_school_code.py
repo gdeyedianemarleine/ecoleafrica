@@ -32,7 +32,8 @@ class SchoolCodeAuthenticationForm(LoginForm):
     Supporte :
     - Étape 1 -> Étape 2 : code établissement validé (4 chiffres ou alternatif) +
       email/nom d'utilisateur + mot de passe, avec contrôle d'appartenance à
-      l'établissement sélectionné (User.institute ou UserSchoolMembership, sauf superuser).
+      l'établissement sélectionné (User.institute ou UserSchoolMembership).
+      Les Super-Administrateurs y sont strictement refusés (espace séparé).
     - Limitation de débit anti brute-force sur les tentatives de connexion.
     - Rétrocompatibilité totale avec les anciens comptes existants.
     """
@@ -55,6 +56,10 @@ class SchoolCodeAuthenticationForm(LoginForm):
         ),
         "rate_limited": _(
             "Trop de tentatives de connexion. Veuillez patienter quelques minutes."
+        ),
+        "superuser_forbidden": _(
+            "Ce compte est un compte Super-Administrateur. "
+            "Veuillez utiliser l'espace Super-Admin dédié pour vous connecter."
         ),
     }
 
@@ -160,7 +165,21 @@ class SchoolCodeAuthenticationForm(LoginForm):
         if self._errors or not getattr(self, "user", None):
             return cleaned_data
 
-        # Vérification d'appartenance à l'établissement sélectionné (sauf superuser)
+        # Séparation stricte des espaces : un Super-Administrateur ne se
+        # connecte jamais depuis l'espace école (et réciproquement).
+        if getattr(self.user, "is_superuser", False):
+            if self.request is not None:
+                _log_audit(
+                    self.request,
+                    self.user,
+                    "CONNEXION_REFUSEE_ESPACE_SUPERADMIN",
+                )
+            self.user = None
+            raise forms.ValidationError(
+                self.error_messages["superuser_forbidden"]
+            )
+
+        # Vérification d'appartenance à l'établissement sélectionné
         if self.selected_school is not None and not self.user.is_superuser:
             if not user_belongs_to_school(self.user, self.selected_school):
                 school = self.selected_school

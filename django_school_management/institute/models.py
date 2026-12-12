@@ -126,6 +126,14 @@ class InstituteProfile(ExportModelOperationsMixin('institute_profile'), models.M
 		null=True
 	)
 
+	def save(self, *args, **kwargs):
+		if self.pk:
+			orig = InstituteProfile.objects.filter(pk=self.pk).first()
+			if orig and orig.school_code and orig.school_code != self.school_code:
+				if not getattr(self, '_allow_school_code_change', False):
+					raise ValueError("Le code établissement (school_code) est unique, immuable et ne peut être modifié directement.")
+		super().save(*args, **kwargs)
+
 	def __str__(self):
 		return self.name
 

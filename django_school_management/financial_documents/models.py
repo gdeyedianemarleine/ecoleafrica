@@ -10,6 +10,16 @@ from django.db import models, transaction
 from django.utils import timezone
 from model_utils.models import TimeStampedModel
 
+from .payroll_rules import (
+    CNPS_EMPLOYEE_RATE,
+    CNPS_BASE_PLAFONNED,
+    CNPS_MAX_SALAIRE,
+    CNPS_EMPLOYER_RATE_DEFAULT,
+    compute_cnps_employee,
+    compute_its_tax,
+    compute_cmu_employee,
+)
+
 
 DOC_TYPE_RECEIPT = 'receipt'
 DOC_TYPE_PAYSLIP = 'payslip'
@@ -463,7 +473,22 @@ class PayrollEntry(TimeStampedModel):
     def period_label(self):
         return f"{self.FRENCH_MONTHS.get(self.period_month, self.period_month)} {self.period_year}"
 
-    def recompute_totals(self):
+    def recompute_totals(self, auto_compute_retentions=True):
+        """
+        Recalcule tous les totaux financiers de la fiche de paie.
+
+        Args:
+            auto_compute_retentions: Si True (défaut), écrase et recalcule automatiquement
+                                     CNPS salarié, ITS et CMU à chaque enregistrement
+                                     (champs readonly dans l'interface). Si False,
+                                     conserve les valeurs manuelles existantes.
+
+        Les retenues automatiques respectent les taux ivoiriens 2026:
+        - CNPS salarié: 6.3% sur le salaire de base seul, plafonné à 300 000 XOF
+        - ITS: barème progressif 0% à 25% selon le salaire brut
+        - CMU: forfait 1 000 F CFA/mois
+        """
+        # Calcul des gains (éléments de rémunération)
         self.gross_salary = (
             Decimal(self.base_salary or 0)
             + Decimal(self.primes or 0)
@@ -471,6 +496,27 @@ class PayrollEntry(TimeStampedModel):
             + Decimal(self.overtime_amount or 0)
             + Decimal(self.benefits_in_kind or 0)
         )
+
+        # Calcul des retenues salariales
+        if auto_compute_retentions:
+            # CNPS salarié: 6.3% sur le salaire de base seul (primes exclues, article 27)
+            self.cnps_employee = compute_cnps_employee(
+                Decimal(self.base_salary or 0),
+                Decimal(self.primes or 0)
+            )
+
+            # ITS: barème progressif sur le salaire brut
+            self.its_tax = compute_its_tax(self.gross_salary)
+
+            # CMU: forfait mensuel fixe
+            self.cmu_employee = compute_cmu_employee()
+        else:
+            # Conserver les valeurs manuelles existantes
+            self.cnps_employee = Decimal(self.cnps_employee or 0)
+            self.its_tax = Decimal(self.its_tax or 0)
+            self.cmu_employee = Decimal(self.cmu_employee or 0)
+
+        # Calcul du net à payer
         self.total_deductions = (
             Decimal(self.cnps_employee or 0)
             + Decimal(self.its_tax or 0)
@@ -479,6 +525,8 @@ class PayrollEntry(TimeStampedModel):
             + Decimal(self.other_deductions or 0)
         )
         self.net_to_pay = max(Decimal(0), self.gross_salary - self.total_deductions)
+
+        # Charges patronales
         self.total_employer_charges = (
             Decimal(self.cnps_employer or 0) + Decimal(self.other_employer_charges or 0)
         )

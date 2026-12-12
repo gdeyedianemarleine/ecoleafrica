@@ -206,28 +206,47 @@ class SuperAdminSaaSIsolationTests(TestCase):
         self.assertEqual(prev['total_csv_rows'], 3)
         self.assertEqual(prev['matched_count'], 2)
 
-        # 2. Import réel complet (code officiel préservant les zéros initiaux)
+        # 2. Import réel : le code d'accès 4 chiffres est DISTINCT du Code Étab. MENA
         rep1 = import_schools_from_google_sheet(
             actor=self.superadmin,
             csv_text=sample_csv,
-            code_mode='official',
             default_active=True,
         )
         self.assertEqual(rep1['created_count'], 3)
         self.assertEqual(rep1['updated_count'], 0)
-        kirmann = InstituteProfile.objects.get(school_code='000190')
-        self.assertEqual(kirmann.name, 'COLLEGE CATHOLIQUE KIRMANN ABENGOUROU')
+        kirmann = InstituteProfile.objects.get(name='COLLEGE CATHOLIQUE KIRMANN ABENGOUROU')
+        self.assertEqual(len(kirmann.school_code), 4)
+        self.assertTrue(kirmann.school_code.isdigit())
+        self.assertNotEqual(kirmann.school_code, '000190')
+        self.assertIn('Code MENA: 000190', kirmann.description)
         self.assertIn('DRENA ABENGOUROU', kirmann.motto)
-        self.assertTrue(SchoolAccessCode.objects.filter(institute=kirmann, access_code='000190').exists())
+        self.assertTrue(
+            SchoolAccessCode.objects.filter(institute=kirmann, access_code=kirmann.school_code).exists()
+        )
+        codes = list(InstituteProfile.objects.filter(description__contains='Code MENA').values_list('school_code', flat=True))
+        self.assertEqual(len(codes), len(set(codes)))
 
-        # 3. Ré-importation idempotente -> 0 doublon créé
+        # 3. Ré-importation idempotente (détection par Code MENA) -> 0 doublon créé
         rep2 = import_schools_from_google_sheet(
             actor=self.superadmin,
             csv_text=sample_csv,
-            code_mode='official',
         )
         self.assertEqual(rep2['created_count'], 0)
         self.assertEqual(rep2['skipped_count'], 3)
+
+        # 3b. Normalisation d'un ancien import qui utilisait le Code Étab. (6 chiffres) comme code d'accès
+        from django_school_management.platform_admin.services_import import normalize_all_access_codes_to_4_digits
+        legacy = InstituteProfile.objects.create(
+            name='ANCIEN IMPORT 6 CHIFFRES', school_code='000999',
+            description='Code MENA: 000999 | DRENA: N/A | Commune: N/A | Type: PRIVE',
+        )
+        SchoolAccessCode.objects.create(institute=legacy, access_code='000999')
+        fixed = normalize_all_access_codes_to_4_digits(self.superadmin)
+        self.assertGreaterEqual(fixed, 1)
+        legacy.refresh_from_db()
+        self.assertEqual(len(legacy.school_code), 4)
+        self.assertEqual(SchoolAccessCode.objects.get(institute=legacy).access_code, legacy.school_code)
+        self.assertIn('Code MENA: 000999', legacy.description)
 
         # 4. Endpoint REST API /api/v1/platform/tenants/import-google-sheet/
         self.client.force_login(self.superadmin)

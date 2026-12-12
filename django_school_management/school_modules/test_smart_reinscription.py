@@ -34,10 +34,14 @@ class SmartReenrollmentTests(TestCase):
     """Couvre toutes les règles métier, 17 situations particulières, sécurité API, dérogations et réinscription collective."""
 
     def setUp(self):
-        self.admin = User.objects.create_superuser(
+        # Administrateur d'école NON-superuser (espaces cloisonnés)
+        self.admin = User.objects.create_user(
             username='directeur_test',
             email='directeur@ecolepro.ci',
             password='Password123!',
+            is_staff=True,
+            approval_status='a',
+            requested_role='admin',
         )
         self.session_prev = AcademicSession.objects.create(year=2025)
         self.session_curr = AcademicSession.objects.create(year=2026)

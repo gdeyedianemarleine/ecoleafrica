@@ -145,15 +145,19 @@ def _parse_date_naissance(data, erreurs):
     return naissance
 
 
-def create_staff_account(actor, data):
-    if not actor or not getattr(actor, 'is_authenticated', False):
-        raise PermissionError('Connexion requise pour créer un compte.')
+def create_staff_account(actor, data, institute=None):
+    # actor=None : inscription publique depuis l'espace école (page
+    # d'inscription). Aucun privilège : le compte reste en attente
+    # d'approbation et les fonctions privilégiées sont refusées.
     est_admin = _actor_is_admin(actor)
-    if not est_admin and not _actor_is_officer(actor):
-        raise PermissionError(
-            'Seul un administrateur ou un responsable académique '
-            'peut créer un compte personnel.'
-        )
+    if actor is not None:
+        if not getattr(actor, 'is_authenticated', False):
+            raise PermissionError('Connexion requise pour créer un compte.')
+        if not est_admin and not _actor_is_officer(actor):
+            raise PermissionError(
+                'Seul un administrateur ou un responsable académique '
+                'peut créer un compte personnel.'
+            )
 
     erreurs = {}
 
@@ -333,7 +337,7 @@ def create_staff_account(actor, data):
         utilisateur.type_personnel = type_personnel
         utilisateur.telephone_whatsapp = telephone
         utilisateur.quartier = quartier
-        utilisateur.institute = getattr(actor, 'institute', None)
+        utilisateur.institute = institute or getattr(actor, 'institute', None)
         utilisateur.is_superuser = False
         utilisateur.is_staff = False
         utilisateur.save()

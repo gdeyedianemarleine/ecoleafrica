@@ -143,6 +143,8 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    # Cloisonnement école / Super-Admin (après Authentication + Messages)
+    'django_school_management.accounts.middleware.SpaceSeparationMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'django_prometheus.middleware.PrometheusAfterMiddleware',
     'django_school_management.utils.middleware.AppMetricsMiddleware',
@@ -246,11 +248,13 @@ AUTH_PASSWORD_VALIDATORS = [
 AUTH_USER_MODEL = 'accounts.User'
 
 AUTHENTICATION_BACKENDS = [
+    # Backends cloisonnés par espace (école vs Super-Admin) : ils passent
+    # en premier et refusent chacun les comptes de l'autre espace.
+    'django_school_management.accounts.backends.SchoolCodeBackend',
+    'django_school_management.accounts.backends.SuperAdminBackend',
     # `allauth` specific authentication methods, such as login by e-mail
     'allauth.account.auth_backends.AuthenticationBackend',
     'django.contrib.auth.backends.ModelBackend',
-    # School Code authentication for ECOLE_PRO_AFRICA
-    'django_school_management.accounts.backends.SchoolCodeBackend',
 ]
 
 ACCOUNT_AUTHENTICATION_METHOD = "email"
