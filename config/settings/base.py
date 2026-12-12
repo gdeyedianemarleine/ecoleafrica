@@ -182,6 +182,15 @@ DATABASES = {
         'PASSWORD': env('DB_PASSWORD'),
         'HOST': env('DB_HOST'),
         'PORT': env.int('DB_PORT'),
+        # Réutilise chaque connexion pendant 60 s au lieu d'en rouvrir une par
+        # requête : réduit fortement l'exposition aux échecs DNS transitoires du
+        # pooler distant (un échec libpq au connect() lève un UnicodeDecodeError
+        # sur Windows FR : le message « Hôte inconnu » est en CP-1252).
+        'CONN_MAX_AGE': 60,
+        # Vérifie la connexion avant chaque réutilisation et la rouvre
+        # silencieusement si le pooler l'a coupée pendant l'inactivité
+        # (« server closed the connection unexpectedly »).
+        'CONN_HEALTH_CHECKS': True,
     }
 }
 if env('DB_SSLMODE'):
