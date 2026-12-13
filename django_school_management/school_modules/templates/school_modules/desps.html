@@ -1,4 +1,5 @@
 {% extends 'dashboard.html' %}
+{% load static %}
 {% block title %}Élèves et contrôles DESPS | ECOLE PRO AFRICA{% endblock %}
 {% block dashboard-body %}
 {% include "school_modules/_desps_exam_layout.html" %}
@@ -20,9 +21,11 @@
     <div class="relative z-10">
       <p class="text-sm text-blue-100">{{ school.name }}</p>
       <h2 class="font-display text-2xl font-bold text-white">Élèves et contrôles DESPS</h2>
-      <p class="text-sm text-blue-100">La vérification utilise votre extrait Excel. Aucun accès direct à la plateforme DESPS et aucune modification des dossiers.</p>
+      <p class="text-sm text-blue-100">Vérifiez les matricules, les codes et les photos à partir de votre extrait Excel. Les dossiers restent inchangés.</p>
     </div>
   </header>
+  {% include 'includes/agfne_portal.html' with check_page=True only %}
+  <div id="desps-response" tabindex="-1" style="scroll-margin-top:90px">
   {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
   {% if checked %}
   <section class="desps-panel" id="resultats">
@@ -62,21 +65,14 @@
       </table>
       <p id="desps-empty" hidden>Aucun dossier ne correspond à ce filtre.</p>
     </div>
-    <script>
-      document.getElementById('desps-filter').addEventListener('change', function () {
-        let shown = 0;
-        for (const row of document.getElementById('desps-rows').rows) {
-          row.hidden = !row.dataset.issues.includes(this.value);
-          if (!row.hidden) shown++;
-        }
-        document.getElementById('desps-empty').hidden = shown !== 0;
-      });
-    </script>
+
     {% elif query_in_file %}<p>Ce matricule figure dans le fichier, mais aucun élève de votre sélection ne lui correspond.</p>
     {% elif query %}<p>Ce matricule est absent du fichier et de la sélection locale.</p>
     {% else %}<p>La sélection ne contient aucun élève actif.</p>{% endif %}
   </section>
   {% endif %}
+  </div>
+  <script defer src="{% static 'js/agfne.js' %}"></script>
   {% if can_export %}<form id="desps-sample" method="post" hidden>{% csrf_token %}</form>{% endif %}
   <form id="desps-form" method="post" enctype="multipart/form-data" class="space-y-4">
     {% csrf_token %}
@@ -100,14 +96,14 @@
         <p>Importez un fichier DFA, Actu-Moyenne ou un tableau avec MATRICULE en première ligne. Pour Liste_des_eles sans en-tête, les colonnes B et H indiquent le matricule et la classe. Ajoutez CODE_ETAB et PHOTO (Oui / Non ou 1 / 0) pour les deux contrôles complémentaires. Une valeur photo vide ou inconnue reste indéterminée.</p>
         {% if can_export %}<button class="btn btn-outline-primary" name="action" value="sample" form="desps-sample">Télécharger le modèle vierge</button>{% endif %}
         <label for="desps-reference">Extrait DESPS (.xlsx ou .xlsx.xls, 5 Mo maximum)</label>
-        <input id="desps-reference" name="reference" type="file" accept=".xlsx,.xlsx.xls">
+        <input id="desps-reference" style="scroll-margin-top:140px" name="reference" type="file" accept=".xlsx,.xlsx.xls">
         <label for="desps-mat">Matricule à rechercher (facultatif)</label>
         <input id="desps-mat" name="matricule" value="{{ query }}" maxlength="20" placeholder="Tous les matricules de la sélection">
         <button class="btn btn-primary" name="action" value="check">Vérifier dans l’extrait</button>
         {% if can_export %}
         <details class="mt-3">
           <summary>Exporter le contrôle en Excel</summary>
-          <p>Utilisez le fichier sélectionné ci-dessus. Après une vérification, sélectionnez-le de nouveau car il n’est pas conservé.</p>
+          <p>Utilisez le fichier sélectionné ci-dessus. Le fichier reste sélectionné dans cet onglet pendant le contrôle. Le serveur ne le conserve pas.</p>
           <label for="report-filter">Dossiers du rapport</label>
           <select id="report-filter" name="report_filter">
             <option value="">Tous les dossiers de la sélection</option>
@@ -126,7 +122,7 @@
         <p>Exportez les élèves de la classe sélectionnée. La colonne PHOTO_LOCALE indique si une photo est enregistrée à l’école. Vérifiez le format demandé avant tout dépôt.</p>
         <label for="desps-profile">Format de la liste</label>
         <select id="desps-profile" name="profile">
-          <option value="standard">DESPS standard ou modèle personnalisé</option>
+          <option value="standard">Liste locale ou modèle personnalisé</option>
           <option value="dfa_3eme" {% if profile == 'dfa_3eme' %}selected{% endif %}>DFA · 3ème uniquement (avec FAC)</option>
           <option value="dfa_tle" {% if profile == 'dfa_tle' %}selected{% endif %}>DFA · Terminale uniquement</option>
         </select>

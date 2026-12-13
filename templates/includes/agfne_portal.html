@@ -1,0 +1,37 @@
+<section class="agfne" aria-label="Services officiels de la DESPS">
+  <style>
+    .agfne {background:#fff;border:1px solid #d5e1ef;border-radius:16px;padding:16px;margin-bottom:16px;color:#17385a;overflow-wrap:anywhere}
+    .agfne h3 {font-size:1.08rem;font-weight:750;margin:0}
+    .agfne p {margin:6px 0 12px;line-height:1.5;color:#485e74;font-size:.92rem}
+    .agfne nav {display:flex;flex-wrap:wrap;gap:8px}
+    .agfne a {color:#144ea2;text-decoration:underline}
+    .agfne nav a {display:flex;align-items:center;justify-content:center;min-height:44px;text-align:center;background:#ecf4ff;padding:9px 14px;border-radius:10px;font-weight:700;font-size:.9rem;text-decoration:none}
+    .agfne nav a:first-child {background:#1454bb;color:white}
+    .agfne summary {font-size:.9rem;cursor:pointer;font-weight:700;padding:12px 0 0}
+    .agfne details nav {margin-top:12px}
+    @media(max-width:575px){.agfne nav a{flex:1 0 100%}}
+    @media print{.agfne{display:none}}
+  </style>
+  <h3>DESPS · Portail AGFNE du secondaire</h3>
+  {% if platform %}
+    <p>Chaque établissement se connecte avec son propre compte sur le site officiel. Les contrôles sur extrait se font dans l’espace de l’école.</p>
+  {% elif check_page %}
+    <p>Ouvrez AGFNE dans un nouvel onglet. Téléchargez votre extrait depuis votre espace établissement, puis revenez ici pour le comparer aux dossiers de l’école.</p>
+  {% else %}
+    <p>Les services officiels s’ouvrent dans un nouvel onglet. Connectez-vous sur AGFNE pour récupérer un extrait ou déposer un fichier selon les consignes de la campagne.</p>
+  {% endif %}
+  <nav aria-label="Accès AGFNE">
+    <a href="https://agfne.sigfne.net/admin/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Ouvrir AGFNE <i class="fas fa-external-link-alt ml-2" aria-hidden="true"></i></a>
+    {% if check_page %}<a href="#desps-reference">J’ai mon extrait</a>{% endif %}
+    <a href="https://agfne.sigfne.net/vas/recherche-matricule-eleve-dsps/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Retrouver un matricule <i class="fas fa-external-link-alt ml-2" aria-hidden="true"></i></a>
+  </nav>
+  <details>
+    <summary>Autres services et assistance</summary>
+    <nav aria-label="Autres services du ministère">
+      <a href="https://agfne.sigfne.net/services/matricule/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Fiche d’immatriculation <i class="fas fa-external-link-alt ml-2" aria-hidden="true"></i></a>
+      <a href="https://agfne.sigfne.net/edit/moyenne/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Consulter les moyennes <i class="fas fa-external-link-alt ml-2" aria-hidden="true"></i></a>
+      <a href="https://mena-desps.org/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Site de la DESPS <i class="fas fa-external-link-alt ml-2" aria-hidden="true"></i></a>
+    </nav>
+    <p>École Africa ne reçoit pas votre mot de passe AGFNE. Aucune synchronisation automatique. Pour demander un accès technique, contactez la DESPS à <a href="mailto:infos@mena-desps.org">infos@mena-desps.org</a>.</p>
+  </details>
+</section>

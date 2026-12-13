@@ -37,7 +37,7 @@ Dans **Élèves et contrôles DESPS**, vérifiez le nom de l’établissement s�
 1. Vérifiez le code MENA. Le code officiel configuré a priorité sur le code du référentiel importé. À défaut, la saisie est temporaire. Le code de connexion de l’école ne sert jamais de référence.
 2. Sélectionnez l’extrait Excel puis cliquez sur **Vérifier dans l’extrait**. Laissez le matricule vide pour examiner tous les élèves actifs de la sélection. La recherche exacte ignore la casse et les espaces en début et fin de saisie.
 3. Filtrez les résultats. Une classe différente ne modifie jamais la correspondance par matricule. Si le matricule recherché figure uniquement dans le fichier, l’écran le signale sans afficher les informations d’un élève extérieur à la sélection.
-4. Avec le droit d’export Excel, ouvrez **Exporter le contrôle en Excel**, choisissez les dossiers à inclure puis téléchargez le rapport. Le fichier peut être fourni directement pour le rapport. Après une vérification à l’écran, sélectionnez-le de nouveau. Conservez le rapport dans un emplacement réservé aux personnes habilitées.
+4. Avec le droit d’export Excel, ouvrez **Exporter le contrôle en Excel**, choisissez les dossiers à inclure puis téléchargez le rapport. Le fichier peut être fourni directement pour le rapport. Si le champ du fichier est vide après un rechargement, sélectionnez-le de nouveau. Conservez le rapport dans un emplacement réservé aux personnes habilitées.
 
 ### Préparer l’extrait
 
@@ -57,3 +57,14 @@ Le bouton **Télécharger le modèle vierge** fournit ces colonnes. Exemple fict
 ### Générer une liste
 
 L’export standard inclut le code MENA et le statut de la photo locale. Un modèle personnalisé détermine les colonnes et leur ordre à partir de la première ligne. Les données, styles et formules du modèle ne sont pas repris. Les profils DFA ne retiennent que la troisième ou la terminale selon le choix. Vérifiez les noms composés, car la séparation du nom et des prénoms utilise le premier espace. Complétez PROBLÈME et, en troisième, FAC selon les consignes applicables. Le dépôt sur la plateforme officielle reste manuel.
+
+## Accès AGFNE depuis École Africa
+
+Dans la console Super-Admin, la rubrique **Intégrations** donne accès aux services publics. Pour rapprocher des dossiers, ouvrez **Vérification DESPS** dans un compte habilité de l’établissement.
+
+1. Cliquez sur **Ouvrir AGFNE**. L’adresse de connexion du secondaire publiée par [la DESPS](https://mena-desps.org/) est [agfne.sigfne.net/admin/](https://agfne.sigfne.net/admin/). Vérifiez le domaine avant de vous identifier. Les liens ouvrent un onglet externe sans référence à l’établissement ni à ses élèves.
+2. Si votre profil AGFNE permet de télécharger la liste de votre école, sélectionnez l’année et la classe appropriées. Revenez à École Africa et choisissez **J’ai mon extrait**. Contrôlez le code officiel, la classe et le fichier avant de lancer la vérification.
+3. Filtrez les anomalies. Dans un navigateur avec JavaScript activé, le fichier reste sélectionné dans le formulaire et le filtre choisi est repris pour le rapport. Un rechargement de page nécessite de sélectionner à nouveau le fichier.
+4. Pour une recherche individuelle, **Retrouver un matricule** ouvre le formulaire officiel du secondaire. Saisissez les informations directement dans AGFNE. Le résultat ne revient pas automatiquement dans le dossier scolaire.
+
+Ce parcours ne partage ni compte, ni session, ni mot de passe avec le ministère. Pour un accès automatisé, le contact publié par la DESPS est infos@mena-desps.org. Demandez les conditions d’habilitation, le contrat d’interface et un environnement de test, sans joindre de données d’élèves.

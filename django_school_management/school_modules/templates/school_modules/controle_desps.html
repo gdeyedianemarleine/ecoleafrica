@@ -20,7 +20,7 @@
     <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div>
         <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
-          <i class="fas fa-balance-scale"></i> Croisement officiel DESPS / DECO
+          <i class="fas fa-balance-scale"></i> Comparaison locale DESPS / DECO
         </span>
         <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
           Contrôle Liste Élèves &amp; Moyennes
@@ -39,6 +39,7 @@
     </div>
   </div>
 
+  {% include 'includes/agfne_portal.html' only %}
   <!-- KPIs du dernier contrôle -->
   <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
     <div class="stat-card kpi-blue flex items-center justify-between gap-3">

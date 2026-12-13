@@ -13,8 +13,8 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Avg, Q
-from django.http import HttpResponse
+from django.db.models import Avg, Prefetch, Q
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .workspace import workspace
@@ -774,22 +774,22 @@ def print_examen_doc_view(request, doc_kind, exam_type):
 
 # =====================================================================
 # OUTILS MÉTIER SPÉCIFIQUES (AUTRES ACTIONS & COMPTABILITÉ)
-# - Remontée automatique des moyennes vers DESPS (transferer_moyennes_vers_desps.php)
+# - Préparation locale des moyennes pour dépôt manuel auprès de la DESPS
 # - Corriger une erreur image liée à une impression PDF (recherche_eleve_image_erreur.php)
 # - Modifier en masse Matricules, Indices (1..20 / A..M) et LV2 (modif_recherche_lv2.php / matricule)
 # - Fiche de renseignements digitalisée pré-paramétrage (aaa_resume_preparametrage.php)
 # =====================================================================
 
-def _compute_weighted_student_avg(student, coeff_map, semester_id=None):
-    qs = Result.objects.filter(student=student).select_related('scale_record')
-    if semester_id:
-        qs = qs.filter(semester_id=semester_id)
+def _compute_weighted_student_avg(student, coeff_map):
     dept_id = getattr(student.admission_student, 'choosen_department_id', None)
     total_w = 0.0
     total_c = 0.0
     count = 0
-    for r in qs:
-        val_20 = float(r.scale_record.normalized_20) if hasattr(r, 'scale_record') else float(r.total_marks or 0)
+    for r in student.period_results:
+        scale = getattr(r, 'scale_record', None)
+        if r.total_marks is None and scale is None:
+            continue
+        val_20 = float(scale.normalized_20 if scale else r.total_marks)
         c = coeff_map.get((dept_id, r.subject_id), 1.0)
         total_w += val_20 * c
         total_c += c
@@ -801,18 +801,21 @@ def _compute_weighted_student_avg(student, coeff_map, semester_id=None):
 
 @login_required
 def remontee_moyennes_desps_view(request):
-    """
-    Préparation, contrôle de conformité et remontée/export des moyennes
-    pondérées vers la plateforme DESPS (transferer_moyennes_vers_desps.php).
-    """
+    """Prépare toutes les moyennes de la sélection sans envoi à la DESPS."""
     from django_school_management.academics.models import Semester
     from .models import SubjectCoefficient
     from .services import export_tabular_response
 
-    space = _management_space(request, 'controle_desps', exporting=request.POST.get('action') == 'export_desps')
-    dept_id = request.GET.get('department') or request.POST.get('department') or ''
-    sem_id = request.GET.get('semester') or request.POST.get('semester') or ''
-    semesters = list(Semester.objects.all().order_by('number'))
+    exporting = request.POST.get('action') == 'export_desps'
+    space = _management_space(request, 'controle_desps', exporting=exporting)
+    dept_id = request.POST.get('department', request.GET.get('department', ''))
+    sem_id = request.POST.get('semester', request.GET.get('semester', ''))
+    departments = list(space.departments.order_by('name'))
+    semesters = list(Semester.objects.order_by('number'))
+    if dept_id and dept_id not in {str(d.pk) for d in departments}:
+        raise Http404("Classe indisponible dans cet établissement.")
+    if sem_id and sem_id not in {str(s.pk) for s in semesters}:
+        raise Http404("Période indisponible.")
     if not sem_id and semesters:
         sem_id = str(semesters[0].pk)
 
@@ -820,22 +823,23 @@ def remontee_moyennes_desps_view(request):
         (c.department_id, c.subject_id): float(c.coefficient)
         for c in SubjectCoefficient.objects.filter(department__institute=space.school)
     }
-    qs = workspace(request).students.select_related(
-        'admission_student__choosen_department', 'extended_profile', 'ac_session'
-    ).order_by('admission_student__name')
+    period_results = Result.objects.filter(semester_id=sem_id or None).select_related('scale_record')
+    qs = space.students.select_related('extended_profile').prefetch_related(
+        Prefetch('results', queryset=period_results, to_attr='period_results')
+    ).order_by('admission_student__name', 'pk')
     if dept_id:
         qs = qs.filter(admission_student__choosen_department_id=dept_id)
 
     ready_rows = []
     blocked_rows = []
-    for st in qs[:300]:
+    # La taille du bloc limite la mémoire des objets Django, jamais le nombre de dossiers.
+    for st in qs.iterator(chunk_size=500):
         ext = getattr(st, 'extended_profile', None)
         mat = (st.registration_number or '').strip().upper()
-        avg_val, nb_notes = _compute_weighted_student_avg(st, coeff_map, semester_id=sem_id or None)
+        avg_val, nb_notes = _compute_weighted_student_avg(st, coeff_map)
         dept_name = st.admission_student.choosen_department.name if st.admission_student.choosen_department else ''
         indice = ext.classe_indice if ext else ''
         row_info = {
-            'student': st,
             'matricule': mat,
             'idee': st.temporary_id or '',
             'name': st.admission_student.name,
@@ -855,25 +859,26 @@ def remontee_moyennes_desps_view(request):
         else:
             ready_rows.append(row_info)
 
-    if request.method == 'POST':
-        action = request.POST.get('action')
-        if action in ('export_desps', 'transmit_desps'):
-            headers = ['CODE_ETAB', 'MATRICULE', 'NOM_PRENOMS', 'CLASSE', 'STATUT', 'NB_DISCIPLINES', 'MOYENNE_SUR_20']
-            code_etab = space.policy.official_code
-            rows = [
-                [code_etab, r['matricule'], r['name'], r['classe'], r['statut'], r['nb_notes'], r['average']]
-                for r in ready_rows
-            ]
-            if action == 'export_desps':
-                return export_tabular_response('remontee_officielle_moyennes_desps.xlsx', headers, rows)
-            messages.success(
-                request,
-                f"Lot DESPS validé et prêt pour téléversement : {len(ready_rows)} élève(s) conforme(s) "
-                f"({len(blocked_rows)} dossier(s) incomplet(s) mis en attente).",
-            )
+    if exporting:
+        headers = ['CODE_ETAB', 'MATRICULE', 'NOM_PRENOMS', 'CLASSE', 'STATUT', 'NB_DISCIPLINES', 'MOYENNE_SUR_20']
+        code_etab = space.policy.official_code
+        rows = [
+            [code_etab, r['matricule'], r['name'], r['classe'], r['statut'], r['nb_notes'], r['average']]
+            for r in ready_rows
+        ]
+        return export_tabular_response('moyennes_desps.xlsx', headers, rows)
+    if request.POST.get('action') == 'transmit_desps':
+        messages.info(
+            request,
+            f"Contrôle local terminé. {len(ready_rows)} dossier(s) exportable(s), "
+            f"{len(blocked_rows)} à compléter. Aucun envoi à la DESPS.",
+        )
 
     return render(request, 'school_modules/remontee_desps.html', {
-        'departments': workspace(request).departments.order_by('name'),
+        'can_export': 'exports_excel' not in space.denied and (
+            not space.permissions or (space.permissions.can_export and space.permissions.can_edit)
+        ),
+        'departments': departments,
         'semesters': semesters,
         'selected_dept': str(dept_id),
         'selected_sem': str(sem_id),

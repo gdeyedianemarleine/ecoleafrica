@@ -161,3 +161,24 @@ class DespsTests(SchoolModulesFixtureMixin, TestCase):
         row = response.context['rows'][0]
         self.assertEqual(row['code_check'], 'Conforme')
         self.assertEqual(row['photo_check'], 'Non renseignée')
+
+    def test_official_links_have_no_student_data_or_referrer(self):
+        from bs4 import BeautifulSoup
+
+        expected = {
+            'https://agfne.sigfne.net/admin/',
+            'https://agfne.sigfne.net/vas/recherche-matricule-eleve-dsps/',
+            'https://agfne.sigfne.net/services/matricule/',
+            'https://agfne.sigfne.net/edit/moyenne/',
+            'https://mena-desps.org/',
+        }
+        for name in ('desps', 'controle_desps', 'remontee_desps'):
+            with self.subTest(page=name):
+                response = self.client.get(reverse('school_modules:' + name))
+                page = BeautifulSoup(response.content, 'html.parser')
+                links = page.select('.agfne a[href^="https://"]')
+                self.assertEqual({link['href'] for link in links}, expected)
+                for link in links:
+                    self.assertEqual(link['target'], '_blank')
+                    self.assertEqual(set(link['rel']), {'noopener', 'noreferrer'})
+                    self.assertEqual(link['referrerpolicy'], 'no-referrer')
