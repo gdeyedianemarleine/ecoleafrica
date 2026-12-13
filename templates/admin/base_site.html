@@ -2,17 +2,19 @@
 {% load static %}
 
 {% block extrahead %}
-    <link rel="icon" href="{% static 'images/django-admin-favicon.png' %}">
+    {{ block.super }}
+    <link rel="icon" href="{% static 'images/identity/ecole-pro-africa.svg' %}">
 {% endblock %}
 
 {% block branding %}
 <h1 id="admin-logo">
-    {{ request_institute.site_header }}
+    {% include "includes/mark.html" %} {{ request_institute.site_header|default:"École Pro Africa" }}
 </h1>
 {% endblock %}
 
 
 {% block extrastyle %}
+    {{ block.super }}
     <link href="https://fonts.googleapis.com/css?family=Nunito&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/admin.css' %}">
 {% endblock %}

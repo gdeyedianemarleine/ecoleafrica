@@ -82,10 +82,10 @@ class SetActiveInstituteProfile(View):
 # ──────────────────────────────────────────────
 
 ONBOARDING_STEPS = [
-    {'number': 1, 'title': 'Institute Profile', 'icon': 'fas fa-school'},
-    {'number': 2, 'title': 'Academics', 'icon': 'fas fa-graduation-cap'},
-    {'number': 3, 'title': 'Load Subjects', 'icon': 'fas fa-book'},
-    {'number': 4, 'title': 'Review & Launch', 'icon': 'fas fa-rocket'},
+    {'number': 1, 'title': 'Établissement', 'icon': 'fas fa-school'},
+    {'number': 2, 'title': 'Scolarité', 'icon': 'fas fa-graduation-cap'},
+    {'number': 3, 'title': 'Matières', 'icon': 'fas fa-book'},
+    {'number': 4, 'title': 'Validation', 'icon': 'fas fa-rocket'},
 ]
 
 

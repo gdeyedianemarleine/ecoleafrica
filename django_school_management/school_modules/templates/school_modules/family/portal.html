@@ -8,11 +8,12 @@
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="same-origin">
   <title>{% for slug,label,icon in tabs %}{% if tab == slug %}{{ label }} · {% endif %}{% endfor %}Espace Parents | {{ space.school.name }}</title>
-  <link rel="icon" type="image/svg+xml" href="{% static 'images/identity/ecole-pro-africa.svg' %}">
+
   <link rel="stylesheet" href="{% static 'vendor/fa/css/all.min.css' %}">
   <link rel="stylesheet" href="{% static 'css/family.css' %}">
+  {% include 'includes/workspace_identity.html' %}
 </head>
-<body>
+<body data-space="parents">
   <a class="skip" href="#contenu">Aller au contenu</a>
   <header class="mast">
     <div class="wrap">

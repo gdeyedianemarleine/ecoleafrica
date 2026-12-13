@@ -8,8 +8,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Inscription | {{ request_institute.name|default:"ECOLE PRO AFRICA" }}</title>
     {% include "includes/_tailwind_head.html" %}
-  </head>
-  <body class="min-h-screen bg-ecole-cream flex flex-col">
+    {% include 'includes/workspace_identity.html' %}
+</head>
+  <body data-space="access" class="min-h-screen bg-ecole-cream flex flex-col">
     <div class="flex-1 grid grid-cols-1 lg:grid-cols-12">
       <!-- Panneau institutionnel gauche -->
       <div class="hidden lg:flex lg:col-span-5 ecole-hero-bg text-white p-12 flex-col justify-between">

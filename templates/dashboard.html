@@ -28,9 +28,10 @@
   <!-- ECOLE PRO AFRICA Dashboard Skin -->
   <link href="{% static 'css/dashboard-modern.css' %}" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'vendor/bi/bootstrap-icons.min.css' %}">
+  {% include 'includes/workspace_identity.html' with custom_icon=True %}
 </head>
 
-<body class="app school-shell">
+<body data-space="school" class="app school-shell">
   <div>
     <!-- SIDEBAR -->
     {% include "_sidebar.html" %}

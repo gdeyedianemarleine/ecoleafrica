@@ -2,7 +2,7 @@
 <div class="school-home">
   <section class="school-banner">
     <div>
-      <p>{{ space.label }} &nbsp; · &nbsp; {{ today|date:"l j F Y" }}</p>
+      <p><span>{{ space.label }}</span><time datetime="{{ today|date:'Y-m-d' }}">{{ today|date:"l j F Y" }}</time></p>
       <h1>Bonjour, {{ user.first_name|default:user.username }}</h1>
       {% if space.management %}
         <a class="btn btn-light" href="{% url 'school_modules:inscription_complete' %}"><i class="fas fa-user-plus"></i> Inscrire un élève</a>

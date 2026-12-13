@@ -7,11 +7,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Déconnexion | {{ request_institute.name|default:"ECOLE PRO AFRICA" }}</title>
     {% include "includes/_tailwind_head.html" %}
-  </head>
-  <body class="min-h-screen bg-ecole-cream flex items-center justify-center p-6">
+    {% include 'includes/workspace_identity.html' %}
+</head>
+  <body data-space="exit" class="min-h-screen bg-ecole-cream flex items-center justify-center p-6">
     <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200/80 shadow-elevated p-8 text-center space-y-6 ecole-fade-up">
       <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-50 text-ecole-gold flex items-center justify-center text-2xl">
-        <i class="fas fa-sign-out-alt"></i>
+        {% include 'includes/mark.html' %}
       </div>
       <div>
         <h1 class="font-display text-2xl font-extrabold text-ecole-navy">

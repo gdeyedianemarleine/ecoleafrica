@@ -14,9 +14,10 @@
   <link rel="stylesheet" href="{% static 'css/main.css' %}">
   {% include "includes/_tailwind_head.html" with disable_preflight=True %}
   {% block headrefs %}{% endblock headrefs %}
+  {% include 'includes/workspace_identity.html' %}
 </head>
 
-<body class="bg-ecole-cream text-slate-900 min-h-screen flex flex-col">
+<body data-space="general" class="bg-ecole-cream text-slate-900 min-h-screen flex flex-col">
   {% include "website/partials/tailwind_navbar.html" %}
 
   <main class="flex-1">

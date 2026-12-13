@@ -82,3 +82,25 @@
   .epa-invite .card{padding:20px;min-width:0;overflow-wrap:anywhere}
   .epa-invite .badge-school{max-width:100%}
 }
+.epa-landing main{width:min(100%,1120px)}
+.epa-landing nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+.epa-landing nav a{padding-inline:clamp(18px,2vw,26px)}
+.epa-landing nav a:before{margin-inline:calc(-1 * clamp(18px,2vw,26px))}
+.epa-landing nav a:nth-child(3):before{background-image:var(--team);background-position:center 32%}
+.epa-landing nav a:nth-child(3) svg,.epa-landing nav a:nth-child(3) span{background:#fff3d5;color:#70420a}
+@media(max-width:900px){
+ .epa-landing main{max-width:560px}
+ .epa-landing nav{grid-template-columns:1fr}
+ .epa-landing nav a{display:grid;grid-template-columns:29% 1fr;gap:6px 16px;padding:0 16px 0 0}
+ .epa-landing nav a:before{grid-row:1/4;grid-column:1;width:100%;height:100%;margin:0;background-position:47% center}
+ .epa-landing nav svg{display:none}
+ .epa-landing nav h2{font-size:1.15rem;margin:14px 0 0}
+ .epa-landing nav p{font-size:.875rem;margin:0}
+ .epa-landing nav span{font-size:.88rem;gap:5px;padding:10px;margin-bottom:14px}
+}
+@media(max-width:480px){
+ .epa-landing nav a{gap:8px 12px;padding-right:12px}
+ .epa-landing nav h2{font-size:1.03rem;line-height:1.25}
+ .epa-landing nav p{font-size:.82rem;line-height:1.36}
+ .epa-landing nav span{padding:8px;font-size:.79rem}
+}

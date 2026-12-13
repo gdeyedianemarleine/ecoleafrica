@@ -7,12 +7,13 @@
   <title>Demande d’accès{% if destination_label %} · {{ destination_label }}{% endif %} | ÉCOLE PRO AFRICA</title>
   {% include 'includes/_tailwind_head.html' %}
   <link rel="stylesheet" href="{% static 'css/account-access.css' %}">
+  {% include 'includes/workspace_identity.html' %}
 </head>
-<body class="access-page">
+<body data-space="access" class="access-page">
   <main class="access-layout">
     <header class="access-panel">
       <div class="access-brand">
-        <span class="access-mark"><i class="fas fa-graduation-cap" aria-hidden="true"></i></span>
+        {% include 'includes/mark.html' %}
         <div><strong>ÉCOLE PRO AFRICA</strong><span>Portail de gestion scolaire</span></div>
       </div>
       <div class="access-school">

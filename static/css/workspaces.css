@@ -1,0 +1,121 @@
+/* Les documents à imprimer conservent leurs dimensions et leurs couleurs. */
+body[data-space]{
+  --epa-navy:#0c2859;--epa-blue:#174faf;--epa-gold:#ffcf55;--epa-line:#dbe5f1;
+  --epa-photo:url('../images/identity/ecole-840.webp');
+  --epa-shadow:0 5px 22px #0e31630a;
+  background-color:#f3f7fc;overflow-wrap:anywhere;
+}
+body:is([data-space=platform],[data-space=setup],[data-space=access],[data-space=exit]){--epa-photo:url('../images/identity/inscription-840.webp')}
+body[data-space=parents]{--epa-photo:url('../images/identity/famille-840.webp')}
+[data-space] .epa-mark{display:block;width:44px;height:44px;flex:none;border-radius:25%}
+[data-space] :is(.sidebar,.saas-sidebar){background:linear-gradient(165deg,#0e3577,#081e48 64%)!important}
+[data-space] :is(.saas-sidebar-brand,.sidebar-logo){border-bottom:1px solid #ffffff24}
+[data-space] .saas-scope-pill .epa-mark{width:30px;height:30px}
+[data-space] :is(.saas-nav-link.active,.sections a[aria-current],.sidebar-menu .nav-item.active>a){box-shadow:inset 4px 0 var(--epa-gold);background-color:#154da9;color:white}
+[data-space] :is(.mast,.saas-topbar,.epa-topbar){box-shadow:0 3px 15px #09245c0a;border-bottom:1px solid var(--epa-line)}
+[data-space] :is(.school-home>.school-banner,.saas-content>.saas-hero,.student.cover,.onboarding-header){
+  color:white;isolation:isolate;position:relative;overflow:hidden;
+  background:linear-gradient(110deg,#082354,#154da1)!important;
+  border-radius:20px;box-shadow:0 7px 22px #0e326316;
+}
+[data-space] :is(.school-home>.school-banner,.saas-content>.saas-hero,.student.cover,.onboarding-header)::before{
+  content:"";position:absolute;inset:0 0 0 auto;width:min(55%,580px);pointer-events:none;z-index:-1;
+  background:linear-gradient(90deg,#103879 1%,#10387924 55%,#06245612),var(--epa-photo) 50% 32%/cover;
+  mask-image:linear-gradient(90deg,transparent,#000 42%);
+}
+body.app[data-space] .school-home>.school-banner{padding:clamp(20px,3vw,38px);min-height:190px}
+body.app[data-space] .school-home>.school-banner>div{max-width:61%}
+[data-space] .school-home>.school-banner p{color:#ffdc89;line-height:1.6;letter-spacing:.055em}
+[data-space] .school-home>.school-banner .btn-light,[data-space] .saas-hero .btn-light{background:var(--epa-gold)!important;color:#0a2654!important;border-color:transparent}
+[data-space] .school-home>.school-banner i{color:inherit}
+[data-space] .saas-content>.saas-hero{display:grid;justify-items:start;min-height:180px;padding:24px}
+[data-space] .saas-hero>div{max-width:100%;min-width:0}
+[data-space] .saas-hero .btn-outline-light{background:#0b3068;color:white;border-color:#aec8ec}
+[data-space] .saas-content>.saas-hero:before{opacity:.68}
+[data-space] .student.cover{padding-right:40%}
+[data-space] .student.cover>div{padding-right:0}
+[data-space] .student.cover .chooser{min-width:0;width:100%}
+[data-space] :is(.family-card,.school-panel,.school-stats>*,.saas-card,.saas-kpi,.card,.access-layout,.onboarding-wrapper,.sections){
+  border-color:var(--epa-line);border-radius:17px;box-shadow:var(--epa-shadow);min-width:0
+}
+[data-space] :is(.card-header,.saas-card-header){background:#f9fbff;border-bottom-color:var(--epa-line);border-radius:16px 16px 0 0}
+[data-space] :is(.card-header,.saas-card-header,.school-panel,.family-card) :is(h2,h3,h4,h5){letter-spacing:-.018em}
+[data-space] :is(.school-shortcuts a,.sections a,.finance-nav a,.saas-nav-link){border-radius:11px}
+[data-space] :is(.school-panel,.family-card,.saas-card,.card,main) :is(.btn,.family-btn,button[type=submit]){white-space:normal;overflow-wrap:break-word;max-width:100%}
+[data-space] :is(.btn-primary,.family-btn.primary){background-color:var(--epa-blue);border-color:var(--epa-blue);color:white}
+[data-space] :is(.btn-primary,.family-btn.primary):hover{background-color:#0a387f;color:white}
+[data-space] form :where(input:not([type=checkbox],[type=radio],[type=range],[type=hidden],[type=color],[type=submit]),select,textarea){
+  min-width:0;max-width:100%;box-sizing:border-box;border:1px solid #b8cbe1;border-radius:10px;padding:.62rem .75rem;color:var(--epa-navy);background-color:white;
+}
+[data-space] form :is(input,select,textarea):focus-visible{outline:3px solid #1d63ed36!important;outline-offset:2px;border-color:#2463c8}
+[data-space] :is(input,select,textarea){accent-color:var(--epa-blue)}
+[data-space] :is(table,.table) thead th{background-color:#f2f6fd;color:#29456f;vertical-align:middle}
+[data-space] .table tbody tr:hover{background-color:#f6faff}
+[data-space] .epa-find{display:block;width:100%;padding:6px 10px 10px;box-sizing:border-box}
+[data-space] .epa-find input{width:100%;min-height:44px;font-size:16px;border:1px solid #bacedf;border-radius:12px;padding:8px 12px;background:white;color:var(--epa-navy)}
+[data-space] .epa-find small{display:block;font-size:13px;margin:4px 0}
+[data-space] .saas-nav .epa-find small{color:#fff}
+[data-space] .epa-omitted{display:none!important}
+[data-space] .epa-busy{position:fixed;top:0;left:0;right:0;height:4px;z-index:11000;background:#164994;pointer-events:none}
+[data-space] .epa-busy:after{content:"";display:block;height:100%;background:var(--epa-gold);width:45%}
+[data-space=exit],[data-space=error]{background:linear-gradient(100deg,#082452f5,#0a3576b5),var(--epa-photo) center/cover fixed!important}
+[data-space=access] .access-panel{background:linear-gradient(#071f4be8,#0c3a80ae),var(--epa-photo) center/cover}
+[data-space] :is(.hdr,.onboarding-header,.access-brand) .epa-mark{box-shadow:0 0 0 2px #ffffff96}
+[data-space] :is(.onboarding-header,.hdr) .epa-mark{margin:0 auto 12px}
+[data-space=verify] .hdr{background:var(--epa-navy);text-align:center}
+[data-space=verify] .card{overflow:hidden}
+@media(max-width:767px){
+  [data-space] :is(.saas-content>.saas-hero,.school-home>.school-banner,.student.cover,.onboarding-header){border-radius:15px}
+  [data-space] :is(.saas-content>.saas-hero,.school-home>.school-banner,.student.cover,.onboarding-header)::before{width:58%;opacity:.56;background-position:center,50% 28%}
+  body.app[data-space] .school-home>.school-banner{min-height:152px;padding:18px}
+  body.app[data-space] .school-home>.school-banner>div{max-width:90%}
+  [data-space] .school-home>.school-banner h1{font-size:1.5rem}
+  [data-space] .saas-content>.saas-hero{padding:16px;gap:12px}
+  [data-space] .student.cover{padding:16px}
+  [data-space] .student.cover>div{padding-right:25%}
+  [data-space] :is(.saas-hero,.school-banner,.student.cover) :is(h1,p,strong,small,.family-row){text-shadow:0 1px 4px #02183f}
+  [data-space] :is(.saas-content,main,.onboarding-wrapper) form :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=range]),textarea,select){font-size:16px;min-height:44px}
+  [data-space] :is(.saas-content,main) :is(.btn,.family-btn){min-height:42px;align-content:center}
+  [data-space] :is(.table-responsive,.table-scroll){max-width:100%;overscroll-behavior-inline:contain}
+  [data-space] form fieldset{min-width:0}
+  [data-space] :is(.modal-body,.card-body,.saas-card-body) .input-group{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:no-preference){
+  [data-space] :is(.school-stats a,.school-shortcuts a,.metric,.btn,.family-btn,.saas-nav-link){transition:box-shadow .18s,transform .18s,background-color .18s}
+  [data-space] .epa-busy:after{animation:epa-slide .9s ease-in-out infinite alternate}
+  @keyframes epa-slide{to{transform:translateX(123%)}}
+  @media(hover:hover){
+    [data-space] :is(.school-stats a,.school-shortcuts a,.metric):hover{transform:translateY(-2px);box-shadow:0 8px 18px #13366e15}
+  }
+}
+@media(prefers-reduced-motion:reduce){[data-space] *,[data-space] *::before,[data-space] *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+[data-space] .school-home .school-banner p{display:flex;flex-wrap:wrap;gap:3px 12px}
+[data-space] .school-home .school-banner time{color:#e0eeff;font-weight:600;text-transform:none;letter-spacing:0}
+[data-space] :is(.saas-card,.school-panel,.card) .table thead th{background-color:#eff5fc;color:#213d65!important}
+[data-space] .school-home .epa-find{padding:0 0 10px}
+[data-space] .epa-find small:empty{display:none}
+[data-space] .epa-find input:focus-visible{outline:3px solid #ffce57!important;outline-offset:1px}
+[data-space] .saas-content .saas-hero>div:first-child{max-width:68%}
+[data-space] .saas-content .saas-hero h1{line-height:1.16}
+@media(max-width:767px){
+ [data-space] .school-home .school-banner p{flex-direction:column}
+ [data-space] .school-home .school-banner time{font-size:13px}
+ [data-space] .saas-content .saas-hero>div:first-child{max-width:100%}
+ [data-space] .saas-content>.saas-hero::before{opacity:.34}
+ [data-space] .school-home .school-stats>:last-child:nth-child(odd){grid-column:1/-1}
+ [data-space] .school-home .school-stats>:last-child:nth-child(odd) strong{display:inline;margin-right:8px}
+ [data-space] .school-home .school-stats>:last-child:nth-child(odd){display:flex;gap:6px;align-items:center}
+ [data-space] .school-home .school-stats>:last-child:nth-child(odd) i{order:1;margin-left:auto}
+}
+[data-space=setup] .onboarding-header{padding:24px 18px;margin-bottom:22px}
+[data-space=setup] .onboarding-header::before{opacity:.28}
+[data-space=setup] .onboarding-header :is(h1,p){color:white;text-shadow:0 1px 3px #061c48}
+[data-space=setup] .onboarding-wrapper{box-shadow:none;--primary:var(--epa-blue)}
+[data-space=access] .access-school::after{background:none}
+[data-space=access] .access-panel .epa-mark{outline:2px solid #ffffff90}
+@media(max-width:600px){
+ [data-space=setup] .steps{gap:4px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px}
+ [data-space=setup] .step{min-width:0;width:auto}
+ [data-space=setup] .step-label{font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+ [data-space=setup] .step-connector{display:none}
+}

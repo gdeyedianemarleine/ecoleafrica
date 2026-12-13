@@ -39,6 +39,7 @@ class InternalNavigationTests(SchoolModulesFixtureMixin, TestCase):
         home = self.client.get('/')
         self.assertContains(home, reverse('account_login'))
         self.assertContains(home, reverse('parents:home'))
+        self.assertContains(home, reverse('super_admin_portal'))
         self.client.force_login(self.user)
         dashboard = self.client.get(reverse('index_view'))
         self.assertContains(dashboard, reverse('school_modules:announcements'))
@@ -64,3 +65,16 @@ class InternalNavigationTests(SchoolModulesFixtureMixin, TestCase):
             'requested_role': 'teacher', 'approval_status': 'a',
         })
         self.assertRedirects(response, reverse('school_modules:user_access'), fetch_redirect_response=False)
+
+    def test_shared_workspace_styles_and_school_terminology(self):
+        self.client.force_login(self.user)
+        dashboard = self.client.get(reverse('index_view'))
+        self.assertContains(dashboard, 'data-space="school"')
+        self.assertContains(dashboard, 'css/workspaces.css')
+        self.assertContains(dashboard, 'js/workspaces.js')
+        self.assertEqual(dashboard.context['department_label_plural'], 'Classes')
+        self.institute.institute_type = 'polytechnic'
+        self.institute.save()
+        dashboard = self.client.get(reverse('index_view'))
+        self.assertEqual(dashboard.context['semester_label'], 'Semestre')
+        self.assertEqual(dashboard.context['department_label_plural'], 'Départements')

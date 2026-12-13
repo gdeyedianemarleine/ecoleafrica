@@ -1,11 +1,11 @@
 {% load static %}
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,shrink-to-fit=no">
   <title>Configuration de l'école — Étape {{ current_step }}</title>
-  <script src="https://kit.fontawesome.com/16475baae0.js" crossorigin="anonymous"></script>
+  <link href="{% static 'vendor/fa/css/all.min.css' %}" rel="stylesheet">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -218,10 +218,11 @@
   </style>
   {% block extra_css %}{% endblock %}
 {% include 'includes/interface.html' %}
+  {% include 'includes/workspace_identity.html' %}
 </head>
-<body>
+<body data-space="setup">
   <div class="onboarding-wrapper">
-    <div class="onboarding-header">
+    <div class="onboarding-header">{% include 'includes/mark.html' %}
       <h1>Configurez votre école</h1>
       <p>Terminez ces étapes pour préparer votre système de gestion scolaire.</p>
     </div>
@@ -255,8 +256,7 @@
     </div>
   </div>
 
-  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-  <script src="{% static 'js/bootstrap.min.js' %}"></script>
+  {% include "includes/ui_scripts.html" %}
   {% block extra_js %}{% endblock %}
 </body>
 </html>

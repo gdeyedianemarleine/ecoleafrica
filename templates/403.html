@@ -6,11 +6,12 @@
   <title>Accès restreint | École Pro Africa</title>
   <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
   {% include "includes/interface.html" %}
+  {% include 'includes/workspace_identity.html' %}
 </head>
-<body style="background:#eff5fc">
+<body data-space="error" style="background:#eff5fc">
   <main class="container py-5">
     <section class="school-panel mx-auto" style="max-width:520px">
-      <p>École Pro Africa · 403</p>
+      <p>École Pro Africa · 403</p>{% include 'includes/mark.html' %}
       <h1 class="h3">Accès restreint</h1>
       <p>Votre compte ne permet pas d’ouvrir cette page. Vérifiez l’établissement sélectionné ou demandez à la direction de confirmer vos droits.</p>
       {% if request.resolver_match.namespace == 'parents' %}

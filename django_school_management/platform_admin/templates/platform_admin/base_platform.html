@@ -270,14 +270,15 @@
   {% block extra_css %}{% endblock %}
 {% include 'includes/interface.html' %}
   <link rel="stylesheet" href="{% static 'css/platform-mobile.css' %}">
+  {% include 'includes/workspace_identity.html' %}
 </head>
-<body>
+<body data-space="platform">
   <div class="saas-backdrop" id="saasBackdrop" aria-hidden="true" onclick="toggleSaasSidebar()"></div>
 
   <!-- SIDEBAR SUPER-ADMIN SAAS (STRICTEMENT INDÉPENDANTE DES ÉCOLES) -->
   <aside class="saas-sidebar" id="saasSidebar">
     <a href="{% url 'platform_admin:console' %}" class="saas-sidebar-brand">
-      <div class="saas-brand-logo"><i class="fas fa-crown"></i></div>
+      {% include 'includes/mark.html' %}
       <div>
         <div class="saas-brand-title">ÉCOLE PRO AFRICA</div>
         <div class="saas-brand-sub">Super-Admin SaaS</div>
@@ -346,7 +347,7 @@
           <i class="fas fa-bars"></i>
         </button>
         <span class="saas-scope-pill">
-          <i class="fas fa-globe-africa"></i>
+          {% include 'includes/mark.html' %}
           <span class="d-none d-sm-inline">CONSOLE SUPER-ADMIN SAAS</span><span class="d-sm-none">Super-Admin</span>
         </span>
       </div>

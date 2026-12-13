@@ -19,10 +19,11 @@
     .row .v { font-weight: 700; text-align: right; }
     .note { margin-top: 18px; font-size: 0.78rem; color: #64748B; line-height: 1.5; }
   </style>
+  {% include 'includes/workspace_identity.html' %}
 </head>
-<body>
+<body data-space="verify">
   <div class="card">
-    <div class="hdr">
+    <div class="hdr">{% include 'includes/mark.html' %}
       <h1>ÉCOLE PRO AFRICA — Vérification d'authenticité</h1>
       <p>Contrôle cryptographique par QR Code</p>
     </div>

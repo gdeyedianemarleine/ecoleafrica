@@ -24,8 +24,12 @@ a:first-child{background:linear-gradient(120deg,#102f6b,#1357af);color:white;bor
 <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="9" r="5"/><circle cx="23" cy="14" r="3.5"/><path d="M2 27v-3a9 8 0 0 1 18 0v3M19 21q10-4 11 6"/></svg>
 <h2>Espace Parents</h2><p>Suivez les notes, les absences et les paiements de vos enfants.</p>
 <span>Accéder au suivi familial <b aria-hidden="true">→</b></span></a>
-<a href="{% if user.is_authenticated %}{% url 'index_view' %}{% else %}{% url 'account_login' %}{% endif %}">
+<a href="{% if user.is_authenticated and not user.is_superuser %}{% url 'index_view' %}{% else %}{% url 'account_login' %}{% endif %}">
 <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 12 16 4l14 8H2Zm3 3v11m7-11v11m8-11v11m7-11v11M2 28h28"/></svg>
 <h2>Espace École</h2><p>Retrouvez vos classes, vos cours et les outils de votre établissement.</p>
 <span>Accéder à l’école <b aria-hidden="true">→</b></span></a>
+<a href="{% if user.is_superuser %}{% url 'platform_admin:console' %}{% else %}{% url 'super_admin_portal' %}{% endif %}">
+<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3 4 8v7q0 9 12 14 12-5 12-14V8Z"/><path d="m10 16 4 4 8-9"/></svg>
+<h2>Espace Super-Admin</h2><p>Supervisez les établissements, les comptes et les accès à la plateforme.</p>
+<span>Accéder à la console <b aria-hidden="true">→</b></span></a>
 </nav></main></body></html>

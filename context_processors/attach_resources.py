@@ -28,15 +28,16 @@ def attach_institute_data_ctx_processor(request):
     if hasattr(request, 'user') and request.user.is_authenticated:
         authorized_schools = list(get_user_authorized_schools(request.user))
 
+    polytechnic = institute and institute.is_polytechnic
     ctx = {
         "request_institute": institute,
         "space": space,
         "authorized_schools": authorized_schools,
         "active_academic_year": _get_academic_year_label(institute),
-        "department_label": institute.department_label if institute else "Niveau",
-        "semester_label": institute.semester_label if institute else "Trimestre",
-        "department_label_plural": institute.department_label_plural if institute else "Niveaux",
-        "semester_label_plural": institute.semester_label_plural if institute else "Trimestres",
+        "department_label": "Département" if polytechnic else "Classe",
+        "semester_label": "Semestre" if polytechnic else "Trimestre",
+        "department_label_plural": "Départements" if polytechnic else "Classes",
+        "semester_label_plural": "Semestres" if polytechnic else "Trimestres",
     }
 
     return ctx

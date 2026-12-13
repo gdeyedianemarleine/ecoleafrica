@@ -66,3 +66,18 @@ a:link, a:visited, a:hover {
 .button.default:hover, input[type="submit"].default:hover, .submit-row input.default:hover {
     background-color: rgb(23, 166, 115);
 }
+@media screen {
+  #header{background:linear-gradient(115deg,#082354,#154da1);border-bottom:3px solid #ffcf55}
+  #branding #admin-logo{display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
+  #admin-logo .epa-mark{width:42px;height:42px;border-radius:12px;outline:1px solid #ffffff87}
+  div.breadcrumbs,.module h2,.module caption,.inline-group h2{background:#144695;color:#fff}
+  #content .submit-row :is(input,a),#content .button{border-radius:10px}
+  #content .submit-row input.default{background:#164aa0}
+  #content :is(input,select,textarea){max-width:100%;box-sizing:border-box}
+  #content .results{overflow-x:auto}
+}
+@media screen and (max-width:767px){
+  #content :is(input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea){font-size:16px;min-height:44px}
+  #content .submit-row{display:flex;gap:8px;flex-wrap:wrap}
+  #content .submit-row input{flex:1 1 180px;white-space:normal}
+}
