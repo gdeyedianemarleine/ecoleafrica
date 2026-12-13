@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.utils import timezone
 
-from django_school_management.financial_documents.payroll_rules import compute_all_retentions
+from django_school_management.financial_documents.payroll_rules import payroll_breakdown
 from .models import UserSchoolMembership
 from .personnel_import import parse_journal
 from .personnel_models import ClockBadge, Payslip, StaffDay, ZKTimeConfig
@@ -48,10 +48,9 @@ class PayrollForm(EmployeeForm):
     def clean(self):
         data = super().clean()
         if all(k in data for k in ('base', 'bonus', 'deductions')):
-            statutory = compute_all_retentions(data['base'], data['bonus'])
-            data['deductions'] += sum(statutory.values())
-            net = data['base'] + data['bonus'] - data['deductions']
-            if not 0 < net <= 9999999999:
+            values = payroll_breakdown(data['base'], data['bonus'], other_deductions=data['deductions'])
+            data['deductions'] = values['total_deductions']
+            if not 0 < values['net_to_pay'] <= 9999999999:
                 raise forms.ValidationError('Le net doit être compris entre 1 et 9 999 999 999 FCFA.')
         return data
 

@@ -1,6 +1,7 @@
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
+from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -19,6 +20,8 @@ from django_school_management.school_modules.personnel_models import Payslip
 from django_school_management.school_modules.workspace import workspace
 from django_school_management.teachers.models import Teacher
 
+from .payroll_rules import client_rules, payroll_breakdown
+from .payslip_formats import PAYSLIP_FORMATS, format_choices, payslip_format
 from .models import (
     BORDER_STYLE_CHOICES,
     DEFAULT_PAYSLIP_OPTIONAL_FIELDS,
@@ -49,12 +52,18 @@ from .services import (
 )
 
 
-def _parse_dec(val, default='0'):
-    try:
-        cleaned = str(val or default).replace(' ', '').replace(',', '.')
-        return Decimal(cleaned or default)
-    except (InvalidOperation, ValueError):
-        return Decimal(default)
+def _payroll_amounts(data):
+    amount = forms.DecimalField(min_value=0, max_digits=10, decimal_places=0, required=False)
+    values = {
+        name: amount.clean(data.get(name)) or Decimal(0)
+        for name in ('base_salary', 'primes', 'indemnites', 'overtime_amount', 'benefits_in_kind',
+                     'salary_advance', 'other_deductions')
+    }
+    if not 0 < payroll_breakdown(**values)['net_to_pay'] <= 9999999999:
+        raise forms.ValidationError('Le net à verser doit être compris entre 1 et 9 999 999 999 FCFA.')
+    for name in ('cnps_employer', 'other_employer_charges'):
+        values[name] = amount.clean(data.get(name)) or Decimal(0)
+    return values
 
 
 def _pdf_actions(request):
@@ -106,6 +115,8 @@ def hub_view(request):
         'institute': institute,
         'receipt_tpl': receipt_tpl,
         'payslip_tpl': payslip_tpl,
+        'controls': payroll_controls(request),
+        **(format_choices(institute, payslip_tpl) if payslip_tpl else {}),
         'receipts_count': receipts_count,
         'payslips_count': payslips_count,
         'prints_total': prints_total,
@@ -295,6 +306,11 @@ def payroll_list_view(request):
             ):
                 messages.error(request, 'Un bulletin existe déjà pour ce salarié et ce mois.')
                 return redirect('financial_documents:payroll_list')
+            try:
+                amounts = _payroll_amounts(request.POST)
+            except forms.ValidationError as exc:
+                messages.error(request, 'Montants de paie incorrects. ' + ' '.join(exc.messages))
+                return redirect('financial_documents:payroll_list')
             entry = PayrollEntry.objects.create(
                 institute=institute,
                 teacher=teacher,
@@ -302,7 +318,7 @@ def payroll_list_view(request):
                 employee_name=emp_name,
                 employee_matricule=emp_mat,
                 employee_cnps=(request.POST.get('employee_cnps') or '').strip(),
-                employee_address=(request.POST.get('employee_address') or 'Abidjan').strip(),
+                employee_address=(request.POST.get('employee_address') or '').strip(),
                 employee_email=emp_email,
                 employee_phone=emp_phone,
                 job_title=job_title,
@@ -313,21 +329,13 @@ def payroll_list_view(request):
                 payment_method=request.POST.get('payment_method') or 'virement',
                 payment_reference=(request.POST.get('payment_reference') or '').strip(),
                 base_qty_label=(request.POST.get('base_qty_label') or '1 mois').strip(),
-                base_salary=_parse_dec(request.POST.get('base_salary')),
-                primes=_parse_dec(request.POST.get('primes')),
-                indemnites=_parse_dec(request.POST.get('indemnites')),
                 overtime_hours=(request.POST.get('overtime_hours') or '0 h').strip(),
-                overtime_amount=_parse_dec(request.POST.get('overtime_amount')),
-                benefits_in_kind=_parse_dec(request.POST.get('benefits_in_kind')),
-                # CNPS/ITS/CMU are auto-calculated from payroll_rules.py
-                cnps_employee=Decimal('0'),
-                its_tax=Decimal('0'),
-                cmu_employee=Decimal('0'),
-                salary_advance=_parse_dec(request.POST.get('salary_advance')),
-                other_deductions=_parse_dec(request.POST.get('other_deductions')),
-                cnps_employer=_parse_dec(request.POST.get('cnps_employer')),
-                other_employer_charges=_parse_dec(request.POST.get('other_employer_charges')),
-                observations=(request.POST.get('observations') or '').strip(),
+                **amounts,
+                observations='\n'.join(filter(None, (
+                    'Versement social : ' + request.POST['cnps_payment'].strip()[:64]
+                    if request.POST.get('cnps_payment', '').strip() else '',
+                    request.POST.get('observations', '').strip(),
+                ))),
                 created_by=request.user,
             )
 
@@ -344,8 +352,12 @@ def payroll_list_view(request):
                 messages.success(request, f"Fiche de paie brouillon créée pour {entry.employee_name}.")
             return redirect('financial_documents:payroll_list')
 
-    sel_year = int(request.GET.get('year') or now.year)
-    sel_month = int(request.GET.get('month') or 0)
+    try:
+        sel_year = int(request.GET.get('year') or now.year)
+        sel_month = int(request.GET.get('month') or 0)
+        date(sel_year, sel_month or 1, 1)
+    except (ValueError, OverflowError):
+        return HttpResponse('Période de paie incorrecte.', status=400)
 
     entries_qs = PayrollEntry.objects.filter(institute=institute)
     if sel_year:
@@ -354,6 +366,9 @@ def payroll_list_view(request):
         entries_qs = entries_qs.filter(period_month=sel_month)
 
     entries = list(entries_qs.select_related('teacher', 'employee_user', 'linked_expense')[:100])
+    for entry in entries:
+        if not entry.is_locked:
+            entry.recompute_totals()
     issued_map = {
         doc.payroll_entry_id: doc
         for doc in IssuedFinancialDocument.objects.filter(
@@ -371,10 +386,12 @@ def payroll_list_view(request):
     total_cost = sum(e.employer_total_cost for e in entries)
 
     return render(request, 'financial_documents/payroll_list.html', {
+        'payroll_rules': client_rules(),
         'controls': payroll_controls(request),
         'institute': institute,
         'template': template,
         'rows': rows,
+        **format_choices(institute, template),
         'teachers': teachers,
         'staff_users': staff_users,
         'months': list(PayrollEntry.FRENCH_MONTHS.items()),
@@ -402,6 +419,11 @@ def payroll_validate_view(request, pk):
         if slip:
             return redirect('school_modules:payslip', pk=slip.pk)
     if request.method == 'POST':
+        if not entry.is_locked:
+            entry.recompute_totals()
+            if not 0 < entry.net_to_pay <= 9999999999:
+                messages.error(request, 'Vérifiez le net à verser avant de valider cette paie.')
+                return redirect('financial_documents:payroll_list')
         record_expense = request.POST.get('record_expense', '1') == '1'
         issued = validate_and_issue_payslip(
             entry, institute, request.user, request=request, record_expense=record_expense,
@@ -420,11 +442,12 @@ def payslip_pdf_view(request, pk):
     entry = get_object_or_404(PayrollEntry, pk=pk, institute=institute)
     if not entry.is_locked:
         # Aperçu brouillon non officiel si pas encore validé
+        entry.recompute_totals()
         template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP, persist=False)
         style = template_to_style_dict(template)
         from .services import build_payslip_snapshot
         snap = build_payslip_snapshot(entry, institute, template, f"BROUILLON-{entry.pk}")
-        fmt = request.GET.get('format') or template.paper_format
+        fmt = payslip_format(request, institute, template)
         pdf_bytes = render_payslip_pdf(snap, style, paper_format=fmt, badge_text='APERÇU BROUILLON')
         log_document_action(
             institute=institute, action='preview', performed_by=request.user,
@@ -432,11 +455,12 @@ def payslip_pdf_view(request, pk):
             request=request,
         )
         resp = HttpResponse(pdf_bytes, content_type='application/pdf')
-        resp['Content-Disposition'] = f'inline; filename="BROUILLON_PAIE_{entry.pk}.pdf"'
+        disposition = 'attachment' if request.GET.get('download') == '1' else 'inline'
+        resp['Content-Disposition'] = f'{disposition}; filename="BROUILLON_PAIE_{entry.pk}.pdf"'
         return resp
 
+    paper_format = payslip_format(request, institute)
     issued = validate_and_issue_payslip(entry, institute, request.user, request=request, record_expense=False)
-    paper_format = request.GET.get('format') or None
     download = request.GET.get('download') == '1'
     pdf_bytes = render_issued_document_pdf(issued, request=request, paper_format=paper_format, mark_print=True)
     disposition = 'attachment' if download else 'inline'
@@ -449,13 +473,19 @@ def payslip_pdf_view(request, pk):
 @never_cache
 def bulk_payslips_pdf_view(request):
     institute = resolve_institute(request, payroll=True, actions=_pdf_actions(request))
-    year = int(request.POST.get('year') or request.GET.get('year') or timezone.localdate().year)
-    month = int(request.POST.get('month') or request.GET.get('month') or timezone.localdate().month)
-    paper_format = request.POST.get('paper_format') or request.GET.get('format') or None
+    try:
+        year = int(request.POST.get('year') or request.GET.get('year') or timezone.localdate().year)
+        month = int(request.POST.get('month') or request.GET.get('month') or timezone.localdate().month)
+        date(year, month, 1)
+    except (ValueError, OverflowError):
+        return HttpResponse('Période de paie incorrecte.', status=400)
+    paper_format = payslip_format(request, institute)
 
     entries = PayrollEntry.objects.filter(
-        institute=institute, period_year=year, period_month=month, is_locked=True
-    ).order_by('employee_name')
+        institute=institute, period_year=year, period_month=month, is_locked=True,
+        status__in=(PayrollEntry.STATUS_VALIDATED, PayrollEntry.STATUS_PAID),
+    ).filter(Q(issued_documents__isnull=True) |
+             Q(issued_documents__status=IssuedFinancialDocument.STATUS_ISSUED)).distinct().order_by('employee_name')
 
     issued_docs = [
         validate_and_issue_payslip(e, institute, request.user, request=request, record_expense=False)
@@ -496,7 +526,10 @@ def template_customizer_view(request):
 
     if request.method == 'POST':
         template.name = (request.POST.get('name') or template.name).strip()
-        template.paper_format = request.POST.get('paper_format') or template.paper_format
+        if doc_type == DOC_TYPE_PAYSLIP:
+            template.paper_format = payslip_format(request, institute, template)
+        else:
+            template.paper_format = request.POST.get('paper_format') or template.paper_format
         template.two_up_a5_on_a4 = request.POST.get('two_up_a5_on_a4') == '1'
         template.primary_color = (request.POST.get('primary_color') or '#163A50').strip()
         template.secondary_color = (request.POST.get('secondary_color') or '#008073').strip()
@@ -568,7 +601,7 @@ def template_customizer_view(request):
         'institute': institute,
         'template': template,
         'doc_type': doc_type,
-        'paper_formats': PAPER_FORMAT_CHOICES,
+        'paper_formats': PAYSLIP_FORMATS if doc_type == DOC_TYPE_PAYSLIP else PAPER_FORMAT_CHOICES,
         'font_families': FONT_FAMILY_CHOICES,
         'border_styles': BORDER_STYLE_CHOICES,
         'optional_field_items': optional_field_items,
@@ -597,13 +630,11 @@ def template_preview_pdf_view(request):
     if request.GET.get('border_style'):
         style['border_style'] = request.GET['border_style']
 
-    fmt = request.GET.get('format') or template.paper_format
-    two_up = (request.GET.get('two_up') == '1') or (doc_type == DOC_TYPE_RECEIPT and template.two_up_a5_on_a4 and not request.GET.get('format'))
-
     sample = build_sample_snapshot(doc_type, institute, template)
     preview_verify_url = request.build_absolute_uri('/documents-financiers/')
 
     if doc_type == DOC_TYPE_PAYSLIP:
+        fmt = payslip_format(request, institute, template)
         pdf_bytes = render_payslip_pdf(
             sample, style, paper_format=fmt,
             badge_text='MODÈLE VIERGE' if is_blank else 'APERÇU',
@@ -611,6 +642,10 @@ def template_preview_pdf_view(request):
             is_blank=is_blank,
         )
     else:
+        fmt = request.GET.get('format') or template.paper_format
+        two_up = request.GET.get('two_up') == '1' or (
+            doc_type == DOC_TYPE_RECEIPT and template.two_up_a5_on_a4 and not request.GET.get('format')
+        )
         pdf_bytes = render_receipt_pdf(
             sample, style, paper_format=fmt,
             badge_text='MODÈLE VIERGE' if is_blank else 'APERÇU',
@@ -646,6 +681,8 @@ def issued_registry_view(request):
     return render(request, 'financial_documents/registry.html', {
         'institute': institute,
         'documents': qs[:100],
+        'controls': payroll_controls(request),
+        **(format_choices(institute) if workspace(request).payroll else {}),
         'doc_type': doc_type,
         'query': query,
         'paper_formats': PAPER_FORMAT_CHOICES,
@@ -657,8 +694,12 @@ def issued_registry_view(request):
 def issued_document_pdf_view(request, pk):
     institute = resolve_institute(request, actions=_pdf_actions(request))
     doc = get_object_or_404(_documents(request, institute), pk=pk)
-    paper_format = request.GET.get('format') or None
-    two_up = request.GET.get('two_up') == '1'
+    if doc.doc_type == DOC_TYPE_PAYSLIP:
+        paper_format = payslip_format(request, institute)
+        two_up = False
+    else:
+        paper_format = request.GET.get('format') or None
+        two_up = request.GET.get('two_up') == '1'
     download = request.GET.get('download') == '1'
 
     pdf_bytes = render_issued_document_pdf(

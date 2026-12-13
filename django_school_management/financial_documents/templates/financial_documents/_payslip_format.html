@@ -1,0 +1,8 @@
+<label class="d-inline-flex align-items-center mb-0">
+  <span class="small mr-2">Format<span class="sr-only"> du bulletin {{ reference }}</span></span>
+  <select name="format" class="form-control form-control-sm w-auto">
+    {% for code, label in payslip_formats %}
+      <option value="{{ code }}"{% if code == default_payslip_format %} selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+</label>

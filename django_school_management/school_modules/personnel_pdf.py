@@ -12,6 +12,7 @@ from django_school_management.financial_documents.models import (
     DOC_TYPE_PAYSLIP, FinancialDocumentTemplate, IssuedFinancialDocument, PayrollEntry,
 )
 from django_school_management.financial_documents.payroll_rules import compute_all_retentions
+from django_school_management.financial_documents.payslip_formats import format_choices, payslip_format
 from django_school_management.financial_documents.pdf_engine import render_payslip_pdf
 from django_school_management.financial_documents.services import (
     build_payslip_snapshot, log_document_action, render_issued_document_pdf, resolve_institute,
@@ -51,21 +52,21 @@ def archive_payment(request, slip, additional, method):
     validate_and_issue_payslip(entry, slip.institute, request.user, request=request, record_expense=False)
 
 
-def _preview(request, slip):
-    deductions = compute_all_retentions(slip.base, slip.bonus)
-    entry = entry_for_slip(slip, slip.deductions - sum(deductions.values()))
+def _preview(request, slip, additional):
+    entry = entry_for_slip(slip, additional)
     entry.recompute_totals()
     template = FinancialDocumentTemplate.get_or_create_default(slip.institute, DOC_TYPE_PAYSLIP, persist=False)
+    fmt = payslip_format(request, slip.institute, template)
     style = template_to_style_dict(template)
     style['optional_fields']['show_stamp'] = False
     style['footer_legal_note'] = 'Aperçu confidentiel. Ce document ne justifie aucun règlement.'
     snapshot = build_payslip_snapshot(entry, slip.institute, template, f'APERÇU-{slip.pk}')
     snapshot.update(payment_date='Non réglé', payment_method='', payment_reference='')
     label = 'VALIDÉ - NON RÉGLÉ' if slip.approved_at else 'BROUILLON'
-    content = render_payslip_pdf(snapshot, style, paper_format='A4_PORTRAIT', badge_text=label)
+    content = render_payslip_pdf(snapshot, style, paper_format=fmt, badge_text=label)
     log_document_action(
         institute=slip.institute, action='preview', performed_by=request.user, request=request,
-        paper_format='A4_PORTRAIT', details=f'Aperçu du bulletin de paie n° {slip.pk}.',
+        paper_format=fmt, details=f'Aperçu du bulletin de paie n° {slip.pk}.',
     )
     return content
 
@@ -79,11 +80,11 @@ def _pdf_response(content, period, download):
     return response
 
 
-def _issued_pdf(request, document, download):
+def _issued_pdf(request, document, download, fmt):
     if not document.verify_integrity() or document.status != IssuedFinancialDocument.STATUS_ISSUED:
         raise Http404
     entry = document.payroll_entry
-    content = render_issued_document_pdf(document, request=request, paper_format='A4_PORTRAIT')
+    content = render_issued_document_pdf(document, request=request, paper_format=fmt)
     return _pdf_response(content, f'{entry.period_year}-{entry.period_month:02}', download)
 
 
@@ -96,8 +97,15 @@ def payslip_pdf(request, pk):
     school = resolve_institute(request, payroll=True, actions=('print', 'export') if download else ('print',))
     slip = get_object_or_404(Payslip, institute=school, pk=pk)
     if not slip.expense_id:
-        return _pdf_response(_preview(request, slip), slip.month.strftime('%Y-%m'), download)
+        additional = slip.deductions - sum(compute_all_retentions(slip.base, slip.bonus).values())
+        if additional < 0:
+            return HttpResponse(
+                'Retenues insuffisantes au regard du barème actuel. Régularisez la paie avant impression.',
+                status=409, content_type='text/plain; charset=utf-8',
+            )
+        return _pdf_response(_preview(request, slip, additional), slip.month.strftime('%Y-%m'), download)
 
+    fmt = payslip_format(request, school)
     entry = get_object_or_404(
         PayrollEntry.objects.select_for_update(), institute=school, employee_user_id=slip.user_id,
         linked_expense_id=slip.expense_id, linked_expense__institute=school, is_locked=True,
@@ -109,7 +117,7 @@ def payslip_pdf(request, pk):
     if not document:
         # Older payments predate automatic issuance. Only a payroll creator in an open period may issue.
         document = validate_and_issue_payslip(entry, school, request.user, request=request, record_expense=False)
-    return _issued_pdf(request, document, download)
+    return _issued_pdf(request, document, download, fmt)
 
 
 def _own_documents(request):
@@ -132,7 +140,11 @@ def my_payslips(request):
     docs = _own_documents(request).select_related('payroll_entry').order_by(
         '-payroll_entry__period_year', '-payroll_entry__period_month', '-issued_at',
     )
-    return render(request, 'school_modules/personnel/my_payslips.html', {'documents': docs})
+    space = workspace(request)
+    return render(request, 'school_modules/personnel/my_payslips.html', {
+        'documents': docs, 'space': space, **format_choices(space.school),
+        'can_download': not space.permissions or space.permissions.can_export,
+    })
 
 
 @login_required
@@ -146,4 +158,4 @@ def my_payslip_pdf(request, pk):
     if permissions and (not permissions.can_print or (download and not permissions.can_export)):
         raise PermissionDenied
     document = get_object_or_404(docs.select_for_update(), pk=pk)
-    return _issued_pdf(request, document, download)
+    return _issued_pdf(request, document, download, payslip_format(request, document.institute))

@@ -1,278 +1,115 @@
-"""
-Règles de calcul des retenues et charges sociales pour la Côte d'Ivoire.
-Module de calcul automatique des taux CNPS, ITS et CMU conforme au Code du travail ivoirien.
-
-Source: Code général des impôts (CGI), CNPS Côte d'Ivoire, CNSA - Counseil national de sécurité sociale
-
-Date de référence: Décembre 2026
-"""
+"""Côte d'Ivoire, salarié du privé, mois complet, une part. Voir docs/PAIE_CI.md."""
 
 from decimal import Decimal, ROUND_HALF_UP
 
-# =============================================================================
-# Taux CNPS - Part Salarié (Pension vieillesse)
-# =============================================================================
-# Référence: CNPS Côte d'Ivoire - Barème régime général 2024-2026
-# Taux de la part salarié: 6.3% du traitement de base SEUL (primes exclues, article 27)
-# Base plafonnée: 300 000 F CFA/mois (max 18 900 F CFA par mois)
-CNPS_EMPLOYEE_RATE = Decimal('0.063')  # 6.3%
-CNPS_BASE_PLAFONNED = Decimal('300000')  # 300 000 XOF/mois
-CNPS_MAX_SALAIRE = Decimal('18900')  # 6.3% de 300 000
+ZERO = Decimal(0)
+CNPS_EMPLOYEE_RATE = Decimal('0.063')
+CNPS_EMPLOYER_RATE = CNPS_EMPLOYER_RATE_DEFAULT = Decimal('0.077')  # Retraite uniquement
+CNPS_BASE_MIN = Decimal(75000)
+CNPS_BASE_PLAFONNED = Decimal(3375000)
+CNPS_MAX_SALAIRE = CNPS_BASE_PLAFONNED * CNPS_EMPLOYEE_RATE
+CMU_EMPLOYEE_AMOUNT = Decimal(500)
 
-# =============================================================================
-# Taux CNPS - Part Employeur
-# =============================================================================
-# Référence: CNPS Côte d'Ivoire - Barème régime général 2024-2026
-# Taux de la part employeur: 18% sur la base de traitement
-# Cette part est distincte de la part salarié et doit être saisie manuellement
-# ou calculée selon la convention collective applicable
-CNPS_EMPLOYER_RATE = Decimal('0.18')  # 18%
-CNPS_EMPLOYER_RATE_DEFAULT = Decimal('0.18')  # Taux par défaut
-
-
-# =============================================================================
-# ITS - Impôt sur Traitements et Salaires
-# =============================================================================
-# Référence: Code général des impôts (CGI) - Article 148
-# Barème des taux marginaux mensuels 2026 (révisé en décembre 2025)
-# Les tranches sont cumulatives sur le revenu mensuel net imposable
-#
-# Barème progressif mensuel (F CFA):
-# - 0 à 150 000 XOF: 0%
-# - 150 001 à 300 000 XOF: 10%
-# - 300 001 à 500 000 XOF: 15%
-# - 500 001 à 1 000 000 XOF: 20%
-# - au-delà de 1 000 000 XOF: 25%
-#
-# Note: Le taux maximum applicable est de 25% sur la tranche supérieure
-# Pour un salaire de 250 000 F CFA: 150 000*0% + 100 000*10% = 10 000 F CFA
-ITS_TAX_BRACKETS = [
-    (Decimal('0'), Decimal('150000'), Decimal('0')),        # 0% jusqu'à 150 000
-    (Decimal('150000'), Decimal('300000'), Decimal('0.10')), # 10% de 150 001 à 300 000
-    (Decimal('300000'), Decimal('500000'), Decimal('0.15')), # 15% de 300 001 à 500 000
-    (Decimal('500000'), Decimal('1000000'), Decimal('0.20')),# 20% de 500 001 à 1 000 000
-    (Decimal('1000000'), None, Decimal('0.25')),             # 25% au-delà de 1 000 000
-]
-
-ITS_MAX_RATE = Decimal('0.25')  # 25% maximum
+# Ordonnance n° 2023-719 du 13 septembre 2023. Pas de réduction familiale à une part.
+ITS_TAX_BRACKETS = (
+    (0, 75000, ZERO),
+    (75000, 240000, Decimal('0.16')),
+    (240000, 800000, Decimal('0.21')),
+    (800000, 2400000, Decimal('0.24')),
+    (2400000, 8000000, Decimal('0.28')),
+    (8000000, None, Decimal('0.32')),
+)
+ITS_MAX_RATE = ITS_TAX_BRACKETS[-1][2]
 
 
-# =============================================================================
-# CMU - Couverture Maladie Universelle
-# =============================================================================
-# Référence: ORDT CNMSS No. 007/CNMSS/RNPS/2024
-# La CMU part salarié est un forfait mensuel fixe de 1 000 F CFA
-# Ce montant est indépendant du salaire et du salaire imposable
-CMU_EMPLOYEE_AMOUNT = Decimal('1000')  # 1 000 F CFA/mois forfaitaire (2026)
+def _franc(value):
+    return Decimal(value).quantize(Decimal(1), rounding=ROUND_HALF_UP)
 
 
-# =============================================================================
-# Fonctions de calcul
-# =============================================================================
-
-def compute_cnps_employee(base_salary: Decimal, primes: Decimal = Decimal('0')) -> Decimal:
-    """
-    Calcule la retenue CNPS partie salarié.
-
-    Formule: min(salaire de base, 300 000 F CFA) * 6.3%
-    La base de calcul est le salaire de base SEULEMENT (primes exclues).
-
-    Args:
-        base_salary: Salaire de base mensuel (seul ce qui compte)
-        primes: Primes et indemnités (IGNORÉES dans le calcul selon l'article 27)
-
-    Returns:
-        Montant CNPS salarié arrondi à l'unité la plus proche
-
-    Note:
-        Les primes (y compris les primes de fonction) sont exclues de la base de calcul
-        CNPS selon l'article 27 du régime général. Seul le traitement de base est soumis.
-    """
-    base_only = base_salary or Decimal('0')
-
-    # Garde anti-négatif (miroir de compute_its_tax) : une base négative ne doit
-    # jamais produire une retenue négative (qui augmenterait le net à payer).
-    if base_only <= Decimal('0'):
-        return Decimal('0')
-
-    base_rentrait = min(base_only, CNPS_BASE_PLAFONNED)
-    cnps_amount = base_rentrait * CNPS_EMPLOYEE_RATE
-    return cnps_amount.quantize(Decimal('1'), rounding=ROUND_HALF_UP)
+def _pension_base(gross):
+    if gross <= 0:
+        return ZERO
+    return min(CNPS_BASE_PLAFONNED, max(CNPS_BASE_MIN, gross))
 
 
-def compute_cnps_employer(base_salary: Decimal, primes: Decimal = Decimal('0'),
-                          custom_rate: Decimal = None) -> dict:
-    """
-    Calcule la charge CNPS employeur avec options personnalisées.
-
-    Formule: (salaire de base + primes) * taux employeur (18% par défaut).
-    Contrairement à la part salarié, la part employeur est assise sur le
-    traitement de base majoré des primes.
-
-    Args:
-        base_salary: Salaire de base mensuel
-        primes: Primes (incluses dans la base de calcul CNPS employeur)
-        custom_rate: Taux personnalisé (par défaut: 18%)
-
-    Returns:
-        Dict avec 'amount' et 'rate' utilisés
-    """
-    rate = custom_rate if custom_rate is not None else CNPS_EMPLOYER_RATE_DEFAULT
-    total = (base_salary or Decimal('0')) + (primes or Decimal('0'))
-
-    # Garde anti-négatif : jamais de charge patronale négative.
-    if total <= Decimal('0'):
-        total = Decimal('0')
-
-    cnps_amount = total * rate
-    return {
-        'amount': cnps_amount.quantize(Decimal('1'), rounding=ROUND_HALF_UP),
-        'rate': rate
-    }
+def compute_cnps_employee(base_salary, primes=0):
+    gross = Decimal(base_salary or 0) + Decimal(primes or 0)
+    return _franc(_pension_base(gross) * CNPS_EMPLOYEE_RATE)
 
 
-def compute_its_tax(gross_salary: Decimal) -> Decimal:
-    """
-    Calcule l'ITS (Impôt sur Traitements et Salaires) selon le barème progressif.
+def compute_cnps_employer(base_salary, primes=0, custom_rate=None):
+    """Part patronale retraite seule, hors autres branches et risque professionnel."""
+    rate = CNPS_EMPLOYER_RATE_DEFAULT if custom_rate is None else Decimal(str(custom_rate))
+    gross = Decimal(base_salary or 0) + Decimal(primes or 0)
+    return {'amount': _franc(_pension_base(gross) * rate), 'rate': rate}
 
-    Le barème s'applique sur le salaire brut mensuel:
-    - 0% pour 0 à 150 000 XOF
-    - 10% pour 150 001 à 300 000 XOF
-    - 15% pour 300 001 à 500 000 XOF
-    - 20% pour 500 001 à 1 000 000 XOF
-    - 25% pour plus de 1 000 000 XOF
 
-    Args:
-        gross_salary: Salaire brut mensuel (après gains, avant retenues)
-
-    Returns:
-        Montant ITS calculé selon le barème progressif
-
-    Exemple:
-        Salaire brut 250 000 XOF:
-        = (150 000 * 0%) + (100 000 * 10%) = 10 000 XOF
-    """
-    salary = gross_salary or Decimal('0')
-
-    if salary <= Decimal('0'):
-        return Decimal('0')
-
-    tax = Decimal('0')
-
+def get_its_calculation_details(gross_salary):
+    salary = max(ZERO, Decimal(gross_salary or 0))
+    details = []
+    tax = ZERO
     for lower, upper, rate in ITS_TAX_BRACKETS:
-        if upper is None:
-            # Dernière tranche infinie
-            if salary > lower:
-                amount_in_bracket = salary - lower
-                tax += amount_in_bracket * rate
+        if salary <= lower:
             break
-        elif salary > lower:
-            amount_in_bracket = min(salary, upper) - lower
-            tax += amount_in_bracket * rate
-        else:
-            break
+        amount = min(salary, upper) - lower if upper else salary - lower
+        tax += amount * rate
+        details.append({
+            'tranche': f'{lower + 1} à {upper}' if upper else f'Plus de {lower}',
+            'taux': f'{rate:.0%}',
+            'montant': _franc(amount),
+            'impot': _franc(amount * rate),
+        })
+    return {'salary': salary, 'total_tax': _franc(tax), 'brackets': details}
 
-    return tax.quantize(Decimal('1'), rounding=ROUND_HALF_UP)
+
+def compute_its_tax(gross_salary):
+    return get_its_calculation_details(gross_salary)['total_tax']
 
 
-def compute_cmu_employee() -> Decimal:
-    """
-    Calcule la CMU (Couverture Maladie Universelle) part salarié.
-
-    La CMU est un forfait mensuel fixe de 1 000 F CFA (2026).
-    Ce montant est identique quel que soit le salaire.
-
-    Returns:
-        1 000 F CFA
-    """
+def compute_cmu_employee():
     return CMU_EMPLOYEE_AMOUNT
 
 
-def compute_all_retentions(base_salary: Decimal, primes: Decimal = Decimal('0'),
-                          indemnites: Decimal = Decimal('0'), overtime_amount: Decimal = Decimal('0'),
-                          benefits_in_kind: Decimal = Decimal('0'),
-                          auto_compute_cnps: bool = True,
-                          auto_compute_its: bool = True,
-                          auto_compute_cmu: bool = True) -> dict:
-    """
-    Calcule toutes les retenues salariales automatiquement.
-
-    Args:
-        base_salary: Salaire de base
-        primes: Primes
-        indemnites: Indemnités
-        overtime_amount: Heures supplémentaires
-        benefits_in_kind: Avantages en nature
-        auto_compute_cnps: Si True, calcule CNPS sinon retourne 0
-        auto_compute_its: Si True, calcule ITS sinon retourne 0
-        auto_compute_cmu: Si True, calcule CMU sinon retourne 0
-
-    Returns:
-        Dict avec cnps_employee, its_tax, cmu_employee calculés
-    """
-    gross = (base_salary or Decimal('0')) + (primes or Decimal('0')) + \
-            (indemnites or Decimal('0')) + (overtime_amount or Decimal('0')) + \
-            (benefits_in_kind or Decimal('0'))
-
+def payroll_breakdown(base_salary, primes=0, indemnites=0, overtime_amount=0, benefits_in_kind=0,
+                      salary_advance=0, other_deductions=0, *, manual_retentions=None):
+    """Gains intégralement soumis. L'avantage en nature est déjà perçu hors espèces."""
+    gross = sum(Decimal(value or 0) for value in (
+        base_salary, primes, indemnites, overtime_amount, benefits_in_kind,
+    ))
+    if manual_retentions is None:
+        cnps, its, cmu = compute_cnps_employee(gross), compute_its_tax(gross), compute_cmu_employee()
+    else:
+        cnps, its, cmu = (Decimal(value or 0) for value in manual_retentions)
+    total = cnps + its + cmu + Decimal(salary_advance or 0) + Decimal(other_deductions or 0)
     return {
-        'cnps_employee': compute_cnps_employee(base_salary, primes) if auto_compute_cnps else Decimal('0'),
-        'its_tax': compute_its_tax(gross) if auto_compute_its else Decimal('0'),
-        'cmu_employee': compute_cmu_employee() if auto_compute_cmu else Decimal('0'),
+        'gross_salary': gross,
+        'cnps_base': _pension_base(gross),
+        'cnps_rate': CNPS_EMPLOYEE_RATE,
+        'taxable_salary': gross,
+        'cnps_employee': cnps,
+        'its_tax': its,
+        'cmu_employee': cmu,
+        'total_deductions': total,
+        'net_to_pay': max(ZERO, gross - Decimal(benefits_in_kind or 0) - total),
     }
 
 
-# =============================================================================
-# Constantes pour la documentation/référence
-# =============================================================================
-ITS_TAX_BRACKET_LABELS = [
-    "0% : 0 à 150 000 XOF",
-    "10% : 150 001 à 300 000 XOF",
-    "15% : 300 001 à 500 000 XOF",
-    "20% : 500 001 à 1 000 000 XOF",
-    "25% : au-delà de 1 000 000 XOF",
-]
-
-LEGAL_REFERENCES = {
-    'cnps_salarial': 'CNPS-CI, Barème régime général 2024-2026, Article 27',
-    'its_tax': 'Code général des impôts (CGI), Article 148, ORDT Ministère des Finances 2025',
-    'cmu_salarié': 'ORDT CNMSS n° 007/CNMSS/RNPS/2024',
-}
-
-def get_its_calculation_details(gross_salary: Decimal) -> dict:
-    """
-    Retourne les détails du calcul de l'ITS pour affichage/explication.
-    """
-    salary = gross_salary or Decimal('0')
-    details = []
-    total_tax = Decimal('0')
-
-    for lower, upper, rate in ITS_TAX_BRACKETS:
-        if upper is None:
-            # Dernière tranche infinie
-            if salary > lower:
-                amount_in_bracket = salary - lower
-                tax_bracket = amount_in_bracket * rate
-                total_tax += tax_bracket
-                details.append({
-                    'tranche': f"Plus de {lower:,}",
-                    'taux': f"{rate * 100:.0f}%",
-                    'montant': amount_in_bracket.quantize(Decimal('1'), rounding=ROUND_HALF_UP),
-                    'impot': tax_bracket.quantize(Decimal('1'), rounding=ROUND_HALF_UP),
-                })
-            break
-        elif salary > lower:
-            amount_in_bracket = min(salary, upper) - lower
-            tax_bracket = amount_in_bracket * rate
-            total_tax += tax_bracket
-            details.append({
-                'tranche': f"{lower+1:,} à {upper:,}",
-                'taux': f"{rate * 100:.0f}%",
-                'montant': amount_in_bracket.quantize(Decimal('1'), rounding=ROUND_HALF_UP),
-                'impot': tax_bracket.quantize(Decimal('1'), rounding=ROUND_HALF_UP),
-            })
-
+def compute_all_retentions(base_salary, primes=0, indemnites=0, overtime_amount=0, benefits_in_kind=0,
+                           auto_compute_cnps=True, auto_compute_its=True, auto_compute_cmu=True):
+    result = payroll_breakdown(base_salary, primes, indemnites, overtime_amount, benefits_in_kind)
     return {
-        'salary': salary,
-        'total_tax': total_tax.quantize(Decimal('1'), rounding=ROUND_HALF_UP),
-        'brackets': details
+        'cnps_employee': result['cnps_employee'] if auto_compute_cnps else ZERO,
+        'its_tax': result['its_tax'] if auto_compute_its else ZERO,
+        'cmu_employee': result['cmu_employee'] if auto_compute_cmu else ZERO,
+    }
+
+
+def client_rules():
+    """Paramètres entiers pour que l'aperçu navigateur utilise les barèmes serveur."""
+    return {
+        'minimum': int(CNPS_BASE_MIN),
+        'maximum': int(CNPS_BASE_PLAFONNED),
+        'ratePerMille': int(CNPS_EMPLOYEE_RATE * 1000),
+        'brackets': [(lower, upper, int(rate * 100)) for lower, upper, rate in ITS_TAX_BRACKETS],
+        'cmu': int(CMU_EMPLOYEE_AMOUNT),
     }

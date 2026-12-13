@@ -24,6 +24,11 @@ class PersonnelTests(SchoolModulesFixtureMixin, TestCase):
         self.client.force_login(self.user)
         self.today = timezone.localdate().isoformat()
 
+    def test_payroll_preview_has_current_rules(self):
+        response = self.client.get(url('payroll'))
+        self.assertContains(response, 'id="payroll-rules"', count=1)
+        self.assertEqual(response.context['payroll_rules']['cmu'], 500)
+
     def test_payroll(self):
         data = dict(month='2025-08', user=self.other_user.pk, base=100000, bonus=5000, deductions=10000)
         self.client.post(url('payroll'), dict(data, deductions=120000))
@@ -31,7 +36,7 @@ class PersonnelTests(SchoolModulesFixtureMixin, TestCase):
         self.client.post(url('payroll'), data)
         self.client.post(url('payroll'), data)
         slip = Payslip.objects.get()
-        self.assertEqual(slip.net, 87700)
+        self.assertEqual(slip.net, 83085)
         detail = url('payslip', slip.pk)
         payment = dict(action='pay', reference='VIR-01')
         self.client.post(detail, payment)
@@ -46,7 +51,7 @@ class PersonnelTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(entry.linked_expense, expense)
         self.assertEqual(entry.net_to_pay, slip.net)
         self.assertTrue(entry.is_locked)
-        self.assertEqual((expense.institute_id, expense.category, expense.amount), (self.institute.pk, 'salaire', 87700))
+        self.assertEqual((expense.institute_id, expense.category, expense.amount), (self.institute.pk, 'salaire', 83085))
 
     def test_school_scope(self):
         other = InstituteProfile.objects.create(name='Autre école', school_code='QA889', active=True)

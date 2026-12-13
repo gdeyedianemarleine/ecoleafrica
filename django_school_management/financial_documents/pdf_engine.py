@@ -661,330 +661,207 @@ def render_two_up_a5_on_a4(items, style, is_blank=False):
 # RENDU BULLETIN DE PAIE (A4 PORTRAIT, A4 PAYSAGE, A5 PAYSAGE/PORTRAIT)
 # =====================================================================
 
-def _draw_payslip_table(c, x, y_top, w, header_title, rows, total_label, total_val, style, compact=False, is_blank=False):
-    secondary = _hex_color(style.get('secondary_color'), '#008073')
-    accent_bg = _hex_color(style.get('accent_bg_color'), '#EAF6F4')
-    dark = colors.HexColor('#0F172A')
-    muted = colors.HexColor('#64748B')
-    font_reg, font_bold, _ = _font_pair(style.get('font_family'))
-    radius = 4 if style.get('border_style') == 'rounded' else 0
-
-    y = y_top
-    hdr_h = 6.0 * mm if compact else 7.2 * mm
-    c.setFillColor(secondary)
-    c.roundRect(x, y - hdr_h, w, hdr_h, radius, fill=1, stroke=0)
-    c.setFillColor(colors.white)
-    c.setFont(font_bold, 7.0 if compact else 8.2)
-    c.drawString(x + 3 * mm, y - hdr_h + 1.9 * mm, header_title)
-    y -= hdr_h
-
-    # Sous-en-tête colonnes
-    sub_h = 5.2 * mm if compact else 6.0 * mm
-    c.setFillColor(colors.HexColor('#F8FAFC'))
-    c.rect(x, y - sub_h, w, sub_h, fill=1, stroke=0)
-    c.setFillColor(muted)
-    c.setFont(font_bold, 6.2 if compact else 7.3)
-    col_qty = x + w * 0.56
-    col_amt = x + w - 3 * mm
-    c.drawString(x + 3 * mm, y - sub_h + 1.7 * mm, 'Rubrique')
-    c.drawString(col_qty, y - sub_h + 1.7 * mm, 'Base / Qté')
-    c.drawRightString(col_amt, y - sub_h + 1.7 * mm, 'Montant')
-    y -= sub_h
-
-    row_h = 5.0 * mm if compact else 6.2 * mm
-    for idx, (label, qty, amount) in enumerate(rows):
-        if idx % 2 == 1:
-            c.setFillColor(colors.HexColor('#F8FAFC'))
-            c.rect(x, y - row_h, w, row_h, fill=1, stroke=0)
-        c.setStrokeColor(colors.HexColor('#E2E8F0'))
-        c.setLineWidth(0.35)
-        c.line(x, y - row_h, x + w, y - row_h)
-
-        ty = y - row_h + 1.6 * mm
-        c.setFillColor(dark)
-        c.setFont(font_reg, 6.4 if compact else 7.6)
-        c.drawString(x + 3 * mm, ty, str(label)[:38])
-        if not is_blank:
-            c.setFillColor(muted)
-            c.drawString(col_qty, ty, str(qty or '-'))
-            c.setFillColor(dark)
-            c.drawRightString(col_amt, ty, format_fcfa(amount))
-        y -= row_h
-
-    # Ligne Total
-    tot_h = 5.8 * mm if compact else 7.0 * mm
-    c.setFillColor(accent_bg)
-    c.rect(x, y - tot_h, w, tot_h, fill=1, stroke=0)
-    c.setFillColor(dark)
-    c.setFont(font_bold, 6.8 if compact else 8.0)
-    c.drawString(x + 3 * mm, y - tot_h + 1.8 * mm, total_label)
-    if not is_blank:
-        c.drawRightString(col_amt, y - tot_h + 1.8 * mm, format_fcfa(total_val))
-    y -= tot_h
-    return y
-
-
 def render_payslip_pdf(data, style, paper_format=None, badge_text='ORIGINAL', verify_url='', is_blank=False):
-    """Génère un bulletin de paie PDF en A4 portrait, A4 paysage ou A5 paysage/portrait."""
+    """A single account of earnings and withholdings. Never recompute a signed salary."""
     fmt = paper_format or style.get('paper_format') or 'A4_PORTRAIT'
-    if fmt in ('THERMAL_80', 'THERMAL_58', 'A6_PORTRAIT'):
-        fmt = 'A5_LANDSCAPE'
-
-    page_w, page_h = _get_page_dimensions(fmt)
-    is_landscape = page_w > page_h
-    compact = fmt in ('A5_LANDSCAPE', 'A5_PORTRAIT')
-
-    primary = _hex_color(style.get('primary_color'), '#163A50')
-    secondary = _hex_color(style.get('secondary_color'), '#008073')
-    muted = colors.HexColor('#64748B')
-    dark = colors.HexColor('#0F172A')
-    font_reg, font_bold, _ = _font_pair(style.get('font_family'))
-    radius = 5 if style.get('border_style') == 'rounded' else 0
+    width, height = _get_page_dimensions(fmt)
+    if fmt not in ('A4_PORTRAIT', 'A4_LANDSCAPE', 'A5_LANDSCAPE', 'A5_PORTRAIT'):
+        width, height = landscape(A5)
+    small = min(width, height) < 450
+    size = 7.2 if small else 9.5
+    pad = 15 if small else 26
+    span = width - 2*pad
+    # Vertical bands occupy the same proportion of the printable area on each paper.
+    unit = (height - 2*pad)/1000
+    reg, bold, _ = _font_pair(style.get('font_family'))
+    navy = _hex_color(style.get('primary_color'), '#153452')
+    teal = _hex_color(style.get('secondary_color'), '#00796F')
+    pale = _hex_color(style.get('accent_bg_color'), '#E4F4F0')
+    ink, muted, line, fog = [colors.HexColor(code) for code in ('#142C42', '#496279', '#CFDAE4', '#F3F7FB')]
+    white = colors.white
     opts = style.get('optional_fields') or {}
+    radius = 0 if style.get('border_style') == 'square' else 5
+    out = io.BytesIO()
+    c = canvas.Canvas(out, pagesize=(width, height))
+    c.setTitle('Bulletin de paie' if not is_blank else 'Bulletin de paie vierge')
+    c.setLineWidth(.45)
+    badge = 'MODÈLE VIERGE' if is_blank else badge_text
+    if is_blank:
+        data = {}
+    def show(key):
+        return opts.get('show_'+key, True)
 
-    buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=(page_w, page_h))
-    c.setTitle(f"Bulletin de paie {data.get('document_number', '')}")
+    def box(x, top, w, h, fill, border=False, rounded=False):
+        c.setFillColor(fill)
+        c.setStrokeColor(line)
+        c.roundRect(pad+x*span, height-pad-(top+h)*unit, w*span, h*unit,
+                    radius if rounded else 0, fill=1, stroke=int(border))
 
-    if badge_text in ('DUPLICATA', 'ANNULÉ'):
-        _draw_watermark(c, page_w, page_h, badge_text, '#DC2626' if badge_text == 'ANNULÉ' else '#0F766E')
+    extra = []
+    def text(x, middle, w, value, scale=1, strong=False, color=ink, align='left', label=''):
+        value = ' '.join(str(value or '').split())
+        if not value:
+            return
+        font = bold if strong else reg
+        available = w*span
+        fs = min(size*scale, available/max(.1, c.stringWidth(value, font, 1)))
+        if label and fs < size*.78:
+            extra.append((label, value))
+            value = f'Voir annexe ({len(extra)})'
+            fs = size*.85
+        c.setFont(font, fs)
+        c.setFillColor(color)
+        offset = {'left': 0, 'center': .5, 'right': 1}[align]
+        draw = {'left': c.drawString, 'center': c.drawCentredString, 'right': c.drawRightString}[align]
+        draw(pad+(x+w*offset)*span, height-pad-middle*unit-fs*.33, value)
 
-    pad = 7 * mm if compact else 11 * mm
-    inner_x = pad
-    inner_w = page_w - 2 * pad
-    y = page_h - pad
+    def picture(image, x, top, w, h):
+        if image:
+            c.drawImage(image, pad+x*span, height-pad-(top+h)*unit, w*span, h*unit,
+                        preserveAspectRatio=True, anchor='c', mask='auto')
 
-    # 1. Bandeau principal bleu nuit
-    banner_h = 16.5 * mm if compact else 21 * mm
-    period_upper = str(data.get('period_label') or '').upper()
-    subtitle = style.get('header_subtitle') or 'Personnel scolaire | Confidentiel | Montants en F CFA'
-    badge_line = 'MODÈLE VIERGE' if is_blank else f"{period_upper}  |  {badge_text}".strip(' |')
-    y = _draw_header_banner(
-        c, inner_x, y, inner_w, banner_h,
-        title='BULLETIN DE PAIE',
-        subtitle=subtitle,
-        badge_text=badge_line,
-        style=style,
-        logo_path=style.get('logo_path'),
-    )
-    y -= 4.5 * mm if compact else 6 * mm
+    def money(key):
+        return '' if is_blank or not key else format_fcfa(data.get(key))
 
-    # 2. Grille d'identification Employeur / Salarié (3 cols en portrait, 4 cols en paysage)
-    cols = 4 if is_landscape else 3
-    col_w = inner_w / cols
-    lbl_sz = 6.0 if compact else 7.2
-    val_sz = 7.0 if compact else 8.4
-    row_gap = 7.2 * mm if compact else 9.0 * mm
-
-    meta = [
-        ('Employeur', data.get('employer_name', '')),
-        ('Adresse employeur', data.get('employer_address', '')),
-    ]
-    if opts.get('show_cnps_numbers', True):
-        meta.append(('N° CNPS employeur', data.get('employer_cnps', '') or 'À renseigner'))
-    if opts.get('show_tax_number', True):
-        meta.append(('N° contribuable / activité', data.get('employer_tax_number', '') or 'À renseigner'))
-    meta.extend([
-        ('Salarié', data.get('employee_name', '')),
-        ('Matricule interne', data.get('employee_matricule', '')),
-    ])
-    if opts.get('show_cnps_numbers', True):
-        meta.append(('N° CNPS salarié', data.get('employee_cnps', '') or 'À renseigner'))
-    meta.append(('Adresse salarié', data.get('employee_address', '')))
-    fn_cat = data.get('job_title', '')
-    if opts.get('show_professional_category', True) and data.get('professional_category'):
-        fn_cat = f"{fn_cat} / {data['professional_category']}".strip(' /')
-    meta.extend([
-        ('Fonction / catégorie', fn_cat),
-        ('Période de paie', data.get('period_label', '')),
-        ('Date de paiement', data.get('payment_date', '')),
-        ('Mode / référence', f"{data.get('payment_method', '')} / {data.get('payment_reference', '')}".strip(' /')),
-    ])
-
-    for idx, (label, val) in enumerate(meta):
-        col = idx % cols
-        row = idx // cols
-        fx = inner_x + col * col_w
-        fy = y - row * row_gap
-        c.setFont(font_bold, lbl_sz)
-        c.setFillColor(muted)
-        c.drawString(fx, fy, label)
-        c.setFont(font_reg, val_sz)
-        c.setFillColor(dark)
-        c.drawString(fx, fy - 3.1 * mm, '' if is_blank else str(val or '—')[:30])
-        c.setStrokeColor(colors.HexColor('#E2E8F0'))
-        c.setLineWidth(0.45)
-        c.line(fx, fy - 4.3 * mm, fx + col_w - 3.5 * mm, fy - 4.3 * mm)
-
-    num_rows = (len(meta) + cols - 1) // cols
-    y -= num_rows * row_gap + (2 * mm if compact else 3.5 * mm)
-
-    # 3. Tableaux GAINS & RETENUES SALARIALES
-    gains_rows = [
-        ('Salaire de base', data.get('base_qty_label', '1 mois'), data.get('base_salary', 0)),
-        ('Primes', '-', data.get('primes', 0)),
-        ('Indemnités', '-', data.get('indemnites', 0)),
-    ]
-    if opts.get('show_overtime', True):
-        gains_rows.append(('Heures supplémentaires', data.get('overtime_hours', '0 h'), data.get('overtime_amount', 0)))
-    if opts.get('show_benefits_in_kind', True):
-        gains_rows.append(('Avantages en nature', '-', data.get('benefits_in_kind', 0)))
-
-    deduction_rows = [
-        ('CNPS salarié', '-', data.get('cnps_employee', 0)),
-        ('ITS', '-', data.get('its_tax', 0)),
-        ('CMU', '-', data.get('cmu_employee', 0)),
-        ('Avance sur salaire', '-', data.get('salary_advance', 0)),
-        ('Autres retenues autorisées', '-', data.get('other_deductions', 0)),
-    ]
-
-    if is_landscape:
-        gap = 5 * mm
-        half_w = (inner_w - gap) / 2.0
-        y_left = _draw_payslip_table(
-            c, inner_x, y, half_w, 'GAINS', gains_rows,
-            'TOTAL BRUT', data.get('gross_salary', 0), style, compact=compact, is_blank=is_blank,
-        )
-        y_right = _draw_payslip_table(
-            c, inner_x + half_w + gap, y, half_w, 'RETENUES SALARIALES', deduction_rows,
-            'TOTAL RETENUES', data.get('total_deductions', 0), style, compact=compact, is_blank=is_blank,
-        )
-        y = min(y_left, y_right) - (3.5 * mm if compact else 5 * mm)
+    # En-tête, période et état du document.
+    box(0, 0, 1, 86, navy, rounded=True)
+    logo = _safe_image_reader(style.get('logo_path'))
+    start = .023
+    if logo:
+        badge_width = unit*64/span
+        box(.014, 11, badge_width, 64, white, rounded=True)
+        picture(logo, .018, 15, badge_width-.008, 56)
+        start = .035+badge_width
     else:
-        y = _draw_payslip_table(
-            c, inner_x, y, inner_w, 'GAINS', gains_rows,
-            'TOTAL BRUT', data.get('gross_salary', 0), style, compact=compact, is_blank=is_blank,
-        )
-        y -= 4.5 * mm
-        y = _draw_payslip_table(
-            c, inner_x, y, inner_w, 'RETENUES SALARIALES', deduction_rows,
-            'TOTAL RETENUES', data.get('total_deductions', 0), style, compact=compact, is_blank=is_blank,
-        )
-        y -= 5 * mm
+        box(.018, 20, .006, 46, colors.HexColor('#54DDC0'))
+        start = .04
+    text(start, 32, .64-start, 'BULLETIN DE PAIE', 1.92, True, white)
+    text(start, 63, .63-start, style.get('header_subtitle') or 'Personnel scolaire   /   Confidentiel   /   F CFA',
+         .88, False, white)
+    text(.65, 28, .326, data.get('period_label', '').upper(), 1.28, True, white, 'right')
+    text(.65, 60 if not is_blank else 43, .326, badge, 1.04, True,
+         colors.HexColor('#FFE09A') if badge != 'ORIGINAL' else colors.HexColor('#A1F6E2'), 'right')
 
-    # 4. Bandeau bleu nuit NET À PAYER
-    net_h = 8.0 * mm if compact else 10.5 * mm
-    c.setFillColor(primary)
-    c.roundRect(inner_x, y - net_h, inner_w, net_h, radius, fill=1, stroke=0)
-    c.setFillColor(colors.white)
-    c.setFont(font_bold, 9.5 if compact else 11.5)
-    c.drawString(inner_x + 4 * mm, y - net_h + (2.6 * mm if compact else 3.4 * mm), 'NET À PAYER')
-    if not is_blank:
-        c.drawRightString(
-            inner_x + inner_w - 4 * mm,
-            y - net_h + (2.6 * mm if compact else 3.4 * mm),
-            format_fcfa(data.get('net_to_pay', 0), with_currency=True),
-        )
-    y -= net_h + (3.5 * mm if compact else 5 * mm)
+    def joined(*keys):
+        return '  /  '.join(str(data[k]) for k in keys if data.get(k))
 
-    # 5. Charges patronales (à titre d'information)
-    qr_size = (16 * mm if compact else 21 * mm) if (opts.get('show_qr_code', True) and verify_url and not is_blank) else 0
-    content_w = inner_w - (qr_size + 5 * mm if qr_size else 0)
+    left = [('Employeur', data.get('employer_name')), ('Adresse employeur', data.get('employer_address')),
+            ('N° CNPS employeur', data.get('employer_cnps') if show('cnps_numbers') else ''),
+            ('N° fiscal / activité', data.get('employer_tax_number') if show('tax_number') else ''),
+            ('Date et mode de paiement', joined('payment_date', 'payment_method')),
+            ('Référence du paiement', data.get('payment_reference'))]
+    right = [('Salarié', data.get('employee_name')), ('Adresse salarié', data.get('employee_address')),
+             ('N° CNPS salarié', data.get('employee_cnps') if show('cnps_numbers') else ''),
+             ('Fonction et catégorie', joined('job_title', 'professional_category') if show('professional_category')
+              else data.get('job_title')), ('Matricule', data.get('employee_matricule')),
+             ('Numéro du bulletin', data.get('document_number'))]
+    for i, (l, r) in enumerate(zip(left, right)):
+        for x, (title, value) in ((0, l), (.505, r)):
+            box(x, 100+i*34, .495, 34, pale if not i else fog if i % 2 else white, True)
+            text(x+.012, 117+i*34, .169, title, .85, True, muted)
+            text(x+.191, 117+i*34, .292, value or ('' if is_blank else '—'), 1.02, not i, ink, label=title)
 
-    if opts.get('show_employer_charges', True):
-        c.setFont(font_bold, 6.8 if compact else 8.0)
-        c.setFillColor(secondary)
-        c.drawString(inner_x, y, "CHARGES PATRONALES - distinctes du net salarié")
-        y -= 4.0 * mm if compact else 5.0 * mm
-
-        if compact:
-            c.setFont(font_bold, 6.2)
-            c.setFillColor(muted)
-            c.drawString(inner_x, y, 'Total cotisations patronales')
-            c.drawString(inner_x + content_w * 0.5, y, 'Coût employeur indicatif')
-            y -= 3.2 * mm
-            if not is_blank:
-                c.setFont(font_reg, 7.0)
-                c.setFillColor(dark)
-                c.drawString(inner_x, y, format_fcfa(data.get('total_employer_charges', 0)))
-                c.drawString(inner_x + content_w * 0.5, y, format_fcfa(data.get('employer_total_cost', 0)))
-            y -= 4.5 * mm
+    # Les avantages déjà versés en nature restent inclus dans le brut imposable.
+    rows = [
+        ('Salaire de base', data.get('base_qty_label'), '', 'base_salary', '', ''),
+        ('Primes', '', '', 'primes', '', ''),
+        ('Indemnités', '', '', 'indemnites', '', ''),
+    ]
+    if show('overtime') or data.get('overtime_amount'):
+        rows.append(('Heures supplémentaires', data.get('overtime_hours'), '', 'overtime_amount', '', ''))
+    if show('benefits_in_kind') or data.get('benefits_in_kind'):
+        rows.append(('Avantages en nature', '', '', 'benefits_in_kind', '', ''))
+    rows.extend([
+        ('CNPS', money('cnps_base') if 'cnps_base' in data else '', data.get('cnps_rate_label'), '', 'cnps_employee', 'cnps_employer'),
+        ('ITS', money('taxable_salary') if 'taxable_salary' in data else '', data.get('its_rate_label'), '', 'its_tax', ''),
+        ('CMU', '', '', '', 'cmu_employee', ''),
+        ('Avances sur salaire', '', '', '', 'salary_advance', ''),
+        ('Autres retenues autorisées', '', '', '', 'other_deductions', ''),
+    ])
+    if show('employer_charges'):
+        rows.append(('Autres charges patronales', '', '', '', '', 'other_employer_charges'))
+    rows.append(('TOTAL', '', '', 'gross_salary', 'total_deductions', 'total_employer_charges'))
+    edges = [0, .297, .441, .545, .691, .837, 1] if show('employer_charges') else [0, .34, .51, .64, .82, 1]
+    header = ['Rubrique', 'Base / Qté', 'Taux salarié', 'Gains', 'Retenues', 'Part employeur']
+    row_h = 352/len(rows)
+    for idx, row in enumerate([None]+rows):
+        total = idx == len(rows)
+        y = 318 if not idx else 352+(idx-1)*row_h
+        h = 34 if not idx else row_h
+        if row:
+            name, base, rate, gain, deduction, employer = row
+            values = [name, base, rate, money(gain), money(deduction), money(employer)]
         else:
-            charge_rows = [
-                ('CNPS patronale (vieillesse, famille, maternité, AT/MP)', data.get('cnps_employer', 0), False),
-                ('Autres charges patronales', data.get('other_employer_charges', 0), False),
-                ('Total charges patronales', data.get('total_employer_charges', 0), True),
-                ('Coût employeur indicatif', data.get('employer_total_cost', 0), True),
-            ]
-            for idx, (lbl, val, is_bold) in enumerate(charge_rows):
-                rh = 5.4 * mm
-                if idx % 2 == 0:
-                    c.setFillColor(colors.HexColor('#F8FAFC'))
-                    c.rect(inner_x, y - rh + 1.2 * mm, content_w, rh, fill=1, stroke=0)
-                c.setFont(font_bold if is_bold else font_reg, 7.5)
-                c.setFillColor(dark)
-                c.drawString(inner_x + 2 * mm, y - 2.6 * mm, lbl)
-                if not is_blank:
-                    c.drawRightString(inner_x + content_w - 2 * mm, y - 2.6 * mm, format_fcfa(val))
-                y -= rh
-            y -= 3 * mm
+            values = header
+        for j, (a, b) in enumerate(zip(edges, edges[1:])):
+            bg = navy if not idx else pale if total else fog if idx % 2 == 0 or j == 5 else white
+            box(a, y, b-a, h, bg, bool(idx))
+            text(a+.011, y+h/2, b-a-.022, values[j], .92 if not idx else 1,
+                 not idx or total or j in (3, 4), white if not idx else navy if total else ink,
+                 'left' if not j else 'right' if j >= 3 else 'center')
 
-    # QR code à droite de la zone inférieure
-    if qr_size:
-        qr_img = _build_qr_image_reader(verify_url)
-        qr_x = inner_x + inner_w - qr_size
-        qr_y = max(pad + 15 * mm, y - qr_size + 14 * mm)
-        c.drawImage(qr_img, qr_x, qr_y, width=qr_size, height=qr_size)
-        c.setFont(font_reg, 5.2)
-        c.setFillColor(muted)
-        c.drawCentredString(qr_x + qr_size / 2.0, qr_y - 2.3 * mm, 'Vérification QR')
+    totals = [('SALAIRE BRUT', 'gross_salary')]
+    if show('employer_charges'):
+        totals.append(('COÛT EMPLOYEUR INDICATIF', 'employer_total_cost'))
+    totals.append(('NET À PAYER', 'net_to_pay'))
+    for i, (title, key) in enumerate(totals):
+        net = key == 'net_to_pay'
+        w = 1/len(totals)
+        box(i*w, 719, w-.004 if not net else w, 78, teal if net else pale, rounded=True)
+        text(i*w+.015, 739, w-.034, title, .88, True, white if net else navy)
+        text(i*w+.015, 772, w-.034, '' if is_blank else format_fcfa(data.get(key), True),
+             1.82 if net else 1.4, True, white if net else navy)
+    if show('amount_in_words'):
+        words = data.get('net_in_words') or ('' if is_blank else amount_to_fcfa_words(data.get('net_to_pay')))
+        text(0, 818, .19, 'Net en toutes lettres', .91, True, navy)
+        text(.2, 818, .8, words, .97, True, label='Net en toutes lettres')
+    notes = ['Période de paie : ..........................................................                 Réf. versement social : ..........................................................'] if is_blank else []
+    if data.get('in_kind_offset'):
+        notes.append('Déjà versé en nature : '+money('in_kind_offset')+' F CFA.')
+    if data.get('social_reference'):
+        notes.append(data['social_reference'])
+    if show('observations') and data.get('observations'):
+        notes.append(data['observations'])
+    text(0, 846, 1, ' '.join(notes), .85, False, muted, label='Observations')
 
-    # Net en lettres + Référence bulletin + Observations
-    if opts.get('show_amount_in_words', True) and not compact:
-        c.setFont(font_bold, lbl_sz)
-        c.setFillColor(muted)
-        c.drawString(inner_x, y, 'Net en lettres')
-        c.drawString(inner_x + content_w * 0.65, y, 'Référence bulletin')
-        y -= 3.4 * mm
-        if not is_blank:
-            words = data.get('net_in_words') or amount_to_fcfa_words(data.get('net_to_pay', 0))
-            c.setFont(font_reg, val_sz - 0.3)
-            c.setFillColor(dark)
-            c.drawString(inner_x, y, words[:72])
-            c.drawString(inner_x + content_w * 0.65, y, str(data.get('document_number', '')))
-        y -= 5.2 * mm
-
-    if opts.get('show_observations', True) and data.get('observations') and not compact:
-        c.setFont(font_bold, lbl_sz)
-        c.setFillColor(muted)
-        c.drawString(inner_x, y, 'Observations / régularisations')
-        y -= 3.4 * mm
-        if not is_blank:
-            _draw_wrapped_text(c, data['observations'][:200], inner_x, y, content_w, font_reg, val_sz - 0.5)
-
-    # 6. Signatures, Cachet & Mentions réglementaires
-    footer_y = pad + 2 * mm
-    sig_y = footer_y + 8 * mm
-
-    if opts.get('show_stamp', True) and not is_blank:
-        stamp_img = _safe_image_reader(style.get('stamp_path'))
-        if stamp_img:
-            st_sz = 14 * mm if compact else 19 * mm
-            c.drawImage(stamp_img, inner_x + 28 * mm, sig_y + 1 * mm, width=st_sz, height=st_sz, preserveAspectRatio=True, mask='auto')
-
-    c.setStrokeColor(colors.HexColor('#CBD5E1'))
-    c.setLineWidth(0.6)
-    c.line(inner_x, sig_y, inner_x + inner_w * 0.44, sig_y)
-    c.setFont(font_reg, 6.2 if compact else 7.2)
-    c.setFillColor(muted)
-    c.drawString(inner_x, sig_y - 3.3 * mm, 'Visa employeur / cachet')
-
-    if opts.get('show_employee_signature', True):
-        c.line(inner_x + inner_w * 0.52, sig_y, inner_x + inner_w, sig_y)
-        c.drawString(inner_x + inner_w * 0.52, sig_y - 3.3 * mm, 'Émargement salarié, si applicable')
-
-    c.setStrokeColor(colors.HexColor('#E2E8F0'))
-    c.line(inner_x, footer_y + 1.8 * mm, inner_x + inner_w, footer_y + 1.8 * mm)
-    c.setFont(font_reg, 5.5 if compact else 6.4)
-    c.setFillColor(muted)
-    footer_note = style.get('footer_legal_note') or (
-        "Bulletin individuel (art. 32.5 du Code du travail de Côte d'Ivoire). Document confidentiel."
-    )
-    c.drawString(inner_x, footer_y - 1.5 * mm, footer_note[:125])
-
+    has_qr = show('qr_code') and verify_url and not is_blank
+    block = .435 if has_qr else .494
+    for i, label in enumerate(['Visa de l’employeur et cachet', 'Émargement du salarié, si applicable']):
+        if i and not show('employee_signature'):
+            break
+        x = i*(block+.012)
+        box(x, 868, block, 104, white, True, True)
+        text(x+.012, 885, block-.024, label, .87, True, muted)
+    if not is_blank and show('stamp') and badge in ('ORIGINAL', 'DUPLICATA'):
+        for x, key in ((.02, 'stamp_path'), (.21, 'signature_path')):
+            picture(_safe_image_reader(style.get(key)), x, 905, .18, 62)
+    if has_qr:
+        picture(_build_qr_image_reader(verify_url), .894, 861, .106, 112)
+    text(0, 990, 1, style.get('footer_legal_note') or 'Document confidentiel à conserver sans limitation de durée.',
+         .8, False, muted, 'center', label='Mention du bulletin')
+    if badge in ('DUPLICATA', 'ANNULÉ'):
+        _draw_watermark(c, width, height, badge, '#DC2626' if badge == 'ANNULÉ' else '#0F766E')
     c.showPage()
+    if extra:
+        from reportlab.lib.utils import simpleSplit
+        y = 0
+        for i, (label, value) in enumerate(extra, 1):
+            for part in simpleSplit(f'{i}. {label} : {value}', reg, size, span):
+                if not y:
+                    text(0, 25, 1, 'ANNEXE   /   '+joined('document_number', 'period_label')+'   /   '+badge,
+                         1.25, True, navy)
+                    y = 72
+                text(0, y, 1, part)
+                y += 1.5*size/unit
+                if y > 970:
+                    c.showPage()
+                    y = 0
+            if y:
+                y += 12
+        if y:
+            c.showPage()
     c.save()
-    return buf.getvalue()
+    return out.getvalue()
 
 
 def merge_pdfs(pdf_bytes_list):

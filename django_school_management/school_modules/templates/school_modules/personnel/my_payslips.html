@@ -12,10 +12,8 @@
       </div>
       <strong class="total">{{ doc.amount_total|floatformat:"0g" }} FCFA</strong>
       {% if not space.permissions or space.permissions.can_print %}
-        <a class="btn btn-primary" href="{% url 'school_modules:my_payslip_pdf' doc.pk %}" target="_blank" rel="noopener">Ouvrir le PDF</a>
-        {% if not space.permissions or space.permissions.can_export %}
-          <a class="btn btn-outline-primary" href="{% url 'school_modules:my_payslip_pdf' doc.pk %}?download=1">Télécharger</a>
-        {% endif %}
+        {% url 'school_modules:my_payslip_pdf' doc.pk as pdf_url %}
+        {% include 'financial_documents/_payslip_pdf.html' with issued=doc reference=doc.payroll_entry.period_label %}
       {% endif %}
     </div>
   {% empty %}

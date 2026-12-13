@@ -85,12 +85,10 @@
             <span class="badge badge-pill mr-2 px-3 py-2 text-white" style="background: {{ payslip_tpl.secondary_color }};">Accent {{ payslip_tpl.secondary_color }}</span>
             <span class="badge badge-light border px-2 py-1">{{ payslip_tpl.get_paper_format_display }}</span>
           </div>
-          <div class="d-flex flex-wrap gap-2">
-            <a href="{% url 'financial_documents:preview_pdf' %}?type=payslip&format=A4_PORTRAIT" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu A4 Portrait</a>
-            <a href="{% url 'financial_documents:preview_pdf' %}?type=payslip&format=A4_LANDSCAPE" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu A4 Paysage</a>
-            <a href="{% url 'financial_documents:preview_pdf' %}?type=payslip&format=A5_LANDSCAPE" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu A5 Compact</a>
-            <a href="{% url 'financial_documents:preview_pdf' %}?type=payslip&format=A4_PORTRAIT&blank=1" target="_blank" class="btn btn-sm btn-outline-info mb-1">Modèle vierge PDF</a>
-          </div>
+          {% if controls.print %}
+            {% url 'financial_documents:preview_pdf' as pdf_url %}
+            {% include 'financial_documents/_payslip_pdf.html' with model_preview=True %}
+          {% endif %}
         </div>
       </div>
     </div>
@@ -140,7 +138,14 @@
                     {% endif %}
                   </td>
                   <td>
-                    <a href="{% url 'financial_documents:issued_document_pdf' doc.pk %}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2">PDF</a>
+                    {% if doc.doc_type == 'payslip' %}
+                      {% if controls.print %}
+                        {% url 'financial_documents:issued_document_pdf' doc.pk as pdf_url %}
+                        {% include 'financial_documents/_payslip_pdf.html' with issued=doc reference=doc.document_number can_download=controls.export %}
+                      {% endif %}
+                    {% else %}
+                      <a href="{% url 'financial_documents:issued_document_pdf' doc.pk %}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2">PDF</a>
+                    {% endif %}
                   </td>
                 </tr>
               {% empty %}

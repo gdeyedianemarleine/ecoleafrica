@@ -14,7 +14,8 @@
     <tbody>{% for slip in slips %}
       <tr><td>{{ slip.employee_name }}</td><td data-label="Brut" class="amount">{{ slip.gross|floatformat:"0g" }}</td><td data-label="Retenues" class="amount">{{ slip.deductions|floatformat:"0g" }}</td><td data-label="Net" class="amount net">{{ slip.net|floatformat:"0g" }}</td><td class="state"><span class="status {% if slip.expense_id %}paid{% elif slip.approved_at %}approved{% endif %}">{{ slip.status }}</span></td><td class="open"><a href="{% url 'school_modules:payslip' slip.pk %}">Ouvrir le n° {{ slip.pk }}</a>
           {% if controls.print %}
-            <a class="ml-md-2" href="{% url 'school_modules:payslip_pdf' slip.pk %}" target="_blank" rel="noopener">{% if slip.expense_id %}Bulletin PDF{% else %}Aperçu PDF{% endif %}</a>
+            {% url 'school_modules:payslip_pdf' slip.pk as pdf_url %}
+            {% include 'financial_documents/_payslip_pdf.html' with issued=slip.expense_id reference=slip.employee_name %}
           {% endif %}
         </td></tr>
     {% empty %}<tr><td colspan="6">Aucun bulletin pour ce mois.</td></tr>{% endfor %}</tbody></table>
@@ -24,7 +25,9 @@
   <div class="line">{% if controls.create %}<h3>Préparer un bulletin</h3>{% endif %}<a href="{% url 'financial_documents:payroll_list' %}">Archives et saisie détaillée</a></div>
   {% if controls.create %}
   <p class="muted">Montants en FCFA. CNPS, ITS et CMU sont calculés selon le barème du module financier. Indiquez uniquement les retenues supplémentaires. Les absences ne déclenchent aucune retenue automatique.</p>
-  <form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Créer le brouillon</button></form>
+  <form method="post">{% csrf_token %}{{ form.as_p }}
+  {% include "financial_documents/_payroll_calculation.html" %}
+  <button class="btn btn-primary">Créer le brouillon</button></form>
   {% elif space.policy.finance_mode == 'closed' %}
   <p class="muted">Exercice clôturé. Les bulletins restent consultables.</p>
   {% endif %}

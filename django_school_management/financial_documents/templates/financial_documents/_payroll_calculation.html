@@ -1,0 +1,37 @@
+<div class="alert alert-light border">
+  <small>Mois complet, une part fiscale, CMU du salarié seul. Tous les gains saisis sont soumis à la CNPS et à l’ITS. Excluez les remboursements de frais et vérifiez les exonérations avant validation.</small>
+  <output class="d-block font-weight-bold mt-1" aria-live="polite"></output>
+  {{ payroll_rules|json_script:"payroll-rules" }}
+  <script>
+    (() => {
+      const panel = document.currentScript.parentElement;
+      const form = panel.closest('form');
+      const rules = JSON.parse(panel.querySelector('#payroll-rules').textContent);
+      const field = name => form.elements.namedItem(name);
+      const amount = name => Number(field(name)?.value || 0);
+      const money = value => value.toLocaleString('fr-FR');
+      function update() {
+        const benefit = amount('benefits_in_kind');
+        const gross = amount('base_salary') + amount('base') + amount('primes') + amount('bonus')
+          + amount('indemnites') + amount('overtime_amount') + benefit;
+        const base = gross > 0 ? Math.max(rules.minimum, Math.min(gross, rules.maximum)) : 0;
+        const pension = Math.round(base * rules.ratePerMille / 1000);
+        const tax = Math.round(rules.brackets.reduce((sum, [low, high, percent]) =>
+          sum + Math.max(0, Math.min(gross, high ?? gross) - low) * percent, 0) / 100);
+        const net = gross - benefit - pension - tax - rules.cmu - amount('salary_advance')
+          - amount('other_deductions') - amount('deductions');
+        if (field('cnps_employee')) {
+          field('cnps_employee').value = pension;
+          field('its_tax').value = tax;
+          field('cmu_employee').value = rules.cmu;
+        }
+        const summary = 'Brut ' + money(gross) + ' · CNPS ' + money(pension) + ' · ITS ' + money(tax)
+          + ' · CMU ' + money(rules.cmu) + ' · ';
+        panel.querySelector('output').textContent = summary + (net > 0 && net <= 9999999999
+          ? 'Net à verser ' + money(net) + ' FCFA' : 'Net à vérifier');
+      }
+      form.addEventListener('input', update);
+      update();
+    })();
+  </script>
+</div>

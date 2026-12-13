@@ -70,10 +70,17 @@
                 </a>
               </td>
               <td>
-                <a href="{% url 'financial_documents:issued_document_pdf' doc.pk %}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2" title="Imprimer / Réimprimer">PDF</a>
-                <a href="{% url 'financial_documents:issued_document_pdf' doc.pk %}?download=1" class="btn btn-xs btn-outline-dark py-0 px-2" title="Télécharger">
-                  <i class="fas fa-download"></i>
-                </a>
+                {% if doc.doc_type == 'payslip' %}
+                  {% if controls.print %}
+                    {% url 'financial_documents:issued_document_pdf' doc.pk as pdf_url %}
+                    {% include 'financial_documents/_payslip_pdf.html' with issued=doc reference=doc.document_number can_download=controls.export %}
+                  {% endif %}
+                {% else %}
+                  <a href="{% url 'financial_documents:issued_document_pdf' doc.pk %}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2" title="Imprimer / Réimprimer">PDF</a>
+                  <a href="{% url 'financial_documents:issued_document_pdf' doc.pk %}?download=1" class="btn btn-xs btn-outline-dark py-0 px-2" title="Télécharger">
+                    <i class="fas fa-download"></i>
+                  </a>
+                {% endif %}
                 {% if doc.status == 'issued' %}
                   <form method="post" action="{% url 'financial_documents:cancel_document' doc.pk %}" class="d-inline" onsubmit="return confirm('Confirmer l\'annulation officielle du document {{ doc.document_number }} ?');">
                     {% csrf_token %}

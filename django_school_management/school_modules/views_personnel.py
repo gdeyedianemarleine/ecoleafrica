@@ -11,7 +11,8 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
 from django_school_management.financial_documents.models import PayrollEntry
-from django_school_management.financial_documents.payroll_rules import compute_all_retentions
+from django_school_management.financial_documents.payroll_rules import client_rules, compute_all_retentions
+from django_school_management.financial_documents.payslip_formats import format_choices
 from django_school_management.financial_documents.services import payroll_controls, resolve_institute
 from .models import SchoolExpense
 from .personnel_forms import NON_STAFF, BadgeForm, ClockForm, DayForm, ImportForm, PayrollForm, employees
@@ -55,7 +56,9 @@ def payroll(request):
             return redirect('school_modules:payslip', pk=slip.pk)
     slips = Payslip.objects.filter(institute=space.school, month=month).order_by('employee_name')
     return render(request, 'school_modules/personnel/payroll.html', {
+        'payroll_rules': client_rules(),
         'controls': payroll_controls(request),
+        **format_choices(space.school),
         'space': space, 'form': form, 'month': month, 'slips': slips, 'net': sum(s.net for s in slips),
         'paid': sum(s.net for s in slips if s.expense_id),
     })
@@ -71,15 +74,21 @@ def payslip(request, pk):
         actions = {'discard': ('delete',), 'pay': ('edit', 'create')}.get(request.POST.get('action'), ('edit',))
     resolve_institute(request, payroll=True, actions=actions)
     slip = get_object_or_404(Payslip.objects.select_for_update(), institute=space.school, pk=pk)
-    statutory = compute_all_retentions(slip.base, slip.bonus)
-    additional = slip.deductions - sum(statutory.values())
+    if slip.expense_id:
+        # Afficher la ventilation historique et ne jamais lui appliquer un barème plus récent.
+        statutory = archive_entries(slip).filter(linked_expense_id=slip.expense_id).values(
+            'cnps_employee', 'its_tax', 'cmu_employee',
+        ).first()
+    else:
+        statutory = compute_all_retentions(slip.base, slip.bonus)
+    additional = slip.deductions - sum(statutory.values()) if statutory else None
     if request.method == 'POST':
         action = request.POST.get('action')
         reference = request.POST.get('reference', '').strip()
         if action == 'discard' and not slip.approved_at:
             slip.delete()
             return redirect(reverse('school_modules:payroll') + '?month=' + slip.month.strftime('%Y-%m'))
-        if action == 'approve' and not slip.approved_at:
+        if action == 'approve' and not slip.approved_at and additional is not None and additional >= 0:
             slip.approved_at = timezone.now()
             slip.approved_by = request.user
             slip.save()
@@ -103,11 +112,15 @@ def payslip(request, pk):
         else:
             messages.error(request, 'Transition impossible ou référence de règlement manquante.')
         return redirect('school_modules:payslip', pk=pk)
+    if additional is not None and additional < 0:
+        messages.error(request, 'Les retenues de ce bulletin sont inférieures au barème actuel. Vérifiez la paie avant validation.')
     days = StaffDay.objects.filter(institute=space.school, user=slip.user,
                                    date__year=slip.month.year, date__month=slip.month.month)
     return render(request, 'school_modules/personnel/payslip.html', {
         'controls': payroll_controls(request),
-        'statutory': statutory, 'additional': additional, 'methods': PayrollEntry.PAYMENT_METHOD_CHOICES,
+        **format_choices(space.school),
+        'statutory': statutory if additional is not None and additional >= 0 else None,
+        'additional': additional, 'methods': PayrollEntry.PAYMENT_METHOD_CHOICES,
         'space': space, 'slip': slip, 'present': days.filter(status='present').count(),
         'absent': days.filter(status='absent').count(), 'leave': days.filter(status='leave').count(),
     })

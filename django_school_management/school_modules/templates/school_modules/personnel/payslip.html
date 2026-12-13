@@ -9,10 +9,12 @@
     <tr><th>Salaire de base</th><td>{{ slip.base|floatformat:"0g" }} FCFA</td></tr>
     <tr><th>Primes</th><td>{{ slip.bonus|floatformat:"0g" }} FCFA</td></tr>
     <tr><th>Salaire brut</th><td>{{ slip.gross|floatformat:"0g" }} FCFA</td></tr>
+    {% if statutory %}
     <tr><th>CNPS salarié</th><td>{{ statutory.cnps_employee|floatformat:"0g" }} FCFA</td></tr>
     <tr><th>ITS</th><td>{{ statutory.its_tax|floatformat:"0g" }} FCFA</td></tr>
     <tr><th>CMU</th><td>{{ statutory.cmu_employee|floatformat:"0g" }} FCFA</td></tr>
     <tr><th>Retenues supplémentaires</th><td>{{ additional|floatformat:"0g" }} FCFA</td></tr>
+    {% endif %}
     <tr><th>Total des retenues</th><td>{{ slip.deductions|floatformat:"0g" }} FCFA</td></tr>
     <tr class="total"><th>Net à payer</th><td>{{ slip.net|floatformat:"0g" }} FCFA</td></tr>
   </table>
@@ -29,15 +31,11 @@
     <form method="post">{% csrf_token %}<button class="btn btn-primary" name="action" value="approve">Valider et verrouiller</button></form>
     {% if controls.delete %}<form method="post">{% csrf_token %}<button class="btn btn-outline-danger" name="action" value="discard">Supprimer le brouillon</button></form>{% endif %}
   {% elif not slip.expense_id and controls.pay %}
-    <form method="post">{% csrf_token %}<p><label for="method">Mode de règlement</label><select id="method" name="method">{% for key,label in methods %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></p><p><label for="reference">Référence du paiement effectué</label><input id="reference" name="reference" maxlength="80" required></p><button class="btn btn-primary" name="action" value="pay">Enregistrer la dépense</button></form>
+    <form method="post">{% csrf_token %}<p><label for="method">Mode de règlement</label><select id="method" name="method">{% for key,label in methods %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></p><p><label for="reference">Référence du paiement effectué (obligatoire)</label><input id="reference" name="reference" maxlength="80" required></p><button class="btn btn-primary" name="action" value="pay">Enregistrer la dépense</button></form>
   {% endif %}
   {% if controls.print %}
-    <a href="{% url 'school_modules:payslip_pdf' slip.pk %}" class="btn btn-outline-primary" target="_blank" rel="noopener">
-      {% if slip.expense_id %}Ouvrir le bulletin PDF{% else %}Aperçu PDF{% endif %}
-    </a>
-    {% if controls.export %}
-      <a href="{% url 'school_modules:payslip_pdf' slip.pk %}?download=1" class="btn btn-outline-primary">Télécharger le PDF</a>
-    {% endif %}
+    {% url 'school_modules:payslip_pdf' slip.pk as pdf_url %}
+    {% include 'financial_documents/_payslip_pdf.html' with issued=slip.expense_id reference=slip.employee_name can_download=controls.export %}
   {% endif %}
   </div>
   {% if controls.print and not slip.expense_id %}

@@ -10,15 +10,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from model_utils.models import TimeStampedModel
 
-from .payroll_rules import (
-    CNPS_EMPLOYEE_RATE,
-    CNPS_BASE_PLAFONNED,
-    CNPS_MAX_SALAIRE,
-    CNPS_EMPLOYER_RATE_DEFAULT,
-    compute_cnps_employee,
-    compute_its_tax,
-    compute_cmu_employee,
-)
+from .payroll_rules import payroll_breakdown
 
 
 DOC_TYPE_RECEIPT = 'receipt'
@@ -234,7 +226,7 @@ class FinancialDocumentTemplate(TimeStampedModel):
             return self.footer_legal_note
         if self.doc_type == DOC_TYPE_PAYSLIP:
             return (
-                "Bulletin individuel délivré conformément à l'article 32.5 du Code du travail de Côte d'Ivoire. "
+                "Bulletin individuel • Code du travail de Côte d’Ivoire, art. 32.5. "
                 "Document confidentiel à conserver sans limitation de durée."
             )
         return "Document officiel de paiement. À conserver comme justificatif de règlement."
@@ -476,57 +468,17 @@ class PayrollEntry(TimeStampedModel):
         return f"{self.FRENCH_MONTHS.get(self.period_month, self.period_month)} {self.period_year}"
 
     def recompute_totals(self, auto_compute_retentions=True):
-        """
-        Recalcule tous les totaux financiers de la fiche de paie.
-
-        Args:
-            auto_compute_retentions: Si True (défaut), écrase et recalcule automatiquement
-                                     CNPS salarié, ITS et CMU à chaque enregistrement
-                                     (champs readonly dans l'interface). Si False,
-                                     conserve les valeurs manuelles existantes.
-
-        Les retenues automatiques respectent les taux ivoiriens 2026:
-        - CNPS salarié: 6.3% sur le salaire de base seul, plafonné à 300 000 XOF
-        - ITS: barème progressif 0% à 25% selon le salaire brut
-        - CMU: forfait 1 000 F CFA/mois
-        """
-        # Calcul des gains (éléments de rémunération)
-        self.gross_salary = (
-            Decimal(self.base_salary or 0)
-            + Decimal(self.primes or 0)
-            + Decimal(self.indemnites or 0)
-            + Decimal(self.overtime_amount or 0)
-            + Decimal(self.benefits_in_kind or 0)
+        """Calcul du bulletin mensuel, hors charges patronales saisies séparément."""
+        values = payroll_breakdown(
+            self.base_salary, self.primes, self.indemnites, self.overtime_amount,
+            self.benefits_in_kind, self.salary_advance, self.other_deductions,
+            manual_retentions=None if auto_compute_retentions else (
+                self.cnps_employee, self.its_tax, self.cmu_employee,
+            ),
         )
-
-        # Calcul des retenues salariales
-        if auto_compute_retentions:
-            # CNPS salarié: 6.3% sur le salaire de base seul (primes exclues, article 27)
-            self.cnps_employee = compute_cnps_employee(
-                Decimal(self.base_salary or 0),
-                Decimal(self.primes or 0)
-            )
-
-            # ITS: barème progressif sur le salaire brut
-            self.its_tax = compute_its_tax(self.gross_salary)
-
-            # CMU: forfait mensuel fixe
-            self.cmu_employee = compute_cmu_employee()
-        else:
-            # Conserver les valeurs manuelles existantes
-            self.cnps_employee = Decimal(self.cnps_employee or 0)
-            self.its_tax = Decimal(self.its_tax or 0)
-            self.cmu_employee = Decimal(self.cmu_employee or 0)
-
-        # Calcul du net à payer
-        self.total_deductions = (
-            Decimal(self.cnps_employee or 0)
-            + Decimal(self.its_tax or 0)
-            + Decimal(self.cmu_employee or 0)
-            + Decimal(self.salary_advance or 0)
-            + Decimal(self.other_deductions or 0)
-        )
-        self.net_to_pay = max(Decimal(0), self.gross_salary - self.total_deductions)
+        for name in ('gross_salary', 'cnps_employee', 'its_tax', 'cmu_employee',
+                     'total_deductions', 'net_to_pay'):
+            setattr(self, name, values[name])
 
         # Charges patronales
         self.total_employer_charges = (
@@ -544,6 +496,8 @@ class PayrollEntry(TimeStampedModel):
                     raise ValidationError(
                         'Cette fiche de paie est verrouillée après validation et ne peut plus être modifiée.'
                     )
+                # Une transition administrative conserve le calcul historique du bulletin.
+                return super().save(*args, **kwargs)
         self.recompute_totals()
         super().save(*args, **kwargs)
 

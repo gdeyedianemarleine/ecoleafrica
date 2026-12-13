@@ -1,0 +1,13 @@
+<form method="get" action="{{ pdf_url }}" target="_blank" rel="noopener"
+      class="d-flex flex-wrap align-items-center mb-0" style="gap:.5rem">
+  {% if model_preview %}<input type="hidden" name="type" value="payslip">{% endif %}
+  {% include 'financial_documents/_payslip_format.html' %}
+  <button type="submit" class="btn btn-sm btn-outline-primary">
+    {% if model_preview or not issued %}Aperçu PDF{% else %}Ouvrir le PDF{% endif %}
+  </button>
+  {% if model_preview %}
+    <button type="submit" name="blank" value="1" class="btn btn-sm btn-outline-secondary">Modèle vierge PDF</button>
+  {% elif can_download %}
+    <button type="submit" name="download" value="1" formtarget="_self" class="btn btn-sm btn-outline-secondary">Télécharger le PDF</button>
+  {% endif %}
+</form>

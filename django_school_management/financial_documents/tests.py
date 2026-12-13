@@ -21,7 +21,8 @@ from .models import (
 from .number_to_words import amount_to_fcfa_words, format_fcfa
 from .pdf_engine import render_payslip_pdf, render_receipt_pdf
 from .payroll_rules import (
-    CNPS_EMPLOYEE_RATE,
+    payroll_breakdown,
+    get_its_calculation_details,
     CNPS_BASE_PLAFONNED,
     compute_cnps_employer,
     compute_cnps_employee,
@@ -143,7 +144,6 @@ class FinancialDocumentsModuleTests(TestCase):
             base_salary=Decimal('220000'),
             primes=Decimal('20000'),
             indemnites=Decimal('10000'),
-            # Retenues - auto-calcées: CNPS=6.3% de 220k=13 860, ITS=brètement calculé, CMU=1 000
             # salary_advance et other_deductions restent manuels
             salary_advance=Decimal('10000'),
             cnps_employer=Decimal('20500'),
@@ -153,16 +153,11 @@ class FinancialDocumentsModuleTests(TestCase):
         # Vérification du calcul automatique
         # gross_salary = 220000 + 20000 + 10000 = 250000
         self.assertEqual(entry.gross_salary, Decimal('250000'))
-        # CNPS salarié = 6.3% de 220000 = 13860 (base = salaire de base seul, plafond 300k)
-        self.assertEqual(entry.cnps_employee, Decimal('13860'))
-        # ITS sur salaire brut 250000: 150000*0% + (250000-150000)*10% = 10000
-        self.assertEqual(entry.its_tax, Decimal('10000'))
-        # CMU = 1000 forfaitaire
-        self.assertEqual(entry.cmu_employee, Decimal('1000'))
-        # total_deductions = 13860 + 10000 + 1000 + 10000 = 34860
-        self.assertEqual(entry.total_deductions, Decimal('34860'))
-        # net_to_pay = 250000 - 34860 = 215140
-        self.assertEqual(entry.net_to_pay, Decimal('215140'))
+        self.assertEqual(entry.cnps_employee, Decimal('15750'))
+        self.assertEqual(entry.its_tax, Decimal('28500'))
+        self.assertEqual(entry.cmu_employee, Decimal('500'))
+        self.assertEqual(entry.total_deductions, Decimal('54750'))
+        self.assertEqual(entry.net_to_pay, Decimal('195250'))
         self.assertEqual(entry.total_employer_charges, Decimal('22000'))
         self.assertEqual(entry.employer_total_cost, Decimal('272000'))
 
@@ -203,7 +198,7 @@ class FinancialDocumentsModuleTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'Document authentique et valide')
         self.assertContains(resp, 'Protection des données confidentielles')
-        self.assertNotContains(resp, '215140')
+        self.assertNotContains(resp, '195250')
         self.assertNotContains(resp, 'net_to_pay')
 
     def test_views_and_customizer_live_preview(self):
@@ -219,7 +214,7 @@ class FinancialDocumentsModuleTests(TestCase):
     def test_post_create_payroll_ignores_client_supplied_retentions(self):
         # Un client malveillant (ou un champ readonly falsifié côté navigateur) qui
         # poste cnps_employee=999999 ne doit JAMAIS voir cette valeur enregistrée :
-        # la vue force 0 puis le modèle recalcule à la sauvegarde.
+        # la vue ignore ces champs et le modèle recalcule à la sauvegarde.
         initial_count = PayrollEntry.objects.filter(institute=self.school_a).count()
         resp = self.client.post(reverse('financial_documents:payroll_list'), {
             'action': 'create_payroll',
@@ -241,19 +236,29 @@ class FinancialDocumentsModuleTests(TestCase):
         ).latest('pk')
         # Valeurs auto-calculées, pas celles postées par le client.
         self.assertEqual(entry.base_salary, Decimal('250000'))
-        # gross = 280000 ; CNPS = 6.3% de 250000 = 15 750
-        self.assertEqual(entry.cnps_employee, Decimal('15750'))
-        # ITS sur 280000 = 150000*0% + 130000*10% = 13 000
-        self.assertEqual(entry.its_tax, Decimal('13000'))
-        self.assertEqual(entry.cmu_employee, Decimal('1000'))
-        # total retenues = 15750 + 13000 + 1000 = 29 750 (pas 999999)
-        self.assertEqual(entry.total_deductions, Decimal('29750'))
-        # net = 280000 - 29750 = 250 250
-        self.assertEqual(entry.net_to_pay, Decimal('250250'))
+        self.assertEqual(entry.cnps_employee, Decimal('17640'))
+        self.assertEqual(entry.its_tax, Decimal('34800'))
+        self.assertEqual(entry.cmu_employee, Decimal('500'))
+        self.assertEqual(entry.total_deductions, Decimal('52940'))
+        self.assertEqual(entry.net_to_pay, Decimal('227060'))
+
+    def test_advanced_payroll_uses_browser_rules(self):
+        response = self.client.get(reverse('financial_documents:payroll_list'))
+        self.assertContains(response, 'id="payroll-rules"', count=1)
+        self.assertEqual(response.context['payroll_rules']['maximum'], 3375000)
+
+    def test_invalid_amounts_do_not_create_payroll(self):
+        for values in ({'primes': '-1'}, {'overtime_amount': 'NaN'}, {'indemnites': '1.5'},
+                       {'salary_advance': '300000'}, {'base_salary': '10000000000'}):
+            with self.subTest(values=values):
+                self.client.post(reverse('financial_documents:payroll_list'), {
+                    'action': 'create_payroll', 'employee_name': 'Test', 'base_salary': '250000', **values,
+                })
+                self.assertFalse(PayrollEntry.objects.filter(employee_name='Test').exists())
 
 
 class PayrollRulesCalculationTests(TestCase):
-    """Tests exaughstifs des calculs automatiques CNPS, ITS et CMU."""
+    """Tests des calculs automatiques CNPS, ITS et CMU."""
 
     def setUp(self):
         self.school = InstituteProfile.objects.create(
@@ -262,42 +267,62 @@ class PayrollRulesCalculationTests(TestCase):
             active=True,
         )
 
-    def test_cnps_employee_calculation_basic(self):
-        """Test du calcul CNPS salarié à 6.3%."""
-        # Salaire 200 000 XOF -> CNPS = 200000 * 0.063 = 12 600
-        result = compute_cnps_employee(Decimal('200000'))
-        self.assertEqual(result, Decimal('12600'))
+    def test_cnps_employee_base_floor_ceiling_and_rounding(self):
+        for salary, expected in ((-1, 0), (0, 0), (10000, 4725), (75000, 4725),
+                                 (100500, 6332), (600000, 37800), (3375000, 212625),
+                                 (5000000, 212625)):
+            with self.subTest(salary=salary):
+                self.assertEqual(compute_cnps_employee(salary), expected)
+        self.assertEqual(CNPS_BASE_PLAFONNED, 3375000)
+        self.assertEqual(compute_cnps_employee(200000, 50000), 15750)
+        self.assertEqual(compute_cnps_employer(200000, 50000)['amount'], 19250)
+        self.assertEqual(compute_cnps_employer(-1)['amount'], 0)
 
-    def test_cnps_employee_calculation_with_primes(self):
-        """Test que les primes sont ignorées dans le calcul CNPS (selon l'article 27)."""
-        # Selon l'article 27, seul le salaire de base compte pour CNPS
-        # Primes sont ignorées, donc CNPS = 200000 * 0.063 = 12 600 (même avec primes)
-        result = compute_cnps_employee(Decimal('200000'), Decimal('50000'))
-        self.assertEqual(result, Decimal('12600'), 'Primes should be ignored in CNPS calculation per article 27')
+    def test_its_tax_bracketing_all_zones(self):
+        for salary, expected in (
+            (-1, 0), (0, 0), (75000, 0), (75010, 2), (240000, 26400),
+            (240050, 26411), (800000, 144000), (800100, 144024),
+            (2400000, 528000), (2400100, 528028), (8000000, 2096000), (8000100, 2096032),
+        ):
+            with self.subTest(salary=salary):
+                self.assertEqual(compute_its_tax(salary), expected)
+                details = get_its_calculation_details(salary)
+                self.assertEqual(sum(row['impot'] for row in details['brackets']), expected)
 
-    def test_cnps_employee_plafonnement(self):
-        """Test de la base plafonnée CNPS à 300 000 XOF."""
-        # Salaire 400 000 XOF -> plafonné à 300 000 -> CNPS max = 18 900
-        result = compute_cnps_employee(Decimal('400000'))
-        self.assertEqual(result, Decimal('18900'))
-        # Vérification du maximum
-        result_max = compute_cnps_employee(Decimal('1000000'))
-        self.assertEqual(result_max, Decimal('18900'))
-        # Frontière exacte du plafond : 300 000 -> 300 000 * 6.3% = 18 900
-        self.assertEqual(compute_cnps_employee(CNPS_BASE_PLAFONNED), Decimal('18900'))
+    def test_gross_includes_benefit_which_is_not_paid_twice(self):
+        data = payroll_breakdown(200000, 10000, 20000, 10000, 10000, 10000, 5000)
+        self.assertEqual(data['taxable_salary'], 250000)
+        self.assertEqual(data['cnps_base'], 250000)
+        self.assertEqual(data['total_deductions'], 59750)
+        self.assertEqual(data['net_to_pay'], 180250)
+        self.assertEqual(compute_cmu_employee(), 500)
+        entry = PayrollEntry(base_salary=200000, primes=10000, indemnites=20000,
+                             overtime_amount=10000, benefits_in_kind=10000,
+                             salary_advance=10000, other_deductions=5000)
+        entry.recompute_totals()
+        self.assertEqual(entry.net_to_pay, 180250)
+        self.assertEqual(entry.gross_salary, 250000)
 
-    def test_cnps_employee_negative_inputs(self):
-        """Régression : une base négative ne doit jamais donner de retenue négative.
+    def test_payroll_entry_zero_salary(self):
+        entry = PayrollEntry(base_salary=0)
+        entry.recompute_totals()
+        self.assertEqual(entry.cnps_employee, 0)
+        self.assertEqual(entry.its_tax, 0)
+        self.assertEqual(entry.cmu_employee, 500)
+        self.assertEqual(entry.net_to_pay, 0)
 
-        Défaut confirmé par revue adverse : compute_cnps_employee(-500000)
-        renvoyait -31500, ce qui AUGMENTAIT le net à payer via recompute_totals.
-        """
-        self.assertEqual(compute_cnps_employee(Decimal('-500000')), Decimal('0'))
-        self.assertEqual(compute_cnps_employee(Decimal('-1')), Decimal('0'))
-        self.assertEqual(compute_cnps_employee(Decimal('-0.01')), Decimal('0'))
-        # La part employeur est protégée pareillement.
-        employer = compute_cnps_employer(Decimal('-100000'), Decimal('-50000'))
-        self.assertEqual(employer['amount'], Decimal('0'))
+    def test_locked_entry_keeps_historical_values_on_status_change(self):
+        entry = PayrollEntry.objects.create(
+            institute=self.school, employee_name='Archive', period_year=2025, period_month=3,
+            base_salary=100000, is_locked=True,
+        )
+        PayrollEntry.objects.filter(pk=entry.pk).update(its_tax=0, cmu_employee=1000, net_to_pay=92700)
+        entry.refresh_from_db()
+        entry.status = PayrollEntry.STATUS_PAID
+        entry.save(update_fields=['status'])
+        self.assertEqual((entry.its_tax, entry.cmu_employee, entry.net_to_pay), (0, 1000, 92700))
+        entry.refresh_from_db()
+        self.assertEqual(entry.net_to_pay, 92700)
 
     def test_payroll_entry_save_overrides_stale_retentions(self):
         """save() doit recalculer CNPS/ITS/CMU même si des valeurs périmées traînent."""
@@ -312,7 +337,7 @@ class PayrollRulesCalculationTests(TestCase):
             primes=Decimal('0'),
         )
         self.assertEqual(entry.cnps_employee, Decimal('15750'))
-        self.assertEqual(entry.its_tax, Decimal('10000'))
+        self.assertEqual(entry.its_tax, Decimal('28500'))
 
         # Mutation directe (comme une modification en base ou un import) puis save()
         entry.base_salary = Decimal('600000')
@@ -322,145 +347,9 @@ class PayrollRulesCalculationTests(TestCase):
         entry.save()
 
         entry.refresh_from_db()
-        # CNPS plafonné : 6.3% de 300 000 = 18 900
-        self.assertEqual(entry.cnps_employee, Decimal('18900'))
-        # ITS sur 600 000 = 65 000 (cf. test_payroll_entry_with_high_salary_its)
-        self.assertEqual(entry.its_tax, Decimal('65000'))
-        self.assertEqual(entry.cmu_employee, Decimal('1000'))
-
-    def test_its_tax_bracketing_all_zones(self):
-        """Test du barème progressif de l'ITS sur tous les tranches."""
-        # Tranche 1: 0-150 000 XOF -> 0%
-        self.assertEqual(compute_its_tax(Decimal('100000')), Decimal('0'))
-        self.assertEqual(compute_its_tax(Decimal('150000')), Decimal('0'))
-
-        # Tranche 2: 150 001 à 300 000 -> 10%
-        # 200000: (150000-0)*0% + (200000-150000)*10% = 0 + 5000 = 5000
-        self.assertEqual(compute_its_tax(Decimal('200000')), Decimal('5000'))
-        # 250000: 150000*0% + (250000-150000)*10% = 0 + 10000 = 10000
-        self.assertEqual(compute_its_tax(Decimal('250000')), Decimal('10000'))
-        # 300000: 150000*0% + (300000-150000)*10% = 0 + 15000 = 15000
-        self.assertEqual(compute_its_tax(Decimal('300000')), Decimal('15000'))
-
-        # Tranche 3: 300 001 à 500 000 -> 15%
-        # 400000: 150000*0% + 150000*10% + (400000-300000)*15% = 0 + 15000 + 15000 = 30000
-        self.assertEqual(compute_its_tax(Decimal('400000')), Decimal('30000'))
-        # 500000: 150000*0% + 150000*10% + (500000-300000)*15% = 0 + 15000 + 30000 = 45000
-        self.assertEqual(compute_its_tax(Decimal('500000')), Decimal('45000'))
-
-        # Tranche 4: 500 001 à 1 000 000 -> 20%
-        # 750000: 150k*0% + 150k*10% + 200k*15% + (750000-500000)*20% = 0 + 15000 + 30000 + 50000 = 95000
-        self.assertEqual(compute_its_tax(Decimal('750000')), Decimal('95000'))
-        # 1000000: 150k*0% + 150k*10% + 200k*15% + (1000000-500000)*20% = 0 + 15000 + 30000 + 100000 = 145000
-        self.assertEqual(compute_its_tax(Decimal('1000000')), Decimal('145000'))
-
-        # Tranche 5: > 1 000 000 -> 25%
-        # 1500000: 150k*0% + 150k*10% + 200k*15% + 500k*20% + (1500000-1000000)*25%
-        #        = 0 + 15000 + 30000 + 100000 + 125000 = 270000
-        self.assertEqual(compute_its_tax(Decimal('1500000')), Decimal('270000'))
-        # 2000000: + (2000000-1000000)*25% = 145000 + 250000 = 395000
-        self.assertEqual(compute_its_tax(Decimal('2000000')), Decimal('395000'))
-
-    def test_cmu_employee_is_fixed(self):
-        """Test que CMU est toujours 1 000 F CFA."""
-        # CMU est un forfait, pas de variation selon le salaire
-        for salary in [Decimal('100000'), Decimal('250000'), Decimal('500000'), Decimal('1000000')]:
-            result = compute_cmu_employee()
-            self.assertEqual(result, Decimal('1000'), f'CMU should be 1000 for salary {salary}')
-
-    def test_payroll_entry_auto_calculation(self):
-        """Test de l'intégration complète dans PayrollEntry."""
-        from .models import PayrollEntry
-
-        entry = PayrollEntry.objects.create(
-            institute=self.school,
-            employee_name='TEST Employé',
-            period_year=2026,
-            period_month=12,
-            # Gains de base
-            base_salary=Decimal('250000'),
-            primes=Decimal('20000'),
-            indemnites=Decimal('10000'),
-            overtime_amount=Decimal('0'),
-            benefits_in_kind=Decimal('0'),
-            # Autres retenues manuelles
-            salary_advance=Decimal('5000'),
-            other_deductions=Decimal('0'),
-        )
-
-        # Vérifier les totaux calculés
-        self.assertEqual(entry.gross_salary, Decimal('280000'))
-        # CNPS = 6.3% de 250000 (base) = 15 750
-        self.assertEqual(entry.cnps_employee, Decimal('15750'))
-        # ITS sur 280000: 150k*0% + (280000-150000)*10% = 13 000
-        self.assertEqual(entry.its_tax, Decimal('13000'))
-        # CMU = 1 000
-        self.assertEqual(entry.cmu_employee, Decimal('1000'))
-        # Total retenues = 15750 + 13000 + 1000 + 5000 = 34750
-        self.assertEqual(entry.total_deductions, Decimal('34750'))
-        # Net à payer = 280000 - 34750 = 245250
-        self.assertEqual(entry.net_to_pay, Decimal('245250'))
-
-    def test_payroll_entry_with_high_salary_its(self):
-        """Test l'ITS avec un salaire élevé traversant plusieurs tranches."""
-        from .models import PayrollEntry
-
-        entry = PayrollEntry.objects.create(
-            institute=self.school,
-            employee_name='TEST Haut salaire',
-            period_year=2026,
-            period_month=12,
-            base_salary=Decimal('600000'),  # 600 000 XOF
-            primes=Decimal('0'),
-            indemnites=Decimal('0'),
-        )
-
-        # ITS sur 600 000:
-        # = 150 000 * 0% = 0
-        # + 150 000 * 10% = 15 000
-        # + 200 000 * 15% = 30 000
-        # + 100 000 * 20% = 20 000
-        # = 65 000
-        self.assertEqual(entry.its_tax, Decimal('65000'))
-
-    def test_payroll_entry_very_high_salary_its(self):
-        """Test l'ITS avec un salaire très élevé (5e tranche)."""
-        from .models import PayrollEntry
-
-        entry = PayrollEntry.objects.create(
-            institute=self.school,
-            employee_name='TEST Très haut salaire',
-            period_year=2026,
-            period_month=12,
-            base_salary=Decimal('1500000'),  # 1 500 000 XOF
-        )
-
-        # ITS sur 1 500 000:
-        # = 150 000 * 0% = 0
-        # + 150 000 * 10% = 15 000
-        # + 200 000 * 15% = 30 000
-        # + 500 000 * 20% = 100 000
-        # + 500 000 * 25% = 125 000
-        # = 270 000
-        self.assertEqual(entry.its_tax, Decimal('270000'))
-
-    def test_payroll_entry_zero_salary(self):
-        """Test le cas limite d'un salaire nul ou faible."""
-        from .models import PayrollEntry
-
-        entry = PayrollEntry.objects.create(
-            institute=self.school,
-            employee_name='TEST Salaire nul',
-            period_year=2026,
-            period_month=12,
-            base_salary=Decimal('0'),
-            primes=Decimal('0'),
-        )
-
-        self.assertEqual(entry.cnps_employee, Decimal('0'))
-        self.assertEqual(entry.its_tax, Decimal('0'))
-        self.assertEqual(entry.cmu_employee, Decimal('1000'))
-        # CMU reste à 1000 même avec salaire nul (couvre maladie universelle)
+        self.assertEqual(entry.cnps_employee, Decimal('37800'))
+        self.assertEqual(entry.its_tax, Decimal('102000'))
+        self.assertEqual(entry.cmu_employee, Decimal('500'))
 
     def test_recompute_totals_without_auto_compute(self):
         """Test que recompute_totals peut être appelé sans auto-calcul."""

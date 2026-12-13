@@ -45,7 +45,7 @@
 
           <div class="form-row">
             <div class="form-group col-md-8">
-              <label class="small font-weight-bold">Format de papier &amp; orientation par défaut</label>
+              <label for="inp_paper_format" class="small font-weight-bold">Format de papier &amp; orientation par défaut</label>
               <select name="paper_format" id="inp_paper_format" class="form-control form-control-sm">
                 {% for code, label in paper_formats %}
                   <option value="{{ code }}" {% if code == template.paper_format %}selected{% endif %}>{{ label }}</option>
@@ -196,7 +196,7 @@
           <span class="font-weight-bold" style="color: #163A50;"><i class="fas fa-eye mr-2 text-primary"></i>Prévisualisation PDF avant impression</span>
           <div>
             <a id="link-open-preview" href="{% url 'financial_documents:preview_pdf' %}?type={{ doc_type }}" target="_blank" class="btn btn-xs btn-outline-primary py-0 px-2 mr-1">Ouvrir PDF</a>
-            <a href="{% url 'financial_documents:preview_pdf' %}?type={{ doc_type }}&blank=1" target="_blank" class="btn btn-xs btn-outline-secondary py-0 px-2">Modèle vierge</a>
+            <a id="link-blank-preview" href="{% url 'financial_documents:preview_pdf' %}?type={{ doc_type }}&blank=1" target="_blank" class="btn btn-xs btn-outline-secondary py-0 px-2">Modèle vierge</a>
           </div>
         </div>
         <div class="card-body p-2 bg-light" style="min-height: 680px;">
@@ -225,6 +225,8 @@
     const link = document.getElementById('link-open-preview');
     if (iframe) iframe.src = url;
     if (link) link.href = url;
+    const blank = document.getElementById('link-blank-preview');
+    if (blank) blank.href = url + '&blank=1';
   }
 
   document.getElementById('btn-refresh-preview')?.addEventListener('click', refreshLivePreview);

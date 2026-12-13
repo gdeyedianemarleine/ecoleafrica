@@ -9,7 +9,6 @@ from decimal import Decimal
 from urllib.parse import quote
 
 from django.conf import settings
-from django.core.files.base import ContentFile
 from django.core.mail import EmailMessage
 from django.db import transaction
 from django.db.models import Q, Sum
@@ -39,7 +38,7 @@ from .models import (
     IssuedFinancialDocument,
     PayrollEntry,
 )
-from .payroll_rules import compute_cnps_employee, compute_cmu_employee, compute_its_tax
+from .payroll_rules import payroll_breakdown
 from .number_to_words import amount_to_fcfa_words, format_fcfa
 from .pdf_engine import (
     merge_pdfs,
@@ -379,24 +378,44 @@ def _allocation_snapshot(payment, institute, template, doc_number, lines):
     }
 
 
+def _payroll_bases(snapshot):
+    """Figer les assiettes seulement si elles expliquent les retenues enregistrées."""
+    fields = ('base_salary', 'primes', 'indemnites', 'overtime_amount', 'benefits_in_kind',
+              'salary_advance', 'other_deductions')
+    details = payroll_breakdown(**{k: Decimal(snapshot[k]) for k in fields})
+    if snapshot['cnps_employee'] == details['cnps_employee']:
+        rate = (details['cnps_rate'] * 100).normalize()
+        snapshot.update(cnps_base=int(details['cnps_base']), cnps_rate_label=f'{rate:f}'.replace('.', ',')+' %')
+    if snapshot['its_tax'] == details['its_tax']:
+        snapshot.update(taxable_salary=int(details['taxable_salary']), its_rate_label='Progressif')
+    if snapshot['benefits_in_kind'] and snapshot['net_to_pay'] == (
+            snapshot['gross_salary'] - snapshot['total_deductions'] - snapshot['benefits_in_kind']):
+        snapshot['in_kind_offset'] = snapshot['benefits_in_kind']
+    return snapshot
+
+
 def build_payslip_snapshot(payroll_entry, institute, template, doc_number):
     """Construit le snapshot réglementaire et financier complet d'un bulletin de paie."""
-    return {
+    observations = payroll_entry.observations or ''
+    reference = ''
+    if observations.startswith('Versement social : '):
+        reference, _, observations = observations.partition('\n')
+    return _payroll_bases({
         'document_number': doc_number,
         'employer_name': template.get_effective_school_name(),
         'employer_address': template.school_address,
         'employer_cnps': template.cnps_employer_number or 'À renseigner',
         'employer_tax_number': template.tax_number or 'À renseigner',
         'employee_name': payroll_entry.employee_name,
-        'employee_matricule': payroll_entry.employee_matricule or f"EMP-{payroll_entry.pk:05d}",
+        'employee_matricule': payroll_entry.employee_matricule or 'À renseigner',
         'employee_cnps': payroll_entry.employee_cnps or 'À renseigner',
-        'employee_address': payroll_entry.employee_address or 'Abidjan',
+        'employee_address': payroll_entry.employee_address or '',
         'job_title': payroll_entry.job_title,
         'professional_category': payroll_entry.professional_category,
         'period_label': payroll_entry.period_label,
         'payment_date': payroll_entry.payment_date.strftime('%d/%m/%Y'),
         'payment_method': payroll_entry.get_payment_method_display(),
-        'payment_reference': payroll_entry.payment_reference or doc_number,
+        'payment_reference': payroll_entry.payment_reference or '',
         'base_qty_label': payroll_entry.base_qty_label,
         'base_salary': int(payroll_entry.base_salary or 0),
         'primes': int(payroll_entry.primes or 0),
@@ -417,40 +436,33 @@ def build_payslip_snapshot(payroll_entry, institute, template, doc_number):
         'other_employer_charges': int(payroll_entry.other_employer_charges or 0),
         'total_employer_charges': int(payroll_entry.total_employer_charges or 0),
         'employer_total_cost': int(payroll_entry.employer_total_cost or 0),
-        'observations': payroll_entry.observations or '',
-    }
+        'observations': observations,
+        'social_reference': reference,
+    })
 
 
 def build_sample_snapshot(doc_type, institute, template):
     """Données fictives de prévisualisation fidèles aux modèles de démonstration."""
     if doc_type == DOC_TYPE_PAYSLIP:
-        # Calculs automatiques conformes aux règles ivoiriennes 2026 (payroll_rules):
-        # - CNPS salarié: 6.3% du traitement de base seul (220 000 XOF) = 13 860 XOF
-        # - ITS: barème progressif sur salaire brut 240 000 XOF
-        #   = 150k*0% + (240k-150k)*10% = 9 000 XOF
-        # - CMU: forfait 1 000 XOF (obligatoire)
         base_salary = Decimal('220000')
         primes = Decimal('20000')
-        indemnites = Decimal('0')
-        gross_salary = base_salary + primes + indemnites  # 240 000 XOF
-        cnps_employee = compute_cnps_employee(base_salary, primes)
-        its_tax = compute_its_tax(gross_salary)  # 9 000
-        cmu_employee = compute_cmu_employee()  # 1 000
-        salary_advance = Decimal('10000')
-        total_deductions = cnps_employee + its_tax + cmu_employee + salary_advance
-        net_to_pay = gross_salary - total_deductions
-        return {
+        indemnites = Decimal('10000')
+        details = payroll_breakdown(base_salary, primes, indemnites, salary_advance=Decimal('10000'))
+        # Hypothèses de démonstration uniquement : retraite, prestations et AT à 2 %.
+        employer = 19250 + 5425
+        other = 1500
+        return _payroll_bases({
             'document_number': 'BP-2026-11-0042',
             'employer_name': template.get_effective_school_name(),
             'employer_address': template.school_address or "Abidjan, Côte d'Ivoire",
             'employer_cnps': template.cnps_employer_number or 'DEMO-EMP-001',
-            'employer_tax_number': template.tax_number or 'DEMO / À renseigner',
+            'employer_tax_number': template.tax_number or 'DÉMO / Enseignement',
             'employee_name': 'KONÉ Awa (exemple)',
             'employee_matricule': 'EMP-00042',
             'employee_cnps': 'DEMO-SAL-042',
             'employee_address': 'Abidjan',
             'job_title': 'Enseignante',
-            'professional_category': 'Cat. à valider',
+            'professional_category': 'Catégorie fictive',
             'period_label': 'Novembre 2026',
             'payment_date': '30/11/2026',
             'payment_method': 'Virement',
@@ -458,25 +470,25 @@ def build_sample_snapshot(doc_type, institute, template):
             'base_qty_label': '1 mois',
             'base_salary': int(base_salary),
             'primes': int(primes),
-            'indemnites': 0,
+            'indemnites': int(indemnites),
             'overtime_hours': '0 h',
             'overtime_amount': 0,
             'benefits_in_kind': 0,
-            'gross_salary': int(gross_salary),
-            'cnps_employee': int(cnps_employee),
-            'its_tax': int(its_tax),
-            'cmu_employee': int(cmu_employee),
+            'gross_salary': int(details['gross_salary']),
+            'cnps_employee': int(details['cnps_employee']),
+            'its_tax': int(details['its_tax']),
+            'cmu_employee': int(details['cmu_employee']),
             'salary_advance': 10000,
             'other_deductions': 0,
-            'total_deductions': int(total_deductions),
-            'net_to_pay': int(net_to_pay),
-            'net_in_words': amount_to_fcfa_words(int(net_to_pay)),
-            'cnps_employer': 20500,
-            'other_employer_charges': 1500,
-            'total_employer_charges': 22000,
-            'employer_total_cost': int(gross_salary + 22000),
-            'observations': 'Aperçu de démonstration — calculs automatiques CNPS/ITS/CMU en vigueur.',
-        }
+            'total_deductions': int(details['total_deductions']),
+            'net_to_pay': int(details['net_to_pay']),
+            'net_in_words': amount_to_fcfa_words(int(details['net_to_pay'])),
+            'cnps_employer': employer,
+            'other_employer_charges': other,
+            'total_employer_charges': employer + other,
+            'employer_total_cost': int(details['gross_salary']) + employer + other,
+            'observations': 'Simulation fictive • ITS à une part • CMU individuelle • Charges patronales indicatives.',
+        })
     return {
         'document_number': 'REC-2026-000125',
         'school_name': template.get_effective_school_name(),
@@ -593,6 +605,13 @@ def validate_and_issue_payslip(payroll_entry, institute, user, template=None, re
     """
     if payroll_entry.institute_id != institute.pk:
         raise PermissionDenied
+    # Une consultation ne peut pas réémettre un bulletin annulé.
+    prior = IssuedFinancialDocument.objects.filter(
+        institute=institute, doc_type=DOC_TYPE_PAYSLIP, payroll_entry=payroll_entry,
+    )
+    if payroll_entry.status == PayrollEntry.STATUS_CANCELLED or (
+            prior.exists() and not prior.filter(status=IssuedFinancialDocument.STATUS_ISSUED).exists()):
+        raise Http404
     if request is not None and (not payroll_entry.is_locked or (record_expense and not payroll_entry.linked_expense_id)):
         actions = ('edit', 'create') if record_expense else ('edit',)
         if resolve_institute(request, payroll=True, actions=actions) != institute:
@@ -683,9 +702,9 @@ def render_issued_document_pdf(issued_doc, request=None, paper_format=None, two_
     gère automatiquement ORIGINAL vs DUPLICATA vs ANNULÉ, et journalise l'action.
     """
     institute = issued_doc.institute
+    if issued_doc.status == IssuedFinancialDocument.STATUS_ISSUED and not issued_doc.verify_integrity():
+        raise Http404
     if issued_doc.doc_type == DOC_TYPE_RECEIPT and issued_doc.status == IssuedFinancialDocument.STATUS_ISSUED:
-        if not issued_doc.verify_integrity():
-            raise Http404
         if issued_doc.tuition_payment_id and issued_doc.tuition_payment.is_deleted:
             raise Http404
         if issued_doc.payment_allocation_id and issued_doc.payment_allocation.transaction_status != 'completed':

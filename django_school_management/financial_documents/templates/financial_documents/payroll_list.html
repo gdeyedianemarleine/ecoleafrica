@@ -73,7 +73,7 @@
               </div>
               <div class="form-group col-md-4">
                 <label class="small font-weight-bold">Adresse</label>
-                <input type="text" name="employee_address" value="Abidjan" class="form-control form-control-sm">
+                <input type="text" name="employee_address" placeholder="Commune, ville" class="form-control form-control-sm">
               </div>
             </div>
 
@@ -115,15 +115,15 @@
             <div class="form-row">
               <div class="form-group col-md-4">
                 <label class="small">Salaire de base</label>
-                <input type="number" name="base_salary" value="220000" class="form-control form-control-sm">
+                <input type="number" min="0" step="1" name="base_salary" value="220000" class="form-control form-control-sm">
               </div>
               <div class="form-group col-md-4">
                 <label class="small">Primes</label>
-                <input type="number" name="primes" value="0" class="form-control form-control-sm">
+                <input type="number" min="0" step="1" name="primes" value="0" class="form-control form-control-sm">
               </div>
               <div class="form-group col-md-4">
                 <label class="small">Indemnités</label>
-                <input type="number" name="indemnites" value="0" class="form-control form-control-sm">
+                <input type="number" min="0" step="1" name="indemnites" value="0" class="form-control form-control-sm">
               </div>
             </div>
             <div class="form-row">
@@ -133,62 +133,67 @@
               </div>
               <div class="form-group col-md-4">
                 <label class="small">Montant H. sup.</label>
-                <input type="number" name="overtime_amount" value="0" class="form-control form-control-sm">
+                <input type="number" min="0" step="1" name="overtime_amount" value="0" class="form-control form-control-sm">
               </div>
               <div class="form-group col-md-4">
                 <label class="small">Avantages nature</label>
-                <input type="number" name="benefits_in_kind" value="0" class="form-control form-control-sm">
+                <input type="number" min="0" step="1" name="benefits_in_kind" value="0" class="form-control form-control-sm">
               </div>
             </div>
 
             <h6 class="font-weight-bold text-uppercase small mt-2 mb-2 px-2 py-1 rounded text-white" style="background: #008073;">B. Retenues salariales (F CFA)</h6>
             <div class="form-row">
               <div class="form-group col-md-4">
-                <label class="small">CNPS salarié <small class="text-muted">(6.3% auto)</small></label>
-                <input type="number" name="cnps_employee" value="0" class="form-control form-control-sm" readonly>
+                <label class="small">CNPS salarié <small class="text-muted">(6,3 %)</small></label>
+                <input type="number" min="0" step="1" name="cnps_employee" value="0" class="form-control form-control-sm" readonly>
               </div>
               <div class="form-group col-md-4">
-                <label class="small">ITS <small class="text-muted">(barème 0-25% auto)</small></label>
-                <input type="number" name="its_tax" value="0" class="form-control form-control-sm" readonly>
+                <label class="small">ITS <small class="text-muted">(barème de 0 à 32 %)</small></label>
+                <input type="number" min="0" step="1" name="its_tax" value="0" class="form-control form-control-sm" readonly>
               </div>
               <div class="form-group col-md-4">
-                <label class="small">CMU <small class="text-muted">(1 000 F CFA fixe)</small></label>
-                <input type="number" name="cmu_employee" value="0" class="form-control form-control-sm" readonly>
+                <label class="small">CMU <small class="text-muted">(500 F CFA)</small></label>
+                <input type="number" min="0" step="1" name="cmu_employee" value="0" class="form-control form-control-sm" readonly>
               </div>
             </div>
             <div class="form-row">
               <div class="col-12">
-                <small class="text-muted"><i class="fas fa-info-circle"></i> Ces taux sont calculés automatiquement conformément aux barèmes légaux ivoiriens 2026. CNPS: 6.3% sur le salaire de base seul (max 18 900 F CFA). ITS: barème progressif 0-25% sur salaire brut. CMU: forfait 1 000 F CFA.</small>
+                <small class="text-muted"><i class="fas fa-info-circle"></i> Les avantages en nature sont compris dans le brut et déduits du net versé en espèces.</small>
               </div>
             </div>
             <div class="form-row">
               <div class="form-group col-md-6">
                 <label class="small">Avance sur salaire</label>
-                <input type="number" name="salary_advance" value="0" class="form-control form-control-sm">
+                <input type="number" min="0" step="1" name="salary_advance" value="0" class="form-control form-control-sm">
               </div>
               <div class="form-group col-md-6">
                 <label class="small">Autres retenues autorisées</label>
-                <input type="number" name="other_deductions" value="0" class="form-control form-control-sm">
+                <input type="number" min="0" step="1" name="other_deductions" value="0" class="form-control form-control-sm">
               </div>
             </div>
 
-            <h6 class="font-weight-bold text-uppercase small mt-2 mb-2 px-2 py-1 rounded bg-light text-dark border">C. Charges patronales (à titre informatif)</h6>
+            <h6 class="font-weight-bold text-uppercase small mt-2 mb-2 px-2 py-1 rounded bg-light text-dark border">C. Charges patronales (saisie manuelle)</h6>
             <div class="form-row">
               <div class="form-group col-md-6">
                 <label class="small">CNPS patronale</label>
-                <input type="number" name="cnps_employer" value="0" class="form-control form-control-sm">
+                <input type="number" min="0" step="1" name="cnps_employer" value="0" class="form-control form-control-sm">
               </div>
               <div class="form-group col-md-6">
                 <label class="small">Autres charges patronales</label>
-                <input type="number" name="other_employer_charges" value="0" class="form-control form-control-sm">
+                <input type="number" min="0" step="1" name="other_employer_charges" value="0" class="form-control form-control-sm">
               </div>
             </div>
 
+            <div class="form-group">
+              <label class="small" for="cnps_payment">Référence de versement des cotisations sociales, si disponible</label>
+              <input type="text" id="cnps_payment" name="cnps_payment" maxlength="64" class="form-control form-control-sm">
+            </div>
             <div class="form-group">
               <label class="small">Observations / régularisations</label>
               <input type="text" name="observations" class="form-control form-control-sm" placeholder="Optionnel">
             </div>
 
+            {% include "financial_documents/_payroll_calculation.html" %}
             {% if controls.pay %}
             <div class="custom-control custom-checkbox mb-1">
               <input type="checkbox" class="custom-control-input" id="validate_immediately" name="validate_immediately" value="1" checked>
@@ -229,11 +234,7 @@
             <form method="get" action="{% url 'financial_documents:bulk_payslips_pdf' %}" target="_blank" class="form-inline">
               <input type="hidden" name="year" value="{{ sel_year }}">
               <input type="hidden" name="month" value="{% if sel_month %}{{ sel_month }}{% else %}{{ current_month }}{% endif %}">
-              <select name="format" class="form-control form-control-sm mr-1">
-                <option value="A4_PORTRAIT">A4 Portrait</option>
-                <option value="A4_LANDSCAPE">A4 Paysage</option>
-                <option value="A5_LANDSCAPE">A5 Paysage</option>
-              </select>
+              {% include 'financial_documents/_payslip_format.html' with reference='du lot mensuel' %}
               <button type="submit" class="btn btn-sm btn-success">
                 <i class="fas fa-file-pdf mr-1"></i>Lot Mensuel PDF
               </button>
@@ -248,9 +249,12 @@
       </div>
 
       <div class="card border-0 shadow-sm">
-        <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
+        <div class="card-header bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center">
           <span class="font-weight-bold" style="color: #163A50;">Fiches de paie ({{ rows|length }})</span>
-          <a href="{% url 'financial_documents:preview_pdf' %}?type=payslip&format=A4_PORTRAIT&blank=1" target="_blank" class="btn btn-xs btn-outline-info py-0 px-2">Modèle vierge A4</a>
+          {% if controls.print %}
+            {% url 'financial_documents:preview_pdf' as pdf_url %}
+            {% include 'financial_documents/_payslip_pdf.html' with model_preview=True %}
+          {% endif %}
         </div>
         <div class="table-responsive">
           <table class="table table-hover table-sm mb-0">
@@ -287,11 +291,8 @@
                   </td>
                   <td>
                     {% if controls.print %}
-                    <div class="btn-group btn-group-sm">
-                      <a href="{% url 'financial_documents:payslip_pdf' e.pk %}?format=A4_PORTRAIT" target="_blank" class="btn btn-outline-primary py-0 px-2" title="A4 Portrait">A4P</a>
-                      <a href="{% url 'financial_documents:payslip_pdf' e.pk %}?format=A4_LANDSCAPE" target="_blank" class="btn btn-outline-primary py-0 px-2" title="A4 Paysage">A4L</a>
-                      <a href="{% url 'financial_documents:payslip_pdf' e.pk %}?format=A5_LANDSCAPE" target="_blank" class="btn btn-outline-secondary py-0 px-2" title="A5 Compact">A5L</a>
-                    </div>
+                      {% url 'financial_documents:payslip_pdf' e.pk as pdf_url %}
+                      {% include 'financial_documents/_payslip_pdf.html' with issued=e.is_locked reference=e.employee_name can_download=controls.export %}
                     {% endif %}
                     {% if issued and controls.export %}
                       <button type="button" class="btn btn-xs btn-info py-0 px-2 ml-1" data-toggle="modal" data-target="#payMail{{ issued.pk }}" title="Envoyer par email sécurisé">
@@ -311,7 +312,7 @@
 
       <div class="alert alert-light border mt-3 small text-muted">
         <i class="fas fa-info-circle mr-1 text-info"></i>
-        <strong>Mention réglementaire (Côte d'Ivoire) :</strong> Conformément à l'article 32.5 du Code du travail, un bulletin individuel est délivré lors du paiement du salaire. Les taux CNPS (6.3%), ITS (barème progressif 0-25%) et CMU (1 000 F CFA) sont calculés automatiquement conformément aux barèmes en vigueur.
+        Vérifiez la situation familiale, les exonérations et les charges patronales avant de valider le bulletin.
       </div>
     </div>
   </div>
