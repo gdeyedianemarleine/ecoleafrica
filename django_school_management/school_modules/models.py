@@ -18,6 +18,7 @@ from django_school_management.academics.models import (
 )
 from django_school_management.students.models import Student
 from django_school_management.teachers.models import Teacher
+from .teaching_rules import TeachingQuerySet, TeachingWrite, check_discipline, check_lesson, check_principal
 
 
 CYCLE_CHOICES = (
@@ -1130,7 +1131,7 @@ class PaymentRefund(TimeStampedModel):
         return f"Remboursement {self.payment.receipt_number} - {self.amount} FCFA"
 
 
-class TeacherAssignment(TimeStampedModel):
+class TeacherAssignment(TeachingWrite, TimeStampedModel):
     """Attribution groupée de matières et de classes aux professeurs."""
     teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name='class_assignments')
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='teacher_assignments')
@@ -1138,6 +1139,8 @@ class TeacherAssignment(TimeStampedModel):
     semester = models.ForeignKey(Semester, on_delete=models.CASCADE, null=True, blank=True)
     batch = models.ForeignKey(Batch, on_delete=models.SET_NULL, null=True, blank=True)
     cycle = models.CharField(max_length=40, choices=CYCLE_CHOICES, default='SECONDAIRE GENERAL')
+
+    objects = TeachingQuerySet.as_manager()
 
     class Meta:
         ordering = ['teacher', 'subject']
@@ -1152,6 +1155,14 @@ class TeacherAssignment(TimeStampedModel):
         return f"{self.teacher} -> {self.subject} ({self.department or ''})"
 
     def clean(self):
+        if not self.teacher_id or not self.subject_id:
+            return
+        department = self.department
+        if self.batch_id:
+            if department and department.pk != self.batch.department_id:
+                raise ValidationError("Le groupe ne correspond pas à la classe choisie.")
+            department = self.batch.department
+        check_discipline(self, department)
         # Un enseignant ne peut être affecté à plus de 2 matières distinctes.
         existing_subjects = set(
             TeacherAssignment.objects.filter(teacher=self.teacher)
@@ -1162,10 +1173,6 @@ class TeacherAssignment(TimeStampedModel):
             raise ValidationError({
                 'subject': 'Un enseignant ne peut être affecté à plus de 2 matières distinctes.'
             })
-
-    def save(self, *args, **kwargs):
-        self.full_clean()
-        super().save(*args, **kwargs)
 
 
 class StaffAttendance(TimeStampedModel):
@@ -1474,7 +1481,7 @@ class StudentExtendedProfile(TimeStampedModel):
         return f"Profil {self.student.admission_student.name} ({self.statut_affecte})"
 
 
-class TimetableSlot(TimeStampedModel):
+class TimetableSlot(TeachingWrite, TimeStampedModel):
     """Créneau d'emploi du temps hebdomadaire (jour, horaire, classe, matière, prof, salle)."""
     DAY_CHOICES = (
         (1, 'Lundi'),
@@ -1491,6 +1498,11 @@ class TimetableSlot(TimeStampedModel):
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='timetable_slots')
     teacher = models.ForeignKey(Teacher, on_delete=models.SET_NULL, null=True, blank=True, related_name='timetable_slots')
     room = models.CharField(max_length=50, blank=True, default='')
+
+    def clean(self):
+        check_lesson(self)
+
+    objects = TeachingQuerySet.as_manager()
 
     class Meta:
         ordering = ['day_of_week', 'start_time']
@@ -1756,7 +1768,7 @@ class GradeScaleRecord(TimeStampedModel):
         return f"{self.result} : {self.raw_score}/{self.scale} ({self.normalized_20}/20)"
 
 
-class ProfesseurPrincipal(TimeStampedModel):
+class ProfesseurPrincipal(TeachingWrite, TimeStampedModel):
     """Désignation du Professeur Principal (PP) d'une classe (Niveau + Indice + Année)."""
     department = models.ForeignKey(
         Department, on_delete=models.CASCADE, related_name='professeurs_principaux'
@@ -1771,6 +1783,11 @@ class ProfesseurPrincipal(TimeStampedModel):
     assigned_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
+
+    def clean(self):
+        check_principal(self)
+
+    objects = TeachingQuerySet.as_manager()
 
     class Meta:
         unique_together = ('department', 'classe_indice', 'ac_session')

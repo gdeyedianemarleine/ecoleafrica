@@ -453,6 +453,7 @@ def inscription_hub(request):
 
 @management_required
 def profs_hub(request):
+    from .teaching_rules import current_principals
     from .planning import BulkAssignmentForm, assignment_in_use, school_assignments, school_subjects, selected
 
     space = request.space
@@ -468,8 +469,13 @@ def profs_hub(request):
                     teacher = selected(space.teachers, request.POST.get('teacher'))
                     form = BulkAssignmentForm(request.POST, space=space, teacher=teacher)
                     if form.is_valid():
-                        count = form.save()
-                        messages.success(request, f"{count} nouvelle(s) affectation(s) pour {teacher.name}.")
+                        try:
+                            with transaction.atomic():
+                                count = form.save()
+                        except ValidationError as exc:
+                            messages.error(request, ' '.join(exc.messages) + " Aucune affectation du lot enregistrée.")
+                        else:
+                            messages.success(request, f"{count} nouvelle(s) affectation(s) pour {teacher.name}.")
                     else:
                         messages.error(request, ' '.join(error for errors in form.errors.values() for error in errors))
                 else:
@@ -493,16 +499,16 @@ def profs_hub(request):
                 messages.error(request, f"Indice de classe invalide ({indice}). Choisissez entre 1..20 ou A..M.")
                 return redirect('school_modules:profs_hub')
             if dept_id and teacher_id:
-                pp, _ = ProfesseurPrincipal.objects.update_or_create(
-                    department_id=dept_id,
-                    classe_indice=indice,
-                    ac_session_id=sess_id,
-                    defaults={'teacher_id': teacher_id, 'assigned_by': request.user},
-                )
-                messages.success(
-                    request,
-                    f"Professeur Principal désigné pour {pp.class_label} : {pp.teacher.name}.",
-                )
+                session = selected(AcademicSession.objects.all(), sess_id) if sess_id else None
+                try:
+                    pp = ProfesseurPrincipal.objects.create(
+                        department_id=dept_id, classe_indice=indice,
+                        ac_session=session, teacher_id=teacher_id, assigned_by=request.user,
+                    )
+                except ValidationError as exc:
+                    messages.error(request, ' '.join(exc.messages))
+                else:
+                    messages.success(request, f"Professeur principal désigné pour {pp.class_label} : {pp.teacher.name}.")
             else:
                 messages.error(request, 'Veuillez sélectionner un niveau et un professeur.')
             return redirect('school_modules:profs_hub')
@@ -520,6 +526,7 @@ def profs_hub(request):
         'indices': CLASS_INDICES,
         'cycles': CYCLE_CHOICES,
         'assignments': assignments,
+        'active_pp_count': current_principals(space.school).count(),
         'professeurs_principaux': ProfesseurPrincipal.objects.filter(department__institute=space.school, teacher__institute=space.school).select_related('department', 'teacher', 'ac_session').all(),
     })
 
@@ -994,8 +1001,10 @@ def print_document_view(request, doc_type):
         else students[:100]
     )
     pp_map = {}
-    for pp in ProfesseurPrincipal.objects.select_related('teacher', 'department').all():
-        pp_map[(pp.department_id, pp.classe_indice or '')] = pp
+    for pp in ProfesseurPrincipal.objects.select_related('teacher', 'department').filter(
+        department_id__in={st.admission_student.choosen_department_id for st in students if st.admission_student_id}
+    ):
+        pp_map[(pp.department_id, pp.classe_indice or '', pp.ac_session_id)] = pp
 
     coeff_map = {
         (c.department_id, c.subject_id): float(c.coefficient)
@@ -1013,7 +1022,9 @@ def print_document_view(request, doc_type):
         ext = getattr(st, 'extended_profile', None)
         st_dept_id = getattr(st.admission_student, 'choosen_department_id', None)
         st_indice = getattr(ext, 'classe_indice', '') if ext else ''
-        pp_obj = pp_map.get((st_dept_id, st_indice)) or pp_map.get((st_dept_id, ''))
+        pp_obj = next((pp_map[key] for year in (st.ac_session_id, None)
+                       for index in (st_indice, '')
+                       if (key := (st_dept_id, index, year)) in pp_map), None)
 
         res_qs = Result.objects.filter(student=st).select_related('subject', 'semester', 'scale_record')
         res_list = list(res_qs)

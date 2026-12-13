@@ -18,6 +18,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .workspace import workspace
+from .teaching_rules import current_principals
 from django_school_management.academics.models import Department, Subject
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.result.models import Result
@@ -31,7 +32,6 @@ from .models import (
     DecoExamCandidate,
     DespsCrossCheckRun,
     ExamCenter,
-    ProfesseurPrincipal,
 )
 
 User = get_user_model()
@@ -417,7 +417,8 @@ def recherche_globale_view(request):
         designation_id = request.GET.get('designation') or ''
 
         pp_by_teacher = {}
-        for pp in ProfesseurPrincipal.objects.filter(department__institute=workspace(request).school).select_related('department').all():
+        active_pp = current_principals(workspace(request).school)
+        for pp in active_pp.select_related('department'):
             pp_by_teacher.setdefault(pp.teacher_id, []).append(pp.class_label)
 
         if staff_type in ('tous', 'enseignants', 'pp'):
@@ -438,10 +439,10 @@ def recherche_globale_view(request):
             if dept_id:
                 t_qs = t_qs.filter(
                     Q(class_assignments__department_id=dept_id)
-                    | Q(classes_principales__department_id=dept_id)
+                    | Q(pk__in=active_pp.filter(department_id=dept_id).values('teacher_id'))
                 ).distinct()
             if staff_type == 'pp':
-                t_qs = t_qs.filter(classes_principales__isnull=False).distinct()
+                t_qs = t_qs.filter(pk__in=pp_by_teacher.keys())
 
             for t in t_qs[:150]:
                 matieres = sorted({a.subject.name for a in t.class_assignments.all() if a.subject_id})
@@ -1079,7 +1080,7 @@ def fiche_preparametrage_view(request):
         'fee_configs': FeeConfig.objects.select_related('department').all(),
         'capacities': ClassCapacity.objects.select_related('department', 'ac_session').all(),
         'deadlines': GradeDeadline.objects.all(),
-        'professeurs_principaux': ProfesseurPrincipal.objects.filter(department__institute=workspace(request).school).select_related('department', 'teacher').all(),
+        'professeurs_principaux': current_principals(institute).select_related('department', 'teacher'),
         'reminders': AutoReminderSchedule.objects.all(),
         'total_students': workspace(request).students.count(),
         'total_teachers': workspace(request).teachers.count(),

@@ -73,7 +73,8 @@ class WeeklyPlanningTests(SchoolModulesFixtureMixin, TestCase):
         for dept, teacher, room in [(self.department, self.teacher, 'A11'),
                                     (self.department, None, 'A12'), (self.second, self.teacher, 'A13')]:
             TimetableSlot.objects.create(department=dept, teacher=teacher, room=room,
-                                         subject=self.subject, day_of_week=1, start_time=time(8), end_time=time(9))
+                                         subject=self.subject, day_of_week=1, start_time=time(9 if dept == self.second else 8),
+                                         end_time=time(10 if dept == self.second else 9))
         self.other_user.institute = self.institute
         self.other_user.employee_or_student_id = self.teacher.employee_id
         self.other_user.save()
@@ -202,7 +203,12 @@ class ContinuityTests(SchoolModulesFixtureMixin, TestCase):
     def hire(self, name, dept=None):
         teacher = type(self.teacher).objects.create(
             name=name, employee_id=name, institute=self.institute, designation=self.designation)
-        TeacherAssignment.objects.create(teacher=teacher, subject=self.subject, department=dept or self.second)
+        TeacherAssignment.objects.create(teacher=teacher, subject=self.subject)
+        if dept:
+            # Connaît la classe grâce à une autre discipline.
+            subject = type(self.subject).objects.create(
+                name='Option ' + name, subject_code=900 + teacher.pk, theory_marks=20, practical_marks=0)
+            TeacherAssignment.objects.create(teacher=teacher, subject=subject, department=dept)
         return teacher
 
     def lesson(self, teacher, dept, start=8):

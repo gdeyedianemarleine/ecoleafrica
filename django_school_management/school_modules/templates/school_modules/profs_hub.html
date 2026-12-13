@@ -91,9 +91,9 @@
     <div class="stat-card kpi-green fade-in-up delay-4 flex items-center justify-between gap-3">
       <div>
         <div class="stat-label">Professeurs Principaux</div>
-        <div class="stat-value font-display">{{ professeurs_principaux|length }}</div>
+        <div class="stat-value font-display">{{ active_pp_count }}</div>
         <div class="text-xs font-semibold text-emerald-700/80 mt-1">
-          <i class="fas fa-user-tie mr-1"></i>PP désignés sur {{ departments|length }} niveaux
+          <i class="fas fa-user-tie mr-1"></i>PP pour l’année en cours
         </div>
       </div>
       <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg"
@@ -116,13 +116,13 @@
             Gestion du Professeur Principal (PP) d'une classe
           </h3>
           <p class="text-xs text-slate-500 mb-0">
-            Désignez ou modifiez le Professeur Principal pour chaque classe (Niveau + Indice 1 à 20 ou A à M). Il apparaît automatiquement sur les bulletins officiels.
+            Un seul professeur principal par classe et une seule classe par professeur principal chaque année. Retirez la désignation précédente avant de la remplacer.
           </p>
         </div>
       </div>
       <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold"
             style="background:#ECFDF5;color:#047857;">
-        <i class="fas fa-award text-[10px]"></i> {{ professeurs_principaux|length }} PP actif(s)
+        <i class="fas fa-award text-[10px]"></i> {{ active_pp_count }} PP actif(s)
       </span>
     </div>
 
@@ -139,7 +139,7 @@
       <div>
         <label for="pp_indice_select">Indice de classe (1 à 20 / A à M)</label>
         <select name="classe_indice" id="pp_indice_select">
-          <option value="">— Classe unique / Tous —</option>
+          <option value="">— Classe unique, sans indice —</option>
           {% for idx in indices %}<option value="{{ idx }}">{{ idx }}</option>{% endfor %}
         </select>
       </div>
@@ -274,7 +274,7 @@
       </div>
 
       <div class="md:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-        <span class="text-xs text-slate-500">Deux matières distinctes au maximum par professeur, toutes classes confondues.</span>
+        <span class="text-xs text-slate-500">Un seul enseignant par matière dans chaque classe. Deux matières maximum par professeur. En cas de conflit, tout le lot est annulé.</span>
         <button type="submit" class="btn btn-primary px-5 py-2.5 inline-flex items-center gap-2">
           <i class="fas fa-save"></i>
           <span>Enregistrer l'attribution</span>

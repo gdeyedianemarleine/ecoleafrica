@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.db import transaction
+from django.core.exceptions import ValidationError
 from .workspace import management_required
 from .planning import (
     UnavailabilityForm, can_manage_unavailability, courses_for, school_assignments, school_subjects,
@@ -497,7 +498,11 @@ def timetable_hub_view(request):
                     proposals, missing, digest = suggest(batch, school_slots, int(target), int(duration), room)
                     if action == 'publish':
                         if proposals and request.POST.get('digest') == digest:
-                            TimetableSlot.objects.bulk_create(proposals)
+                            try:
+                                TimetableSlot.objects.bulk_create(proposals)
+                            except ValidationError as exc:
+                                messages.error(request, ' '.join(exc.messages) + " Aucune séance publiée.")
+                                return redirect(destination)
                             messages.success(request, f'{len(proposals)} séance(s) publiée(s).')
                             return redirect(destination)
                         messages.warning(request, 'Le planning a changé. Vérifiez le nouvel aperçu.')

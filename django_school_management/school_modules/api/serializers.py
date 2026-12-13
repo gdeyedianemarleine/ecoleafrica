@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError as ModelError
 from rest_framework import serializers
 
 from ..fee_rules import TUITION_ERROR, student_terms
@@ -258,6 +259,16 @@ class ProfesseurPrincipalSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProfesseurPrincipal
         fields = '__all__'
+        read_only_fields = ('assigned_by',)
+        # Le modèle traite aussi l'année implicite et les classes sans indice.
+        validators = []
+
+    def save(self, **kwargs):
+        try:
+            return super().save(assigned_by=self.context['request'].user, **kwargs)
+        except ModelError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
 
 
 class ExamCenterSerializer(serializers.ModelSerializer):
