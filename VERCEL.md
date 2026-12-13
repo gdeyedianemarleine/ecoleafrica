@@ -51,3 +51,14 @@ python manage.py configurer_ecole --utilisateur direction --ecole 1 --sector pri
 ```
 
 Consultez aussi les guides [DESPS](docs/DESPS.md) et [ZKTime](docs/ZKTIME.md).
+
+## Premier compte de plateforme
+
+L’initialisation s’exécute pendant la compilation de production depuis la branche `main`, sur le schéma privé déjà migré. Elle exige les deux variables privées `ECOLE_INITIAL_ADMIN_EMAIL` et `ECOLE_INITIAL_ADMIN_HASH`. La seconde contient l’encodage Base64 de la valeur produite par le hacheur Django PBKDF2-SHA256. N’y inscrivez jamais de mot de passe en clair.
+
+1. Importez le fichier privé d’initialisation dans les variables **Production** du projet. Conservez toutes les variables Django et Supabase existantes.
+2. Redéployez le dernier commit de `main`. Vérifiez dans les journaux de compilation que l’initialisation est terminée.
+3. Connectez-vous à `/super-admin/` avec l’adresse et le mot de passe conservé séparément.
+4. Retirez uniquement les deux variables d’initialisation et redéployez. Ce retrait conserve le compte dans PostgreSQL.
+
+Si un Super-Admin existe déjà, la commande ne change rien. Elle refuse de promouvoir un utilisateur existant et ne crée aucune école. Ne publiez aucun fichier d’accès dans Git.

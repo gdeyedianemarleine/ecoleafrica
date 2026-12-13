@@ -1,10 +1,33 @@
-"""Build a clean SQLite demo only when no external database is configured."""
+"""Build a disposable demo or run explicitly requested first-time setup in production."""
 import os
 from pathlib import Path
 
 
+def initialize_production():
+    if (os.environ.get('VERCEL_ENV') != 'production'
+            or os.environ.get('VERCEL_GIT_COMMIT_REF') != 'main'
+            or not os.environ.get('ECOLE_INITIAL_ADMIN_EMAIL')
+            or not os.environ.get('ECOLE_INITIAL_ADMIN_HASH')):
+        return
+    if os.environ.get('DB_SCHEMA') != 'ecoleafrica' or not os.environ.get('DB_HOST'):
+        raise RuntimeError('Initialisation réservée au schéma privé ecoleafrica.')
+    os.environ.update(VERCEL='1', DJANGO_SETTINGS_MODULE='config.settings')
+    import django
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    django.setup()
+    try:
+        call_command('initialiser_plateforme')
+    except CommandError as exc:
+        raise RuntimeError(str(exc)) from None
+    except Exception:
+        raise RuntimeError('Échec de l’initialisation. Vérifiez la configuration privée.') from None
+
+
 def main():
     if os.environ.get("DATABASE_URL") or os.environ.get("DB_HOST"):
+        initialize_production()
         return
 
     os.environ.update(VERCEL="1", BUILD_DEMO="1", DJANGO_SETTINGS_MODULE="config.settings")
