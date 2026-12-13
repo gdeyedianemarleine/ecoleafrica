@@ -32,8 +32,6 @@ def pupils(space):
 
 
 def menu(space, params):
-    if not can_issue(space):
-        return {'can_issue': False}
     eligible = pupils(space)
     years = list(AcademicSession.objects.filter(pk__in=eligible.values('ac_session_id')).order_by('-year'))
     ids = [s.pk for s in years]
@@ -50,7 +48,7 @@ def menu(space, params):
             'section').order_by('admission_student__choosen_department__name', 'section').distinct():
         if cycle == 'all' or normalize_level_and_serie(name)[0] in CYCLES[cycle]:
             classes.append((f'{pk}:{index}', f'{name} {index}'.strip()))
-    return dict(years=years, year=year, cycle=cycle, classes=classes, can_issue=True)
+    return dict(years=years, year=year, cycle=cycle, classes=classes)
 
 
 def selection(space, params):
@@ -188,11 +186,11 @@ def issue(request):
     pdf = params.get('format') == 'pdf'
     try:
         raw = params.get('trimestre', '' if pdf else '1')
-        if raw not in ('1', '2', '3'):
+        if raw not in ('1', '2', '3', 'annuel'):
             raise ValidationError('Choisissez le premier, deuxième ou troisième trimestre.')
-        term = int(raw)
+        term = None if raw == 'annuel' else int(raw)
         students, key = selection(space, params)
-        cards = cards_for(space, students, term)
+        cards = cards_for(space, students, term) if term else annual_cards(space, students)
         if key:
             cards = [card for card in cards if card['student'].pk == key]
         elif params.get('sort') != 'alpha':
@@ -200,15 +198,72 @@ def issue(request):
     except ValidationError as exc:
         return render(request, 'school_modules/bulletin_summary.html', {'error': exc.messages[0]},
                       status=400 if pdf else 200)
-    label = dict(TRIMESTRE_CHOICES)[term]
+    label = dict(TRIMESTRE_CHOICES)[term] if term else 'Bilan annuel'
     if pdf:
         from .bulletin_pdf import document
         data = document(space, cards, label)
         response = HttpResponse(data, content_type='application/pdf')
-        response['Content-Disposition'] = f'inline; filename="bulletins-trimestre-{term}.pdf"'
+        name = f'bulletins-trimestre-{term}' if term else 'bulletins-annuels'
+        response['Content-Disposition'] = f'inline; filename="{name}.pdf"'
         return response
     query = params.copy()
     query['format'] = 'pdf'
-    query['trimestre'] = str(term)
+    query['trimestre'] = raw
     return render(request, 'school_modules/bulletin_summary.html',
                   dict(student_cards=cards, term=label, query=query.urlencode()))
+
+
+def annual_cards(space, students):
+    """Classement de la classe entière avant sélection d'un bulletin individuel."""
+    from .models import AnnualAcademicResult
+
+    terms = [cards_for(space, students, number) for number in (1, 2, 3)]
+    records = {r.student_id: r for r in AnnualAcademicResult.objects.filter(
+        institute=space.school, academic_session_id=students[0].ac_session_id,
+        student_id__in=[s.pk for s in students],
+        validation_status__in=[AnnualAcademicResult.STATUS_VALIDATED, AnnualAcademicResult.STATUS_CORRECTED],
+    )}
+    averages = {}
+    cards = []
+    for parts in zip(*terms):
+        card = parts[0].copy()
+        student = card['student']
+        record = records.get(student.pk)
+        values = [part['average'] for part in parts]
+        decision = 'En attente de validation du conseil'
+        if record:
+            saved = [record.avg_t1, record.avg_t2, record.avg_t3]
+            values = [official if official is not None else live for official, live in zip(saved, values)]
+            if record.council_closed:
+                decision = record.get_council_decision_display()
+                if record.orientation_approved and record.oriented_level:
+                    decision += f' — {record.oriented_level} {record.oriented_serie}'.rstrip()
+        if any(v is not None and not 0 <= v <= 20 for v in values):
+            raise ValidationError('Vérifiez les moyennes trimestrielles publiées sur 20.')
+        if None not in values:
+            average = rounded(sum(values) / 3)
+            if record and record.validation_status == record.STATUS_CORRECTED and record.mga is not None:
+                average = record.mga
+            if not 0 <= average <= 20:
+                raise ValidationError('Vérifiez la moyenne annuelle corrigée.')
+            averages[student.pk] = average
+        subjects = {}
+        for index, part in enumerate(parts):
+            for grade in part['results']:
+                row = subjects.setdefault(grade.subject_id, [grade.subject.name, None, None, None, grade.coeff])
+                row[index+1] = grade.score_20
+        rows = []
+        for name, a, b, c, coeff in sorted(subjects.values(), key=lambda r: r[0].casefold()):
+            mean = rounded((a+b+c)/3) if None not in (a, b, c) else None
+            rows.append((name, a, b, c, coeff, mean))
+        hours = [part['absence_hours'] for part in parts]
+        card.update(annual=True, terms=values, decision=decision, annual_rows=rows,
+                    annual_absences=hours, average=averages.get(student.pk),
+                    corrected=bool(record and record.validation_status == record.STATUS_CORRECTED
+                                   and record.mga is not None and None not in values))
+        cards.append(card)
+    order = ranks(averages)
+    mean = rounded(sum(averages.values()) / len(averages)) if averages else None
+    for card in cards:
+        card.update(rank=order.get(card['student'].pk), ranked=len(order), mean=mean)
+    return cards

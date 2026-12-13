@@ -23,10 +23,19 @@
 @media(max-width:540px){.bul-filter button{flex:1 1 100%}.bul-menu label{flex-basis:100%}}
 </style>
 <section class="bul-menu" id="bulletins">
-  <h3>Bulletins trimestriels</h3>
-  <small>PDF A4 · Les notes et les rangs sont calculés pour le trimestre choisi.</small>
-  {% if years %}
+  {% if current == 'bulletin' %}
+  <h3>Bulletins trimestriels et annuels</h3>
+  <small>PDF A4 · Pour le bilan annuel, choisissez « Bulletin annuel » dans la période.</small>
+  {% if show_council %}<div><a href="{% url 'school_modules:reinscription_admin' %}">Décisions du conseil de classe</a></div>{% endif %}
+  {% else %}<h3>{{ title }}</h3>
+  {% if current == 'tableau_honneur' %}<small>Élèves ayant au moins 12/20 sur le trimestre choisi.</small>{% endif %}
+  {% endif %}
+  {% if current == 'badges_personnel' %}
+    <form action="{% url 'school_modules:print_document' current %}" target="_blank" rel="noopener" style="margin-top:15px"><button>Imprimer les badges du personnel</button></form>
+  {% elif years %}
   <form class="bul-filter" action="#bulletins" method="get">
+    {% if classic %}<input type="hidden" name="vue" value="classique">{% endif %}
+    <input type="hidden" name="document" value="{{ current }}">
     <label>Année scolaire<select name="year">{% for item in years %}<option value="{{ item.pk }}" {% if item.pk == year %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></label>
     <label>Filtrer les classes<select name="cycle">
       <option value="all">Tous les cycles</option>
@@ -35,6 +44,7 @@
       <option value="9" {% if cycle == '9' %}selected{% endif %}>Classes d’examen</option>
     </select></label>
     <button>Appliquer</button>
+    <a href="?document={{ current }}&amp;cycle=all&amp;year={{ year }}{% if classic %}&amp;vue=classique{% endif %}#bulletins" style="padding:10px 4px">Réinitialiser</a>
   </form>
   <div hidden id="mode-buttons">
     <button type="button" data-tab="i">Un élève</button>
@@ -42,8 +52,8 @@
   </div>
   <div class="bul-grid">
     {% for mode in 'ic' %}
-    <form method="get" action="{% url 'school_modules:print_document' 'bulletin' %}" target="_blank" rel="noopener">
-      <input type="hidden" name="format" value="pdf">
+    <form method="get" action="{% url 'school_modules:print_document' current %}" target="_blank" rel="noopener">
+      {% if current == 'bulletin' %}<input type="hidden" name="format" value="pdf">{% endif %}
       <input type="hidden" name="year" value="{{ year }}">
       {% if mode == 'i' %}
         <h4>Un élève</h4>
@@ -65,9 +75,11 @@
         {% else %}<p>Aucune classe pour ce filtre.</p>{% endif %}
       {% endif %}
       {% if classes or mode == 'i' %}
-        <label>Trimestre<select name="trimestre" required>{% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}</select></label>
-        {% if mode == 'c' %}<label>Ordre d’impression<select name="sort"><option value="merite">Mérite</option><option value="alpha">Alphabétique</option></select></label>{% endif %}
-        <button>{% if mode == 'i' %}Ouvrir le bulletin PDF{% else %}Ouvrir les bulletins PDF{% endif %}</button>
+        {% if current == 'bulletin' %}<label>Période<select name="trimestre" required>{% for num, label in periods %}<option value="{{ num }}">{{ label }}</option>{% endfor %}</select></label>
+        {% elif by_term %}<label>Trimestre<select name="trimestre" required>{% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}</select></label>
+        {% endif %}
+        {% if mode == 'c' and current == 'bulletin' or mode == 'c' and by_term %}<label>Ordre d’impression<select name="sort"><option value="merite">Mérite</option><option value="alpha">Alphabétique</option></select></label>{% endif %}
+        <button>{% if current != 'bulletin' %}Aperçu et impression{% elif mode == 'i' %}Ouvrir le bulletin PDF{% else %}Ouvrir les bulletins PDF{% endif %}</button>
       {% endif %}
     </form>
     {% endfor %}
@@ -84,7 +96,7 @@
       tabs.hidden = false;
       tabs.className = 'bul-switch';
       tabs.querySelectorAll('button').forEach(b => b.onclick = () => choose(b.dataset.tab));
-      choose(location.search.includes('cycle=') ? 'c' : 'i');
+      choose(['liste_classe','resultats_trimestriels','tableau_honneur','badges_eleves','badges_controle'].includes('{{ current|escapejs }}') ? 'c' : 'i');
       filter.onchange = () => {
         menu.querySelectorAll('.bul-grid button').forEach(b => {
           b.disabled = true;

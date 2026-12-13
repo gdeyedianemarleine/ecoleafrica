@@ -2,7 +2,7 @@
 {% block title %}Bulletins trimestriels | École Africa{% endblock %}
 {% block dashboard-body %}
 <section class="bg-white rounded-xl p-4">
-  <a href="{% url 'school_modules:impressions_hub' %}">← Centre Bulletins &amp; États</a>
+  <a href="{% if back %}{{ back }}{% else %}{% url 'school_modules:impressions_hub' %}{% endif %}">← Centre Bulletins &amp; États</a>
   {% if error %}<p role="alert" class="alert alert-warning mt-3">{{ error }}</p>
   {% else %}
     <h2 class="my-3">Bulletins · {{ term }}</h2>
@@ -10,6 +10,7 @@
     {% for card in student_cards %}
       <div class="border-top py-3"><strong>{{ card.student.admission_student.name }}</strong> · {{ card.classroom }}
         <p>Moyenne {{ card.average|default_if_none:"—" }} / 20 · Rang {{ card.rank|default_if_none:"—" }} · Professeur principal {{ card.prof_principal.teacher.name|default:"—" }}</p>
+        {% if card.annual %}<p>Trimestres {% for v in card.terms %} · T{{ forloop.counter }} {{ v|default_if_none:"—" }}{% endfor %}</p><p>{{ card.decision }}</p>{% endif %}
       </div>
     {% endfor %}
   {% endif %}

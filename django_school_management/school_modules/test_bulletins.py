@@ -100,3 +100,82 @@ class BulletinTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(len(doc.pages), 2)
         self.assertIn('Option 21', doc.pages[1].extract_text())
         self.assertIn('12,00 / 20', doc.pages[1].extract_text())
+
+    def three_terms(self):
+        for term, mark in ((self.semester, 10), (Semester.objects.create(number=2), 13),
+                           (Semester.objects.create(number=3), 16)):
+            Result.objects.create(student=self.student, semester=term, subject=self.subject, theory_marks=mark)
+
+    def test_annual_class_rank_and_decision(self):
+        from .models import AnnualAcademicResult
+        self.three_terms()
+        peer = self.peer(5)
+        peer.save()
+        for term in Semester.objects.all():
+            Result.objects.create(student=peer, semester=term, subject=self.subject, theory_marks=18)
+        council = AnnualAcademicResult.objects.create(
+            institute=self.institute, academic_session=self.session, student=self.student,
+            level_code='6ème', council_decision='admis', validation_status='validated', council_closed=False)
+        data = dict(idee='MAT001', trimestre='annuel')
+        provisional = self.pdf(**data).pages[0].extract_text()
+        self.assertIn('En attente', provisional)
+        self.assertNotIn('Admis en', provisional)
+        council.council_closed = True
+        council.save()
+        text = self.pdf(**data).pages[0].extract_text()
+        for expected in ('BILAN ANNUEL', '10,00', '13,00 / 20', '16,00', '2 / 2', 'Admis en classe supérieure'):
+            self.assertIn(expected, text)
+        council.validation_status = 'corrected'
+        council.mga = Decimal('19.5')
+        council.save()
+        text = self.pdf(**data).pages[0].extract_text()
+        self.assertIn('19,50 / 20', text)
+        self.assertIn('1 / 2', text)
+
+    def test_annual_missing_mark_and_tie(self):
+        self.three_terms()
+        for i in (1, 2):
+            peer = self.peer(i)
+            peer.save()
+            for semester in Semester.objects.filter(number__lte=4-i):
+                Result.objects.create(student=peer, semester=semester, subject=self.subject, theory_marks=13)
+        report = self.pdf(classe=f'{self.department.pk}:', trimestre='annuel')
+        self.assertEqual(len(report.pages), 3)
+        for page in report.pages[:2]:
+            self.assertIn('1 / 2', page.extract_text())
+        self.assertIn('Incomplet', report.pages[2].extract_text())
+        self.assertIn('Non classé', report.pages[2].extract_text())
+
+    def test_print_catalog_and_scope(self):
+        from .printing import DOCUMENTS
+        self.three_terms()
+        self.assertEqual(len(DOCUMENTS), 11)
+        for slug, (label, _) in DOCUMENTS.items():
+            with self.subTest(slug=slug):
+                self.assertContains(self.client.get(self.menu, {'document': slug}), label)
+                url = reverse('school_modules:print_document', args=[slug])
+                result = self.client.get(url, dict(self.params, classe=f'{self.department.pk}:', trimestre=3))
+                self.assertEqual(result.status_code, 200)
+                if slug == 'resultats_trimestriels':
+                    self.assertEqual(result.context['student_cards'][0]['average'], 16)
+                if slug == 'fiche_inscription':
+                    self.assertContains(result, 'Tarif à vérifier')
+        honors = reverse('school_modules:print_document', args=['tableau_honneur'])
+        response = self.client.get(honors, dict(self.params, student=self.student.pk))
+        self.assertContains(response, '12/20', status_code=400)
+
+    def test_council_entry_without_manual_annual_average(self):
+        from .models import AnnualAcademicResult
+        url = reverse('school_modules:reinscription_admin')
+        data = dict(action='upsert_result', student_id=self.student.pk, session_id=self.session.pk,
+                    avg_t1='10', avg_t2='12', avg_t3='14', council_decision='admis',
+                    council_closed='on', validation_status='validated')
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        record = AnnualAcademicResult.objects.get(student=self.student)
+        self.assertEqual(record.mga, Decimal('12'))
+        text = self.pdf(idee='MAT001', trimestre='annuel').pages[0].extract_text()
+        self.assertIn('12,00 / 20', text)
+        self.assertIn('Admis en classe supérieure', text)
+        self.client.post(url, dict(data, avg_t1='25'))
+        record.refresh_from_db()
+        self.assertEqual(record.avg_t1, Decimal('10'))

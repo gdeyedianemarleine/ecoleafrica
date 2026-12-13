@@ -56,6 +56,7 @@ def draw_page(pdf, space, card, label, rows, part, pages):
         draw[align](x + {'left': 0, 'center': w/2, 'right': w}[align], HEIGHT-top, value)
 
     pdf.setLineWidth(.57)
+    annual = card.get('annual', False)
     st = card['student']
     pupil = st.admission_student
     full = RIGHT-LEFT
@@ -78,10 +79,14 @@ def draw_page(pdf, space, card, label, rows, part, pages):
 
     cols = [LEFT, 166, 221, 263, 323, 365, RIGHT]
     headers = ['DISCIPLINE', 'MOY. / 20', 'COEF.', 'POINTS', 'RANG', 'ENSEIGNANT']
+    if annual:
+        cols = [LEFT, 206, 270, 334, 398, 465, RIGHT]
+        headers = ['DISCIPLINE', 'T1 / 20', 'T2 / 20', 'T3 / 20', 'COEF.', 'ANNÉE / 20']
+    left_columns = (0,) if annual else (0, 5)
     box(LEFT, 164, full, 23, BLUE)
     for i, title in enumerate(headers):
         text(cols[i]+5, 179, cols[i+1]-cols[i]-10, title, 9, True,
-             'left' if i in (0, 5) else 'center', '#FFFFFF')
+             'left' if i in left_columns else 'center', '#FFFFFF')
     count = max(14, len(rows))
     height = 322/count
     for n in range(count):
@@ -92,7 +97,7 @@ def draw_page(pdf, space, card, label, rows, part, pages):
         if n < len(rows):
             for i, value in enumerate(rows[n]):
                 text(cols[i]+5, y+height/2+3.3, cols[i+1]-cols[i]-10, value,
-                     10, i == 1, 'left' if i in (0, 5) else 'center')
+                     10, i == (5 if annual else 1), 'left' if i in left_columns else 'center')
     for x in cols:
         line(x, 187, x, 509)
     if not rows:
@@ -101,25 +106,44 @@ def draw_page(pdf, space, card, label, rows, part, pages):
         text(LEFT, 532, full, 'Suite des disciplines sur la page suivante', 10, True)
     else:
         box(LEFT, 509, full, 23, PALE)
-        text(LEFT+5, 524, 175, 'TOTAL PONDÉRÉ', 10, True)
-        for i, field in ((2, 'total_coeffs'), (3, 'total_weighted')):
-            text(cols[i], 524, cols[i+1]-cols[i], number(card[field]), 10, True, 'center')
+        if annual:
+            text(LEFT+5, 524, 172, 'MOYENNES TRIMESTRIELLES', 10, True)
+            for i, mark in enumerate(card['terms'], 1):
+                text(cols[i], 524, cols[i+1]-cols[i], number(mark), 10, True, 'center')
+        else:
+            text(LEFT+5, 524, 175, 'TOTAL PONDÉRÉ', 10, True)
+            for i, field in ((2, 'total_coeffs'), (3, 'total_weighted')):
+                text(cols[i], 524, cols[i+1]-cols[i], number(card[field]), 10, True, 'center')
         for i, (title, value) in enumerate([
-            ('MOYENNE TRIMESTRIELLE', number(card['average'])+' / 20'),
-            ('RANG DANS LA CLASSE', f"{card['rank']} / {card['ranked']}" if card['rank'] else 'Non classé'),
+            ('MOYENNE ANNUELLE' if annual else 'MOYENNE TRIMESTRIELLE',
+             'Incomplet' if annual and card['average'] is None else number(card['average'])+' / 20'),
+            ('RANG ANNUEL' if annual else 'RANG DANS LA CLASSE', f"{card['rank']} / {card['ranked']}" if card['rank'] else 'Non classé'),
             ('MOYENNE DE CLASSE', number(card['mean'])+' / 20'),
         ]):
             x = LEFT+i*full/3
             box(x, 543, full/3, 47)
             text(x+4, 558, full/3-8, title, 8.5, True, 'center', BLUE)
             text(x+4, 581, full/3-8, value, 15, True, 'center')
-        hours = card['absence_hours']
-        text(LEFT, 608, 170, f"Absences : {hours} h" if hours is not None else 'Absences : —')
-        text(203, 608, 184, 'Conduite : '+number(card['conduct_score'])+' / 20')
-        text(390, 608, RIGHT-390, f"Élèves classés : {card['ranked']} / {card['size']}", align='right')
-        box(LEFT, 618, full, 57)
-        text(LEFT+7, 634, full-14, 'Appréciation de conduite : '+(card['appreciation'] or '—'))
-        text(LEFT+7, 652, full-14, 'Avis du conseil de classe', 10, True)
+        if annual:
+            absences = '    '.join(f'T{i} : {h} h' if h is not None else f'T{i} : —'
+                                   for i, h in enumerate(card['annual_absences'], 1))
+            text(LEFT, 608, 340, 'Absences    '+absences)
+            text(390, 608, RIGHT-390, f"Élèves classés : {card['ranked']} / {card['size']}", align='right')
+            box(LEFT, 618, full, 57)
+            text(LEFT+7, 634, full-14, 'DÉCISION DU CONSEIL DE CLASSE', 9, True, color=BLUE)
+            text(LEFT+7, 651, full-14, card['decision'], 11, True)
+            note = 'Moyenne annuelle corrigée officiellement.' if card['corrected'] else (
+                'Trois moyennes sont requises pour le classement.' if card['average'] is None
+                else 'Moyenne annuelle = (T1 + T2 + T3) / 3.')
+            text(LEFT+7, 666, full-14, note, 9)
+        else:
+            hours = card['absence_hours']
+            text(LEFT, 608, 170, f"Absences : {hours} h" if hours is not None else 'Absences : —')
+            text(203, 608, 184, 'Conduite : '+number(card['conduct_score'])+' / 20')
+            text(390, 608, RIGHT-390, f"Élèves classés : {card['ranked']} / {card['size']}", align='right')
+            box(LEFT, 618, full, 57)
+            text(LEFT+7, 634, full-14, 'Appréciation de conduite : '+(card['appreciation'] or '—'))
+            text(LEFT+7, 652, full-14, 'Avis du conseil de classe', 10, True)
         pp = card['prof_principal']
         for i, title in enumerate(['Le parent ou tuteur', 'Le professeur principal', 'La direction']):
             x = LEFT+i*full/3
@@ -141,7 +165,9 @@ def document(space, cards, label):
     for card in cards:
         rows = [(g.subject.name, number(g.score_20), number(g.coeff), number(g.weighted_score),
                  g.rank, g.teacher_name) for g in card['results']]
-        if card['counted']:
+        if card.get('annual'):
+            rows = [(row[0], *(number(v) for v in row[1:])) for row in card['annual_rows']]
+        elif card['counted']:
             mark = number(card['conduct_score'])
             rows.append(('Conduite', mark, '1,00', mark, '—', ''))
         pages = max(1, (len(rows)+20)//21)

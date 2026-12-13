@@ -489,8 +489,11 @@ def reinscription_admin_view(request):
         if action == 'upsert_result':
             if not _can_manage_promotion_rules(request.user):
                 raise PermissionDenied("Permission insuffisante.")
-            st = get_object_or_404(Student._base_manager, pk=request.POST.get('student_id'))
+            st = get_object_or_404(school_alumni(institute), pk=request.POST.get('student_id'))
             sess = AcademicSession.objects.filter(pk=request.POST.get('session_id')).first() or previous_session
+            if not sess or st.ac_session_id != sess.pk:
+                messages.error(request, "Sélectionnez l’année scolaire du dossier de cet élève.")
+                return redirect('school_modules:reinscription_admin')
             level_code = request.POST.get('level_code') or '6ème'
 
             def _dec(name):
@@ -502,13 +505,23 @@ def reinscription_admin_view(request):
                 except InvalidOperation:
                     return None
 
-            mga = _dec('mga')
-            obj, created = AnnualAcademicResult.objects.get_or_create(
-                institute=institute,
-                student=st,
-                academic_session=sess,
-                defaults={'level_code': level_code},
-            )
+            from .bulletins import rounded
+
+            fields = ('avg_t1', 'avg_t2', 'avg_t3', 'mga')
+            marks = {key: _dec(key) for key in fields if request.POST.get(key)}
+            if any(v is None or not v.is_finite() or not 0 <= v <= 20 for v in marks.values()):
+                messages.error(request, "Les moyennes doivent être comprises entre 0 et 20.")
+                return redirect('school_modules:reinscription_admin')
+            obj = AnnualAcademicResult.objects.filter(
+                institute=institute, student=st, academic_session=sess,
+            ).first() or AnnualAcademicResult(institute=institute, student=st, academic_session=sess)
+            for field in fields[:3]:
+                if field in marks:
+                    setattr(obj, field, rounded(marks[field]))
+            terms = (obj.avg_t1, obj.avg_t2, obj.avg_t3)
+            mga = marks.get('mga', obj.mga)
+            if None not in terms and not request.POST.get('correction_reason', '').strip():
+                mga = rounded(sum(terms) / 3)
             was_published = obj.validation_status in (
                 AnnualAcademicResult.STATUS_VALIDATED, AnnualAcademicResult.STATUS_CORRECTED
             )
@@ -517,9 +530,6 @@ def reinscription_admin_view(request):
             obj.level_code = level_code
             obj.classe_label = (request.POST.get('classe_label') or obj.classe_label or level_code).strip()
             obj.serie = (request.POST.get('serie') or '').strip().upper()
-            obj.avg_t1 = _dec('avg_t1')
-            obj.avg_t2 = _dec('avg_t2')
-            obj.avg_t3 = _dec('avg_t3')
             obj.mga = mga
             if request.POST.get('annual_rank', '').isdigit():
                 obj.annual_rank = int(request.POST['annual_rank'])
@@ -583,7 +593,7 @@ def reinscription_admin_view(request):
         'student__admission_student', 'performed_by', 'from_session', 'to_session', 'derogation'
     ).order_by('-created')[:100] if institute else []
 
-    students_list = school_alumni(institute).select_related('admission_student').order_by('admission_student__name')[:200]
+    students_list = school_alumni(institute).select_related('admission_student', 'ac_session').order_by('admission_student__name')
     sessions = AcademicSession.objects.all().order_by('-year')
 
     return render(request, 'school_modules/reinscription_admin.html', {

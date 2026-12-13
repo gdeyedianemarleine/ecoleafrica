@@ -115,7 +115,7 @@
                 <label class="font-weight-bold">Élève</label>
                 <select name="student_id" class="form-control form-control-sm" required>
                   {% for st in students_list %}
-                    <option value="{{ st.pk }}">{{ st.admission_student.name }} ({{ st.registration_number|default:st.pk }})</option>
+                    <option value="{{ st.pk }}">{{ st.admission_student.name }} ({{ st.registration_number|default:st.pk }} · {{ st.ac_session }})</option>
                   {% endfor %}
                 </select>
               </div>
@@ -137,6 +137,12 @@
                 <label class="font-weight-bold">MGA (/20)</label>
                 <input type="number" step="0.01" min="0" max="20" name="mga" class="form-control form-control-sm" placeholder="12.50">
               </div>
+              {% for n in "123" %}
+              <div class="col-md-3 mb-2">
+                <label for="avg_t{{ n }}" class="font-weight-bold">Moyenne T{{ n }} (/20)</label>
+                <input id="avg_t{{ n }}" name="avg_t{{ n }}" type="number" step="0.01" min="0" max="20" class="form-control form-control-sm" placeholder="Facultatif">
+              </div>
+              {% endfor %}
               <div class="col-md-4 mb-2">
                 <label class="font-weight-bold">Décision conseil</label>
                 <select name="council_decision" class="form-control form-control-sm">
