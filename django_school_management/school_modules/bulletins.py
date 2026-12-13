@@ -52,7 +52,7 @@ def menu(space, params):
 
 
 def selection(space, params):
-    students = pupils(space).select_related('ac_session')
+    students = pupils(space).select_related('ac_session', 'extended_profile', 'admission_student__choosen_department')
     key = params.get('student')
     code = params.get('idee', '').strip()
     group = params.get('classe')
@@ -190,7 +190,20 @@ def issue(request):
             raise ValidationError('Choisissez le premier, deuxième ou troisième trimestre.')
         term = None if raw == 'annuel' else int(raw)
         students, key = selection(space, params)
-        cards = cards_for(space, students, term) if term else annual_cards(space, students)
+        classic = params.get('modele') == 'trimestriel'
+        weighted = params.get('ponderation') == '122'
+        if not term:
+            cards = annual_cards(space, students, weighted=weighted)
+        elif classic:
+            terms = [cards_for(space, students, n) for n in range(1, term + 1)]
+            cards = terms[-1]
+            marks = [c['average'] for c in cards if c['average'] is not None]
+            annual = annual_cards(space, students, terms, weighted) if term == 3 else None
+            for i, card in enumerate(cards):
+                card.update(low=min(marks, default=None), high=max(marks, default=None),
+                            first=terms[0][i]['average'], annual_summary=annual[i] if annual else None)
+        else:
+            cards = cards_for(space, students, term)
         if key:
             cards = [card for card in cards if card['student'].pk == key]
         elif params.get('sort') != 'alpha':
@@ -200,8 +213,12 @@ def issue(request):
                       status=400 if pdf else 200)
     label = dict(TRIMESTRE_CHOICES)[term] if term else 'Bilan annuel'
     if pdf:
-        from .bulletin_pdf import document
-        data = document(space, cards, label)
+        if term and classic:
+            from .quarter_pdf import document
+            data = document(space, cards, term)
+        else:
+            from .bulletin_pdf import document
+            data = document(space, cards, label)
         response = HttpResponse(data, content_type='application/pdf')
         name = f'bulletins-trimestre-{term}' if term else 'bulletins-annuels'
         response['Content-Disposition'] = f'inline; filename="{name}.pdf"'
@@ -213,11 +230,18 @@ def issue(request):
                   dict(student_cards=cards, term=label, query=query.urlencode()))
 
 
-def annual_cards(space, students):
+def annual_mean(values, weighted):
+    if None in values:
+        return None
+    a, b, c = values
+    return rounded((a + 2*b + 2*c)/5 if weighted else (a+b+c)/3)
+
+
+def annual_cards(space, students, terms=None, weighted=False):
     """Classement de la classe entière avant sélection d'un bulletin individuel."""
     from .models import AnnualAcademicResult
 
-    terms = [cards_for(space, students, number) for number in (1, 2, 3)]
+    terms = terms or [cards_for(space, students, number) for number in (1, 2, 3)]
     records = {r.student_id: r for r in AnnualAcademicResult.objects.filter(
         institute=space.school, academic_session_id=students[0].ac_session_id,
         student_id__in=[s.pk for s in students],
@@ -241,8 +265,8 @@ def annual_cards(space, students):
         if any(v is not None and not 0 <= v <= 20 for v in values):
             raise ValidationError('Vérifiez les moyennes trimestrielles publiées sur 20.')
         if None not in values:
-            average = rounded(sum(values) / 3)
-            if record and record.validation_status == record.STATUS_CORRECTED and record.mga is not None:
+            average = annual_mean(values, weighted)
+            if record and record.mga is not None:
                 average = record.mga
             if not 0 <= average <= 20:
                 raise ValidationError('Vérifiez la moyenne annuelle corrigée.')
@@ -254,10 +278,12 @@ def annual_cards(space, students):
                 row[index+1] = grade.score_20
         rows = []
         for name, a, b, c, coeff in sorted(subjects.values(), key=lambda r: r[0].casefold()):
-            mean = rounded((a+b+c)/3) if None not in (a, b, c) else None
+            mean = annual_mean((a, b, c), weighted)
             rows.append((name, a, b, c, coeff, mean))
         hours = [part['absence_hours'] for part in parts]
-        card.update(annual=True, terms=values, decision=decision, annual_rows=rows,
+        card.update(annual=True, weighted=weighted, published=bool(record and record.mga is not None),
+                    terms=values, decision=decision, annual_rows=rows,
+                    subject_means={pk: annual_mean(row[1:4], weighted) for pk, row in subjects.items()},
                     annual_absences=hours, average=averages.get(student.pk),
                     corrected=bool(record and record.validation_status == record.STATUS_CORRECTED
                                    and record.mga is not None and None not in values))

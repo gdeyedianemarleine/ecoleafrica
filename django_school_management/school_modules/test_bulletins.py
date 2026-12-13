@@ -179,3 +179,43 @@ class BulletinTests(SchoolModulesFixtureMixin, TestCase):
         self.client.post(url, dict(data, avg_t1='25'))
         record.refresh_from_db()
         self.assertEqual(record.avg_t1, Decimal('10'))
+
+    def test_quarterly_layout_and_recap(self):
+        self.three_terms()
+        self.assertContains(self.client.get(self.menu), 'Avec bilans par discipline')
+        params = dict(idee='MAT001', modele='trimestriel', ponderation='122')
+        for term in (1, 2, 3):
+            page = self.pdf(**params, trimestre=term).pages[0]
+            self.assertEqual((page.mediabox.width, page.mediabox.height), (595, 841))
+            text = page.extract_text()
+            self.assertIn('TOTAUX', text)
+            self.assertIn('Assiduité', text)
+            self.assertEqual('Rappel Moyenne 1er Trimestre' in text, term > 1)
+            self.assertEqual('Moyenne Annuelle' in text, term == 3)
+        self.assertIn('Moyenne Annuelle: 13.6', text)
+        self.assertIn('Rang Annuel: 1/1', text)
+        self.assertIn('En attente de validation', text)
+        self.assertIn('13,60 / 20', self.pdf(**params, trimestre='annuel').pages[0].extract_text())
+
+    def test_reference_weighting_and_empty_class_results(self):
+        from .bulletins import annual_mean
+        values = list(map(Decimal, ('10.60', '11.29', '12.38')))
+        self.assertEqual(annual_mean(values, True), Decimal('11.59'))
+        page = self.pdf(classe=f'{self.department.pk}:', modele='trimestriel', trimestre=3).pages[0]
+        self.assertIn('Moyenne Annuelle: NC', page.extract_text())
+        self.assertIn('Non classé', page.extract_text())
+
+    def test_quarterly_pagination_and_french_subtotal(self):
+        names = ['Composition Française', 'Expression orale', 'Orthographe', 'Anglais']
+        for i, name in enumerate(names + [f'Option {i:02}' for i in range(30)]):
+            subject = Subject.objects.create(name=name, subject_code=300+i, theory_marks=20,
+                                             practical_marks=0, created_by=self.user)
+            Result.objects.create(student=self.student, semester=self.semester, subject=subject, theory_marks=12)
+        doc = self.pdf(idee='MAT001', modele='trimestriel')
+        self.assertEqual(len(doc.pages), 2)
+        first, second = (page.extract_text() for page in doc.pages)
+        self.assertIn('Bilan Français', first)
+        self.assertIn('BILAN LETTRES', first)
+        self.assertNotIn('TOTAUX', first)
+        self.assertIn('Option 29', second)
+        self.assertIn('408', second)

@@ -3,6 +3,7 @@
 .bul-menu h3,.bul-menu h4{color:#142f56;font-weight:750;font-size:19px;margin:0}
 .bul-menu h4{font-size:17px}
 .bul-menu form{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.bul-menu label[hidden]{display:none}
 .bul-menu label{display:grid;gap:5px;flex:1 1 140px;margin:0;min-width:0;font-size:14px;font-weight:650}
 .bul-menu select,.bul-menu input,.bul-menu button{max-width:100%;min-width:0;width:100%;font-size:16px;min-height:44px;border:1px solid #b8c8dd;border-radius:10px;background:white;padding:8px;color:#193556}
 .bul-menu button{background:#1554bd;border:none;color:white;cursor:pointer;font-weight:650}
@@ -76,6 +77,8 @@
       {% endif %}
       {% if classes or mode == 'i' %}
         {% if current == 'bulletin' %}<label>Période<select name="trimestre" required>{% for num, label in periods %}<option value="{{ num }}">{{ label }}</option>{% endfor %}</select></label>
+        <label class="full">Modèle trimestriel<select name="modele"><option value="trimestriel">Avec bilans par discipline</option><option value="simple">École Africa simplifié</option></select></label>
+        <label class="full">Calcul annuel hors moyenne validée<select name="ponderation"><option value="122">T1 × 1, T2 × 2, T3 × 2</option><option value="111">Trois trimestres à poids égal</option></select></label>
         {% elif by_term %}<label>Trimestre<select name="trimestre" required>{% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}</select></label>
         {% endif %}
         {% if mode == 'c' and current == 'bulletin' or mode == 'c' and by_term %}<label>Ordre d’impression<select name="sort"><option value="merite">Mérite</option><option value="alpha">Alphabétique</option></select></label>{% endif %}
@@ -93,6 +96,16 @@
         menu.dataset.mode = mode;
         tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === mode)));
       }
+      menu.querySelectorAll('select[name="modele"]').forEach(model => {
+        const { trimestre, ponderation } = model.form.elements;
+        function refresh() {
+          model.closest('label').hidden = trimestre.value === 'annuel';
+          ponderation.closest('label').hidden = !(trimestre.value === 'annuel' ||
+            (trimestre.value === '3' && model.value === 'trimestriel'));
+        }
+        model.form.addEventListener('change', refresh);
+        refresh();
+      });
       tabs.hidden = false;
       tabs.className = 'bul-switch';
       tabs.querySelectorAll('button').forEach(b => b.onclick = () => choose(b.dataset.tab));

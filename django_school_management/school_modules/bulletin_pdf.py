@@ -134,6 +134,8 @@ def draw_page(pdf, space, card, label, rows, part, pages):
             text(LEFT+7, 651, full-14, card['decision'], 11, True)
             note = 'Moyenne annuelle corrigée officiellement.' if card['corrected'] else (
                 'Trois moyennes sont requises pour le classement.' if card['average'] is None
+                else 'Moyenne annuelle validée par l’établissement.' if card['published']
+                else 'Moyenne annuelle = (T1 + 2 × T2 + 2 × T3) / 5.' if card['weighted']
                 else 'Moyenne annuelle = (T1 + T2 + T3) / 3.')
             text(LEFT+7, 666, full-14, note, 9)
         else:
