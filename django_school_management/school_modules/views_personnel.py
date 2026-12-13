@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -172,6 +173,39 @@ def staff_attendance_view(request):
     })
 
 
+def preview_logs(school, days, users):
+    # Only show the first ten staff-days. No uploaded records are kept between requests.
+    sample = list(days)[:10]
+    people = users.in_bulk({uid for uid, _ in sample})
+    selected = Q()
+    for uid, day in sample:
+        selected |= Q(user_id=uid, date=day)
+    existing = {
+        (record.user_id, record.date): record
+        for record in StaffDay.objects.filter(selected, institute=school)
+    }
+    for uid, day in sample:
+        record = existing.get((uid, day))
+        start, end = attendance_times(days[uid, day], record)
+        if not record:
+            status = 'Nouvelle journée'
+        elif record.source != 'ZKTime':
+            status = 'Saisie protégée'
+            start, end = record.arrival_time, record.departure_time
+        elif (record.arrival_time, record.departure_time) == (start, end):
+            status = 'Inchangée'
+        else:
+            status = 'Mise à jour'
+        yield people.get(uid), day, start, end, status
+
+
+def attendance_times(times, record):
+    combined = set(times)
+    if record:
+        combined.update(t for t in (record.arrival_time, record.departure_time) if t)
+    return min(combined), max(combined) if len(combined) > 1 else None
+
+
 def import_logs(school, days, operator):
     changed = skipped = 0
     for (uid, day), times in sorted(days.items()):
@@ -181,8 +215,7 @@ def import_logs(school, days, operator):
         if record.source != 'ZKTime':
             skipped += 1
             continue
-        times.update(t for t in (record.arrival_time, record.departure_time) if t)
-        arrival, departure = min(times), max(times) if len(times) > 1 else None
+        arrival, departure = attendance_times(times, record)
         if created or (arrival, departure) != (record.arrival_time, record.departure_time):
             record.arrival_time, record.departure_time = arrival, departure
             record.recorded_by = operator
@@ -205,7 +238,9 @@ def zktime(request):
     action = request.POST.get('action')
     setup = ClockForm(request.POST if action == 'setup' else None, instance=config)
     badge = BadgeForm(users, request.POST if action == 'badge' else None)
-    upload = ImportForm(request.POST if action == 'upload' else None, request.FILES or None)
+    preview = []
+    importing = action in ('upload', 'preview')
+    upload = ImportForm(request.POST if importing else None, request.FILES if importing else None)
     if setup.is_valid():
         ZKTimeConfig.objects.update_or_create(institute=school, defaults=setup.cleaned_data)
         messages.success(request, 'Pointeuse configurée.')
@@ -226,10 +261,21 @@ def zktime(request):
         except ValidationError as error:
             upload.add_error('file', error)
         else:
-            changed, skipped = import_logs(school, days, request.user)
-            messages.success(request, f'{changed} journée(s) mise(s) à jour. {skipped} saisie(s) manuelle(s) protégée(s).')
-            return redirect('school_modules:zktime')
+            if action == 'preview':
+                preview = list(preview_logs(school, days, users))
+                messages.info(request, (
+                    f'Fichier valide. {sum(map(len, days.values()))} passage(s) distinct(s) pour '
+                    f'{len(days)} journée(s) et {len({uid for uid, _ in days})} salarié(s). '
+                    'Aucune modification. Sélectionnez à nouveau le fichier pour l’importer.'
+                ))
+            else:
+                changed, skipped = import_logs(school, days, request.user)
+                messages.success(request, (
+                    f'{changed} journée(s) mise(s) à jour, {len(days) - changed - skipped} inchangée(s), '
+                    f'{skipped} saisie(s) manuelle(s) protégée(s).'
+                ))
+                return redirect('school_modules:zktime')
     return render(request, 'school_modules/personnel/zktime.html', {
         'space': space, 'config': config, 'setup': setup, 'badge': badge, 'upload': upload,
-        'badges': badges.select_related('user').order_by('badge'),
+        'preview': preview, 'badges': badges.select_related('user').order_by('badge'),
     })

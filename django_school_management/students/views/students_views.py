@@ -110,14 +110,16 @@ def admitted_students_list(request):
     """
     Returns list of students admitted from online registration.
     """
-    institute = get_user_institute(request.user)
+    from django.core.exceptions import PermissionDenied
+    from django_school_management.school_modules.workspace import workspace
+
+    space = workspace(request)
+    if not space.school or not space.enrollment:
+        raise PermissionDenied
     admitted_students = AdmissionStudent.objects.filter(
-        admitted=True, paid=True, assigned_as_student=False
+        admitted=True, paid=True, assigned_as_student=False,
+        choosen_department__institute=space.school,
     )
-    if institute:
-        admitted_students = admitted_students.filter(
-            choosen_department__institute=institute
-        )
     context = {
         "admitted_students": admitted_students,
     }

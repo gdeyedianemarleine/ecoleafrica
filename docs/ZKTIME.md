@@ -5,10 +5,20 @@ Ce guide concerne le transfert **par fichier** depuis ZKTime.Net. La pointeuse c
 ## Préparer le journal
 
 1. Dans ZKTime.Net 3.0, ouvrez **Reports → Records**. Sélectionnez la période et le personnel de l’établissement, puis cliquez sur **Search**. Vérifiez les pointages. Le journal peut aussi contenir des saisies manuelles.
-2. Cliquez sur **Export**. Choisissez CSV ou texte si l’assistant le propose. Gardez seulement le matricule de la pointeuse et la date avec l’heure de chaque pointage. Chaque ligne doit représenter un seul passage.
-3. Si le logiciel fournit un classeur ou sépare date et heure, préparez une copie locale dans un tableur. Importez le matricule comme texte pour conserver les zéros initiaux. Regroupez la date et l’heure dans une colonne, supprimez toutes les autres données et enregistrez les deux colonnes avec leurs en-têtes en **CSV UTF-8**. Renommer un classeur en `.csv` ne convertit pas son contenu.
+2. Cliquez sur **Export**. Conservez les en-têtes et une ligne par passage. Gardez uniquement le matricule du salarié et l’horodatage local, réunissant la date et l’heure ou les présentant dans deux colonnes distinctes. Excluez les données biométriques.
+3. Choisissez un format disponible dans votre version du logiciel. Un fichier peut contenir jusqu’à **10 000 lignes de pointage** et peser **2 Mo**.
 
-Exemple fictif prêt pour les paramètres par défaut de l’application
+| Format | Préparation |
+| --- | --- |
+| CSV, TXT ou TSV | Utilisez UTF-8, avec ou sans indicateur d’encodage, ou UTF-16 avec indicateur. Choisissez dans l’application le séparateur correspondant au fichier, y compris pour un TXT ou un TSV. |
+| Excel XLSX | Conservez une seule feuille de valeurs, sans formules ni erreurs. Les dates et heures natives du tableur sont reconnues. Le classeur décompressé est limité à 20 Mo et 300 éléments. |
+| Excel XLS | La lecture de cet ancien format nécessite le composant facultatif `xlrd` fourni dans `requirements.txt`. Si le serveur signale son absence, enregistrez une copie XLSX ou CSV dans le tableur. Changer l’extension seule ne suffit pas. |
+
+Dans Excel, conservez les matricules au format texte afin de préserver les zéros initiaux. Un format numérique simple comme `000` est également reconnu. Les identifiants `001` et `1` désignent deux codes différents.
+
+## Exemples fictifs
+
+Avec les réglages initiaux, utilisez au choix un horodatage unique ou une date et une heure séparées. Les deux exemples donnent la même journée.
 
 ```csv
 PIN;DateTime
@@ -16,13 +26,21 @@ PIN;DateTime
 001;2025-01-10 17:00:00
 ```
 
+```csv
+PIN;Date;Heure
+001;2025-01-10;08:30
+001;2025-01-10;17:00
+```
+
 ## Configurer l’école et importer
 
 1. Dans l’établissement sélectionné, ouvrez **Présences du personnel → ZKTime** avec un compte autorisé à gérer les pointages.
-2. Donnez un nom à la pointeuse, cochez **Autoriser les imports** et indiquez les deux en-têtes exacts. Par défaut, le site utilise `PIN` et `DateTime`. Ces noms sont configurables. Le séparateur peut être un point-virgule, une virgule ou une tabulation.
-3. Choisissez le format de date `AAAA-MM-JJ` ou `JJ/MM/AAAA`. Après la date, placez une espace et l’heure locale sur 24 heures au format `HH:MM` ou `HH:MM:SS`. Le site ne convertit pas les fuseaux horaires.
-4. Associez chaque matricule au compte actif du salarié. Le code accepte de 1 à 32 caractères parmi les lettres latines sans accent, les chiffres, le tiret et le tiret bas. `001` et `1` correspondent à des codes différents.
-5. Cliquez sur **Importer**. Limitez chaque fichier à 2 Mo et 10 000 lignes de pointage. Commencez par une journée connue et vérifiez-la dans **Présences** avant d’importer le reste. Pour l’exemple, le registre du 10 janvier doit indiquer 8 h 30 de présence.
+2. Donnez un nom à la pointeuse et cochez **Autoriser les imports**. Choisissez le point-virgule, la virgule ou la tabulation pour les fichiers texte. Le séparateur est ignoré pour Excel.
+3. Indiquez les en-têtes du matricule et de l’horodatage. Par défaut, ce sont `PIN` et `DateTime`. Les majuscules et l’ordre des colonnes sont indifférents. Les en-têtes `Date` et `Heure` ou `Date` et `Time` sont reconnus automatiquement pour trois colonnes. Pour des titres différents, configurez le titre de la date à l’étape 1 et renseignez **Colonne heure séparée** à l’import.
+4. Choisissez par défaut `AAAA-MM-JJ` ou `JJ/MM/AAAA`. **Dates de ce fichier** permet de modifier le format pour un import et propose aussi `JJ-MM-AAAA`, `AAAA/MM/JJ` et `MM/JJ/AAAA`. Pour les dates ambiguës, contrôlez le mois dans l’aperçu. En texte, utilisez `HH:MM` ou `HH:MM:SS`, sur 24 heures ou avec AM/PM. Dans une colonne combinée, séparez date et heure par une espace ou `T`. Les heures restent locales.
+5. Associez chaque matricule au compte actif du salarié. Le code accepte de 1 à 32 caractères parmi les lettres latines sans accent, les chiffres, le tiret et le tiret bas.
+6. Cliquez sur **Vérifier sans importer**. Le site contrôle le fichier entier, compte les passages distincts et montre jusqu’à dix journées, avec les horaires prévus après regroupement et les saisies protégées. Cette vérification n’écrit aucune présence et ne conserve pas le fichier pour l’étape suivante.
+7. Sélectionnez à nouveau le même fichier et cliquez sur **Importer**. La validation est répétée avant l’écriture. Vérifiez la journée dans **Présences**. Avec les exemples, le registre du 10 janvier indique 8 h 30 de présence.
 
 ## Vérifier le résultat
 
@@ -34,5 +52,5 @@ PIN;DateTime
 ## Sources officielles et portée
 
 - [ZKTeco India, ZKTime.Net 3.0](https://www.zkteco.in/time-attendance-software/ZKTime.Net-3.0) publie le [manuel utilisateur en anglais](https://d1agmp9y4cki1i.cloudfront.net/files/20230816/ZKTime.Net%203.0%20User%20Manual.pdf). La section 9.1, *Attendance Records*, pages imprimées 103–104 (PDF 109–110), documente la recherche, l’import et l’export des pointages. Dans ce guide, l’école utilise le sens **export ZKTime → import sur le site**.
-- L’annexe 1, *Common Operations*, sections 3 et 4, pages imprimées 119–123 (PDF 125–129), illustre les assistants sur des **fiches de salariés**. Elle présente notamment les formats CSV et texte, le choix des champs et les formats de date et d’heure. Le manuel ne garantit ni les noms `PIN` et `DateTime` ni le format exact à deux colonnes pour tous les journaux. Ces exigences proviennent de [l’importeur de l’application](../django_school_management/school_modules/personnel_forms.py).
+- L’annexe 1, *Common Operations*, sections 3 et 4, pages imprimées 119–123 (PDF 125–129), illustre les assistants sur des **fiches de salariés**. Elle présente notamment les formats CSV et texte, le choix des champs et les formats de date et d’heure. Le manuel ne garantit ni les noms `PIN` et `DateTime` ni le format exact des colonnes pour tous les journaux. Ces exigences proviennent de [l’importeur de l’application](../django_school_management/school_modules/personnel_import.py).
 - [ZKTeco India, ZKTime.Net 3.3](https://www.zkteco.in/time-attendance-software/ZKTime.Net-3.3) présente une autre version. Les menus et formats de cette version ou d’une autre gamme peuvent différer. L’import a été testé avec des fichiers synthétiques. La compatibilité d’un export réel doit être vérifiée sur la version installée dans l’école.

@@ -22,7 +22,7 @@ from .workspace import workspace
 
 
 COLUMNS = {
-    'CODE_ETAB': ('codeetab', 'codeetablissement', 'codeecole', 'codemena', 'code'),
+    'CODE_ETAB': ('codeetab', 'codeetablissement', 'codeecole', 'codemena', 'codeetablissementdesps'),
     'MATRICULE': ('matricule', 'matriculeeleve', 'matriculenational', 'matriculedesps'),
     'NOM_PRENOMS': ('nom', 'nomprenom', 'nomprenoms', 'nometprenoms', 'nomcomplet'),
     'CLASSE': ('classe', 'libelleclasse', 'niveau'),
@@ -33,6 +33,16 @@ COLUMNS = {
     'PHOTO': ('photo', 'photodesps', 'statutphoto', 'avecphoto', 'photopresente'),
 }
 
+
+# A local photo flag must not be interpreted as evidence from the external file.
+STANDARD_COLUMNS = tuple(('PHOTO_LOCALE' if key == 'PHOTO' else key, key) for key in COLUMNS)
+REFERENCE_COLUMNS = tuple((key, key) for key in ('MATRICULE', 'CLASSE', 'CODE_ETAB', 'PHOTO_DESPS'))
+REPORT_COLUMNS = (
+    ('MATRICULE', 'MATRICULE'), ('NOM_PRENOMS', 'NOM_PRENOMS'), ('CLASSE_LOCALE', 'CLASSE'),
+    ('DANS_EXTRAIT', 'status'), ('CLASSE_EXTRAIT', 'external_class'),
+    ('CODE_ATTENDU', 'CODE_ETAB'), ('CODE_EXTRAIT', 'external_code'), ('CONTROLE_CODE', 'code_check'),
+    ('PHOTO_EXTRAIT', 'photo_check'), ('PHOTO_LOCALE', 'PHOTO'),
+)
 
 DFA_BASE = (
     ('matricule', 'MATRICULE'), ('nom', 'NOM'), ('prenoms', 'PRENOMS'),
@@ -82,6 +92,10 @@ def read_sheet(upload, *, template=False):
                 raise ValidationError('Limitez la première ligne à 100 colonnes de 100 caractères.')
             aliases = {alias: key for key, names in COLUMNS.items() for alias in names}
             keys = [aliases.get(token(label)) for label in headers]
+            if template:
+                keys = ['PHOTO' if token(h) == 'photolocale' else k for h, k in zip(headers, keys)]
+            elif 'CLASSE' in keys and 'classe' in map(token, headers):
+                keys = [None if token(h) == 'niveau' else k for h, k in zip(headers, keys)]
             start = 2
             if 'MATRICULE' not in keys:
                 # The headerless Liste_des_eles export has numeric row and pupil IDs in A/C.
@@ -97,6 +111,8 @@ def read_sheet(upload, *, template=False):
             if template:
                 if None in keys:
                     raise ValidationError('Colonne non prise en charge. Vérifiez les en-têtes du modèle.')
+                if any(token(h) == 'photodesps' for h in headers):
+                    raise ValidationError('Utilisez PHOTO_LOCALE pour exporter la présence de photos à l’école.')
                 return list(zip(headers, keys))
             records = {}
             for number, row in enumerate(rows, start):
@@ -178,7 +194,10 @@ def download(columns, data, filename='eleves_desps'):
 def photo_status(record):
     if 'PHOTO' not in record:
         return 'Non renseignée'
-    value = token(record['PHOTO'])
+    raw = record['PHOTO'].strip()
+    if not re.fullmatch(r'[\w ]+', raw):
+        return 'Non renseignée'
+    value = token(raw)
     if value in ('non', '0', 'false', 'sansphoto', 'absente', 'absent', 'manquante', 'aucune'):
         return 'Absente'
     if value in ('oui', '1', 'true', 'avecphoto', 'presente', 'present'):
@@ -211,6 +230,16 @@ def compare(data, records, query):
             row['photo_check'] = photo_status(external)
             if row['photo_check'] == 'Absente':
                 counts['missing'] += 1
+        issues = []
+        if not external:
+            issues.append('id')
+        if row['code_check'] in ('Différent', 'À vérifier'):
+            issues.append('code')
+        if row['photo_check'] == 'Absente':
+            issues.append('photo')
+        elif row['photo_check'] == 'Non renseignée':
+            issues.append('unknown')
+        row['issues'] = issues
         results.append(row)
     return results, dict(counts)
 
@@ -229,8 +258,16 @@ def desps_view(request):
     code = official or request.POST.get('code', '').strip().upper()
     query = request.POST.get('matricule', '').strip().upper()
     department = request.POST.get('department', '')
-    context = dict(school=space.school, official=official, code=code, query=query,
-                   departments=space.departments.order_by('name'), department=department)
+    can_export = 'exports_excel' not in space.denied and (not space.permissions or space.permissions.can_export)
+    action = request.POST.get('action')
+    if action in ('export', 'report', 'sample') and not can_export:
+        raise PermissionDenied
+    if action == 'sample':
+        return download(REFERENCE_COLUMNS, [], 'modele_controle_desps')
+    report_filter = request.POST.get('report_filter', '')
+    context = dict(school=space.school, official=official, code=code, query=query, can_export=can_export,
+                   departments=space.departments.order_by('name'), department=department,
+                   profile=request.POST.get('profile'), report_filter=report_filter)
     if request.method == 'POST':
         try:
             if code and not re.fullmatch('[A-Z0-9-]{1,32}', code):
@@ -241,7 +278,6 @@ def desps_view(request):
                     raise ValidationError('Classe non disponible dans cet établissement.')
                 students = students.filter(admission_student__choosen_department_id=department)
             data = (student_data(s, code) for s in students.iterator(chunk_size=500))
-            action = request.POST.get('action')
             if action == 'export':
                 profile = request.POST.get('profile', 'standard')
                 model = request.FILES.get('template')
@@ -257,13 +293,25 @@ def desps_view(request):
                     raise ValidationError('Format inconnu.')
                 if not code:
                     raise ValidationError('Indiquez le code MENA pour générer le fichier.')
-                columns = read_sheet(model, template=True) if model else [(key, key) for key in COLUMNS]
+                columns = read_sheet(model, template=True) if model else STANDARD_COLUMNS
                 return download(columns, data)
-            if action != 'check':
+            if action not in ('check', 'report'):
                 raise ValidationError('Action inconnue.')
             records = read_sheet(request.FILES.get('reference'))
+            if len(query) > 20:
+                raise ValidationError('Le matricule ne peut dépasser 20 caractères.')
             results, counts = compare(data, records, query)
-            context.update(checked=True, rows=results, counts=counts, source=request.FILES['reference'].name)
+            if action == 'report':
+                if report_filter not in ('', 'photo', 'code', 'id', 'unknown'):
+                    raise ValidationError('Filtre de rapport inconnu.')
+                filtered = [r for r in results if not report_filter or report_filter in r['issues']]
+                if filtered:
+                    return download(REPORT_COLUMNS, filtered, 'controle_desps')
+                context['error'] = 'Aucun dossier à exporter pour ce filtre. Consultez les résultats ci-dessous.'
+            fields = next(iter(records.values()))
+            context.update(checked=True, rows=results, counts=counts, source=request.FILES['reference'].name,
+                           has_photo='PHOTO' in fields, has_code='CODE_ETAB' in fields,
+                           query_in_file=query in records)
         except ValidationError as exc:
             context['error'] = exc.messages[0]
     return render(request, 'school_modules/desps.html', context)

@@ -1,7 +1,3 @@
-import csv
-import io
-from datetime import datetime
-
 from django import forms
 from django.contrib.auth import get_user_model
 from django.db.models import Q
@@ -9,6 +5,7 @@ from django.utils import timezone
 
 from django_school_management.financial_documents.payroll_rules import compute_all_retentions
 from .models import UserSchoolMembership
+from .personnel_import import parse_journal
 from .personnel_models import ClockBadge, Payslip, StaffDay, ZKTimeConfig
 
 NON_STAFF = ('student', 'parent', 'subscriber', '')
@@ -87,10 +84,11 @@ class ClockForm(forms.ModelForm):
     class Meta:
         model = ZKTimeConfig
         exclude = ['institute']
+        labels = {'time_column': 'Colonne horodatage ou date', 'delimiter': 'Séparateur CSV / TXT'}
 
     def clean(self):
         data = super().clean()
-        if data.get('badge_column') == data.get('time_column'):
+        if data.get('badge_column', '').casefold() == data.get('time_column', '').casefold():
             raise forms.ValidationError('Choisissez deux colonnes distinctes.')
         return data
 
@@ -102,39 +100,27 @@ class BadgeForm(EmployeeForm):
 
 
 class ImportForm(forms.Form):
-    file = forms.FileField(label='Journal CSV ou TXT en UTF-8 (2 Mo maximum)')
+    file = forms.FileField(
+        label='Journal CSV, TXT, TSV ou Excel (2 Mo maximum)',
+        widget=forms.FileInput(attrs={'accept': '.csv,.txt,.tsv,.xlsx,.xls'}),
+    )
+    date_format = forms.ChoiceField(
+        label='Dates de ce fichier', required=False,
+        choices=[('', 'Format configuré'), ('%d/%m/%Y', 'JJ/MM/AAAA'), ('%Y-%m-%d', 'AAAA-MM-JJ'),
+                 ('%d-%m-%Y', 'JJ-MM-AAAA'), ('%Y/%m/%d', 'AAAA/MM/JJ'), ('%m/%d/%Y', 'MM/JJ/AAAA')],
+    )
+    hour_column = forms.CharField(
+        label='Colonne heure séparée (facultatif)', required=False, max_length=50,
+        widget=forms.TextInput(attrs={'placeholder': 'Ex. Heure de passage'}),
+    )
 
     def read_logs(self, config, users):
-        upload = self.cleaned_data['file']
         if not config or not config.enabled:
             raise forms.ValidationError('Configurez et activez la pointeuse.')
-        if upload.size > 2 * 1024 * 1024:
-            raise forms.ValidationError('Fichier trop volumineux.')
         badges = dict(ClockBadge.objects.filter(
             institute=config.institute, user__in=users
         ).values_list('badge', 'user_id'))
-        delimiter = {'semi': ';', 'comma': ',', 'tab': '\t'}[config.delimiter]
-        days = {}
-        try:
-            reader = csv.DictReader(io.StringIO(upload.read().decode('utf-8-sig')), delimiter=delimiter, strict=True)
-            header = reader.fieldnames or []
-            if len(header) != 2 or set(header) != {config.badge_column, config.time_column}:
-                raise forms.ValidationError('Exportez uniquement les deux colonnes configurées, avec leurs en-têtes.')
-            today = timezone.localdate()
-            for row in reader:
-                badge = (row.get(config.badge_column) or '').strip()
-                stamp = (row.get(config.time_column) or '').strip()
-                if reader.line_num > 10001:
-                    raise forms.ValidationError('Limite de 10 000 lignes dépassée.')
-                if None in row or badge not in badges:
-                    raise forms.ValidationError(f'Ligne {reader.line_num} : matricule inconnu ou colonne supplémentaire.')
-                fmt = config.date_format + (' %H:%M:%S' if stamp.count(':') == 2 else ' %H:%M')
-                dt = datetime.strptime(stamp, fmt)
-                if dt.date() > today:
-                    raise forms.ValidationError(f'Ligne {reader.line_num} : date future.')
-                days.setdefault((badges[badge], dt.date()), set()).add(dt.time())
-        except (csv.Error, UnicodeError, ValueError) as error:
-            raise forms.ValidationError('Vérifiez les dates, les heures et le codage UTF-8 du journal.') from error
-        if not days:
-            raise forms.ValidationError('Journal vide.')
-        return days
+        return parse_journal(
+            self.cleaned_data['file'], config, badges,
+            self.cleaned_data['date_format'], self.cleaned_data['hour_column'],
+        )

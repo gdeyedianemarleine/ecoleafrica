@@ -103,7 +103,9 @@
           <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_ancien' %}"><i class="fas fa-user-check fa-fw mr-2"></i>Réinscription ancien élève</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_collective' %}"><i class="fas fa-users-cog fa-fw mr-2"></i>Réinscription collective</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_admin' %}"><i class="fas fa-sliders-h fa-fw mr-2"></i>Règles de passage &amp; MGA</a></li>
-          <li><a class="sidebar-link" href="{% url 'students:admitted_student_list' %}"><i class="fas fa-users fa-fw mr-2"></i>Liste des élèves inscrits</a></li>
+          {% if space.enrollment and user.requested_role == 'admin' or space.enrollment and user.requested_role == 'academic_officer' %}
+            <li><a class="sidebar-link" href="{% url 'students:admitted_student_list' %}"><i class="fas fa-users fa-fw mr-2"></i>Admissions à finaliser</a></li>
+          {% endif %}
           <li><a class="sidebar-link" href="{% url 'school_modules:inscription_hub' %}"><i class="fas fa-id-card fa-fw mr-2"></i>Affectés, Matricules &amp; Suivi</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:modif_inscription' %}"><i class="fas fa-user-edit fa-fw mr-2"></i>Modifications inscription</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:edition_rapide_lv2_matricules' %}"><i class="fas fa-language fa-fw mr-2"></i>Matricules, Indices &amp; LV2</a></li>
@@ -295,7 +297,9 @@
           <li><a class="sidebar-link" href="{% url 'school_modules:institute_info' %}"><i class="fas fa-school fa-fw mr-2"></i>Infos &amp; Logo école</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:user_access' %}"><i class="fas fa-users-cog fa-fw mr-2"></i>Utilisateurs &amp; Droits</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:user_privileges' %}"><i class="fas fa-table fa-fw mr-2"></i>Privilèges des Utilisateurs</a></li>
-          <li><a class="sidebar-link" href="{% url 'account:create_staff_account' %}"><i class="fas fa-user-plus fa-fw mr-2"></i>Création de compte personnel</a></li>
+          {% if user.requested_role == 'admin' or user.requested_role == 'academic_officer' %}
+            <li><a class="sidebar-link" href="{% url 'account:create_staff_account' %}"><i class="fas fa-user-plus fa-fw mr-2"></i>Création de compte personnel</a></li>
+          {% endif %}
           <li><a class="sidebar-link" href="{% url 'school_modules:password_activation' %}"><i class="fas fa-key fa-fw mr-2"></i>Activation mots de passe</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:login_history' %}"><i class="fas fa-shield-alt fa-fw mr-2"></i>Historique connexions</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:remontee_desps' %}"><i class="fas fa-cloud-upload-alt fa-fw mr-2"></i>Remontée moyennes DESPS</a></li>

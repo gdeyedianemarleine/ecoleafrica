@@ -36,6 +36,22 @@ class WorkspaceTests(SchoolModulesFixtureMixin, TestCase):
         self.other_user.save()
         self.today = timezone.localdate()
 
+    def test_management_menu_respects_account_and_admission_permissions(self):
+        for role in ('director', 'fondateur', 'directeur_general'):
+            with self.subTest(role=role):
+                self.user.requested_role = role
+                self.user.save(update_fields=['requested_role'])
+                response = self.client.get(reverse('index_view'))
+                self.assertContains(response, url('student_directory'))
+                self.assertNotContains(response, reverse('students:admitted_student_list'))
+                self.assertNotContains(response, reverse('account:create_staff_account'))
+
+    def test_admissions_need_active_enrollment_rights(self):
+        page = reverse('students:admitted_student_list')
+        self.assertEqual(self.client.get(page).status_code, 200)
+        UserSchoolMembership.objects.create(user=self.user, institute=self.institute, role='accountant')
+        self.assertEqual(self.client.get(page).status_code, 403)
+
     def invoice(self, number='FACT-1'):
         return FeeInvoice.objects.create(
             institute=self.institute,

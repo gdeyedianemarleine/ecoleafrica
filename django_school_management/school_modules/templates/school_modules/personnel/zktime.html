@@ -1,10 +1,34 @@
 {% extends "school_modules/personnel/base.html" %}
 {% block heading %}Pointeuse ZKTime{% endblock %}
 {% block content_personnel %}
+{% if preview %}
+<section>
+  <div class="line"><h3>Aperçu des dix premières journées</h3><a href="#journal" class="jump">Revenir à l’import</a></div>
+  <div class="table-responsive">
+    <table class="table register">
+      <thead><tr><th>Salarié</th><th>Résultat prévu</th><th>Date</th><th>Arrivée</th><th>Sortie</th></tr></thead>
+      <tbody>
+      {% for person, day, start, end, status in preview %}
+        <tr>
+          <td>{{ person.get_full_name|default:person.username }}</td>
+          <td class="state"><span class="status">{{ status }}</span></td>
+          <td data-label="Date">{{ day|date:"d/m/Y" }}</td>
+          <td data-label="Arrivée">{{ start|time:"H:i:s"|default:"—" }}</td>
+          <td data-label="Sortie">{{ end|time:"H:i:s"|default:"—" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% elif upload.errors %}
+<div class="info" role="alert">Aucune journée importée. <a href="#journal">Voir les erreurs du fichier</a></div>
+{% endif %}
 <section>
   {% if config.enabled %}<a class="jump mb-3" href="#journal">Aller à l’import du journal</a>{% endif %}
   <h3>1. Configurer l’export ZKTime</h3>
-  <p class="muted">Dans ZKTime, exportez le journal de la pointeuse avec uniquement le matricule et l’horodatage local, en conservant les en-têtes. Aucun gabarit biométrique ne doit être transféré.</p>
+  <p class="muted">Dans ZKTime.Net 3.0, ouvrez Reports → Records, choisissez la période, puis Search et Export.
+    Gardez les en-têtes, le matricule et l’horodatage local de chaque passage. Excluez les données biométriques.</p>
   <form method="post">{% csrf_token %}{{ setup.as_p }}<button class="btn btn-primary" name="action" value="setup">Enregistrer</button></form>
 </section>
 <section>
@@ -18,8 +42,27 @@
 </section>
 <section id="journal">
   <h3>3. Importer le journal {% if config %}· {{ config.name }}{% endif %}</h3>
-  <p class="muted">Heures au format HH:MM ou HH:MM:SS. Le premier et le dernier pointage distinct de chaque jour donnent l’arrivée et la sortie. Un seul pointage indique une arrivée. Tout matricule inconnu ou horaire invalide annule l’import entier.</p>
-  {% if config.enabled %}<form method="post" enctype="multipart/form-data">{% csrf_token %}{{ upload.as_p }}<button class="btn btn-primary" name="action" value="upload">Importer</button></form>
+  {% if config.enabled %}
+    <p class="muted">Un passage par ligne, jusqu’à 10 000 lignes. Texte UTF-8 ou UTF-16 avec indicateur d’encodage, ou classeur Excel XLSX à une seule feuille. Utilisez des valeurs simples.</p>
+    <p class="info">Colonnes attendues <strong>{{ config.badge_column }}</strong> et <strong>{{ config.time_column }}</strong>.
+      Dates au format {{ config.get_date_format_display }}, heures HH:MM ou HH:MM:SS.
+      Pour les fichiers texte, séparateur choisi <strong>{{ config.get_delimiter_display|lower }}</strong>.</p>
+    <details class="mb-3">
+      <summary>Exemples et colonnes séparées</summary>
+      <p>Avec les réglages initiaux, deux formats sont possibles.</p>
+      <pre>PIN;DateTime
+001;2025-01-10 08:30:00</pre>
+      <pre>PIN;Date;Heure
+001;2025-01-10;08:30:00</pre>
+      <p>Les colonnes Date et Heure (ou Time) sont reconnues ensemble. Pour d’autres en-têtes, configurez la colonne date à l’étape 1 puis précisez la colonne heure ci-dessous.</p>
+      <p>Pour Excel, gardez les matricules en texte afin de conserver les zéros. Si le format XLS ancien est indisponible, convertissez-le en XLSX.</p>
+    </details>
+    <p class="muted">Le premier et le dernier pointage distincts donnent l’arrivée et la sortie. Une seule heure indique une arrivée. Toute ligne invalide annule l’import entier. Les saisies manuelles sont préservées.</p>
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}{{ upload.as_p }}
+      <button class="btn btn-outline-primary" name="action" value="preview">Vérifier sans importer</button>
+      <button class="btn btn-primary" name="action" value="upload">Importer</button>
+    </form>
   {% else %}<p>Configurez et activez la pointeuse pour importer.</p>{% endif %}
 </section>
 {% endblock %}

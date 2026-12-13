@@ -110,3 +110,54 @@ class DespsTests(SchoolModulesFixtureMixin, TestCase):
     def test_dfa_excludes_other_levels(self):
         response = self.client.post(self.path, {'action': 'export', 'profile': 'dfa_3eme'})
         self.assertContains(response, 'Aucun élève de ce niveau')
+
+    def test_photo_report_uses_only_local_matches_and_writes_safe_text(self):
+        response = self.client.post(self.path, {
+            'action': 'report', 'report_filter': 'photo',
+            'reference': xlsx(['Matricule', 'Code établissement', 'Photo DESPS', 'Classe'],
+                              ['MAT001', '000200', 0, '+TABLE'], ['OTHER', '000190', 'Non', 'A']),
+        })
+        sheet = load_workbook(BytesIO(response.content)).active
+        self.assertEqual(sheet.max_row, 2)
+        self.assertEqual(list(sheet.values)[1][4:], ('+TABLE', '000190', '000200', 'Différent', 'Absente', 'Non'))
+        self.assertEqual(sheet['E2'].data_type, 's')
+        self.assertIn('no-store', response['Cache-Control'])
+
+    def test_unavailable_checks_and_no_false_missing_photos(self):
+        response = self.client.post(self.path, {
+            'action': 'report', 'report_filter': 'photo',
+            'reference': xlsx(['Matricule', 'Code', 'Photo locale'], ['MAT001', '123', 'Non']),
+        })
+        self.assertFalse(response.context['has_code'])
+        self.assertFalse(response.context['has_photo'])
+        self.assertContains(response, 'Aucun dossier à exporter')
+        self.assertEqual(response.context['rows'][0]['issues'], ['code', 'unknown'])
+
+    def test_model_is_empty_and_export_never_asserts_external_photo(self):
+        response = self.client.post(self.path, {'action': 'sample'})
+        self.assertEqual(list(load_workbook(BytesIO(response.content)).active.values),
+                         [('MATRICULE', 'CLASSE', 'CODE_ETAB', 'PHOTO_DESPS')])
+        export = self.client.post(self.path, {'action': 'export'})
+        self.assertEqual(load_workbook(BytesIO(export.content)).active['I1'].value, 'PHOTO_LOCALE')
+
+    def test_check_only_permission(self):
+        from .models import UserModulePermission
+        UserModulePermission.objects.create(user=self.user, allowed_modules=['controle_desps'], can_export=False)
+        for action in ('sample', 'report', 'export'):
+            self.assertEqual(self.client.post(self.path, {'action': action}).status_code, 403)
+        response = self.client.post(self.path, {'action': 'check', 'reference': xlsx(['Matricule'], ['MAT001'])})
+        self.assertEqual(response.context['counts']['matched'], 1)
+
+    def test_code_zero_padding_and_ambiguous_photo(self):
+        book = Workbook()
+        book.active.append(['MATRICULE', 'CODE_ETAB', 'PHOTO'])
+        book.active.append(['MAT001', 190, -1])
+        book.active['B2'].number_format = '000000'
+        stream = BytesIO()
+        book.save(stream)
+        response = self.client.post(self.path, {
+            'action': 'check', 'reference': SimpleUploadedFile('test.xlsx', stream.getvalue()),
+        })
+        row = response.context['rows'][0]
+        self.assertEqual(row['code_check'], 'Conforme')
+        self.assertEqual(row['photo_check'], 'Non renseignée')
