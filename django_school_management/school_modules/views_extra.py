@@ -30,6 +30,12 @@ User = get_user_model()
 @management_required
 def institute_info_view(request):
     """Ajout ou modification des informations clés de l'établissement."""
+    if request.method == "GET":
+        from .configuration import configure
+        return configure(request)
+    if not request.space.configure or (request.method == 'POST' and request.space.permissions and not request.space.permissions.can_edit):
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied
     institute = request.space.school
     if request.method == 'POST' and institute:
         institute.name = request.POST.get('name', institute.name)
@@ -37,13 +43,9 @@ def institute_info_view(request):
             institute.motto = request.POST.get('motto', institute.motto)
         if hasattr(institute, 'site_title'):
             institute.site_title = request.POST.get('site_title', institute.site_title)
-        if request.FILES.get('logo'):
-            institute.logo = request.FILES['logo']
-        institute.save()
-        messages.success(request, "Informations de l'établissement mises à jour.")
-        return redirect('school_modules:institute_info')
-
-    return render(request, 'school_modules/institute_info.html', {'institute': institute})
+        institute.save(update_fields=['name', 'motto', 'site_title'])
+        messages.success(request, "Informations de l’établissement mises à jour.")
+    return redirect('school_modules:configuration')
 
 
 @management_required

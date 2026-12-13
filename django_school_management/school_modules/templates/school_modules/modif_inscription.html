@@ -148,10 +148,15 @@
             </div>
             <div>
               <label for="modifNiveau">Niveau / Classe</label>
-              <input type="text" id="modifNiveau" name="niveau_label" placeholder="Ex: 3ème" class="w-full">
+              {% if options_classes %}{% load static %}
+              {{ options_classes|json_script:"options-classes" }}
+              <script defer src="{% static 'js/indices-classes.js' %}"></script>
+              <select id="modifNiveau" name="niveau_label"><option value="">Inchangé</option>
+              {% for level in options_classes %}<option>{{ level }}</option>{% endfor %}</select>
+              {% else %}<input type="text" id="modifNiveau" name="niveau_label" placeholder="Ex: 3ème" class="w-full">{% endif %}
             </div>
             <div>
-              <label for="modifIndice">Indice classe (1 à 20 / A à M)</label>
+              <label for="modifIndice">Indice de classe</label>
               <select id="modifIndice" name="classe_indice" class="w-full">
                 <option value="">Inchangé</option>
                 {% for idx in indices %}

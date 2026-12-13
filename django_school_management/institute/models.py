@@ -137,16 +137,6 @@ class InstituteProfile(ExportModelOperationsMixin('institute_profile'), models.M
 	def __str__(self):
 		return self.name
 
-	@property
-	def onboarding_step(self):
-		"""Returns the next step the user should complete, or None if done."""
-		if self.onboarding_completed:
-			return None
-		from django_school_management.academics.models import Department
-		if not Department.objects.filter(institute=self).exists():
-			return 2
-		return 3
-
 	def get_absolute_url(self):
 		return reverse('institute:institute_detail', args=[self.pk])
 

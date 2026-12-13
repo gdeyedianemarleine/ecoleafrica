@@ -15,8 +15,8 @@
   </section>
   {% if not space.school %}
     <div class="alert alert-warning">Aucun établissement actif n’est associé à ce compte. Contactez la direction pour vérifier votre accès.</div>
-  {% elif space.management and not request_institute.onboarding_completed %}
-    <a class="alert alert-warning d-block" href="{% url 'institute:onboarding_step1' %}">Terminer la configuration de l’établissement →</a>
+  {% elif space.configure and not space.school.onboarding_completed %}
+    <a class="alert alert-warning d-block" href="{% url 'school_modules:configuration' %}">Terminer la configuration de l’établissement →</a>
   {% endif %}
   {% if space.academic or space.finance %}
   <div class="school-stats">

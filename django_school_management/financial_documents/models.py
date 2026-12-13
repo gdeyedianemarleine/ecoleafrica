@@ -235,6 +235,8 @@ class FinancialDocumentTemplate(TimeStampedModel):
         if self.logo and getattr(self.logo, 'path', None):
             return self.logo.path
         if self.institute and self.institute.logo and getattr(self.institute.logo, 'path', None):
+            if self.institute.logo.name.startswith('institute/identite/'):
+                return self.institute.logo.name
             return self.institute.logo.path
         return None
 

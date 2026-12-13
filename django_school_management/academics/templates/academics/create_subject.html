@@ -11,14 +11,11 @@
 </nav>
 
 <div class="alert alert-info mb-3" role="alert">
-  <strong>Deux façons d'ajouter des matières</strong><br>
-  <strong>1.</strong> Load many at once from a curriculum (School/Madrasah, Science/Arts/Commerce): use
-  <a href="{% url 'institute:onboarding_step1' %}">Intégration</a> (menu en haut à droite) → <strong>Charger les matières</strong>.<br>
-  <strong>2.</strong> Ajouter a single subject here (custom or from a curriculum template below).
+  Pour charger plusieurs matières depuis un programme, ouvrez la rubrique Scolarité dans la <a href="{% url 'school_modules:configuration' %}">configuration de l’école</a>. Vous pouvez aussi créer une matière ici.
 </div>
 
 <h4>Ajouter une matière</h4>
-<p class="text-muted small mb-3">Ajouter a new subject with name, code, marks, and optional instructor. You can link to a curriculum template to prefill, or create a custom subject. Matières can then be grouped by {{ department_label|lower }} and {{ semester_label|lower }} for result entry.</p>
+<p class="text-muted small mb-3">Indiquez le nom de la matière, son code et le barème. Vous pouvez aussi désigner un enseignant.</p>
 <hr>
 <div class="card">
   <div class="card-body">

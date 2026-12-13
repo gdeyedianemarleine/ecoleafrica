@@ -79,11 +79,8 @@ def parametrage_hub(request):
             settings_obj.save()
             messages.success(request, 'Paramètres de saisie et de bulletins mis à jour.')
             return redirect('school_modules:parametrage_hub')
-        if action == 'update_logo' and institute and request.FILES.get('logo'):
-            institute.logo = request.FILES['logo']
-            institute.save()
-            messages.success(request, "Logo de l'établissement mis à jour avec succès.")
-            return redirect('school_modules:parametrage_hub')
+        if action == 'update_logo':
+            return redirect('school_modules:configuration')
 
     return render(request, 'school_modules/parametrage_hub.html', {
         'module_settings': settings_obj,

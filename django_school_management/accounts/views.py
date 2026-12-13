@@ -98,15 +98,9 @@ def dashboard(request):
 
     skipped = request.session.get('skip_onboarding', False)
 
-    if is_admin and not skipped:
-        if not institute:
-            return redirect('institute:onboarding_step1')
-        if not institute.onboarding_completed:
-            next_step = institute.onboarding_step
-            if next_step == 2:
-                return redirect('institute:onboarding_step2')
-            elif next_step == 3:
-                return redirect('institute:onboarding_step3')
+    if (is_admin and not skipped and institute and not institute.onboarding_completed
+            and space.configure and (not space.permissions or space.permissions.can_edit)):
+        return redirect('school_modules:configuration')
 
     return render(request, 'dashboard.html', space.dashboard())
 

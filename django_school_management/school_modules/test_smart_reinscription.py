@@ -84,6 +84,19 @@ class SmartReenrollmentTests(TestCase):
         self.api_client = APIClient()
         self.api_client.force_authenticate(user=self.admin)
 
+    def test_configured_class_controls_reenrollment(self):
+        from .models import SchoolConfiguration, StudentExtendedProfile
+        SchoolConfiguration.objects.create(institute=self.school_a, enseignement='general',
+                                           nommage='lettres', plan={'5ème': 1})
+        target = Department.objects.create(name='5ème A', short_name='5A', code=502, institute=self.school_a)
+        student, _ = self._make_student('TEST PLAN', self.dept_6e)
+        self._make_annual_result(student)
+        ev = evaluate_student_reenrollment(student, self.school_a, self.session_curr, self.session_prev)
+        self.assertEqual([cap['department'] for cap in ev.compatible_departments], [target])
+        execute_reenrollment(student, self.school_a, target, self.admin, 'Z', self.session_curr, self.session_prev)
+        profile = StudentExtendedProfile.objects.get(student=student)
+        self.assertEqual((profile.niveau_label, profile.classe_indice), ('5ème', 'A'))
+
     def _make_student(self, name, dept, session=None, institute=None, enrollment_status='approved', level_code='6eme'):
         session = session or self.session_prev
         institute = institute or self.school_a

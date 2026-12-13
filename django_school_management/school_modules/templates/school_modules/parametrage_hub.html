@@ -139,7 +139,7 @@
       </a>
 
       <!-- 2. Infos Établissement -->
-      <a href="{% url 'school_modules:institute_info' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-emerald-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+      <a href="{% url 'school_modules:configuration' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-emerald-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
         <div>
           <div class="flex items-center justify-between mb-3.5">
             <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#ECFDF5;color:#059669;">
@@ -401,74 +401,17 @@
               <p class="text-xs text-slate-500 m-0">Aperçu rapide et mise à jour du logo officiel</p>
             </div>
           </div>
-          <a href="{% url 'school_modules:institute_info' %}" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50 no-underline whitespace-nowrap transition">
+          <a href="{% url 'school_modules:configuration' %}" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50 no-underline whitespace-nowrap transition">
             Modifier tout <i class="fas fa-external-link-alt text-[10px]"></i>
           </a>
         </div>
 
-        <form method="POST" enctype="multipart/form-data" data-no-double-submit class="ecole-form p-6 space-y-5 flex-1 flex flex-col justify-between">
-          {% csrf_token %}
-          <input type="hidden" name="action" value="update_logo">
-
-          <div class="space-y-4">
-            <div class="flex items-center gap-4 p-4 rounded-xl bg-slate-50/90 border border-slate-200/80">
-              {% if institute and institute.logo %}
-                <img id="hubLogoPreview" src="{{ institute.logo.url }}" alt="{{ institute.name }}" class="h-16 w-16 rounded-2xl object-contain bg-white border border-slate-200 p-1.5 shrink-0 shadow-sm">
-              {% else %}
-                <div id="hubLogoPlaceholder" class="h-16 w-16 rounded-2xl flex items-center justify-center shrink-0 shadow-sm" style="background:#EFF6FF;color:#1D63ED;">
-                  <i class="fas fa-school text-2xl"></i>
-                </div>
-                <img id="hubLogoPreview" src="" alt="Aperçu logo" class="h-16 w-16 rounded-2xl object-contain bg-white border border-slate-200 p-1.5 shrink-0 shadow-sm hidden">
-              {% endif %}
-              <div class="min-w-0 flex-1">
-                <div class="font-display font-bold text-ecole-navy text-base truncate">{{ institute.name|default:"ECOLE PRO AFRICA" }}</div>
-                <div class="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-2">
-                  <span>Code école :</span>
-                  <span class="font-mono font-bold text-ecole-navy px-2 py-0.5 rounded-md bg-white border border-slate-200">{{ institute.school_code|default:"Non défini" }}</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="p-4 rounded-xl bg-slate-50/80 border border-dashed border-slate-300">
-              <label for="hubLogoInput" class="text-xs font-bold uppercase tracking-wider text-ecole-navy mb-2 flex items-center gap-2">
-                <i class="fas fa-cloud-upload-alt text-emerald-600"></i>
-                Ajouter ou changer le logo de l'école
-              </label>
-              <input type="file" name="logo" id="hubLogoInput" accept="image/*" required class="form-control rounded-xl bg-white text-sm">
-              <p class="text-[11px] text-slate-500 mt-1.5 mb-0">Formats recommandés : PNG ou SVG transparent (max 2 Mo).</p>
-            </div>
-          </div>
-
-          <div class="pt-2 border-t border-slate-100 flex items-center justify-end">
-            <button type="submit" class="btn btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold shadow-sm">
-              <i class="fas fa-upload"></i> Mettre à jour le logo
-            </button>
-          </div>
-        </form>
+        <div class="p-4">
+          {% if institute.logo %}<img src="{{ institute.logo.url }}" width="80" alt="Logo actuel">{% endif %}
+          <a class="btn btn-primary" href="{% url 'school_modules:configuration' %}">Configuration complète de l’école</a>
+        </div>
       </div>
     </div>
   </section>
 </div>
-{% endblock %}
-
-{% block extrajs %}
-<script>
-  (function () {
-    const input = document.getElementById('hubLogoInput');
-    const preview = document.getElementById('hubLogoPreview');
-    const placeholder = document.getElementById('hubLogoPlaceholder');
-    if (!input || !preview) return;
-    input.addEventListener('change', function (e) {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function (ev) {
-        preview.src = ev.target.result;
-        preview.classList.remove('hidden');
-        if (placeholder) placeholder.classList.add('hidden');
-      };
-      reader.readAsDataURL(file);
-    });
-  })();
-</script>
 {% endblock %}

@@ -1,17 +1,65 @@
 {% extends 'dashboard.html' %}
+{% load static %}
+{% block title %}Configuration de l’école · École Pro Africa{% endblock %}
+{% block extra_header %}<link rel="stylesheet" href="{% static 'css/school-setup.css' %}">{% endblock %}
 {% block dashboard-body %}
-<section class="container py-4" style="max-width:760px">
-  <h1>Configuration de l’établissement</h1>
-  <p>{{ space.school.name }}</p>
-  <form class="card p-4" method="post">
-    {% csrf_token %}{{ form.non_field_errors }}
-    {% for field in form %}
-      <div class="mb-3">{{ field.label_tag }}{{ field.errors }}<div>{{ field }}</div>
-      {% if field.name == 'finance_mode' %}<small>La clôture bloque les saisies de caisse, de facturation et de paie. Vous pouvez rouvrir l’exercice ici.</small>{% endif %}
-      </div>
+<article id="ecole-setup">
+  <header>
+    <small>ESPACE ÉCOLE &nbsp; / &nbsp; PARAMÈTRES</small>
+    <h1>Configuration de l’école</h1>
+    <strong>{{ space.school.name }}</strong> · Code d’accès {{ space.school.school_code|default:"non attribué" }}
+  </header>
+  {% for message in messages %}<div class="alert alert-info mt-3" role="status">{{ message }}</div>{% endfor %}
+  <nav aria-label="Rubriques de configuration" hidden>
+    {% for title, heading, fields in form.sections %}
+      <button type="button"><b>{{ forloop.counter }}</b>{{ title }}</button>
     {% endfor %}
-    <button class="btn btn-primary" type="submit">Enregistrer</button>
+  </nav>
+  <form method="post" action="{% url 'school_modules:configuration' %}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+    <input type="hidden" name="action" value="configuration">
+    {% if form.errors %}<div role="alert">Vérifiez les champs signalés. Si vous avez choisi un logo, sélectionnez-le à nouveau.{{ form.non_field_errors }}</div>{% endif %}
+    {% if readonly %}<p>Vous disposez d’un accès en lecture seule.</p>{% endif %}
+    {% for title, heading, fields in form.sections %}
+    <fieldset {% if readonly %}disabled{% endif %}>
+      <legend tabindex="-1">{{ heading }}</legend>
+      {% if forloop.first %}<p>Les champs marqués d’un astérisque sont obligatoires. Le code d’accès de l’école reste inchangé.</p>{% endif %}
+      {% if title == 'Finances' %}<p>Clôturer l’exercice bloque les nouvelles opérations financières. Ne saisissez aucun mot de passe ni code bancaire secret.</p>{% endif %}
+      <div class="ec-grid">
+      {% for field in fields %}
+        <div class="ec-field" data-field="{{ field.name }}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+          {% if field.name == 'logo' %}<img id="ec-logo" width="56" height="56" alt="Logo" {% if space.school.logo %}src="{{ space.school.logo.url }}"{% else %}hidden{% endif %}>{% endif %}
+          {% if field.name == 'logo' %}
+          <label class="ec-upload" for="id_logo">{{ field }}<span>Choisir un logo</span></label>
+          {% else %}{{ field }}{% endif %}
+          {% if field.name == 'annee' %}<output for="id_annee"></output>{% endif %}
+          {{ field.errors }}
+        </div>
+      {% endfor %}
+      </div>
+      {% if title == 'Scolarité' %}
+        <h3>Classes à ouvrir</h3>
+        <p>Indiquez un nombre de classes par niveau, de 0 à 26. Laissez vide les niveaux non proposés. Les classes existantes sont conservées. Si un nom est déjà pris, le numéro de l’école est ajouté.</p>
+        <div id="ec-summary" aria-live="polite"></div>
+        {% for cycle, fields in form.cycles %}
+          <h4>{{ cycle }}</h4>
+          <div class="ec-counts">{% for field in fields %}<div><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}</div>
+        {% endfor %}
+        <details><summary>Classes déjà enregistrées</summary>
+          {% for dept in space.school.departments.all %}{{ dept.name }}{% if not forloop.last %} · {% endif %}{% empty %}Aucune classe enregistrée.{% endfor %}
+        </details>
+      {% endif %}
+    </fieldset>
+    {% endfor %}
+    <footer>
+      <a href="{% url 'index_view' %}?skip_onboarding=1">Tableau de bord</a>
+      <button type="button" id="ec-back" hidden>Retour</button>
+      <button type="button" id="ec-next" hidden>Suivant →</button>
+      {% if not readonly %}<button type="submit">Enregistrer la configuration</button>{% endif %}
+    </footer>
   </form>
-  {% if space.policy.updated_at %}<p class="mt-3">Dernière modification le {{ space.policy.updated_at|date:"d/m/Y à H:i" }} par {{ space.policy.updated_by }}.</p>{% endif %}
-</section>
+</article>
 {% endblock %}
+{% block extrajs %}<script defer src="{% static 'js/school-setup.js' %}"></script>{% endblock %}

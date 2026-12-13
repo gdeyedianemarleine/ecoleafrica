@@ -2,6 +2,10 @@
 {% block title %}Nouvelle inscription d'un élève | ECOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
+{% if options_classes %}{% load static %}
+{{ options_classes|json_script:"options-classes" }}
+<script defer src="{% static 'js/indices-classes.js' %}"></script>
+{% endif %}
 <style>
   @media screen and (max-width:480px) {
     .enrollment-tools {flex-wrap:wrap; width:100%}
@@ -336,7 +340,7 @@
                 </select>
               </div>
               <div class="epa-insc-field">
-                <label for="id_classe_indice">Indice (Classe : 1 à 20 ou A à M)</label>
+                <label for="id_classe_indice">Indice de classe</label>
                 <select id="id_classe_indice" name="classe_indice">
                   <option value="">— Sans indice —</option>
                   {% for idx in indices %}

@@ -59,6 +59,14 @@ def _build_qr_image_reader(url_text):
 
 
 def _safe_image_reader(path):
+    if str(path).startswith('institute/identite/'):
+        from io import BytesIO
+        from django.core.files.storage import default_storage
+        try:
+            with default_storage.open(path) as logo:
+                return ImageReader(BytesIO(logo.read()))
+        except OSError:
+            return None
     if not path or not os.path.exists(path):
         return None
     try:

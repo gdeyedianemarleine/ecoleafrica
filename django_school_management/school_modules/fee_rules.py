@@ -34,7 +34,7 @@ def level_code(label):
     if match:
         return match[1] + 'eme'
     for prefix, pattern in [('Tle', 'terminale|tle'), ('1ere', 'premiere|1ere|1re'), ('2nde', 'seconde|2nde|2de')]:
-        match = re.fullmatch(f'(?:{pattern})([acd])[0-9]*', value)
+        match = re.fullmatch(f'(?:{pattern})([acd])(?:[a-z]|[0-9]+)?', value)
         if match:
             return prefix + match[1].upper()
     return value.upper()

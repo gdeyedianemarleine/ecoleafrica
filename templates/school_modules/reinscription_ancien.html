@@ -440,7 +440,7 @@
             </div>
 
             <div class="row mb-3">
-              <div class="col-md-4 mb-2">
+              <div class="col-md-4 mb-2" {% if not indices %}hidden{% endif %}>
                 <label class="font-weight-bold small">Indice de classe</label>
                 <select name="classe_indice" id="classe-indice-select" class="form-control" style="width:100%;" {% if not ev.can_reenroll %}disabled{% endif %}>
                   <option value="">-- Indice --</option>

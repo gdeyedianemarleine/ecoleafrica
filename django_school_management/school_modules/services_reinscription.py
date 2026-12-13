@@ -16,6 +16,7 @@ from django_school_management.academics.models import AcademicSession, Batch, De
 from django_school_management.result.models import Result
 from django_school_management.students.models import Enrollment, Student
 
+from .school_setup import configured_classes
 from .models import (
     AnnualAcademicResult,
     ClassCapacity,
@@ -690,14 +691,20 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
         ev.rule_applied = f"MGA<{threshold}_REDOUBLANT_{prev_lvl}"
 
     # 8. Filtrage strict des classes/départements compatibles dans l'établissement
-    inst_depts = Department.objects.filter(
-        Q(institute=institute) | Q(institute__isnull=True)
-    ).order_by('name')
+    plan = configured_classes(institute)
+    scope = Q(institute=institute)
+    # Sans plan, un redoublant peut conserver sa propre classe historique sans établissement.
+    if not plan and student_dept and student_dept.institute_id is None:
+        scope |= Q(pk=student_dept.pk, institute__isnull=True)
+    inst_depts = Department.objects.filter(scope).order_by('name')
 
     compatible = []
     incompatible = []
     for d in inst_depts:
-        d_lvl, d_serie = normalize_level_and_serie(d.name)
+        configured = plan.get(d.name.split(' · ')[0])
+        if plan and not configured:
+            continue
+        d_lvl, d_serie = normalize_level_and_serie(configured[0] if configured else d.name)
         is_lvl_match = (d_lvl == ev.authorized_level)
         is_serie_match = (
             not ev.authorized_serie
@@ -706,6 +713,7 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
             or (ev.authorized_serie.upper() in ('A1', 'A2') and d_serie.upper() == 'A')
         )
         info = _department_capacity_info(d, target_session)
+        info["configured_class"] = configured
         if is_lvl_match and is_serie_match:
             compatible.append(info)
         else:
@@ -894,7 +902,7 @@ def execute_reenrollment(
         target_batch, _ = Batch.objects.get_or_create(
             year=ev.active_session,
             department=target_department,
-            defaults={'number': target_department.code},
+            defaults={'number': 1 if allowed_map[target_department.pk]['configured_class'] else target_department.code},
         )
         student.ac_session = ev.active_session
         student.batch = target_batch
@@ -904,9 +912,13 @@ def execute_reenrollment(
 
         ext.classe_anterieure = ev.previous_classe or ev.previous_level
         ext.moyenne_passee = ev.mga
-        ext.niveau_label = target_department.name
-        if classe_indice is not None and classe_indice != '':
-            ext.classe_indice = classe_indice
+        configured = allowed_map[target_department.pk]['configured_class']
+        if configured:
+            ext.niveau_label, ext.classe_indice = configured
+        else:
+            ext.niveau_label = target_department.name
+            if classe_indice:
+                ext.classe_indice = classe_indice
         ext.est_redoublant = (ev.status_badge == 'REDOUBLANT')
         if extra_profile_data:
             for k, v in extra_profile_data.items():

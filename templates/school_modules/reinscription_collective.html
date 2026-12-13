@@ -168,7 +168,7 @@
                 </select>
               </td>
               <td>
-                <select name="target_indice_{{ ev.student.pk }}" class="form-control form-control-sm">
+                {% if not indices %}Inclus dans la classe{% endif %}<select {% if not indices %}hidden disabled{% endif %} name="target_indice_{{ ev.student.pk }}" class="form-control form-control-sm">
                   <option value="">--</option>
                   {% for idx in indices %}<option value="{{ idx }}">{{ idx }}</option>{% endfor %}
                 </select>
@@ -224,7 +224,7 @@
                 </select>
               </td>
               <td>
-                <select name="target_indice_{{ ev.student.pk }}" class="form-control form-control-sm">
+                {% if not indices %}Inclus dans la classe{% endif %}<select {% if not indices %}hidden disabled{% endif %} name="target_indice_{{ ev.student.pk }}" class="form-control form-control-sm">
                   <option value="">--</option>
                   {% for idx in indices %}<option value="{{ idx }}">{{ idx }}</option>{% endfor %}
                 </select>

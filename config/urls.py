@@ -8,6 +8,7 @@ from django.contrib.auth import views as auth_views
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.accounts.views import dashboard
 from django_school_management.accounts.views_school_auth import super_admin_login_view
+from django_school_management.school_modules.configuration import logo_ecole
 from django_school_management.utils.views import health_view
 
 admin.site.site_header = 'Django Administration'
@@ -35,6 +36,7 @@ def retired_page(request):
 
 
 urlpatterns = [
+    path('identite/<uuid:key>.png', logo_ecole, name='logo_ecole'),
     # Health check for load balancers / k8s
     path('health/', health_view),
     # Prometheus is available only on deployments with a private scrape endpoint.

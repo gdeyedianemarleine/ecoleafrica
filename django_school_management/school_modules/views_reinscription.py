@@ -38,6 +38,7 @@ from .services_reinscription import (
     preview_collective_reenrollment,
 )
 from .views_stats_inscription import CLASS_INDICES
+from .school_setup import configured_classes
 
 
 def _get_current_institute(request):
@@ -309,7 +310,7 @@ def reinscription_ancien_view(request, student_id=None):
         'dob_day': dob.day if dob else '',
         'dob_month': dob.month if dob else '',
         'dob_year': dob.year if dob else '',
-        'indices': CLASS_INDICES,
+        'indices': [] if configured_classes(institute) else CLASS_INDICES,
         'nationalites': nationalites,
         'communes': communes,
         'quartiers': Quartier.objects.all(),
@@ -412,7 +413,7 @@ def reinscription_collective_view(request):
         'departments': departments,
         'selected_department_id': dept_filter_id,
         'buckets': buckets,
-        'indices': CLASS_INDICES,
+        'indices': [] if configured_classes(institute) else CLASS_INDICES,
         'execution_report': execution_report,
         'total_candidates': (
             len(buckets['admis']) + len(buckets['redoublants'])
