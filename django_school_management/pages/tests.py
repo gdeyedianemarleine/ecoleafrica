@@ -36,7 +36,9 @@ class InternalNavigationTests(SchoolModulesFixtureMixin, TestCase):
         self.other_user.save()
 
     def test_internal_announcement_links_and_profile(self):
-        self.assertRedirects(self.client.get('/'), reverse('account_login'), fetch_redirect_response=False)
+        home = self.client.get('/')
+        self.assertContains(home, reverse('account_login'))
+        self.assertContains(home, reverse('parents:home'))
         self.client.force_login(self.user)
         dashboard = self.client.get(reverse('index_view'))
         self.assertContains(dashboard, reverse('school_modules:announcements'))

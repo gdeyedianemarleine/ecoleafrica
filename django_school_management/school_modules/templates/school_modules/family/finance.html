@@ -54,7 +54,7 @@
             <div class="family-row"><span>{{ number }}</span><span>{{ amount|floatformat:"0g" }} FCFA</span></div>
           {% endfor %}
           {% if payment.document_id %}
-            <div><a class="family-btn" href="{% url 'school_modules:family_receipt' student.pk payment.document_id %}" aria-label="Télécharger le reçu {{ payment.number }} en PDF">Reçu PDF</a></div>
+            <div><a class="family-btn" href="{% url 'parents:receipt' student.pk payment.document_id %}" aria-label="Télécharger le reçu {{ payment.number }} en PDF">Reçu PDF</a></div>
           {% endif %}
         </article>
       {% empty %}<p class="family-empty">Aucun règlement sur facture enregistré.</p>{% endfor %}
@@ -74,7 +74,7 @@
             <div class="family-row"><strong>{{ payment.label }}</strong><span>{{ payment.amount|floatformat:"0g" }} FCFA</span></div>
             <span class="family-muted">{{ payment.date|date:"d/m/Y" }} · {{ payment.method }} · {{ payment.number }}</span>
             {% if payment.document_id %}
-              <div><a class="family-btn" href="{% url 'school_modules:family_receipt' student.pk payment.document_id %}" aria-label="Télécharger le reçu {{ payment.number }} en PDF">Reçu PDF</a></div>
+              <div><a class="family-btn" href="{% url 'parents:receipt' student.pk payment.document_id %}" aria-label="Télécharger le reçu {{ payment.number }} en PDF">Reçu PDF</a></div>
             {% endif %}
           </article>
         {% endfor %}

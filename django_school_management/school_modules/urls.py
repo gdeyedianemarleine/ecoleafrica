@@ -1,5 +1,5 @@
 from .family_alerts import retry_sms
-from .family_login import parent_login
+from django.views.generic import RedirectView
 from . import family, family_talk
 from .excel_students import excel_students
 from django.urls import include, path
@@ -25,9 +25,9 @@ app_name = 'school_modules'
 
 urlpatterns = [
     path("rappels/sms/", retry_sms, name="retry_sms"),
-    path("parents/connexion/", parent_login, name="parent_login"),
-    path("parents/", family.portal, name="family_portal"),
-    path("parents/<int:student_id>/recu/<int:document_id>/", family.receipt, name="family_receipt"),
+    path("parents/connexion/", RedirectView.as_view(pattern_name="parents:login", query_string=True)),
+    path("parents/", RedirectView.as_view(pattern_name="parents:home", query_string=True)),
+    path("parents/<int:student_id>/recu/<int:document_id>/", RedirectView.as_view(pattern_name="parents:receipt")),
     path("familles/", family.manage, name="family_links"),
     path("familles/echanges/", family_talk.staff_talk, name="family_talk"),
     path('frais/eleves/<int:pk>/releve/', views_finance.student_statement, name='student_statement'),

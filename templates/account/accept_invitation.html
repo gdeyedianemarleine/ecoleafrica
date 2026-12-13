@@ -71,7 +71,10 @@
 
     <form method="post">
       {% csrf_token %}
-      {% if not existing_account %}
+      {% if confirm_password %}
+      <label for="id_password">Confirmez votre mot de passe personnel</label>
+      <input type="password" id="id_password" name="password" autocomplete="current-password" required />
+      {% elif not existing_account %}
       <label for="id_username">Nom d'utilisateur</label>
       <input type="text" id="id_username" name="username" required placeholder="ex. j.kouassi" />
 

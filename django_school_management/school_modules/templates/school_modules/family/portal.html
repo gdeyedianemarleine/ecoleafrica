@@ -1,5 +1,5 @@
 {% load static %}
-{% url 'school_modules:family_portal' as portal %}
+{% url 'parents:home' as portal %}
 <!doctype html>
 <html lang="fr">
 <head>
@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="same-origin">
-  <title>{% for slug,label,icon in tabs %}{% if tab == slug %}{{ label }} · {% endif %}{% endfor %}Espace famille | {{ space.school.name }}</title>
+  <title>{% for slug,label,icon in tabs %}{% if tab == slug %}{{ label }} · {% endif %}{% endfor %}Espace Parents | {{ space.school.name }}</title>
   <link rel="icon" href="{% static 'images/favicon.png' %}">
   <link rel="stylesheet" href="{% static 'vendor/fa/css/all.min.css' %}">
   <link rel="stylesheet" href="{% static 'css/family.css' %}">
@@ -18,10 +18,10 @@
     <div class="wrap">
       <a class="brand" href="{{ portal }}{% if student %}?enfant={{ student.pk }}{% endif %}">
         <span class="brand-mark"><i class="fas fa-graduation-cap" aria-hidden="true"></i></span>
-        <span>Espace famille<small>École Pro Africa</small></span>
+        <span>Espace Parents<small>École Pro Africa</small></span>
       </a>
       {% if authorized_schools|length > 1 %}
-        <form class="chooser school" action="{% url 'account:school_auth_switch' %}" method="post">
+        <form class="chooser school" action="{% url 'parents:switch' %}" method="post">
           {% csrf_token %}
           <select name="institute_id" aria-label="Établissement">
             {% for school in authorized_schools %}
@@ -33,7 +33,7 @@
       {% else %}
         <span class="school"><i class="fas fa-school" aria-hidden="true"></i> {{ space.school.name }}</span>
       {% endif %}
-      <form method="post" action="{% url 'account_logout' %}" class="logout">
+      <form method="post" action="{% url 'parents:logout' %}" class="logout">
         {% csrf_token %}
         <button type="submit" aria-label="Se déconnecter" title="Se déconnecter"><i class="fas fa-right-from-bracket" aria-hidden="true"></i><span>Déconnexion</span></button>
       </form>

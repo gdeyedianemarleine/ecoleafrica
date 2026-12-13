@@ -1,3 +1,4 @@
+from .family_test_utils import force_parent
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -22,7 +23,7 @@ class FamilyTalkTests(SchoolModulesFixtureMixin, TestCase):
         self.parent.save()
         self.link = FamilyLink.objects.create(parent=self.parent, student=self.student, institute=self.institute)
         self.staff = reverse('school_modules:family_talk') + f'?link={self.link.pk}'
-        self.portal = reverse('school_modules:family_portal') + f'?enfant={self.student.pk}&onglet='
+        self.portal = reverse('parents:home') + f'?enfant={self.student.pk}&onglet='
         self.client.force_login(self.user)
         self.future = timezone.localtime() + timedelta(days=3)
 
@@ -32,8 +33,8 @@ class FamilyTalkTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(sent.status_code, 302)
         item = FamilyMessage.objects.get()
         self.assertEqual(item.body, 'Bonjour')
-        self.client.force_login(self.parent)
-        self.assertEqual(self.client.get(self.staff).status_code, 403)
+        force_parent(self.client, self.parent)
+        self.assertEqual(self.client.get(self.staff).status_code, 302)
         path = self.portal + 'messages'
         page = self.client.get(path)
         self.assertContains(page, 'Bonjour')
@@ -61,7 +62,7 @@ class FamilyTalkTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(self.client.post(self.staff, data).status_code, 302)
         self.client.post(self.staff, data)
         meeting = FamilyMeeting.objects.get()
-        self.client.force_login(self.parent)
+        force_parent(self.client, self.parent)
         path = self.portal + 'reunions'
         page = self.client.get(path)
         self.assertContains(page, meeting.title)
@@ -74,7 +75,7 @@ class FamilyTalkTests(SchoolModulesFixtureMixin, TestCase):
         self.assertIsNone(self.client.get(path).context['next_meeting'])
         self.client.force_login(self.user)
         self.client.post(self.staff, dict(action='cancel_meeting', meeting_id=meeting.pk))
-        self.client.force_login(self.parent)
+        force_parent(self.client, self.parent)
         self.client.post(path, answer)
         meeting.refresh_from_db()
         self.assertEqual(meeting.status, 'cancelled')
@@ -89,7 +90,7 @@ class FamilyTalkTests(SchoolModulesFixtureMixin, TestCase):
         meeting = FamilyMeeting.objects.create(
             link=link, organizer=self.user, title='Confidentiel', location='A', starts_at=self.future,
         )
-        self.client.force_login(self.parent)
+        force_parent(self.client, self.parent)
         self.assertNotContains(self.client.get(self.portal + 'messages'), 'Confidentiel')
         self.assertEqual(self.client.post(self.portal + 'messages', {
             'action': 'mark_read', 'message_id': item.pk,
@@ -120,7 +121,7 @@ class FamilyTalkTests(SchoolModulesFixtureMixin, TestCase):
         for school, title in [(self.institute, 'Rentrée'), (other, 'Hors école')]:
             item = SchoolAnnouncement.objects.create(institute=school, title=title, body='Détails')
             AnnouncementReceipt.objects.create(announcement=item, student=self.student)
-        self.client.force_login(self.parent)
+        force_parent(self.client, self.parent)
         page = self.client.get(self.portal + 'informations')
         self.assertContains(page, 'Rentrée')
         self.assertNotContains(page, 'Hors école')

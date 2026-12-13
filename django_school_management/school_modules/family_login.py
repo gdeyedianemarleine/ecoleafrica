@@ -51,7 +51,7 @@ def match_parent(code, matricule, password):
 @require_http_methods(['GET', 'POST'])
 def parent_login(request):
     if request.user.is_authenticated:
-        return redirect('index_view')
+        return redirect("parents:home")
     form = ParentLogin(request.POST if request.method == 'POST' else None)
     if form.is_valid():
         data = form.cleaned_data
@@ -66,8 +66,44 @@ def parent_login(request):
             if result:
                 link, school, access = result
                 login(request, link.parent, backend='django.contrib.auth.backends.ModelBackend')
+                request.session["family_session"] = True
                 auth.set_selected_school_in_session(request, school, access)
                 auth.reset_rate_limit('family', key)
-                return redirect(reverse('school_modules:family_portal') + f'?enfant={link.student_id}')
+                return redirect(reverse('parents:home') + f'?enfant={link.student_id}')
             form.add_error(None, 'Connexion impossible. Vérifiez vos identifiants et votre rattachement auprès de l’école.')
     return render(request, 'school_modules/family/login.html', {'form': form})
+
+
+def parent_schools(user):
+    from django_school_management.institute.models import InstituteProfile
+    from .models import FamilyLink
+    linked = FamilyLink.objects.filter(parent=user, active=True).values('institute_id')
+    schools = InstituteProfile.objects.filter(pk__in=linked, active=True).select_related('access_code_entry')
+    result = []
+    for school in schools.order_by('name'):
+        access = getattr(school, 'access_code_entry', None)
+        if access and not access.is_usable:
+            continue
+        if active_links(SimpleNamespace(school=school)).filter(parent=user).exists():
+            result.append(school)
+    return result
+
+
+@require_http_methods(['POST'])
+def parent_switch(request):
+    from django.core.exceptions import PermissionDenied
+    if not request.user.is_authenticated:
+        raise PermissionDenied
+    school = next((s for s in parent_schools(request.user) if str(s.pk) == request.POST.get('institute_id')), None)
+    if school is None:
+        raise PermissionDenied
+    request.session.cycle_key()
+    auth.set_selected_school_in_session(request, school, getattr(school, 'access_code_entry', None))
+    return redirect('parents:home')
+
+
+@require_http_methods(['POST'])
+def parent_logout(request):
+    from django.contrib.auth import logout
+    logout(request)
+    return redirect('parents:login')

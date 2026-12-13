@@ -21,5 +21,5 @@ button{background:#ffcf55;border:none;font-weight:750;cursor:pointer;margin-top:
 {% for field in form %}{{ field.label_tag }}{{ field }}{{ field.errors }}{% endfor %}
 <button>Accéder à mon espace</button>
 </form>
-<a href="{% url 'account_login' %}">Autres modes de connexion</a>
+<a href="{% url 'pages:landing' %}">← Choisir un espace</a>
 </main></body></html>

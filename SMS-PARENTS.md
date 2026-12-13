@@ -18,7 +18,7 @@ Si les deux expéditeurs sont configurés, le service MG est utilisé. Vérifier
 
 1. La direction ouvre **Accès des parents** et vérifie le lien parent-enfant. Pour un nouveau compte, transmettre le lien d’activation en privé afin que le parent définisse son mot de passe.
 2. Sous chaque accès actif, ouvrir **SMS**, saisir le mobile, vérifier le numéro et recueillir l’accord du parent avant activation. Répéter pour chaque enfant. Les mobiles ivoiriens à dix chiffres commençant par 01, 05 ou 07 sont convertis au format +225. Pour les autres pays, utiliser le format international avec +.
-3. Le parent ouvre **/modules/parents/connexion/** et renseigne le code de l’établissement, le matricule et son mot de passe personnel. En cas de mot de passe identique pour deux responsables, utiliser la connexion classique et modifier le mot de passe.
+3. Le parent ouvre **/parents/connexion/** et renseigne le code de l’établissement, le matricule et son mot de passe personnel. En cas de mot de passe identique pour deux responsables, contacter la direction pour réinitialiser un mot de passe.
 4. Les versements directs et paiements de factures confirmés, les absences à l’appel quotidien et les décisions enregistrées dans **Annuaire → Dossier élève → Sanctions** déclenchent une alerte. Le résumé mensuel des heures d’absence ne redéclenche aucun SMS. Chaque parent activé reçoit une alerte distincte. Les détails restent dans le portail.
 5. Pour retirer le consentement, choisir **Désactiver**. La révocation de l’accès coupe aussi les futurs envois. Les SMS déjà remis au fournisseur ne peuvent plus être annulés.
 

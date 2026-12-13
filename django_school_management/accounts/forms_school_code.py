@@ -17,6 +17,7 @@ from .views_school_auth import (
     _log_audit,
     check_rate_limit,
     get_client_ip,
+    is_parent_at,
     get_selected_school_from_session,
     normalize_school_code,
     reset_rate_limit,
@@ -207,6 +208,10 @@ class SchoolCodeAuthenticationForm(LoginForm):
                         "code": code_str,
                     }
                 )
+
+        if is_parent_at(self.user, self.selected_school or self.user.institute):
+            self.user = None
+            raise forms.ValidationError("Utilisez l’espace Parents avec le matricule de votre enfant.")
 
         # Connexion réussie : réinitialiser le compteur anti brute-force et journaliser
         if self.request is not None:

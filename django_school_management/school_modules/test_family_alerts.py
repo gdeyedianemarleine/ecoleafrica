@@ -1,3 +1,4 @@
+from .family_test_utils import force_parent
 import os
 from unittest.mock import patch
 
@@ -48,8 +49,8 @@ class AlertTests(SchoolModulesFixtureMixin, TestCase):
         deliver(alert.pk)
         self.post.assert_called_once()
         self.assertEqual(self.post.call_args.kwargs['data']['To'], '+2250701020304')
-        self.client.force_login(self.other_user)
-        self.assertContains(self.client.get(reverse('school_modules:family_portal')), 'Paiement enregistré')
+        force_parent(self.client, self.other_user)
+        self.assertContains(self.client.get(reverse('parents:home')), 'Paiement enregistré')
 
     def test_allocation_confirmed_only(self):
         with self.captureOnCommitCallbacks(execute=True):
@@ -81,9 +82,9 @@ class AlertTests(SchoolModulesFixtureMixin, TestCase):
             self.assertEqual(self.client.post(url, data).status_code, 302)
         self.post.assert_called_once()
         self.assertNotIn(data['reason'], self.post.call_args.kwargs['data']['Body'])
-        self.client.force_login(self.other_user)
-        self.assertContains(self.client.get(reverse('school_modules:family_portal'), {'onglet':'sanctions'}), data['reason'])
-        self.assertEqual(self.client.post(url, data).status_code, 403)
+        force_parent(self.client, self.other_user)
+        self.assertContains(self.client.get(reverse('parents:home'), {'onglet':'sanctions'}), data['reason'])
+        self.assertEqual(self.client.post(url, data).status_code, 302)
         self.assertEqual(StudentSanction.objects.count(), 1)
 
     def test_rollback_and_revocation(self):

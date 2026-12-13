@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choisir un espace | École Pro Africa</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px 16px;font:1rem/1.5 system-ui,sans-serif;color:#102c55;background:radial-gradient(ellipse at top left,#dceaff,transparent 60%),#f6f8fc}
+main{width:min(100%,760px);min-width:0}header{text-align:center;margin-bottom:clamp(22px,5vw,42px)}
+header strong{font-size:.84rem;letter-spacing:.13em;color:#1749a0}h1{font-size:clamp(1.65rem,4.5vw,2.6rem);letter-spacing:-.04em;line-height:1.16;margin:10px 0}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr));gap:18px}
+a{display:flex;flex-direction:column;text-decoration:none;color:inherit;background:white;border:1px solid #dae4f2;box-shadow:0 14px 40px #10305a0d;border-radius:22px;padding:clamp(20px,4vw,32px)}
+a:hover,a:focus-visible{outline:3px solid #5586df;outline-offset:3px}
+svg{width:52px;height:52px;background:#edf4ff;border-radius:16px;padding:10px;color:#184a9b}
+h2{font-size:1.35rem;margin:14px 0 4px}p{margin:0 0 22px;opacity:.86}
+span{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;margin-top:auto;border-radius:12px;background:#eaf1fe;color:#133f83;font-weight:700}
+a:first-child{background:linear-gradient(120deg,#102f6b,#1357af);color:white;border:0}a:first-child span{background:#ffcf55;color:#172f54}b{font-size:1.3rem;line-height:1}
+</style></head>
+<body><main>
+<header><strong>ÉCOLE PRO AFRICA</strong><h1>Choisissez votre espace</h1></header>
+<nav aria-label="Accès à la plateforme">
+<a href="{% url 'parents:home' %}">
+<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="9" r="5"/><circle cx="23" cy="14" r="3.5"/><path d="M2 27v-3a9 8 0 0 1 18 0v3M19 21q10-4 11 6"/></svg>
+<h2>Espace Parents</h2><p>Suivez les notes, les absences et les paiements de vos enfants.</p>
+<span>Accéder au suivi familial <b aria-hidden="true">→</b></span></a>
+<a href="{% if user.is_authenticated %}{% url 'index_view' %}{% else %}{% url 'account_login' %}{% endif %}">
+<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 12 16 4l14 8H2Zm3 3v11m7-11v11m8-11v11m7-11v11M2 28h28"/></svg>
+<h2>Espace École</h2><p>Retrouvez vos classes, vos cours et les outils de votre établissement.</p>
+<span>Accéder à l’école <b aria-hidden="true">→</b></span></a>
+</nav></main></body></html>

@@ -16,7 +16,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
-from django_school_management.accounts.views_school_auth import get_user_authorized_schools
+from .family_login import parent_schools
 from .family_alerts import mobile, ready, visible
 from .family_finance import finance_context, receipt_response
 from .family_study import study_context
@@ -46,7 +46,7 @@ def parent_links(space):
     ).order_by('-student__ac_session__year', 'student__admission_student__name', 'pk')
 
 
-@login_required(login_url='school_modules:parent_login')
+@login_required(login_url='parents:login')
 @never_cache
 @require_http_methods(['GET', 'POST'])
 def portal(request):
@@ -75,11 +75,11 @@ def portal(request):
             elif not space.permissions.can_edit:
                 raise PermissionDenied
         talk_action(request, space, link, tab)
-        return redirect(reverse('school_modules:family_portal') + '?' + urlencode(
+        return redirect(reverse('parents:home') + '?' + urlencode(
             {'enfant': link.student_id, 'onglet': tab}))
     student = link.student if link else None
     context = dict(space=space, link=link, student=student, children=[item.student for item in links],
-                   tabs=tabs, available=available, tab=tab, authorized_schools=get_user_authorized_schools(request.user),
+                   tabs=tabs, available=available, tab=tab, authorized_schools=parent_schools(request.user),
                    fragment='school_modules/family/'+('finance' if tab == 'paiements' else tab)+'.html')
     if student:
         if tab == 'accueil':
@@ -96,7 +96,7 @@ def portal(request):
     return render(request, 'school_modules/family/portal.html', context)
 
 
-@login_required(login_url='school_modules:parent_login')
+@login_required(login_url='parents:login')
 @never_cache
 @require_GET
 @transaction.atomic
@@ -228,6 +228,6 @@ def manage(request):
     page = Paginator(items.order_by('-modified', 'pk'), 30).get_page(request.GET.get('page'))
     invitations = pending.select_related('student__admission_student')
     for invitation in invitations:
-        invitation.activation_url = request.build_absolute_uri(reverse('account:accept_invitation', args=[invitation.token]))
+        invitation.activation_url = request.build_absolute_uri(reverse('parents:invite', args=[invitation.token]))
     return render(request, 'school_modules/family/links.html',
                   dict(space=space, sms_ready=ready(), form=form, page=page, pending=invitations, q=q))

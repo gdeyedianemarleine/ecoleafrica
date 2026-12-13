@@ -1,3 +1,4 @@
+from .family_test_utils import force_parent
 from datetime import timedelta
 
 from django.core.exceptions import PermissionDenied
@@ -142,15 +143,15 @@ class FamilyFinanceTests(SchoolModulesFixtureMixin, TestCase):
     def test_parent_routes_enforce_link_and_never_issue(self):
         self.institute.onboarding_completed = True
         self.institute.save()
-        self.client.force_login(self.parent)
-        page = reverse('school_modules:family_portal')
+        force_parent(self.client, self.parent)
+        page = reverse('parents:home')
         params = {'onglet': 'paiements', 'enfant': self.student.pk}
         first = self.client.get(page, params)
         self.assertContains(first, self.payment.receipt_number)
         self.assertIn('no-store', first.headers['Cache-Control'])
         self.assertFalse(IssuedFinancialDocument.objects.exists())
         document = issue_receipt_document(self.payment, self.institute, self.user)
-        pdf = reverse('school_modules:family_receipt', args=[self.student.pk, document.pk])
+        pdf = reverse('parents:receipt', args=[self.student.pk, document.pk])
         self.assertContains(self.client.get(page, params), pdf)
         self.assertTrue(self.client.get(pdf).content.startswith(b'%PDF-'))
         self.assertEqual(self.client.post(pdf).status_code, 405)

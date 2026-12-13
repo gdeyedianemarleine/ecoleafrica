@@ -74,6 +74,7 @@ urlpatterns = [
         name='password_reset_complete'
     ),
     path('dashboard/payments/', include('django_school_management.payments.urls')),
+    path('parents/', include('django_school_management.school_modules.parent_urls')),
     path('modules/', include('django_school_management.school_modules.urls')),
     path('documents-financiers/', include('django_school_management.financial_documents.urls')),
     path('platform/', include('django_school_management.platform_admin.urls')),

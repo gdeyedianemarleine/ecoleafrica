@@ -178,6 +178,16 @@ def resolve_school_by_code(raw_code):
     return institute, access_code_obj, "", "ok"
 
 
+def is_parent_at(user, school):
+    from django_school_management.school_modules.models import UserSchoolMembership
+    if not school:
+        return user.requested_role == 'parent'
+    membership = UserSchoolMembership.objects.filter(user=user, institute=school).first()
+    if membership:
+        return membership.role == 'parent'
+    return user.institute_id == school.pk and user.requested_role == 'parent'
+
+
 def user_belongs_to_school(user, institute):
     """
     Vérifie si l'utilisateur appartient à l'établissement donné :
@@ -202,7 +212,7 @@ def user_belongs_to_school(user, institute):
 
 
 def get_user_authorized_schools(user):
-    """Retourne la liste des établissements actifs autorisés pour l'utilisateur."""
+    """Établissements accessibles dans l’espace école uniquement."""
     if not user or not getattr(user, "is_authenticated", False):
         return InstituteProfile.objects.none()
     if user.is_superuser:
@@ -210,12 +220,10 @@ def get_user_authorized_schools(user):
 
     from django_school_management.school_modules.models import UserSchoolMembership
 
-    ids = set(
-        UserSchoolMembership.objects.filter(
-            user=user, is_active=True, institute__active=True
-        ).values_list("institute_id", flat=True)
-    )
-    if getattr(user, "institute_id", None):
+    memberships = UserSchoolMembership.objects.filter(user=user)
+    ids = set(memberships.filter(is_active=True).exclude(role='parent').values_list('institute_id', flat=True))
+    if user.institute_id and user.requested_role != 'parent' and not memberships.filter(
+            institute_id=user.institute_id).exists():
         ids.add(user.institute_id)
     return InstituteProfile.objects.filter(pk__in=ids, active=True).order_by("name")
 
@@ -538,7 +546,7 @@ def switch_school_view(request):
         messages.error(request, "L'accès à cet établissement est actuellement suspendu ou révoqué.")
         return JsonResponse({"error": "Accès établissement suspendu ou révoqué."}, status=403)
 
-    if not user_belongs_to_school(request.user, target):
+    if is_parent_at(request.user, target) or not user_belongs_to_school(request.user, target):
         _log_audit(request, request.user, f"TENTATIVE_REFUSEE_SWITCH_ECOLE:{target.pk}")
         return JsonResponse(
             {"error": "Accès refusé : vous n'appartenez pas à cet établissement."},
@@ -575,9 +583,14 @@ def accept_invitation_view(request, token):
     )
 
     invitation = get_object_or_404(SchoolInvitation.objects.select_for_update().select_related("institute"), token=token)
+    family = invitation.role == 'parent'
+    if family and request.resolver_match.namespace != 'parents':
+        return redirect('parents:invite', token=token)
+    if not family and request.resolver_match.namespace == 'parents':
+        raise PermissionDenied
     if not invitation.is_valid or not invitation.institute.active:
         messages.error(request, "Cette invitation est invalide, expirée ou déjà utilisée.")
-        return redirect("account_login")
+        return redirect("parents:login" if family else "account_login")
 
     code_obj = SchoolAccessCode.objects.filter(institute=invitation.institute).first()
     if code_obj and not code_obj.is_usable:
@@ -585,7 +598,22 @@ def accept_invitation_view(request, token):
     User = get_user_model()
     accounts = User.objects.filter(email__iexact=invitation.email)
     existing = accounts.exists()
-    if existing:
+    user = request.user
+    if existing and family and not request.user.is_authenticated:
+        # La première invitation parent d'un salarié ne dépend pas de sa session école.
+        context = {"invitation": invitation, "existing_account": True, "confirm_password": True}
+        if request.method == 'GET':
+            return render(request, 'account/accept_invitation.html', context)
+        candidates = accounts.filter(is_active=True, approval_status="a", is_superuser=False, is_staff=False)
+        if not check_rate_limit("family_invite", get_client_ip(request))[0]:
+            raise PermissionDenied
+        user = candidates.first() if candidates.count() == 1 else None
+        if not user or not user.check_password(request.POST.get('password', '')):
+            context['error_message'] = 'Impossible de confirmer votre identité.'
+            return render(request, 'account/accept_invitation.html', context)
+        if UserSchoolMembership.objects.filter(user=user, institute=invitation.institute).exists():
+            raise PermissionDenied
+    elif existing:
         # Le lien autorise une adhésion, jamais une connexion à un compte existant.
         if not request.user.is_authenticated:
             from django.contrib.auth.views import redirect_to_login
@@ -613,9 +641,7 @@ def accept_invitation_view(request, token):
         elif not existing and User.objects.filter(username__iexact=username).exists():
             error_message = "Ce nom d'utilisateur est déjà utilisé."
         else:
-            if existing:
-                user = request.user
-            else:
+            if not existing:
                 user = User.objects.create_user(
                     username=username,
                     email=invitation.email,
@@ -643,11 +669,14 @@ def accept_invitation_view(request, token):
                 )
             invitation.accepted_at = timezone.now()
             invitation.save(update_fields=["accepted_at"])
-            if not existing:
+            if not existing or not request.user.is_authenticated:
                 login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             set_selected_school_in_session(request, invitation.institute, code_obj)
             _log_audit(request, user, f"ACTIVATION_INVITATION:{invitation.institute.pk}:{invitation.role}")
             messages.success(request, f"Compte activé avec succès pour {invitation.institute.name}.")
+            if family:
+                request.session['family_session'] = True
+                return redirect('parents:home')
             return redirect("index_view")
 
     return render(
