@@ -168,7 +168,7 @@
 
   <!-- Barre d'onglets (Saisie /10 /20 /40 + 5 vues EcoleMedia Notation) -->
   <div class="notes-tab-bar" role="tablist" aria-label="Navigation saisie des notes">
-    {% if sheet %}<button type="button" class="notes-tab-btn is-active" role="tab" data-tab-target="tab-evaluations" aria-selected="true"><i class="fas fa-clipboard-list"></i> Évaluations par classe</button>{% endif %}
+    {% if sheet %}<button type="button" class="notes-tab-btn is-active" role="tab" data-tab-target="tab-evaluations" aria-selected="true"><i class="fas fa-clipboard-list"></i> Évaluations par classe <span class="notes-tab-badge">{{ register.page.paginator.count }}</span></button>{% endif %}
     <button type="button" class="notes-tab-btn{% if not sheet %} is-active{% endif %}" role="tab" data-tab-target="tab-single" aria-selected="{% if sheet %}false{% else %}true{% endif %}">
       <i class="fas fa-user-edit"></i>
       <span>Moyenne individuelle</span>

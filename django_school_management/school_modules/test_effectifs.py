@@ -63,3 +63,25 @@ class EffectifsTests(SchoolModulesFixtureMixin, TestCase):
         self.assertNotContains(self.client.get(self.url), 'Koné Awa')
         UserModulePermission.objects.create(user=self.user, allowed_modules=['notes'])
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_search_and_dossier_links_in_both_lists(self):
+        directory = reverse('school_modules:student_directory')
+        detail = reverse('school_modules:student_dossier', args=[self.student.pk])
+        self.student.temporary_id = 'PROV-582'
+        self.student.roll = 'R-753'
+        self.student.save()
+        for url in (self.url, directory):
+            for query in ('awa kone', 'PROV-582', 'R-753', 'mat001'):
+                with self.subTest(url=url, query=query):
+                    response = self.client.get(url, {'q': query})
+                    self.assertContains(response, detail)
+                    self.assertContains(response, 'Réinitialiser')
+            self.assertNotContains(self.client.get(url, {'q': 'inconnu'}), detail)
+        self.assertNotContains(self.client.get(directory, {'department': self.second.pk}), detail)
+
+    def test_enrollment_only_directory(self):
+        UserModulePermission.objects.create(user=self.user, allowed_modules=['inscription'], can_create=False)
+        response = self.client.get(reverse('school_modules:student_directory'))
+        self.assertContains(response, reverse('school_modules:student_dossier', args=[self.student.pk]))
+        self.assertNotContains(response, 'Inscrire un élève')
+        self.assertEqual(self.client.get(self.url).status_code, 403)

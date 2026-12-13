@@ -86,3 +86,14 @@ class SchoolRateTests(SchoolModulesFixtureMixin, TestCase):
         form = FeeScheduleForm(dict(level='4eme', batch=self.batch.pk, assignment_status='assigned',
             academic_session=self.session.pk, valid_from=self.today, status='active'), institute=self.institute)
         self.assertIn('batch', form.errors)
+
+    def test_rates_by_assignment_link_to_matching_invoices(self):
+        rate = self.rate()
+        self.rate(assignment_status='assigned', tuition_fee=0)
+        page = self.client.get(url('fee_schedule_list'), {'affectation': 'unassigned'})
+        self.assertEqual(list(page.context['fee_schedules']), [rate])
+        self.assertContains(page, f"{url('fee_invoice_list')}?tarif={rate.pk}")
+        chosen, charges, _ = student_quote(self.space, self.student)
+        bills = issue_student_fees(self.space, self.student, chosen, charges, self.today)
+        invoices = self.client.get(url('fee_invoice_list'), {'tarif': rate.pk})
+        self.assertEqual(invoices.context['page_obj'].paginator.count, len(bills))

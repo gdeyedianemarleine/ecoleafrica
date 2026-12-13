@@ -273,6 +273,7 @@
         <ul class="dropdown-menu">
           {% if space.can_collect %}<li><a class="sidebar-link" href="{% url 'school_modules:record_payment' %}"><i class="fas fa-receipt fa-fw mr-2"></i>Encaisser par élève</a></li>{% endif %}
           <li><a class="sidebar-link" href="{% url 'school_modules:fee_invoice_list' %}"><i class="fas fa-file-invoice fa-fw mr-2"></i>Factures et règlements</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:payment_history' %}"><i class="fas fa-receipt fa-fw mr-2"></i>Journal des paiements</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:finance_reports' %}"><i class="fas fa-chart-pie fa-fw mr-2"></i>Suivi du recouvrement</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-paiements"><i class="fas fa-money-bill-wave fa-fw mr-2"></i>Paiements &amp; Reçus</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-reductions"><i class="fas fa-percentage fa-fw mr-2"></i>Réductions &amp; Bénéficiaires</a></li>

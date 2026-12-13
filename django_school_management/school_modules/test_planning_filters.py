@@ -21,6 +21,19 @@ class PlanningFilterTests(SchoolModulesFixtureMixin, TestCase):
         self.filtered = (f'{self.url}?subject={self.subject.pk}&department={self.department.pk}'
                          f'&teacher={self.teacher.pk}')
 
+    def test_week_precedes_forms_and_links_keep_the_other_filters(self):
+        page = self.client.get(self.filtered)
+        html = page.content.decode()
+        for panel in ('planning', 'indisponibilites'):
+            self.assertContains(page, f'href="#{panel}"')
+            self.assertLess(html.index('id="tt-week-grid"'), html.index(f'id="{panel}"'))
+        self.assertContains(page, f'href="?continuite=1&amp;absent={self.teacher.pk}"')
+        self.assertContains(page, f'href="{self.url}?department={self.department.pk}&amp;teacher={self.teacher.pk}"')
+        self.assertContains(page, f'href="{self.url}?subject={self.subject.pk}&amp;teacher={self.teacher.pk}"')
+        self.assertContains(page, f'href="{self.url}?subject={self.subject.pk}&amp;department={self.department.pk}"')
+        self.assertContains(page, 'Réinitialiser')
+        self.assertNotContains(self.client.get(self.url), 'aria-label="Filtres actifs"')
+
     def test_filter_limits_preview_and_publication_and_return_link(self):
         page = self.client.post(self.filtered, {'action': 'preview'})
         self.assertEqual(page.context['courses'], [self.course])
@@ -45,6 +58,7 @@ class PlanningFilterTests(SchoolModulesFixtureMixin, TestCase):
         page = self.client.get(self.filtered)
         self.assertEqual(self.client.get(reverse('school_modules:notes_hub')).status_code, 403)
         self.assertNotContains(page, 'id="planning"')
+        self.assertNotContains(page, 'href="#planning"')
         self.assertNotContains(page, 'Bloquer cet horaire')
         self.assertNotContains(page, 'Imprimer la semaine')
         rights.can_create = True

@@ -1,28 +1,49 @@
 {% extends "school_modules/vie/base.html" %}
+{% block title %}Annuaire des élèves · {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+{{ block.super }}
+<style>
+#student-directory form {display:grid;grid-template-columns:2fr 1fr auto;gap:.8rem;align-items:end;margin-bottom:1.5rem}
+#student-directory label {min-width:0;margin:0;font-weight:700}
+#student-directory .form-control {margin-top:.4rem;min-height:46px;font-size:1rem}
+#student-directory .btn {min-height:46px}
+#student-directory .school-line small {display:block}
+#student-directory .school-line span:last-child {font-weight:700;white-space:nowrap}
+#student-directory .results {display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+#student-directory .results a {padding:.75rem 0}
+@media(max-width:767px){
+  #student-directory form {grid-template-columns:minmax(0,1fr)}
+  #student-directory .school-line span:first-child {flex:1 1 9rem}
+}
+</style>
+{% endblock %}
 {% block heading %}Annuaire des élèves{% endblock %}
 {% block action %}
-  {% if space.enrollment %}<a class="btn" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève</a>{% endif %}
+  {% if space.statistics %}<a class="btn" href="{% url 'school_modules:statistiques_hub' %}?q={{ query|urlencode }}">Effectifs</a>{% endif %}
+  {% if space.enrollment and space.can_create %}<a class="btn" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève</a>{% endif %}
 {% endblock %}
 {% block body %}
-<section class="school-panel">
-  <form class="row align-items-end g-3 mb-4">
-    <label class="col-md-5 mb-0">Nom, matricule ou numéro
+<section id="student-directory" class="school-panel">
+  <form method="get">
+    <label>Nom, matricule ou numéro
       <input type="search" class="form-control" name="q" value="{{ query }}" maxlength="100">
     </label>
-    <label class="col-md-4 mb-0">Classe
+    <label>Classe
       <select class="form-control" name="department">
         <option value="">Toutes les classes</option>
         {% for d in classes %}<option value="{{ d.pk }}" {% if request.GET.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
       </select>
     </label>
-    <div class="col-md-3"><button class="btn btn-primary">Rechercher</button></div>
+    <button class="btn btn-primary">Rechercher</button>
   </form>
-  <h2>{{ page.paginator.count }} élève{{ page.paginator.count|pluralize }}</h2>
+  <div class="results"><h2>{{ page.paginator.count }} élève{{ page.paginator.count|pluralize }}</h2>
+    {% if query or request.GET.department %}<a href="{% url 'school_modules:student_directory' %}">Réinitialiser</a>{% endif %}
+  </div>
   {% for s in page %}
     <a class="school-line" href="{% url 'school_modules:student_dossier' s.pk %}">
-      <span><strong>{{ s.admission_student.name }}</strong><small>{{ s.registration_number|default:"Sans matricule" }} · {{ s.admission_student.choosen_department }}</small></span>
+      <span><strong>{{ s.admission_student.name }}</strong><small>{{ s.identifier|default:"Sans matricule" }} · {{ s.division }}</small></span>
       <span class="text-primary">Dossier →</span>
     </a>
-  {% empty %}<p>Aucun élève trouvé. <a href="{% url 'school_modules:student_directory' %}">Effacer les filtres</a></p>{% endfor %}
+  {% empty %}<p>Aucun élève trouvé.</p>{% endfor %}
 </section>
 {% endblock %}

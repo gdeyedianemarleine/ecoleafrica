@@ -149,6 +149,7 @@ urlpatterns = [
     path('frais/factures/nouvelle/', views_finance.fee_invoice_create, name='fee_invoice_create'),
 
     # 19. Paiements
+    path('frais/journal/', views_finance.payment_history, name='payment_history'),
     path('frais/paiements/', views_finance.record_payment_view, name='record_payment'),
     path('frais/paiements/groupes/', views_finance.bulk_payment_view, name='bulk_payment'),
 

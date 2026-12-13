@@ -4,7 +4,7 @@
 #tab-evaluations *{min-width:0}
 #tab-evaluations [hidden]{display:none!important}
 #tab-evaluations h3{font-size:1.15rem;font-weight:700}
-#ev-choice{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));align-items:end}
+#ev-choice,#ev-filters{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));align-items:end}
 #tab-evaluations label{display:block;font-weight:600;margin:0}
 #tab-evaluations :is(input,select){display:block;width:100%;font-size:1rem;padding:.6rem;border:1px solid #aac0d8;border-radius:10px;background:white;color:#163651;min-height:46px;margin-top:.3rem}
 #tab-evaluations button{border-radius:10px;background:#114da5;color:white;padding:.7rem 1rem;min-height:46px;border:none;font-weight:700;white-space:normal}
@@ -14,8 +14,16 @@
 #tab-evaluations .ev-meta{background:#eef7fd;border-radius:10px;margin:1rem 0;padding:.8rem}
 #tab-evaluations .ev-row b{color:#006e68}
 @media(max-width:580px){#tab-evaluations .ev-row{grid-template-columns:minmax(0,1fr) 6rem}#tab-evaluations .ev-row>span{grid-column:1/-1}}
+#ev-register{margin-top:1.5rem;scroll-margin-top:6rem;border-top:1px solid #dfe8f0;padding-top:1rem}
+#tab-evaluations .ev-line{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin:.7rem 0}
+#tab-evaluations a{display:inline-flex;align-items:center;min-height:44px;color:#114da5;font-weight:600}
+#ev-register .ev-entry{border-top:1px solid #dfe8f0;padding:.6rem 0;display:grid;align-items:center;gap:.5rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+#ev-register .ev-entry:hover{background:#f5faff}
 </style>
-<h3>Nouvelle évaluation ou correction</h3>
+<div class="ev-line">
+  <h3>Nouvelle évaluation ou correction</h3>
+  <a href="#ev-register">Voir les évaluations enregistrées ↓</a>
+</div>
 <form method="get" id="ev-choice" action="#tab-evaluations">
   <input type="hidden" name="tab" value="evaluations">
   <label>Classe<select required name="department"><option value="">Choisir la classe</option>
@@ -36,8 +44,17 @@
   <input type="hidden" name="action" value="save_evaluation"><input type="hidden" name="revision" value="{{ sheet.revision }}">
   <p class="ev-meta"><strong>{{ sheet.rows|length }} élève(s)</strong> · Les notes sont ramenées sur 20 et comptent à parts égales. Une moyenne antérieure compte pour une note. Une case vide ne change rien. À date et barème identiques, la saisie corrige la note précédente.</p>
   {% if sheet.locked %}<p class="alert alert-warning">Saisie verrouillée pour ce trimestre.</p>{% endif %}
+  {% if sheet.rows %}
+  <div class="ev-line">
+    <label for="ev-search">Rechercher un élève
+      <input type="search" id="ev-search" placeholder="Nom ou matricule" autocomplete="off">
+    </label>
+    <span id="ev-count" role="status"></span>
+  </div>
+  {% if space.can_edit and not sheet.locked %}<small>Les notes des élèves masqués seront aussi enregistrées.</small>{% endif %}
+  {% endif %}
   {% for row in sheet.rows %}
-  <div class="ev-row">
+  <div class="ev-row" data-student="{{ row.student.admission_student.name }} {{ row.student.registration_number|default:row.student.temporary_id }}">
     <div><strong>{{ forloop.counter }}. {{ row.student.admission_student.name }}</strong>
       <small>{{ row.student.registration_number|default:row.student.temporary_id }}</small>
       {% if row.history %}<details><summary>Historique ({{ row.history|length }})</summary>
@@ -51,10 +68,59 @@
   {% if sheet.rows and space.can_edit and not sheet.locked %}<button>Enregistrer les notes</button>{% endif %}
 </form>
 {% endif %}
+<section id="ev-register" aria-labelledby="ev-title">
+  <div class="ev-line">
+    <h3 id="ev-title">Évaluations enregistrées ({{ register.page.paginator.count }})</h3>
+    <a href="?tab=evaluations#ev-register">Réinitialiser les filtres</a>
+  </div>
+  <form id="ev-filters" method="get" action="#ev-register">
+    <input type="hidden" name="tab" value="evaluations">
+    <label>Classe<select name="ev_department"><option value="">Toutes les classes</option>
+      {% for d in departments %}<option value="{{ d.pk }}" {% if register.ev_department == d.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+    <label>Trimestre<select name="ev_semester"><option value="">Tous les trimestres</option>
+      {% for t in semesters %}<option value="{{ t.pk }}" {% if register.ev_semester == t.pk %}selected{% endif %}>Trimestre {{ t.number }}</option>{% endfor %}</select></label>
+    <label>Matière<select name="ev_subject"><option value="">Toutes les matières</option>
+      {% for s in subjects %}<option value="{{ s.pk }}" {% if register.ev_subject == s.pk %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
+    <button>Filtrer</button>
+  </form>
+  {% for item in register.page %}
+    <div class="ev-entry">
+      <div><strong>{{ item.course }}</strong><small>{{ item.classroom }} · Trimestre {{ item.term }}</small></div>
+      <div>{{ item.evaluated_on|date:"d/m/Y" }}<small>{{ item.label }} · {{ item.total }} note{{ item.total|pluralize }}</small></div>
+      <a href="?{{ item.query }}#tab-evaluations" aria-label="Ouvrir {{ item.course }}, {{ item.classroom }}, {{ item.evaluated_on|date:'d/m/Y' }}, {{ item.label }}">Ouvrir la grille →</a>
+    </div>
+  {% empty %}<p class="ev-meta">Aucune évaluation enregistrée pour cette sélection.</p>{% endfor %}
+  {% if register.page.has_other_pages %}
+    <nav class="ev-line" aria-label="Pages des évaluations">
+      {% if register.page.has_previous %}<a href="?{{ register.query }}&amp;ev_page={{ register.page.previous_page_number }}#ev-register">← Précédent</a>{% endif %}
+      <span>Page {{ register.page.number }} sur {{ register.page.paginator.num_pages }}</span>
+      {% if register.page.has_next %}<a href="?{{ register.query }}&amp;ev_page={{ register.page.next_page_number }}#ev-register">Suivant →</a>{% endif %}
+    </nav>
+  {% endif %}
+</section>
 {{ sheet.courses|json_script:"ev-courses" }}
 <script>
 (() => {
   const choice = document.getElementById('ev-choice'), grid = document.getElementById('ev-grid');
+  const search = document.getElementById('ev-search');
+  if (search) {
+    const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const rows = Array.from(grid.querySelectorAll('[data-student]'), row => [row, normalize(row.dataset.student)]);
+    function filterRows() {
+      const words = normalize(search.value).trim().split(/\s+/);
+      let visible = 0;
+      for (const [row, name] of rows) {
+        row.hidden = !words.every(word => name.includes(word));
+        if (!row.hidden) visible++;
+      }
+      document.getElementById('ev-count').textContent = visible ? visible + ' / ' + rows.length + ' élève(s)' : 'Aucun élève trouvé';
+    }
+    search.addEventListener('input', filterRows);
+    search.addEventListener('keydown', event => {
+      if (event.key === 'Enter') event.preventDefault();
+    });
+    filterRows();
+  }
   const {department, semester, subject} = choice.elements;
   const links = JSON.parse(document.getElementById('ev-courses').textContent);
   const restrict = (field, allowed) => {

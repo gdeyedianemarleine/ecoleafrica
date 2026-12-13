@@ -37,6 +37,8 @@ def page(request, objects):
 
 @login_required
 def student_directory(request):
+    from .views_stats_inscription import _division, student_matches
+
     space = staff(request, allow_enrollment=True)
     students = space.students.order_by('admission_student__name', 'pk')
     query = request.GET.get('q', '').strip()[:100]
@@ -45,14 +47,21 @@ def student_directory(request):
     if selected:
         department = next((d for d in departments if str(d.pk) == selected), None)
         students = students.filter(admission_student__choosen_department=department)
+    students = students.select_related(None).select_related(
+        'admission_student__choosen_department', 'extended_profile',
+    ).only('registration_number', 'temporary_id', 'roll', 'admission_student__name',
+           'admission_student__choosen_department__name', 'extended_profile__niveau_label',
+           'extended_profile__classe_indice')
     if query:
-        students = students.filter(
-            Q(admission_student__name__icontains=query)
-            | Q(registration_number__icontains=query)
-            | Q(roll__icontains=query)
-        )
+        matches_query = student_matches(query)
+        students = [s for s in students.iterator(chunk_size=500) if matches_query(s)]
+    results = page(request, students)
+    for student in results:
+        department = student.admission_student.choosen_department
+        student.division = _division(department.name, getattr(student, 'extended_profile', None))[1]
+        student.identifier = student.registration_number or student.temporary_id or student.roll
     return render(request, 'school_modules/vie/directory.html', {
-        'space': space, 'page': page(request, students), 'classes': departments, 'query': query,
+        'space': space, 'page': results, 'classes': departments, 'query': query,
     })
 
 

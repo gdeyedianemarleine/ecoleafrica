@@ -8,7 +8,43 @@
   <div><h1>Tarifs scolaires</h1><p>Année {{ session|default:"à configurer" }} · Montants en FCFA</p></div>
   {% if create_rate %}<a class="rate-button" href="{% url 'school_modules:fee_schedule_create' %}?annee={{ session.pk }}">Nouveau tarif</a>{% endif %}
 </header>
-<section>
+<section id="grilles">
+  <h2>Tarifs enregistrés · {{ page_obj.paginator.count }}</h2>
+  <p><a href="#couverture">Voir les niveaux à configurer ↓</a></p>
+  <form method="get" action="#grilles" class="rate-grid">
+    <label>Année scolaire<select name="annee">{% for year in years %}<option value="{{ year.pk }}" {% if year.pk == session.pk %}selected{% endif %}>{{ year }}</option>{% endfor %}</select></label>
+    <label>Affectation<select name="affectation"><option value="">Tous les élèves</option>
+      {% for key,name in statuses %}<option value="{{ key }}" {% if key == assignment %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select></label>
+    <label>Niveau ou classe<input name="q" value="{{ query }}" placeholder="Ex. 3ème"></label>
+    <label>Statut<select name="status"><option value="all">Tous</option>
+      <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Actifs</option>
+      <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactifs</option>
+      <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archivés</option>
+    </select></label>
+    <button>Filtrer</button>
+    <a href="{% url 'school_modules:fee_schedule_list' %}">Réinitialiser</a>
+  </form>
+  {% for fs in fee_schedules %}<article>
+    <b>{{ fs.get_level_display }} · {{ fs.get_assignment_status_display }} · {% if fs.batch %}{{ fs.batch.department.name }} · groupe {{ fs.batch.number }}{% else %}Toutes les classes{% endif %}</b>
+    <p>{{ fs.get_status_display }} · Du {{ fs.valid_from|date:"d/m/Y" }}{% if fs.valid_to %} au {{ fs.valid_to|date:"d/m/Y" }}{% endif %}</p>
+    <p>Inscription {{ fs.registration_fee|floatformat:"0g" }} · Annexes {{ fs.annex_fee|floatformat:"0g" }}
+      {% if fs.tuition_fee %} · Scolarité {{ fs.tuition_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.bepc_fee %} · BEPC {{ fs.bepc_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.bac_fee %} · BAC {{ fs.bac_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.canteen_fee %} · Cantine {{ fs.canteen_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.transport_fee %} · Transport {{ fs.transport_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.uniform_fee %} · Tenue {{ fs.uniform_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.other_fees %} · Autres {{ fs.other_fees|floatformat:"0g" }}{% endif %}</p>
+    <div class="rate-row"><strong>Avec toutes les options · {{ fs.total_fees|floatformat:"0g" }} FCFA</strong>
+      <a href="{% url 'school_modules:fee_invoice_list' %}?tarif={{ fs.pk }}">Voir les factures</a>
+      {% if edit_rate %}<a href="{% url 'school_modules:fee_schedule_update' fs.pk %}">Modifier</a>{% endif %}
+      {% if fs.is_current and create_rate %}<a class="rate-button" href="{% url 'school_modules:fee_schedule_issue' fs.pk %}">Prévisualiser et facturer</a>{% endif %}
+    </div>
+  </article>{% empty %}<p>Aucun tarif trouvé pour cette année et ces filtres.</p>{% endfor %}
+  {% include "includes/pager.html" %}
+</section>
+<section id="couverture">
   <div class="rate-row"><h2>Grille annuelle par niveau</h2>
     <form method="get" class="rate-row">
       <label>Année scolaire<select name="annee">{% for year in years %}<option value="{{ year.pk }}" {% if year.pk == session.pk %}selected{% endif %}>{{ year }}</option>{% endfor %}</select></label>
@@ -30,35 +66,6 @@
       </div>{% endfor %}
     </div>{% endfor %}
   </div>{% else %}<p>Configurez une année scolaire pour définir les tarifs.</p>{% endif %}
-</section>
-<section id="grilles">
-  <h2>Détail des tarifs et facturation</h2>
-  <form method="get" action="#grilles" class="rate-grid">
-    <input type="hidden" name="annee" value="{{ session.pk }}">
-    <label>Niveau ou classe<input name="q" value="{{ query }}" placeholder="Ex. 3ème"></label>
-    <label>Statut<select name="status"><option value="all">Tous</option>
-      <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Actifs</option>
-      <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactifs</option>
-      <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archivés</option>
-    </select></label>
-    <button>Filtrer</button>
-  </form>
-  {% for fs in fee_schedules %}<article>
-    <b>{{ fs.get_level_display }} · {{ fs.get_assignment_status_display }} · {% if fs.batch %}{{ fs.batch.department.name }} · groupe {{ fs.batch.number }}{% else %}Toutes les classes{% endif %}</b>
-    <p>{{ fs.get_status_display }} · Du {{ fs.valid_from|date:"d/m/Y" }}{% if fs.valid_to %} au {{ fs.valid_to|date:"d/m/Y" }}{% endif %}</p>
-    <p>Inscription {{ fs.registration_fee|floatformat:"0g" }} · Annexes {{ fs.annex_fee|floatformat:"0g" }}
-      {% if fs.tuition_fee %} · Scolarité {{ fs.tuition_fee|floatformat:"0g" }}{% endif %}
-      {% if fs.bepc_fee %} · BEPC {{ fs.bepc_fee|floatformat:"0g" }}{% endif %}
-      {% if fs.bac_fee %} · BAC {{ fs.bac_fee|floatformat:"0g" }}{% endif %}
-      {% if fs.canteen_fee %} · Cantine {{ fs.canteen_fee|floatformat:"0g" }}{% endif %}
-      {% if fs.transport_fee %} · Transport {{ fs.transport_fee|floatformat:"0g" }}{% endif %}
-      {% if fs.uniform_fee %} · Tenue {{ fs.uniform_fee|floatformat:"0g" }}{% endif %}
-      {% if fs.other_fees %} · Autres {{ fs.other_fees|floatformat:"0g" }}{% endif %}</p>
-    <div class="rate-row"><strong>Avec toutes les options · {{ fs.total_fees|floatformat:"0g" }} FCFA</strong>
-      {% if edit_rate %}<a href="{% url 'school_modules:fee_schedule_update' fs.pk %}">Modifier</a>{% endif %}
-      {% if fs.is_current and create_rate %}<a class="rate-button" href="{% url 'school_modules:fee_schedule_issue' fs.pk %}">Prévisualiser et facturer</a>{% endif %}
-    </div>
-  </article>{% empty %}<p>Aucun tarif trouvé pour cette année et ces filtres.</p>{% endfor %}
 </section>
 </div>
 {% endblock %}

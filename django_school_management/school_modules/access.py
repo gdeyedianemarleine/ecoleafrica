@@ -17,7 +17,7 @@ GROUPS = {
     'statistiques': 'statistiques_hub',
     'notes': 'notes_hub conduite_absences cahier_de_texte devoirs_notifications daily_attendance attendance_report excuse_absence toggle_conduite_moyenne',
     'impressions': 'impressions_hub print_document',
-    'comptabilite': 'student_statement fee_config comptabilite_hub print_receipt fee_schedule_list fee_schedule_create fee_schedule_update fee_schedule_issue fee_invoice_list fee_invoice_create record_payment bulk_payment cash_register_session_list cash_register_open cash_register_close cash_movement_create finance_reports payment_refund_create payment_audit_trail',
+    'comptabilite': 'payment_history student_statement fee_config comptabilite_hub print_receipt fee_schedule_list fee_schedule_create fee_schedule_update fee_schedule_issue fee_invoice_list fee_invoice_create record_payment bulk_payment cash_register_session_list cash_register_open cash_register_close cash_movement_create finance_reports payment_refund_create payment_audit_trail',
     'personnel': 'espace_personnel staff_attendance',
     'staff_time': 'zktime',
     'payroll': 'payroll payslip',

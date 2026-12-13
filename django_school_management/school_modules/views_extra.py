@@ -344,18 +344,25 @@ def timetable_hub_view(request):
     filter_subjects = school_subjects(space.school)
     if personal:
         filter_subjects = filter_subjects.filter(pk__in=slots.values('subject_id'))
-    filters = {}
-    subject_filter = None
+    selections = {}
     if request.GET.get('subject'):
-        subject_filter = selected(filter_subjects, request.GET['subject'])
-        filters['subject'] = subject_filter.pk
+        selections['subject'] = selected(filter_subjects, request.GET['subject'])
     if request.GET.get('department') and space.role != 'student':
-        filters['department'] = selected(departments, request.GET['department']).pk
+        selections['department'] = selected(departments, request.GET['department'])
     if request.GET.get('teacher') and not personal:
-        filters['teacher'] = selected(teachers, request.GET['teacher']).pk
-    destination = reverse('school_modules:timetable_hub')
-    if filters:
-        destination += '?' + urlencode(filters)
+        selections['teacher'] = selected(teachers, request.GET['teacher'])
+    subject_filter = selections.get('subject')
+    filters = {key: item.pk for key, item in selections.items()}
+    base_url = reverse('school_modules:timetable_hub')
+
+    def schedule_url(params):
+        return base_url + ('?' + urlencode(params) if params else '')
+
+    destination = schedule_url(filters)
+    active_filters = [
+        (item.name, schedule_url({key: pk for key, pk in filters.items() if key != removed}))
+        for removed, item in selections.items()
+    ]
     visible = slots.filter(**filters).select_related('department', 'teacher', 'subject')
     can_delete = not space.permissions or space.permissions.can_delete
     context = dict(can_create_schedule=can_edit and space.can_create,
@@ -474,6 +481,6 @@ def timetable_hub_view(request):
         selected_teacher=filters.get('teacher'), slots_count=len(week), weekly_hours=f'{minutes // 60} h {minutes % 60:02}',
         subjects={s.subject_id: s.subject for s in week}.values(), teacher_count=len({s.teacher_id for s in week if s.teacher_id}),
         class_count=len({s.department_id for s in week}), management=space.management and 'profs' not in space.denied,
-        assignment_query=urlencode(filters),
+        assignment_query=urlencode(filters), active_filters=active_filters,
     )
     return render(request, 'school_modules/timetable_hub.html', context)

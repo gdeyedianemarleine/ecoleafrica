@@ -18,6 +18,22 @@ from .models import FeeInvoice, FeeSchedule, PaymentAllocation
 LABELS = dict(FeeInvoice.INVOICE_TYPE_CHOICES, tuition='Scolarité annuelle')
 
 
+def matching_students(students, query):
+    terms = slugify(query, allow_unicode=False).split('-')
+    # Même recherche sans accents et sans ordre imposé que dans les effectifs.
+    # Ne charger les fiches complètes que pour la page affichée.
+    rows = students.order_by('admission_student__name', '-ac_session_id', 'pk').values_list(
+        'pk', 'admission_student__name', 'registration_number', 'temporary_id'
+    )
+    ids = []
+    if any(terms):
+        for pk, name, number, temp in rows.iterator(chunk_size=500):
+            text = slugify(f'{name} {number or ""} {temp or ""}')
+            if all(part in text for part in terms):
+                ids.append(pk)
+    return ids
+
+
 def find_student(request, invoices):
     space = request.space
     students = billing_students(space.students).select_related('ac_session')
@@ -37,18 +53,7 @@ def find_student(request, invoices):
     query = ' '.join(request.GET.get('q', '').split())[:100]
     results = None
     if query:
-        terms = slugify(query, allow_unicode=False).split('-')
-        # Même recherche sans accents et sans ordre imposé que dans les effectifs.
-        # Ne charger les fiches complètes que pour la page affichée.
-        rows = students.order_by('admission_student__name', '-ac_session_id', 'pk').values_list(
-            'pk', 'admission_student__name', 'registration_number', 'temporary_id'
-        )
-        ids = []
-        if any(terms):
-            for pk, name, number, temp in rows.iterator(chunk_size=500):
-                text = slugify(f'{name} {number or ""} {temp or ""}')
-                if all(part in text for part in terms):
-                    ids.append(pk)
+        ids = matching_students(students, query)
         results = Paginator(ids, 12).get_page(request.GET.get('page'))
         results.object_list = list(students.filter(pk__in=results.object_list).order_by(
             'admission_student__name', '-ac_session_id', 'pk'))

@@ -36,6 +36,35 @@ class EvaluationTests(SchoolModulesFixtureMixin, TestCase):
         self.save('0', scale=20)
         self.assertEqual(Result.objects.get().scale_record.normalized_20, Decimal('10.67'))
 
+    def test_register_filters_and_reopens_saved_grid(self):
+        self.save('8')
+        self.save('30', scale=40)
+        filters = dict(ev_department=self.department.pk, ev_semester=self.semester.pk, ev_subject=self.subject.pk)
+        page = self.client.get(self.url, filters)
+        self.assertContains(page, 'Ouvrir la grille', count=2)
+        item = page.context['register']['page'][0]
+        self.assertEqual(item['total'], 1)
+        reopened = self.client.get(self.url + '?' + item['query'])
+        self.assertContains(reopened, 'id="ev-search"')
+        self.assertEqual(reopened.context['sheet']['rows'][0]['value'], '8.00')
+        for key in filters:
+            self.assertNotContains(self.client.get(self.url, {**filters, key: 98765}), 'Ouvrir la grille')
+
+    def test_register_respects_teacher_term(self):
+        self.save('8')
+        self.other_user.institute = self.institute
+        self.other_user.employee_or_student_id = self.teacher.employee_id
+        self.other_user.save()
+        self.client.force_login(self.other_user)
+        term = Semester.objects.create(number=2)
+        TeacherAssignment.objects.create(department=self.department, semester=term,
+                                         teacher=self.teacher, subject=self.subject)
+        self.assertNotContains(self.client.get(self.url), 'Ouvrir la grille')
+        self.save('7', semester=term.pk, date='2026-01-10')
+        page = self.client.get(self.url)
+        self.assertContains(page, 'Ouvrir la grille', count=1)
+        self.assertEqual(page.context['register']['page'][0]['semester'], term.pk)
+
     def test_invalid_or_stale(self):
         data = self.sheet()
         self.assertContains(self.save('11'), 'Corrigez les notes')

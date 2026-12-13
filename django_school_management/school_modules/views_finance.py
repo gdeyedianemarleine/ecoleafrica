@@ -644,13 +644,18 @@ def fee_schedule_list(request):
             cells.append((status, name, entries))
         matrix.append((key, label, cells))
 
+    assignment = request.GET.get('affectation', '')
     qs = base.select_related('batch__department', 'batch__year', 'academic_session')
+    if assignment:
+        qs = qs.filter(assignment_status=assignment)
     if status_filter and status_filter != 'all':
         qs = qs.filter(status=status_filter)
     if query:
         qs = qs.filter(Q(level__icontains=level_code(query)) | Q(batch__department__name__icontains=query))
+    page = Paginator(qs.order_by('level', 'assignment_status', '-valid_from', 'pk'), 15).get_page(request.GET.get('page'))
     return render(request, 'school_modules/fee_schedule_list.html', {
-        'fee_schedules': qs, 'query': query, 'status_filter': status_filter,
+        'page_obj': page, 'assignment': assignment, 'statuses': FeeSchedule.ASSIGNMENT_STATUS_CHOICES,
+        'fee_schedules': page.object_list, 'query': query, 'status_filter': status_filter,
         'years': years, 'session': session, 'matrix': matrix,
         'create_rate': space.can_create and space.policy.finance_mode != 'closed',
         'edit_rate': space.can_edit and space.policy.finance_mode != 'closed',
@@ -773,13 +778,63 @@ def fee_schedule_issue(request, pk):
 
 
 @finance_required
+@require_safe
+@never_cache
+def payment_history(request):
+    """Journal en lecture seule, séparant les versements directs des règlements sur facture."""
+    from .cashier import matching_students
+    from .planning import selected
+    space = request.space
+    params = request.GET
+    legacy = params.get('source') == 'direct'
+    model = TuitionPayment if legacy else PaymentAllocation
+    query = params.get('q', '').strip()[:100]
+    method = params.get('mode', '')
+    status = '' if legacy else params.get('statut', '')
+    students = space.students
+    pupil = selected(students, params['student']) if params.get('student') else None
+    if pupil:
+        students = students.filter(pk=pupil.pk)
+    entries = model.objects.filter(student__in=students)
+    if legacy:
+        entries = entries.filter(is_deleted=False)
+    elif status:
+        entries = entries.filter(transaction_status=status)
+    if method:
+        entries = entries.filter(payment_method=method)
+    if query:
+        match = Q(receipt_number__icontains=query) | Q(student_id__in=matching_students(students, query))
+        if not legacy:
+            match |= Q(transaction_reference__icontains=query)
+        entries = entries.filter(match)
+    entries = entries.select_related('student__admission_student__choosen_department').order_by('-payment_date', '-pk')
+    page = Paginator(entries, 25).get_page(params.get('page'))
+    return render(request, 'school_modules/payment_history.html', {
+        'page_obj': page, 'legacy': legacy, 'query': query, 'pupil': pupil, 'space': space,
+        'method': method, 'methods': model.PAYMENT_METHOD_CHOICES,
+        'status': status, 'statuses': PaymentAllocation.TRANSACTION_STATUS_CHOICES,
+    })
+
+
+@finance_required
+@never_cache
 def fee_invoice_list(request):
     """Liste des factures avec filtres avancés."""
+    from .cashier import matching_students
+    from .planning import selected
+    departments = request.space.departments.order_by('name')
+    department = selected(departments, request.GET['classe']) if request.GET.get('classe') else None
+    rate = selected(FeeSchedule.objects.filter(institute=request.space.school), request.GET['tarif']) if request.GET.get('tarif') else None
+    students = request.space.students
+    if department:
+        students = students.filter(admission_student__choosen_department=department)
     query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', 'all')
     type_filter = request.GET.get('type', 'all')
 
-    qs = request.space.invoices.order_by('-issue_date', '-pk')
+    qs = request.space.invoices.filter(student__in=students).order_by('-issue_date', '-pk')
+    if rate:
+        qs = qs.filter(fee_schedule=rate)
     if status_filter in ('payable', 'overdue'):
         qs = qs.filter(status__in=PAYABLE)
     elif status_filter and status_filter != 'all':
@@ -790,15 +845,10 @@ def fee_invoice_list(request):
     can_print = not perms or perms.can_print
     matches = []
     if query:
-        qs = qs.filter(
-            Q(invoice_number__icontains=query) | Q(student__admission_student__name__icontains=query)
-            | Q(student__registration_number__icontains=query) | Q(student__temporary_id__icontains=query)
-        )
+        ids = matching_students(students, query[:100])
+        qs = qs.filter(Q(invoice_number__icontains=query) | Q(student_id__in=ids))
         if can_print:
-            matches = list(request.space.students.filter(
-                Q(admission_student__name__icontains=query) | Q(registration_number__icontains=query)
-                | Q(temporary_id__icontains=query)
-            ).order_by('admission_student__name', 'pk')[:16])
+            matches = list(students.filter(pk__in=ids[:16]).order_by('admission_student__name', 'pk'))
 
     if status_filter == 'overdue':
         qs = [inv for inv in balances(qs) if inv.overdue_amount]
@@ -807,6 +857,7 @@ def fee_invoice_list(request):
         request,
         'school_modules/fee_invoice_list.html',
         {
+            'departments': departments, 'department': department, 'rate': rate,
             'invoices': page.object_list if status_filter == 'overdue' else balances(page.object_list),
             'statement_students': matches[:15],
             'more_students': len(matches) > 15,

@@ -24,6 +24,7 @@
 {% if space.finance %}
   {% if space.can_collect %}<a class="sidebar-link" href="{% url 'school_modules:record_payment' %}"><i class="fas fa-receipt"></i>Encaisser</a>{% endif %}
   <a class="sidebar-link" href="{% url 'school_modules:fee_invoice_list' %}"><i class="fas fa-file-invoice"></i>Factures</a>
+  <a class="sidebar-link" href="{% url 'school_modules:payment_history' %}"><i class="fas fa-receipt"></i>Paiements</a>
   <a class="sidebar-link" href="{% url 'school_modules:finance_reports' %}"><i class="fas fa-chart-pie"></i>Recouvrement</a>
 {% endif %}
 {% if space.profile %}<a class="sidebar-link" href="{% url 'school_modules:espace_personnel' %}"><i class="fas fa-user-circle"></i>Mon profil</a>{% endif %}

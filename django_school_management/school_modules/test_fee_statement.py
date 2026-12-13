@@ -120,3 +120,43 @@ class StudentStatementTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(statement.context['reconciliation'], 2)
         self.assertContains(statement, 'Solde provisoire')
         self.assertNotContains(statement, 'BROKEN')
+
+    def test_payment_journal_filters_pagination_and_access(self):
+        from .models import TuitionPayment
+        invoice = self.invoice('F-JOURNAL', 1)
+        for i in range(26):
+            self.receipt(f'JR-{i}', [(invoice, 100)])
+        self.receipt('REMBOURSE', [(invoice, 100)], 'refunded')
+        path = url('payment_history')
+        page = self.client.get(path, {'q': 'awa kone', 'statut': 'completed', 'mode': 'especes'})
+        self.assertEqual(page.context['page_obj'].paginator.count, 26)
+        self.assertContains(page, 'statut=completed')
+        self.assertNotContains(page, 'REMBOURSE')
+        self.assertContains(self.client.get(path, {'q': 'REMBOURSE'}), 'Remboursé')
+        self.assertNotContains(self.client.get(path, {'mode': 'carte'}), 'JR-')
+        self.assertEqual(self.client.get(path, {'student': 'abc'}).status_code, 404)
+        direct = TuitionPayment.objects.create(receipt_number='DIRECT-1', student=self.student, amount=500)
+        self.assertContains(self.client.get(path, {'source': 'direct'}), 'DIRECT-1')
+        direct.is_deleted = True
+        direct.save()
+        self.assertNotContains(self.client.get(path, {'source': 'direct'}), 'DIRECT-1')
+        rights = UserModulePermission.objects.create(user=self.user, allowed_modules=['comptabilite'],
+                                                     can_create=False, can_print=False)
+        readonly = self.client.get(path)
+        self.assertNotContains(readonly, 'Reçu PDF')
+        self.assertNotContains(readonly, f'href="{url("record_payment")}"')
+        self.assertNotContains(readonly, f'href="{url("record_payment")}?')
+        rights.allowed_modules = ['notes']
+        rights.save()
+        self.assertEqual(self.client.get(path).status_code, 403)
+
+    def test_invoice_class_filter_and_accent_search(self):
+        from django_school_management.academics.models import Department
+        other = InstituteProfile.objects.create(name='Autre école')
+        foreign = Department.objects.create(name='6ème Z', short_name='6Z', code=809, institute=other)
+        self.invoice('REF-CLASSE', 1)
+        path = url('fee_invoice_list')
+        page = self.client.get(path, {'q': 'awa kone', 'classe': self.department.pk})
+        self.assertContains(page, 'REF-CLASSE')
+        self.assertContains(page, f"{url('payment_history')}?student={self.student.pk}")
+        self.assertEqual(self.client.get(path, {'classe': foreign.pk}).status_code, 404)

@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from datetime import date
 
@@ -18,7 +19,6 @@ from django_school_management.students.models import AdmissionStudent, Student
 
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
 from .fee_rules import billing_students, level_code, student_terms
 from .workspace import workspace
@@ -81,6 +81,24 @@ def _division(department, profile=None):
     return level, name
 
 
+def _search_key(value):
+    text = unicodedata.normalize('NFKD', value.casefold())
+    return ''.join(c for c in text if not unicodedata.combining(c))
+
+
+def student_matches(query):
+    """Recherche commune aux effectifs et à l’annuaire, indépendante de la collation SQL."""
+    terms = re.findall(r'[^\W_]+', _search_key(query))
+
+    def matches(student):
+        fields = (student.admission_student.name, student.registration_number,
+                  student.temporary_id, student.roll)
+        text = _search_key(' '.join(field for field in fields if field))
+        return bool(terms) and all(term in text for term in terms)
+
+    return matches
+
+
 def _roster(request, space, students, selected_niveau):
     query = request.GET.get('q', '').strip()[:100]
     selected_class = request.GET.get('classe', '').strip()
@@ -90,10 +108,10 @@ def _roster(request, space, students, selected_niveau):
         classes[level][name] = 0
     matches = []
     total = 0
-    terms = slugify(query).split('-') if query else []
+    matches_query = student_matches(query)
     for st in students.select_related(None).select_related(
         'admission_student__choosen_department', 'extended_profile',
-    ).only('registration_number', 'temporary_id', 'admission_student__name',
+    ).only('registration_number', 'temporary_id', 'roll', 'admission_student__name',
            'admission_student__choosen_department__name', 'extended_profile__niveau_label',
            'extended_profile__classe_indice', 'extended_profile__statut_affecte'
            ).order_by('admission_student__name', 'pk').iterator(chunk_size=500):
@@ -103,11 +121,9 @@ def _roster(request, space, students, selected_niveau):
         classes[level][name] += 1
         if (selected_niveau and level != selected_niveau) or (selected_class and selected_class != name):
             continue
-        if query:
-            text = slugify(f'{adm.name} {st.registration_number or ""} {st.temporary_id or ""}')
-            if not all(term in text for term in terms) or not any(terms):
-                continue
-        matches.append(dict(pk=st.pk, name=adm.name, identifier=st.registration_number or st.temporary_id,
+        if query and not matches_query(st):
+            continue
+        matches.append(dict(pk=st.pk, name=adm.name, identifier=st.registration_number or st.temporary_id or st.roll,
                             level=level, division=name, assigned=student_terms(st)[1] == 'assigned'))
     levels = [n for n in LEVELS if n in _SECONDARY or n in classes]
     levels.extend(sorted(set(classes) - set(levels)))

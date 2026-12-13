@@ -7,8 +7,9 @@ from urllib.parse import urlencode
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Count, F, Q
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -36,6 +37,34 @@ def courses(assignments):
     )]
 
 
+def register(query, results):
+    """Grouper les notes datées après restriction aux résultats accessibles."""
+    from .views_academic import _pk
+
+    department = 'result__student__admission_student__choosen_department'
+    marks = EvaluationMark.objects.filter(
+        result__in=results, evaluated_on__isnull=False,
+        result__student__is_dropped=False, result__student__is_alumni=False,
+    )
+    filters = {}
+    for key, field in [('department', department), ('semester', 'result__semester'), ('subject', 'result__subject')]:
+        value = query.get('ev_' + key, query.get(key, ''))
+        if value:
+            filters['ev_' + key] = _pk(value)
+            marks = marks.filter(**{field: filters['ev_' + key]})
+    grouped = marks.values(
+        'evaluated_on', 'scale', department=F(department + '_id'), classroom=F(department + '__name'),
+        semester=F('result__semester_id'), term=F('result__semester__number'),
+        subject=F('result__subject_id'), course=F('result__subject__name'),
+    ).annotate(total=Count('pk')).order_by('-evaluated_on', 'department', 'semester', 'subject', 'scale')
+    page = Paginator(grouped, 12).get_page(query.get('ev_page'))
+    for row in page:
+        row['label'] = TYPES[row['scale']]
+        row['query'] = urlencode(dict(tab='evaluations', department=row['department'], semester=row['semester'],
+                                      subject=row['subject'], date=row['evaluated_on'].isoformat(), scale=row['scale']))
+    return dict(page=page, query=urlencode(dict(tab='evaluations', **filters)), **filters)
+
+
 def grid(request, space, students, assignments, semesters, subjects):
     from .views_academic import _pk, _assignment_students, _check_deadline
 
@@ -59,7 +88,7 @@ def grid(request, space, students, assignments, semesters, subjects):
             raise PermissionDenied
         students = _assignment_students(students, links, subject, term)
     students = list(students.filter(admission_student__choosen_department_id=dept, is_dropped=False,
-                                    is_alumni=False).order_by('admission_student__name', 'pk'))
+                                    is_alumni=False).select_related('admission_student').order_by('admission_student__name', 'pk'))
     if ctx['scale'] not in ('10', '20', '40'):
         raise ValidationError('Choisissez une interrogation sur 10 ou 20, ou un devoir sur 40.')
     date = forms.DateField(input_formats=['%Y-%m-%d']).clean(data.get('date', ctx['date']))

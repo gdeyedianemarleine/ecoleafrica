@@ -1,0 +1,61 @@
+{% extends "school_modules/base.html" %}
+{% block title %}Journal des paiements{% endblock %}
+{% block content %}
+{% include "school_modules/finance_mobile.html" %}
+{% include "school_modules/fee_rate_style.html" %}
+<div id="rates">
+  <header class="rate-row">
+    <div><h1>Journal des paiements</h1>
+    <p>{% if pupil %}{{ pupil.admission_student.name }} · {{ pupil.registration_number|default:pupil.temporary_id }}{% else %}{{ space.school.name }}{% endif %}</p></div>
+    {% if space.can_collect %}<a class="rate-button" href="{% url 'school_modules:record_payment' %}{% if pupil %}?student={{ pupil.pk }}{% endif %}">Encaisser</a>{% endif %}
+  </header>
+  <section>
+    <form method="get" class="rate-grid">
+      {% if pupil %}<input type="hidden" name="student" value="{{ pupil.pk }}">{% endif %}
+      <label>Recherche<input type="search" maxlength="100" name="q" value="{{ query }}" placeholder="Nom, matricule ou reçu"></label>
+      <label>Origine<select name="source" id="payment-source">
+        <option value="facture">Sur facture</option>
+        <option value="direct" {% if legacy %}selected{% endif %}>Versements directs</option>
+      </select></label>
+      <label>Mode de paiement<select name="mode"><option value="">Tous les modes</option>
+        {% for key, text in methods %}<option value="{{ key }}" {% if method == key %}selected{% endif %}>{{ text }}</option>{% endfor %}
+      </select></label>
+      <label>Statut sur facture<select name="statut" id="payment-state"><option value="">Tous les statuts</option>
+        {% for key,text in statuses %}<option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ text }}</option>{% endfor %}
+      </select></label>
+      <button>Filtrer</button>
+      <a href="{% url 'school_modules:payment_history' %}">Réinitialiser</a>
+    </form>
+    <script>
+      (() => {
+        const source = document.getElementById('payment-source');
+        const state = document.getElementById('payment-state');
+        function sync() {state.disabled = state.parentElement.hidden = source.value === 'direct';}
+        source.addEventListener('change', sync);
+        sync();
+      })();
+    </script>
+  </section>
+  <section>
+    <h2>{% if legacy %}Versements directs{% else %}Paiements sur facture{% endif %} · {{ page_obj.paginator.count }}</h2>
+    {% for entry in page_obj %}
+    <article>
+      <div class="rate-row"><strong>{{ entry.student.admission_student.name }}</strong>
+        <b>{{ entry.amount|floatformat:"0g" }} FCFA</b>
+      </div>
+      <p>{{ entry.student.registration_number|default:entry.student.temporary_id }} · {{ entry.student.admission_student.choosen_department.name }}</p>
+      <p>{{ entry.payment_date|date:"d/m/Y" }} · {{ entry.get_payment_method_display }} · {% if legacy %}{{ entry.get_payment_type_display }}{% else %}{{ entry.get_transaction_status_display }}{% endif %}</p>
+      <div class="rate-row">
+        <span>{{ entry.receipt_number }}{% if not legacy %} · Réf. {{ entry.transaction_reference }}{% endif %}</span>
+        {% if not legacy %}<a href="{% url 'school_modules:payment_audit_trail' entry.pk %}">Historique</a>{% endif %}
+        {% if space.can_print %}
+          {% if legacy %}<a href="{% url 'school_modules:print_receipt' entry.pk %}">Imprimer le reçu</a>
+          {% elif entry.transaction_status == 'completed' %}<a class="rate-button" href="{% url 'school_modules:payment_receipt_pdf' entry.pk %}" target="_blank" rel="noopener">Reçu PDF</a>{% endif %}
+        {% endif %}
+      </div>
+    </article>
+    {% empty %}<p>Aucun paiement pour cette sélection.</p>{% endfor %}
+    {% include "includes/pager.html" %}
+  </section>
+</div>
+{% endblock %}

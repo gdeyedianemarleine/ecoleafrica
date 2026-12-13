@@ -8,6 +8,7 @@
     <nav aria-label="Finances" class="finance-nav">
       <a href="{% url 'school_modules:fee_schedule_list' %}">Tarifs</a>
       <a href="{% url 'school_modules:fee_invoice_list' %}">Factures</a>
+      <a href="{% url 'school_modules:payment_history' %}">Paiements</a>
       {% if space.can_collect %}
       <a href="{% url 'school_modules:record_payment' %}">Encaisser</a>
       <a href="{% url 'school_modules:bulk_payment' %}">Paiement groupé</a>

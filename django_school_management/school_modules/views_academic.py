@@ -868,6 +868,7 @@ def notes_hub(request):
 
     return render(request, 'school_modules/notes_hub.html', {
         'sheet': sheet,
+        'register': evaluations.register(request.GET, results) if sheet else None,
         'grade_assignments': list(assignments.values(
             'department_id', 'batch_id', 'semester_id', 'subject_id'
         )) if assignments is not None else None,

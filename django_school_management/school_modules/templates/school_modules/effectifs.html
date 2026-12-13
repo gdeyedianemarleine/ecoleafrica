@@ -19,16 +19,19 @@
 #ea-roster .ea-divisions {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:.6rem;margin-top:1rem}
 #ea-roster .ea-divisions a {display:flex;justify-content:space-between;align-items:center;gap:.45rem}
 #ea-roster .ea-divisions small {font-weight:600}
-#ea-roster .ea-row {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:.6rem;padding:.9rem 0;border-top:1px solid #dce8f3}
+#ea-roster .ea-row {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto auto;align-items:center;gap:.6rem;padding:.9rem 0;border-top:1px solid #dce8f3}
+#ea-roster .ea-actions {display:flex;flex-wrap:wrap;gap:.5rem;justify-content:end}
+#ea-roster .ea-actions a {display:flex;align-items:center;justify-content:center}
 #ea-roster .ea-row small {display:block;color:#49647c}
 #ea-roster .ea-status {justify-self:end;border-radius:8px;font-weight:600;font-size:.84rem;padding:.3rem .58rem;background:#f3f5fa}
 #ea-roster .assigned {color:#00684d;background:#e3f8ee}
 #ea-roster .ea-line {margin-bottom:.9rem}
 #ea-roster nav {margin-top:1rem}
-@media(max-width:740px){
+@media(max-width:1050px){
  #ea-roster .ea-form {grid-template-columns:minmax(0,1fr)}
  #ea-roster .ea-row {grid-template-columns:minmax(0,1fr) auto}
  #ea-roster .ea-row div {grid-column:1/-1}
+ #ea-roster .ea-actions a {flex:1 1 7rem}
 }
 </style>
 {% endblock %}
@@ -50,7 +53,7 @@
         </select>
       </label>
       <label>Rechercher un élève
-        <input type="search" name="q" placeholder="Nom, prénom ou matricule" maxlength="100" value="{{ query }}">
+        <input type="search" name="q" placeholder="Nom, matricule ou numéro" maxlength="100" value="{{ query }}">
       </label>
       <button>Rechercher</button>
     </form>
@@ -72,10 +75,17 @@
     {% for student in page %}
       <article class="ea-row">
         <div><strong>{{ student.name }}</strong><small>{{ student.identifier|default:"Sans matricule" }}</small>
-          {% if space.can_collect %}<a href="{% url 'school_modules:record_payment' %}?student={{ student.pk }}">Encaisser →</a>{% endif %}
         </div>
         <span>{{ student.division }}</span>
         <span class="ea-status {% if student.assigned %}assigned{% endif %}">{% if student.assigned %}Affecté{% else %}Non affecté{% endif %}</span>
+        <div class="ea-actions">
+          {% if space.academic or space.enrollment %}
+            <a href="{% url 'school_modules:student_dossier' student.pk %}" aria-label="Dossier de {{ student.name }}">Dossier →</a>
+          {% endif %}
+          {% if space.can_collect %}
+            <a href="{% url 'school_modules:record_payment' %}?student={{ student.pk }}" aria-label="Encaisser pour {{ student.name }}">Encaisser →</a>
+          {% endif %}
+        </div>
       </article>
     {% empty %}<p>Aucun élève pour cette sélection.</p>{% endfor %}
     {% if page.has_other_pages %}

@@ -60,6 +60,7 @@
       <a href="?student={{ pupil.pk }}&amp;invoice={{ bill.pk }}#id_form-0-amount">Régler {{ bill.remaining_balance|floatformat:"0g" }} FCFA →</a>
     {% else %}<b>{{ bill.get_status_display }}</b>{% endif %}</div>
   {% endfor %}
+  <p><a href="{% url 'school_modules:payment_history' %}?student={{ pupil.pk }}">Tous les paiements de cet élève →</a></p>
   {% if receipts and space.can_print %}<h2>Derniers reçus de l’élève</h2>
     {% for receipt in receipts %}<a class="sc-row" target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' receipt.pk %}"><span>{{ receipt.payment_date|date:"d/m/Y" }} · {{ receipt.amount|floatformat:"0g" }} FCFA<small>{{ receipt.receipt_number }}</small></span><b>Reçu PDF ↗</b></a>{% endfor %}
   {% endif %}
