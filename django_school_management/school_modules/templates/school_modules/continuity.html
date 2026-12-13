@@ -1,0 +1,95 @@
+{% extends 'dashboard.html' %}
+{% block title %}Continuité des cours | École Africa{% endblock %}
+{% block extra_header %}
+<style>
+.cover{max-width:1040px;margin:auto;color:#142e52;overflow-wrap:anywhere;font:16px/1.5 system-ui}
+.cover a{color:#174fbd;font-weight:650}
+.cover header,.cover section{border:1px solid #dbe5f1;border-radius:18px;padding:clamp(15px,3vw,28px);margin:16px 0;background:white}
+.cover header{background:linear-gradient(118deg,#092957,#125785);color:white}
+.cover h1,.cover h2{font:750 clamp(20px,3vw,26px)/1.25 system-ui;color:inherit;margin:0 0 8px}
+.cover h2{font-size:20px}
+.cover p{margin:6px 0 14px;font-size:15px}
+.cover label,.cover summary{cursor:pointer}
+.cover summary{padding:12px 0;font-weight:700}
+.cover .team{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));max-height:230px;overflow:auto;gap:6px;margin-bottom:12px}
+.cover .team label{display:flex;align-items:center;gap:10px;background:#f2f6fb;padding:10px;border-radius:9px;margin:0}
+.cover label:has(:checked){background:#dceaff;color:#103d8f}
+.cover input[type=checkbox]{width:18px;height:18px;flex:none}
+.cover input[type=date],.cover button,.cover input[type=search]{padding:10px 14px;border:1px solid #bfcede;border-radius:10px;max-width:100%;font:inherit;background:white;color:#12365b}
+.cover button{background:#154fc1;color:white;font-weight:650;border:none;cursor:pointer}
+.cover .bar,.cover .lesson{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.cover .lesson{padding:14px 0;border-top:1px solid #e0e7ef}
+.cover .lesson>div{flex:1 1 200px}
+.cover small{display:block;color:#506380;font-size:14px}
+.cover .ok{color:#006a59}.cover .warn{color:#9b4105}
+.cover .metrics{background:#edf6ff;padding:12px;border-radius:10px;margin:14px 0;justify-content:space-around}
+.cover .team [hidden]{display:none}
+@media print{.cover .hide-print,.sidebar,.header,.footer{display:none!important}.cover .lesson{break-inside:avoid}.cover section{border:none;padding:0}.main-content,.page-container{margin:0!important;padding:0!important}}
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<div class="cover">
+<a class="hide-print" href="{% url 'school_modules:timetable_hub' %}">← Emploi du temps</a>
+<header class="hide-print"><h1>Continuité des cours</h1>
+Simulez une ou plusieurs absences avant de contacter les remplaçants. Le planning publié reste inchangé.</header>
+<section class="hide-print">
+<form method="get" action="#resultat">
+<input type="hidden" name="continuite" value="1">
+<div class="bar"><label for="day">Jour d’absence</label><input required id="day" type="date" name="date" value="{{ target|date:'Y-m-d' }}"></div>
+<details open><summary>Enseignants absents <span id="count">({{ absent|length }})</span></summary>
+<input id="filter-team" hidden type="search" aria-label="Filtrer les enseignants" placeholder="Rechercher un nom…" style="margin-bottom:10px">
+<div class="team">{% for t in teachers %}
+<label><input type="checkbox" name="absent" value="{{ t.pk }}" {% if t.pk in absent %}checked{% endif %}>{{ t.name }} · {{ t.employee_id }}</label>
+{% empty %}Aucun enseignant enregistré.{% endfor %}</div>
+</details>
+<div class="bar"><button>Simuler la journée</button><a href="?continuite=1">Effacer</a></div>
+</form>
+</section>
+<div id="resultat" style="scroll-margin-top:90px"></div>
+{% if error %}<section role="alert" class="warn">{{ error }}</section>
+{% elif absent %}
+<div hidden role="status" class="warn" id="refresh-plan">Sélection modifiée. Relancez la simulation pour actualiser les propositions.</div>
+<section id="proposal">
+<h2>Proposition du {{ target|date:"d/m/Y" }}</h2>
+{% if rows %}
+<div class="bar metrics"><b>{{ rows|length }} cours concerné{{ rows|length|pluralize }}</b><b class="ok">{{ covered }} avec solution</b><b class="warn">{{ missing }} sans solution</b><b>{{ minutes }} min couvertes</b></div>
+{% for slot, teacher, reason in rows %}
+<div class="lesson">
+<div><b>{{ slot.start_time|time:"H:i" }} – {{ slot.end_time|time:"H:i" }} · {{ slot.department.name }}</b><small>{{ slot.subject.name }} {% if slot.room %}· Salle {{ slot.room }}{% endif %}</small></div>
+<div>{{ slot.teacher.name }}<small>Absent</small></div>
+<div>{% if teacher %}<b class="ok">{{ teacher.name }} · {{ teacher.employee_id }}</b>{% else %}<b class="warn">À organiser</b>{% endif %}<small>{{ reason }}</small></div>
+</div>
+{% endfor %}
+<p>Priorité aux créneaux avec le moins de choix, puis aux spécialistes qui connaissent la classe, puis aux semaines les moins chargées. Les propositions tiennent compte des cours et indisponibilités enregistrés. Vérifiez les exceptions du jour et confirmez avec chaque enseignant.</p>
+<button class="hide-print" onclick="window.print()">Imprimer la proposition</button>
+{% else %}Aucun cours prévu ce jour pour les enseignants sélectionnés.{% endif %}
+</section>
+{% endif %}
+<section {% if rows %}class="hide-print"{% endif %} id="risques" style="scroll-margin-top:90px">
+<h2>Diagnostic hebdomadaire · {{ page.paginator.count }} cours à vérifier</h2>
+<p>Chaque séance est examinée séparément, avant simulation. Sont signalés les cours sans titulaire ou sans autre enseignant disponible pour la même matière.</p>
+{% for slot, reason in page %}
+<div class="lesson"><div><b>{{ slot.get_day_of_week_display }} · {{ slot.start_time|time:"H:i" }} – {{ slot.end_time|time:"H:i" }}</b><small>{{ slot.department.name }} · {{ slot.subject.name }} · {{ slot.teacher.name|default:"Sans titulaire" }}</small></div><div class="warn">{{ reason }}</div></div>
+{% empty %}{% if week_count %}Chaque cours dispose d’une alternative individuelle.{% else %}Ajoutez des cours au planning pour lancer le diagnostic.{% endif %}{% endfor %}
+{% if page.has_other_pages %}<div class="bar">{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}#risques">Précédent</a>{% endif %}{{ page.number }} / {{ page.paginator.num_pages }}{% if page.has_next %}<a href="?{{ query }}&amp;page={{ page.next_page_number }}#risques">Suivant</a>{% endif %}</div>{% endif %}
+</section>
+</div>
+<script>
+const proposal = document.getElementById('proposal');
+if (proposal) {
+  document.querySelector('.cover form').addEventListener('change', event => {
+    if (!event.target.name) return;
+    proposal.hidden = true;
+    document.getElementById('refresh-plan').hidden = false;
+  });
+}
+const searchTeam = document.getElementById('filter-team');
+searchTeam.hidden = false;
+const team = document.querySelector('.cover .team');
+searchTeam.oninput = () => {
+  for (const label of team.querySelectorAll('label'))
+    label.hidden = !label.textContent.toLowerCase().includes(searchTeam.value.trim().toLowerCase());
+};
+team.onchange = () => document.getElementById('count').textContent = '(' + team.querySelectorAll(':checked').length + ')';
+</script>
+{% endblock %}

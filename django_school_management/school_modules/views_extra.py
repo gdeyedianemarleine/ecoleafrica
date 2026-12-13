@@ -390,6 +390,9 @@ def timetable_hub_view(request):
     if not (space.academic or space.role == 'student') or 'emploi_du_temps' in space.denied:
         raise PermissionDenied
     can_edit = space.management or space.role in ('academic_officer', 'directeur_etudes')
+    if request.method == 'GET' and 'continuite' in request.GET:
+        from .continuity import continuity_view
+        return continuity_view(request, space, can_edit)
     personal = space.role in ('teacher', 'student')
     action = request.POST.get('action')
     managing_blocks = can_manage_unavailability(space)

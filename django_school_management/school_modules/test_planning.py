@@ -185,3 +185,66 @@ class WeeklyPlanningTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(self.client.get(detail).status_code, 404)
         self.assertEqual(self.client.post(path, data).status_code, 400)
         self.assertEqual(self.client.get(path).json()['count'], 0)
+
+
+class ContinuityTests(SchoolModulesFixtureMixin, TestCase):
+    def setUp(self):
+        self.create_base_fixtures()
+        self.institute.onboarding_completed = True
+        self.institute.save()
+        self.client.force_login(self.user)
+        self.url = reverse('school_modules:timetable_hub')
+        self.query = dict(continuite=1, date='2026-12-14', absent=[self.teacher.pk])
+        self.second = Department.objects.create(name='6ème B', short_name='6B', code=602, institute=self.institute)
+        self.lesson(self.teacher, self.department)
+        self.backup = self.hire('Renfort')
+
+    def hire(self, name, dept=None):
+        teacher = type(self.teacher).objects.create(
+            name=name, employee_id=name, institute=self.institute, designation=self.designation)
+        TeacherAssignment.objects.create(teacher=teacher, subject=self.subject, department=dept or self.second)
+        return teacher
+
+    def lesson(self, teacher, dept, start=8):
+        return TimetableSlot.objects.create(teacher=teacher, department=dept, subject=self.subject,
+                                            start_time=time(start), end_time=time(start+1), day_of_week=1)
+
+    def test_simultaneous_absences_never_double_book(self):
+        other = self.hire('Autre')
+        self.lesson(other, self.second)
+        self.query['absent'].append(other.pk)
+        page = self.client.get(self.url, self.query)
+        self.assertEqual(page.context['covered'], 1)
+        self.assertEqual(page.context['missing'], 1)
+        self.assertEqual(page.context['minutes'], 60)
+        self.assertEqual(TimetableSlot.objects.count(), 2)
+        self.assertFalse(TimetableSlot.objects.filter(teacher=self.backup).exists())
+
+    def test_unavailability_and_adjacent_slots(self):
+        self.lesson(self.backup, self.second, 9)
+        self.assertEqual(self.client.get(self.url, self.query).context['covered'], 1)
+        TeacherUnavailability.objects.create(teacher=self.backup, day_of_week=1,
+                                              start_time=time(7), end_time=time(8, 15))
+        page = self.client.get(self.url, self.query)
+        self.assertEqual(page.context['covered'], 0)
+        self.assertContains(page, 'sont occupés')
+        self.assertContains(self.client.get(self.url, dict(self.query, date='2026-12-13')), 'au samedi')
+
+    def test_familiarity_and_workload(self):
+        known = self.hire('Z', self.department)
+        self.assertEqual(self.client.get(self.url, self.query).context['rows'][0][1], known)
+        self.lesson(known, self.second, 10)
+        lighter = self.hire('ZZ', self.department)
+        self.assertEqual(self.client.get(self.url, self.query).context['rows'][0][1], lighter)
+
+    def test_scope(self):
+        self.backup.institute = InstituteProfile.objects.create(name='Externe', school_code='9876')
+        self.backup.save()
+        page = self.client.get(self.url, self.query)
+        self.assertNotContains(page, self.backup.name)
+        self.assertEqual(page.context['missing'], 1)
+        self.assertEqual(self.client.get(self.url, dict(self.query, absent=self.backup.pk)).status_code, 403)
+        self.other_user.institute = self.institute
+        self.other_user.save()
+        self.client.force_login(self.other_user)
+        self.assertEqual(self.client.get(self.url, self.query).status_code, 403)

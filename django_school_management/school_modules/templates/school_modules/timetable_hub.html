@@ -501,6 +501,7 @@
       </p>
     </div>
     <div class="relative z-10 flex flex-wrap items-center gap-2.5 tt-no-print">
+      {% if can_edit_schedule %}<a class="tt-btn tt-btn-ghost" href="?continuite=1"><i class="fas fa-user-clock"></i>Simuler une absence</a>{% endif %}
       {% if can_edit_schedule %}<button type="button" id="tt-toggle-add-hero" onclick="const panel=document.getElementById('planning'); panel.open=true; panel.scrollIntoView()" class="tt-btn tt-btn-amber">
         <i class="fas fa-plus-circle"></i>
         <span>Planifier les cours</span>
