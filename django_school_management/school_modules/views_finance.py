@@ -736,7 +736,9 @@ def fee_invoice_list(request):
     type_filter = request.GET.get('type', 'all')
 
     qs = request.space.invoices.order_by('-issue_date', '-pk')
-    if status_filter == 'overdue':
+    if status_filter == 'payable':
+        qs = qs.filter(status__in=PAYABLE)
+    elif status_filter == 'overdue':
         qs = qs.filter(status__in=PAYABLE, due_date__lt=timezone.localdate())
     elif status_filter and status_filter != 'all':
         qs = qs.filter(status=status_filter)

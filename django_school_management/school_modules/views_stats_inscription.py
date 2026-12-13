@@ -73,7 +73,7 @@ def statistiques_advanced_view(request):
     active_tab = request.GET.get('tab') or ('classe_statut' if selected_niveau else 'niveau_statut')
 
     students = list(
-        space.students.select_related(
+        space.current_students.select_related(
             'admission_student__choosen_department',
             'semester',
             'batch',
@@ -170,8 +170,8 @@ def statistiques_advanced_view(request):
         for n, d in sorted(nat_stats.items())
     ]
 
-    total_abs_hours = StudentConductAbsence.objects.filter(student__in=space.students).aggregate(s=Sum('absence_hours'))['s'] or 0
-    absences = StudentConductAbsence.objects.filter(student__in=space.students).select_related('student__admission_student').order_by('-absence_hours')[:25]
+    total_abs_hours = StudentConductAbsence.objects.filter(student__in=space.current_students).aggregate(s=Sum('absence_hours'))['s'] or 0
+    absences = StudentConductAbsence.objects.filter(student__in=space.current_students).select_related('student__admission_student').order_by('-absence_hours')[:25]
 
     return render(request, 'school_modules/statistiques_hub.html', {
         'active_tab': active_tab,

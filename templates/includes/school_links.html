@@ -1,13 +1,13 @@
 {% if space.enrollment %}
   <a class="sidebar-link" href="{% url 'school_modules:inscription_hub' %}"><i class="fas fa-users"></i>Inscriptions</a>
 {% endif %}
-{% if space.management and 'statistiques' not in space.denied %}
+{% if space.statistics %}
   <a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}"><i class="fas fa-chart-column"></i>Effectifs</a>
 {% endif %}
 {% if space.role == 'student' %}
 {% if 'emploi_du_temps' not in space.denied %}  <a class="sidebar-link" href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i>Emploi du temps</a>{% endif %}
 {% endif %}
-{% if space.role == 'teacher' %}
+{% if space.role == 'teacher' and space.academic %}
   <a class="sidebar-link" href="{% url 'school_modules:teacher_dashboard_ecolemedia' %}"><i class="fas fa-chalkboard-teacher"></i>Mes cours</a>
 {% endif %}
 {% if space.management and 'profs' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}"><i class="fas fa-chalkboard-teacher"></i>Affectations</a>{% endif %}
@@ -22,5 +22,18 @@
   <a class="sidebar-link" href="{% url 'school_modules:fee_invoice_list' %}"><i class="fas fa-file-invoice"></i>Factures</a>
   <a class="sidebar-link" href="{% url 'school_modules:finance_reports' %}"><i class="fas fa-chart-pie"></i>Recouvrement</a>
 {% endif %}
-<a class="sidebar-link" href="{% url 'school_modules:espace_personnel' %}"><i class="fas fa-user-circle"></i>Mon profil</a>
+{% if space.profile %}<a class="sidebar-link" href="{% url 'school_modules:espace_personnel' %}"><i class="fas fa-user-circle"></i>Mon profil</a>{% endif %}
+{% if space.impressions %}<a class="sidebar-link" href="{% url 'school_modules:impressions_hub' %}"><i class="fas fa-print"></i>Impressions</a>{% endif %}
 {% include "includes/operations.html" %}
+
+{% if space.management %}
+  {% if 'communication' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:family_talk' %}"><i class="fas fa-comments"></i>Échanges familles</a>{% endif %}
+  {% if 'sms' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:sms_hub' %}"><i class="fas fa-comment"></i>SMS</a>{% endif %}
+  {% if 'photos' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:photos_hub' %}"><i class="fas fa-camera"></i>Photos</a>{% endif %}
+  {% if 'archives' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:archives_hub' %}"><i class="fas fa-archive"></i>Archives</a>{% endif %}
+  {% if 'recherche' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:recherche_globale' %}"><i class="fas fa-search"></i>Recherche</a>{% endif %}
+  {% if 'autres_actions' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:autres_actions_hub' %}"><i class="fas fa-th-large"></i>Autres actions</a>{% endif %}
+  {% if space.can_export %}<a class="sidebar-link" href="{% url 'school_modules:exports_excel_hub' %}"><i class="fas fa-file-excel"></i>Exports Excel</a>{% endif %}
+{% elif space.can_add_staff %}
+  <a class="sidebar-link" href="{% url 'account:create_staff_account' %}"><i class="fas fa-user-plus"></i>Créer un compte personnel</a>
+{% endif %}

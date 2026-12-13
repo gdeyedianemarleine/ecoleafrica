@@ -80,7 +80,7 @@
           {% if user.is_superuser %}
             <li>
               <a href="{% url 'platform_admin:console' %}" class="d-b td-n px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-700 font-semibold">
-                <i class="fas fa-shield-alt mr-2" style="color:#1D63ED;"></i>Gouvernance SaaS (24 Modules)
+                <i class="fas fa-shield-alt mr-2" style="color:#1D63ED;"></i>Administration de la plateforme
               </a>
             </li>
             <li>
@@ -90,16 +90,16 @@
             </li>
           {% endif %}
           <li>
-            {% if space.management %}<a href="{% url 'school_modules:parametrage_hub' %}" class="d-b td-n px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-700 font-semibold">
+            {% if space.management and space.configure %}<a href="{% url 'school_modules:parametrage_hub' %}" class="d-b td-n px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-700 font-semibold">
               <i class="fas fa-sliders-h mr-2 text-slate-500"></i>Paramétrage &amp; Droits
             </a>{% endif %}
           </li>
-          <li>
+          {% if space.profile %}<li>
             <a href="{% url 'school_modules:espace_personnel' %}" class="d-b td-n px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-700 font-semibold">
               <i class="fas fa-user-circle mr-2 text-slate-500"></i>Mon profil ({{ request.user }})
             </a>
           </li>
-          <li role="separator" class="divider my-1"></li>
+          {% endif %}<li role="separator" class="divider my-1"></li>
           <li>
             <a href="{% url 'account:logout' %}" class="d-b td-n px-3 py-2 rounded-lg hover:bg-rose-50 text-rose-600 font-bold">
               <i class="fas fa-sign-out-alt mr-2"></i>Déconnexion

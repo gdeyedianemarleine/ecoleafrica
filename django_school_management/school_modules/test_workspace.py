@@ -8,6 +8,9 @@ from django.utils import timezone
 from django_school_management.institute.models import InstituteProfile
 from .models import (
     CashRegisterSession,
+    DailyAttendance,
+    SchoolPolicy,
+    UserModulePermission,
     ClassCapacity,
     DevoirMaison,
     FeeInvoice,
@@ -249,6 +252,56 @@ class WorkspaceTests(SchoolModulesFixtureMixin, TestCase):
         )
         self.assertContains(response, 'effectif maximum')
         self.assertEqual(self.batch.students.count(), 1)
+
+    def test_limited_dashboard_hides_denied_links_and_actions(self):
+        UserModulePermission.objects.create(user=self.user, allowed_modules=['notes'], can_create=False, can_edit=False)
+        page = self.client.get('/dashboard/')
+        self.assertContains(page, url('notes_hub'))
+        for name in ('fee_invoice_list', 'parametrage_hub', 'user_access', 'inscription_complete',
+                     'timetable_hub', 'statistiques_hub', 'impressions_hub', 'espace_personnel'):
+            self.assertNotContains(page, url(name))
+            self.assertEqual(self.client.get(url(name)).status_code, 403)
+        self.assertNotContains(page, 'Saisir les absences')
+        self.assertEqual(self.client.get(reverse('account:create_staff_account')).status_code, 403)
+
+    def test_school_year_shared_by_overview_and_statistics(self):
+        from django_school_management.academics.models import AcademicSession
+        other_year = AcademicSession.objects.create(year=2032, created_by=self.user)
+        self.assertEqual(self.client.get('/dashboard/').context['active_academic_year'], str(self.session))
+        self.institute.current_session = other_year
+        self.institute.save()
+        for page in ('/dashboard/', url('statistiques_hub')):
+            self.assertEqual(self.client.get(page).context['total_students'], 0)
+        self.assertEqual(self.client.get(url('inscription_hub')).context['total_enrolled'], 0)
+
+    def test_absences_distinct_across_registers(self):
+        call = DailyAttendance.objects.create(institute=self.institute, student=self.student,
+                                              department=self.department, day=self.today, status='late')
+        self.assertEqual(self.client.get('/dashboard/').context['absences'], 0)
+        call.status = 'excused'
+        call.save()
+        self.assertEqual(self.client.get('/dashboard/').context['absences'], 1)
+        StudentConductAbsence.objects.create(student=self.student, month_label=self.today.strftime('%Y-%m'), absence_hours=2)
+        self.assertEqual(self.client.get('/dashboard/').context['absences'], 1)
+
+    def test_finance_overview_filter_and_closed_period(self):
+        UserSchoolMembership.objects.create(user=self.user, institute=self.institute, role='accountant')
+        unpaid = self.invoice()
+        paid = self.invoice('SOLDÉE')
+        paid.status = 'paid'
+        paid.save()
+        SchoolPolicy.objects.create(institute=self.institute, sector='public', finance_mode='closed')
+        page = self.client.get('/dashboard/')
+        self.assertEqual(page.context['open_count'], 1)
+        self.assertContains(page, '?status=payable')
+        self.assertNotContains(page, url('record_payment'))
+        self.assertNotContains(page, url('fee_invoice_create'))
+        listing = self.client.get(url('fee_invoice_list'), {'status':'payable'})
+        self.assertEqual(list(listing.context['invoices']), [unpaid])
+        self.assertNotContains(listing, f'href="{url("record_payment")}"')
+        self.assertNotContains(listing, f'href="{url("record_payment")}?')
+        self.assertNotContains(listing, url('bulk_payment'))
+        self.assertNotContains(listing, url('fee_invoice_create'))
 
     def test_superadmin_filters(self):
         admin = get_user_model().objects.create_superuser(username='operator', email='operator@example.org')

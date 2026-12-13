@@ -474,7 +474,8 @@ def get_aggregated_school_metrics():
     active_tenants = InstituteProfile.objects.filter(active=True).count()
     total_students = Student.objects.count()
     total_teachers = Teacher.objects.count()
-    active_codes = SchoolAccessCode.objects.filter(status=SchoolAccessCode.STATUS_ACTIVE).count()
+    # Un code suspendu ou révoqué reste réservé par la contrainte d’unicité.
+    reserved_codes = SchoolAccessCode.objects.filter(access_code__regex=r'^[0-9]{4}$').count()
     return {
         'tenants': {
             'total': total_tenants,
@@ -486,9 +487,9 @@ def get_aggregated_school_metrics():
             'teachers_count': total_teachers,
         },
         'codes_capacity': {
-            'used': active_codes,
+            'used': reserved_codes,
             'max_short_codes': 10000,
-            'occupancy_percent': round((active_codes / 10000) * 100, 2),
+            'occupancy_percent': round((reserved_codes / 10000) * 100, 2),
         },
         'saas_finance': {
             'confirmed_revenue_xof': get_confirmed_saas_revenue(),

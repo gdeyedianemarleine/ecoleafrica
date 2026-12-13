@@ -9,10 +9,10 @@
   {% else %}
   <section class="school-banner">
     <div><p>{{ active_academic_year }} · ESPACE PROFESSEUR</p><h1>Mes cours</h1></div>
-    <a class="btn btn-light" href="{% url 'school_modules:cahier_de_texte' %}">Ajouter une séance</a>
+    <a class="btn btn-light" href="{% url 'school_modules:cahier_de_texte' %}">{% if space.can_edit %}Ajouter une séance{% else %}Consulter les séances{% endif %}</a>
   </section>
   <div class="school-stats">
-    <a href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i><strong>{{ classes|length }}</strong>Classes</a>
+{% if space.can_plan %}    <a href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i><strong>{{ classes|length }}</strong>Classes</a>{% else %}<div><strong>{{ classes|length }}</strong>{{ department_label_plural }}</div>{% endif %}
     <a href="{% url 'school_modules:cahier_de_texte' %}"><i class="fas fa-book-open"></i><strong>{{ my_entries_count }}</strong>Séances saisies</a>
     <a href="{% url 'school_modules:devoirs_notifications' %}"><i class="fas fa-pen"></i><strong>{{ my_devoirs_count }}</strong>Devoirs créés</a>
   </div>
@@ -21,7 +21,7 @@
     {% for c in classes %}
       <div class="school-line flex-wrap"><b>{{ c.name }}</b>
         <a href="{% url 'school_modules:notes_hub' %}?department={{ c.pk }}">Notes</a>
-        <a href="{% url 'school_modules:timetable_hub' %}?department={{ c.pk }}">Emploi du temps</a>
+{% if space.can_plan %}        <a href="{% url 'school_modules:timetable_hub' %}?department={{ c.pk }}">Emploi du temps</a>{% endif %}
         <a href="{% url 'school_modules:cahier_de_texte' %}?department={{ c.pk }}">Cahier de textes</a>
       </div>
     {% empty %}<p>Vous n’avez pas encore de classe. La direction peut vous attribuer une classe et une matière.</p>{% endfor %}
@@ -37,7 +37,7 @@
       <h2>Devoirs à rendre</h2>
       {% for d in upcoming %}<div class="school-line"><span><b>{{ d.title }}</b><small>{{ d.department.name }}</small></span>{{ d.due_date|date:"d/m/Y" }}</div>
       {% empty %}<p>Aucune échéance à venir.</p>{% endfor %}
-      <a href="{% url 'school_modules:devoirs_notifications' %}">Programmer un devoir →</a>
+      <a href="{% url 'school_modules:devoirs_notifications' %}">{% if space.can_edit %}Programmer un devoir{% else %}Consulter les devoirs{% endif %} →</a>
     </section>
   </div>
   {% endif %}

@@ -78,26 +78,33 @@
         <li class="role-links">{% include "includes/school_links.html" %}</li>
       {% else %}
       <li class="role-links">{% include "includes/operations.html" %}</li>
+      {% if space.academic %}
       <li class="nav-item">
         <a class="sidebar-link" href="{% url 'school_modules:teacher_dashboard_ecolemedia' %}">
           <span class="icon-holder"><i class="fas fa-chalkboard-teacher"></i></span>
-          <span class="title">Espace Enseignant</span>
+          <span class="title">Suivi des cours</span>
         </a>
       </li>
+      {% endif %}
 
+      {% if 'recherche' not in space.denied %}
       <li class="nav-item">
         <a class="sidebar-link" href="{% url 'school_modules:recherche_globale' %}">
           <span class="icon-holder"><i class="fas fa-search"></i></span>
           <span class="title">Recherche (Élèves &amp; Pers.)</span>
         </a>
       </li>
+      {% endif %}
 
       <!-- ============================================================ -->
       <!-- 2. SCOLARITÉ & PÉDAGOGIE                                     -->
       <!-- ============================================================ -->
+      {% if space.enrollment or space.academic or space.profile or 'profs' not in space.denied or space.desps or space.configure %}
       <li class="nav-label"><i class="fas fa-graduation-cap mr-1"></i> Scolarité &amp; Pédagogie</li>
+      {% endif %}
 
       <!-- Élèves & Inscriptions -->
+      {% if space.enrollment or space.desps %}
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-user-graduate"></i></span>
@@ -105,7 +112,10 @@
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
+      {% if space.can_create %}
+      {% if space.enrollment %}
           <li><a class="sidebar-link" href="{% url 'school_modules:inscription_complete' %}"><i class="fas fa-user-plus fa-fw mr-2"></i>Nouvelle inscription</a></li>
+      {% endif %}
           <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_ancien' %}"><i class="fas fa-user-check fa-fw mr-2"></i>Réinscription ancien élève</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_collective' %}"><i class="fas fa-users-cog fa-fw mr-2"></i>Réinscription collective</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_admin' %}"><i class="fas fa-sliders-h fa-fw mr-2"></i>Règles de passage &amp; MGA</a></li>
@@ -116,14 +126,21 @@
           <li><a class="sidebar-link" href="{% url 'school_modules:modif_inscription' %}"><i class="fas fa-user-edit fa-fw mr-2"></i>Modifications inscription</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:edition_rapide_lv2_matricules' %}"><i class="fas fa-language fa-fw mr-2"></i>Matricules, Indices &amp; LV2</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:actualisation_eleves' %}"><i class="fas fa-sync-alt fa-fw mr-2"></i>Actualisation élèves (DESPS)</a></li>
+      {% endif %}
+      {% if space.desps %}
           <li><a class="sidebar-link" href="{% url 'school_modules:controle_desps' %}"><i class="fas fa-balance-scale fa-fw mr-2"></i>Contrôle Liste &amp; Moy. DESPS</a></li>
-          <li><a class="sidebar-link" href="{% url 'school_modules:repartition_auto' %}"><i class="fas fa-sitemap fa-fw mr-2"></i>Répartition auto (1..20 / A..M)</a></li>
+      {% endif %}
+      {% if space.enrollment %}
+          <li><a class="sidebar-link" href="{% url 'school_modules:repartition_auto' %}"><i class="fas fa-sitemap fa-fw mr-2"></i>Répartition automatique</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:transferts_eleves' %}"><i class="fas fa-exchange-alt fa-fw mr-2"></i>Transferts inter-écoles</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:class_capacity' %}"><i class="fas fa-users-cog fa-fw mr-2"></i>Effectifs &amp; Plafonds</a></li>
+      {% endif %}
         </ul>
       </li>
+      {% endif %}
 
       <!-- Enseignants & Personnel -->
+      {% if space.profile or 'profs' not in space.denied or 'recherche' not in space.denied %}
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-user-tie"></i></span>
@@ -131,19 +148,33 @@
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
+      {% if 'profs' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}"><i class="fas fa-tasks fa-fw mr-2"></i>Attributions matières/classes</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}#section-pp"><i class="fas fa-user-tie fa-fw mr-2"></i>Professeurs Principaux (PP)</a></li>
+      {% if space.can_create %}
           <li><a class="sidebar-link" href="{% url 'school_modules:create_teacher_account' %}"><i class="fas fa-user-plus fa-fw mr-2"></i>Créer un compte prof</a></li>
+      {% endif %}
+      {% endif %}
+      {% if space.profile %}
           <li><a class="sidebar-link" href="{% url 'school_modules:espace_personnel' %}"><i class="fas fa-id-badge fa-fw mr-2"></i>Espace du personnel</a></li>
+      {% endif %}
+      {% if 'recherche' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:recherche_globale' %}?target=personnels&amp;searched=1"><i class="fas fa-search fa-fw mr-2"></i>Recherche personnels</a></li>
+      {% endif %}
+      {% if space.pointage %}
           <li><a class="sidebar-link" href="{% url 'school_modules:staff_attendance' %}"><i class="fas fa-clock fa-fw mr-2"></i>Arrivées &amp; Sorties</a></li>
+      {% endif %}
+      {% if 'profs' not in space.denied and not space.permissions %}
           {% for menu_item in teacher_menu_items %}
             <li><a class="sidebar-link" href="{{ menu_item.url }}"><i class="fas fa-angle-right fa-fw mr-2"></i>{{ menu_item.title }}</a></li>
           {% endfor %}
+      {% endif %}
         </ul>
       </li>
+      {% endif %}
 
       <!-- Pédagogie & Cours -->
+      {% if space.academic or 'coefficients' not in space.denied or 'trimestres' not in space.denied or 'dates_profs' not in space.denied %}
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-book-open"></i></span>
@@ -151,16 +182,28 @@
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
+      {% if space.academic %}
           <li><a class="sidebar-link" href="{% url 'school_modules:cahier_de_texte' %}"><i class="fas fa-book fa-fw mr-2"></i>Cahier de texte numérique</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:devoirs_notifications' %}"><i class="fas fa-clipboard-list fa-fw mr-2"></i>Devoirs &amp; Notifications</a></li>
+      {% endif %}
+      {% if space.can_plan %}
           <li><a class="sidebar-link" href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-week fa-fw mr-2"></i>Emploi du temps</a></li>
+      {% endif %}
+      {% if 'coefficients' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:subject_coefficients' %}"><i class="fas fa-balance-scale fa-fw mr-2"></i>Coefficients &amp; Horaires MENA</a></li>
+      {% endif %}
+      {% if 'trimestres' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:grade_deadlines' %}"><i class="fas fa-calendar-alt fa-fw mr-2"></i>Découpage des trimestres</a></li>
+      {% endif %}
+      {% if 'dates_profs' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:teacher_deadlines' %}"><i class="fas fa-hourglass-half fa-fw mr-2"></i>Dates d'expiration profs</a></li>
+      {% endif %}
         </ul>
       </li>
+      {% endif %}
 
       <!-- Notes & Évaluations -->
+      {% if space.academic %}
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-pen-alt"></i></span>
@@ -168,19 +211,23 @@
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
-          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=single"><i class="fas fa-edit fa-fw mr-2"></i>Saisie notes (/10, /20, /40)</a></li>
-          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=bulk"><i class="fas fa-table fa-fw mr-2"></i>Notes classe par classe</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=single"><i class="fas fa-edit fa-fw mr-2"></i>Notes individuelles</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=bulk"><i class="fas fa-table fa-fw mr-2"></i>Notes par classe</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=ungraded"><i class="fas fa-user-slash fa-fw mr-2"></i>Non classés par matière</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=annual"><i class="fas fa-calendar-check fa-fw mr-2"></i>Vue annuelle T1/T2/T3</a></li>
+      {% if space.can_edit %}
           <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=lock"><i class="fas fa-lock fa-fw mr-2"></i>Verrouiller les notes</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=import"><i class="fas fa-file-import fa-fw mr-2"></i>Import Excel / CSV</a></li>
-          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=results"><i class="fas fa-list-ol fa-fw mr-2"></i>Voir &amp; Supprimer</a></li>
+      {% endif %}
+          <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=results"><i class="fas fa-list-ol fa-fw mr-2"></i>Consulter les résultats</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}?tab=deleted"><i class="fas fa-trash-restore fa-fw mr-2"></i>Moyennes supprimées</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:conduite_absences' %}"><i class="fas fa-user-clock fa-fw mr-2"></i>Conduite &amp; Absences</a></li>
         </ul>
       </li>
+      {% endif %}
 
       <!-- Bulletins & Impressions -->
+      {% if space.impressions %}
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-print"></i></span>
@@ -194,20 +241,26 @@
           <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'tableau_honneur' %}" target="_blank"><i class="fas fa-award fa-fw mr-2"></i>Tableau d'honneur</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'badges_eleves' %}" target="_blank"><i class="fas fa-id-badge fa-fw mr-2"></i>Badges des élèves</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'badges_controle' %}" target="_blank"><i class="fas fa-qrcode fa-fw mr-2"></i>Badges contrôle / Entrée</a></li>
-          <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'badges_personnel' %}" target="_blank"><i class="fas fa-user-shield fa-fw mr-2"></i>Badges du personnel</a></li>
+{% if 'profs' not in space.denied %}          <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'badges_personnel' %}" target="_blank"><i class="fas fa-user-shield fa-fw mr-2"></i>Badges du personnel</a></li>{% endif %}
           <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'fiche_inscription' %}" target="_blank"><i class="fas fa-file-signature fa-fw mr-2"></i>Fiche droit d'inscription</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'attestation_frequentation' %}" target="_blank"><i class="fas fa-certificate fa-fw mr-2"></i>Attestation fréquentation</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:print_document' 'certificat_scolarite' %}" target="_blank"><i class="fas fa-scroll fa-fw mr-2"></i>Certificat de scolarité</a></li>
+      {% if 'fiches_examens' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:fiches_examens' %}"><i class="fas fa-tags fa-fw mr-2"></i>Fiches Examens (BEPC/BAC)</a></li>
+      {% endif %}
         </ul>
       </li>
+      {% endif %}
 
       <!-- ============================================================ -->
       <!-- 3. FINANCES & PILOTAGE                                       -->
       <!-- ============================================================ -->
+      {% if space.finance or space.statistics or space.can_export %}
       <li class="nav-label"><i class="fas fa-chart-bar mr-1"></i> Finances &amp; Pilotage</li>
+      {% endif %}
 
       <!-- Comptabilité & Caisse -->
+      {% if space.finance %}
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-coins"></i></span>
@@ -223,11 +276,15 @@
           <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-supprimes"><i class="fas fa-history fa-fw mr-2"></i>Versements supprimés</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-recouvrement"><i class="fas fa-bell fa-fw mr-2"></i>Relances &amp; Abandons</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:fee_config' %}"><i class="fas fa-sliders-h fa-fw mr-2"></i>Paramétrage Scolarité</a></li>
+      {% if 'autres_actions' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:fiche_preparametrage' %}"><i class="fas fa-clipboard-check fa-fw mr-2"></i>Fiche Renseignements</a></li>
+      {% endif %}
         </ul>
       </li>
+      {% endif %}
 
       <!-- Documents Financiers (Reçus & Bulletins de Paie) -->
+      {% if space.finance %}
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-file-invoice-dollar"></i></span>
@@ -237,14 +294,18 @@
         <ul class="dropdown-menu">
           <li><a class="sidebar-link" href="{% url 'financial_documents:hub' %}"><i class="fas fa-th-large fa-fw mr-2"></i>Vue d'ensemble</a></li>
           <li><a class="sidebar-link" href="{% url 'financial_documents:receipts_list' %}"><i class="fas fa-receipt fa-fw mr-2"></i>Reçus PDF (A5 / 2×A5 / Ticket)</a></li>
+      {% if space.payroll %}
           <li><a class="sidebar-link" href="{% url 'financial_documents:payroll_list' %}"><i class="fas fa-money-check-alt fa-fw mr-2"></i>Bulletins de paie</a></li>
+      {% endif %}
           <li><a class="sidebar-link" href="{% url 'financial_documents:customizer' %}"><i class="fas fa-palette fa-fw mr-2"></i>Modèles &amp; Identité visuelle</a></li>
           <li><a class="sidebar-link" href="{% url 'financial_documents:registry' %}"><i class="fas fa-archive fa-fw mr-2"></i>Archives &amp; Duplicatas</a></li>
           <li><a class="sidebar-link" href="{% url 'financial_documents:audit_log' %}"><i class="fas fa-shield-alt fa-fw mr-2"></i>Journal d'audit PDF</a></li>
         </ul>
       </li>
+      {% endif %}
 
       <!-- Statistiques & Exports -->
+      {% if space.statistics or space.can_export %}
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-chart-pie"></i></span>
@@ -252,21 +313,29 @@
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
+      {% if space.statistics %}
           <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=niveau_statut"><i class="fas fa-layer-group fa-fw mr-2"></i>Par niveau &amp; statut</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=classe_statut"><i class="fas fa-chalkboard fa-fw mr-2"></i>Par classe &amp; statut</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=tranche_age"><i class="fas fa-birthday-cake fa-fw mr-2"></i>Selon l'âge</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=nationalite"><i class="fas fa-flag fa-fw mr-2"></i>Par nationalité</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=lv2"><i class="fas fa-language fa-fw mr-2"></i>Par LV2</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}?tab=redoublant"><i class="fas fa-redo fa-fw mr-2"></i>Redoublants &amp; non</a></li>
+      {% endif %}
+      {% if space.can_export %}
           <li><a class="sidebar-link" href="{% url 'school_modules:exports_excel_hub' %}"><i class="fas fa-file-excel fa-fw mr-2"></i>Exports Excel (DESPS/CIO)</a></li>
+      {% endif %}
         </ul>
       </li>
+      {% endif %}
 
       <!-- ============================================================ -->
       <!-- 4. COMMUNICATION & ARCHIVES                                  -->
       <!-- ============================================================ -->
+      {% if 'sms' not in space.denied or 'photos' not in space.denied or 'archives' not in space.denied %}
       <li class="nav-label"><i class="fas fa-bullhorn mr-1"></i> Communication &amp; Médias</li>
+      {% endif %}
 
+      {% if 'sms' not in space.denied or 'photos' not in space.denied %}
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-comments"></i></span>
@@ -274,21 +343,29 @@
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
+      {% if 'sms' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:sms_hub' %}"><i class="fas fa-sms fa-fw mr-2"></i>Gestion des Messages</a></li>
+      {% endif %}
+      {% if 'photos' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:photos_hub' %}"><i class="fas fa-camera fa-fw mr-2"></i>Prise de Vue (Photos)</a></li>
+      {% endif %}
         </ul>
       </li>
+      {% endif %}
 
+      {% if 'archives' not in space.denied %}
       <li class="nav-item">
         <a class="sidebar-link" href="{% url 'school_modules:archives_hub' %}">
           <span class="icon-holder"><i class="fas fa-archive"></i></span>
           <span class="title">Archives scolaires</span>
         </a>
       </li>
+      {% endif %}
 
       <!-- ============================================================ -->
       <!-- 5. ADMINISTRATION ÉTABLISSEMENT                              -->
       <!-- ============================================================ -->
+      {% if space.configure or space.desps or 'photos' not in space.denied or 'autres_actions' not in space.denied %}
       <li class="nav-label"><i class="fas fa-cogs mr-1"></i> Administration</li>
 
       <li class="nav-item dropdown">
@@ -298,20 +375,37 @@
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
+      {% if space.configure %}
           <li><a class="sidebar-link" href="{% url 'school_modules:parametrage_hub' %}"><i class="fas fa-wrench fa-fw mr-2"></i>Paramétrage général</a></li>
+      {% endif %}
+      {% if space.configure and 'etablissement' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:institute_info' %}"><i class="fas fa-school fa-fw mr-2"></i>Infos &amp; Logo école</a></li>
+      {% endif %}
+      {% if 'droits' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:user_access' %}"><i class="fas fa-users-cog fa-fw mr-2"></i>Utilisateurs &amp; Droits</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:user_privileges' %}"><i class="fas fa-table fa-fw mr-2"></i>Privilèges des Utilisateurs</a></li>
-          {% if user.requested_role == 'admin' or user.requested_role == 'academic_officer' %}
+          {% if space.can_add_staff %}
             <li><a class="sidebar-link" href="{% url 'account:create_staff_account' %}"><i class="fas fa-user-plus fa-fw mr-2"></i>Création de compte personnel</a></li>
           {% endif %}
+      {% endif %}
+      {% if 'mots_passe' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:password_activation' %}"><i class="fas fa-key fa-fw mr-2"></i>Activation mots de passe</a></li>
+      {% endif %}
+      {% if 'historique_connexions' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:login_history' %}"><i class="fas fa-shield-alt fa-fw mr-2"></i>Historique connexions</a></li>
+      {% endif %}
+      {% if space.desps %}
           <li><a class="sidebar-link" href="{% url 'school_modules:remontee_desps' %}"><i class="fas fa-cloud-upload-alt fa-fw mr-2"></i>Remontée moyennes DESPS</a></li>
+      {% endif %}
+      {% if 'photos' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:diagnostic_images_pdf' %}"><i class="fas fa-file-pdf fa-fw mr-2"></i>Diagnostic images PDF</a></li>
-          <li><a class="sidebar-link" href="{% url 'school_modules:autres_actions_hub' %}"><i class="fas fa-th-large fa-fw mr-2"></i>Autres actions (17 outils)</a></li>
+      {% endif %}
+      {% if 'autres_actions' not in space.denied %}
+          <li><a class="sidebar-link" href="{% url 'school_modules:autres_actions_hub' %}"><i class="fas fa-th-large fa-fw mr-2"></i>Autres actions</a></li>
+      {% endif %}
         </ul>
       </li>
+      {% endif %}
 
       {% endif %}
     </ul>

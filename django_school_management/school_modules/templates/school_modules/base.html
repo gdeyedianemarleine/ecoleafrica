@@ -8,9 +8,11 @@
     <nav aria-label="Finances" class="finance-nav">
       <a href="{% url 'school_modules:fee_schedule_list' %}">Tarifs</a>
       <a href="{% url 'school_modules:fee_invoice_list' %}">Factures</a>
+      {% if space.can_collect %}
       <a href="{% url 'school_modules:record_payment' %}">Encaisser</a>
       <a href="{% url 'school_modules:bulk_payment' %}">Paiement groupé</a>
-      <a href="{% url 'school_modules:cash_register_session_list' %}">Caisse</a>
+      {% endif %}
+      {% if 'caisse' not in space.denied %}<a href="{% url 'school_modules:cash_register_session_list' %}">Caisse</a>{% endif %}
       <a href="{% url 'school_modules:finance_reports' %}">Recouvrement</a>
       <a href="{% url 'school_modules:sms_notification_list' %}">Suivi SMS</a>
     </nav>

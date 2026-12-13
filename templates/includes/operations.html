@@ -12,6 +12,6 @@
 {% if space.finance %}<a class="sidebar-link" href="{% url 'school_modules:fee_schedule_list' %}"><i class="fas fa-coins"></i>Tarifs scolaires</a>{% endif %}
 {% if space.payroll %}<a class="sidebar-link" href="{% url 'school_modules:payroll' %}"><i class="fas fa-wallet"></i>Paie</a>{% endif %}
 {% if space.staff_time %}<a class="sidebar-link" href="{% url 'school_modules:zktime' %}"><i class="fas fa-clock"></i>ZKTime</a>{% endif %}
-{% if space.role != 'student' and space.role != 'parent' and 'personnel' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:staff_attendance' %}"><i class="fas fa-user-clock"></i>Pointage</a>{% endif %}
+{% if space.pointage and not space.management %}<a class="sidebar-link" href="{% url 'school_modules:staff_attendance' %}"><i class="fas fa-user-clock"></i>Pointage</a>{% endif %}
 {% if space.configure %}<a class="sidebar-link" href="{% url 'school_modules:configuration' %}"><i class="fas fa-sliders"></i>Configuration</a>{% endif %}
-{% if space.desps and space.academic and 'exports_excel' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:export_grades' %}"><i class="fas fa-table"></i>Moyennes Excel</a>{% endif %}
+{% if space.desps and space.academic and space.can_export %}<a class="sidebar-link" href="{% url 'school_modules:export_grades' %}"><i class="fas fa-table"></i>Moyennes Excel</a>{% endif %}

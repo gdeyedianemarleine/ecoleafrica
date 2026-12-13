@@ -435,11 +435,11 @@ def inscription_hub(request):
             messages.success(request, f"{imported} élève(s) affecté(s)/orienté(s) importé(s).")
             return redirect('school_modules:inscription_hub')
 
-    students = space.students.select_related('admission_student', 'semester', 'batch').all()[:50]
+    students = space.current_students.select_related('admission_student', 'semester', 'batch').all()[:50]
     return render(request, 'school_modules/inscription_hub.html', {
         'students': students,
         'total_applicants': applicants.count(),
-        'total_enrolled': space.students.count(),
+        'total_enrolled': space.current_students.count(),
         'unpaid_count': applicants.filter(paid=False).count(),
     })
 

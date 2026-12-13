@@ -41,7 +41,9 @@ class Workspace:
 
     @property
     def label(self):
-        return dict(UserSchoolMembership.ROLE_CHOICES).get(self.role, self.user.get_requested_role_display())
+        if not self.school:
+            return 'Sans établissement actif'
+        return dict(self.user.REQUESTED_ACCOUNT_TYPE_CHOICES).get(self.role, 'Compte sans affectation')
 
     @property
     def management(self):
@@ -58,6 +60,9 @@ class Workspace:
         from .models import MON_ECOLE_MODULES
         if self.permissions:
             denied.update(key for key, _ in MON_ECOLE_MODULES if key not in self.permissions.allowed_modules)
+        if 'parametrage' in denied:
+            denied.update(('droits', 'etablissement', 'trimestres', 'coefficients', 'dates_profs',
+                           'historique_connexions', 'mots_passe'))
         return denied
 
     @cached_property
@@ -69,6 +74,45 @@ class Workspace:
     def policy(self):
         from .models import SchoolPolicy
         return SchoolPolicy.objects.filter(institute=self.school).first() or SchoolPolicy(institute=self.school)
+
+    @property
+    def can_create(self):
+        return not self.permissions or self.permissions.can_create
+
+    @property
+    def can_edit(self):
+        return not self.permissions or self.permissions.can_edit
+
+    @property
+    def can_print(self):
+        return not self.permissions or self.permissions.can_print
+
+    @property
+    def can_export(self):
+        return 'exports_excel' not in self.denied and (not self.permissions or self.permissions.can_export)
+
+    @property
+    def can_add_staff(self):
+        return (self.school and self.role in ('admin', 'academic_officer')
+                and self.role == self.user.requested_role and 'droits' not in self.denied
+                and self.can_create)
+
+    @property
+    def can_collect(self):
+        return self.finance and self.can_create and self.policy.finance_mode == 'open'
+
+    @property
+    def can_plan(self):
+        return (self.academic or self.role == 'student') and 'emploi_du_temps' not in self.denied
+
+    @property
+    def profile(self):
+        return self.school and 'personnel' not in self.denied
+
+    @property
+    def pointage(self):
+        from .personnel_forms import NON_STAFF
+        return self.profile and self.role not in NON_STAFF
 
     @property
     def configure(self):
@@ -174,49 +218,76 @@ class Workspace:
             institute=self.school, student__admission_student__choosen_department__institute=self.school
         ).select_related('student__admission_student', 'student__batch__department', 'fee_schedule')
 
+    @cached_property
+    def session(self):
+        from .school_setup import school_session
+        return school_session(self.school) if self.school else None
+
+    @property
+    def current_students(self):
+        return self.students.filter(ac_session=self.session) if self.session else self.students
+
+    @property
+    def statistics(self):
+        return self.management and self.academic and 'statistiques' not in self.denied
+
+    @property
+    def impressions(self):
+        return self.academic and 'impressions' not in self.denied and self.can_print
+
     def dashboard(self):
         today = timezone.localdate()
-        data = {'today': today}
+        students = self.current_students
+        data = {'today': today, 'school_year': self.session}
         if self.role == 'student':
             from .models import AnnouncementReceipt, DevoirMaison, TimetableSlot
 
-            data['unread'] = AnnouncementReceipt.objects.filter(
-                student__in=self.students, announcement__institute=self.school, read_at__isnull=True
-            ).count()
+            if 'communication' not in self.denied:
+                data['unread'] = AnnouncementReceipt.objects.filter(
+                    student__in=self.students, announcement__institute=self.school, read_at__isnull=True
+                ).count()
 
-            data['lessons'] = TimetableSlot.objects.filter(
-                department__in=self.departments, day_of_week=today.isoweekday()
-            ).select_related('subject')
+            classes = self.departments.filter(pk__in=students.values('admission_student__choosen_department_id'))
+            if self.can_plan:
+                data['lessons'] = TimetableSlot.objects.filter(
+                    department__in=classes, day_of_week=today.isoweekday()
+                ).select_related('subject').order_by('start_time', 'pk')
+        if self.role == 'student' and not {'notes', 'devoirs'} & self.denied:
             data['homework'] = (
-                DevoirMaison.objects.filter(department__in=self.departments, due_date__gte=today)
+                DevoirMaison.objects.filter(department__in=classes, due_date__gte=today)
                 .select_related('subject')
                 .order_by('due_date')[:6]
             )
-        if self.academic or self.role == 'student':
-            records = StudentConductAbsence.objects.filter(student__in=self.students)
+        if self.enrollment and not self.academic:
+            data.update(total_students=students.count(), total_departments=self.departments.count())
+        if self.academic or (self.role == 'student' and 'notes' not in self.denied):
+            from .models import DailyAttendance
+            records = StudentConductAbsence.objects.filter(student__in=students)
+            daily = DailyAttendance.objects.filter(
+                institute=self.school, student__in=students, department__in=self.departments, day__range=(today.replace(day=1), today),
+                status__in=[DailyAttendance.Status.ABSENT, DailyAttendance.Status.EXCUSED],
+            )
             month = records.filter(month_label=today.strftime('%Y-%m'))
             data.update(
-                total_students=self.students.count(),
-                total_departments=(
-                    Department.objects.filter(institute=self.school).count()
-                    if self.management
-                    else self.students.order_by()
-                    .values('admission_student__choosen_department_id')
-                    .distinct()
-                    .count()
-                ),
+                total_students=students.count(),
+                total_departments=self.departments.count(),
                 total_teachers=(
                     Teacher.objects.filter(institute=self.school).count() if self.management else None
                 ),
-                absences=month.filter(absence_hours__gt=0).order_by().values('student').distinct().count(),
+                absences=students.filter(
+                    Q(pk__in=month.filter(absence_hours__gt=0).values('student_id'))
+                    | Q(pk__in=daily.values('student_id'))
+                ).count(),
+                recent_calls=daily.select_related('student__admission_student').order_by('-day','-pk')[:5],
                 recent_records=records.select_related('student__admission_student').order_by('-modified')[:5],
             )
         if self.finance:
-            open_invoices = self.invoices.filter(status__in=['issued', 'partially_paid'])
+            from .billing import PAYABLE, balances
+            open_invoices = self.invoices.filter(status__in=PAYABLE)
             data.update(
                 overdue=open_invoices.filter(due_date__lt=today).count(),
                 open_count=open_invoices.count(),
-                next_invoices=open_invoices.order_by('due_date', 'pk')[:5],
+                next_invoices=balances(open_invoices.order_by('due_date', 'pk')[:5]),
             )
         return data
 

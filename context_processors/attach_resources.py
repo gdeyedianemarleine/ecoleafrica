@@ -33,7 +33,8 @@ def attach_institute_data_ctx_processor(request):
         "request_institute": institute,
         "space": space,
         "authorized_schools": authorized_schools,
-        "active_academic_year": _get_academic_year_label(institute),
+        "active_academic_year": (str(space.session or 'Année non définie') if space
+                                 else _get_academic_year_label(institute)),
         "department_label": "Département" if polytechnic else "Classe",
         "semester_label": "Semestre" if polytechnic else "Trimestre",
         "department_label_plural": "Départements" if polytechnic else "Classes",

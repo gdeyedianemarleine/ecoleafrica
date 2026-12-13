@@ -51,20 +51,20 @@
       </div>
       <div class="col-6 col-lg-2 mb-3">
         <div class="saas-kpi" style="border-left:4px solid #6366f1;">
-          <div class="saas-kpi-label">Codes 0000-9999</div>
+          <div class="saas-kpi-label">Codes à 4 chiffres réservés</div>
           <div class="saas-kpi-val">{{ metrics.codes_capacity.occupancy_percent }}%</div>
         </div>
       </div>
       <div class="col-6 col-lg-2 mb-3">
         <div class="saas-kpi" style="border-left:4px solid #0ea5e9;">
-          <div class="saas-kpi-label">API / SMS actifs</div>
+          <div class="saas-kpi-label">Intégrations configurées</div>
           <div class="saas-kpi-val text-info">{{ active_integrations_count }}</div>
         </div>
       </div>
       <div class="col-6 col-lg-2 mb-3">
         <div class="saas-kpi" style="border-left:4px solid #16a34a;">
-          <div class="saas-kpi-label">Revenus SaaS</div>
-          <div class="saas-kpi-val text-success" style="font-size:1.3rem;">{{ metrics.saas_finance.confirmed_revenue_xof }} F</div>
+          <div class="saas-kpi-label">Revenus SaaS confirmés</div>
+          <div class="saas-kpi-val text-success" style="font-size:1.3rem;">{{ metrics.saas_finance.confirmed_revenue_xof|floatformat:"0g" }} FCFA</div>
         </div>
       </div>
     </div>

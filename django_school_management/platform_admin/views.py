@@ -577,7 +577,11 @@ def platform_console_view(request, section='dashboard'):
     pending_accounts_count = User.objects.filter(approval_status='p').count()
     accounts_page = Paginator(accounts_qs, 40).get_page(request.GET.get('page')) if section == 'accounts' else None
     active_integrations_count = IntegrationConfig.objects.filter(is_configured=True).count()
-    active_subs_count = SchoolSubscription.objects.filter(status=SchoolSubscription.STATUS_ACTIVE).count()
+    today = timezone.localdate()
+    active_subs_count = SchoolSubscription.objects.filter(
+        Q(ends_at__isnull=True) | Q(ends_at__gte=today),
+        status=SchoolSubscription.STATUS_ACTIVE, starts_at__lte=today,
+    ).count()
 
     ctx = {
         'section': section,

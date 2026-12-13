@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import user_passes_test, login_required
 from django.contrib.auth.mixins import UserPassesTestMixin
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.views.generic import ListView
 from django.views.generic.edit import UpdateView
 from django.urls import reverse
@@ -170,12 +170,19 @@ def add_user_view(request):
 @login_required(login_url=AccountURLConstants.permission_error)
 @user_passes_test(user_is_admin_su_or_ac_officer, login_url=AccountURLConstants.permission_error)
 def create_staff_account_view(request):
+    from django_school_management.school_modules.workspace import workspace, SESSION_SCHOOL_ID_KEY
+
+    selected = request.session.get(SESSION_SCHOOL_ID_KEY)
+    space = workspace(request)
+    if (selected or request.user.institute_id or space.school) and not space.can_add_staff:
+        raise PermissionDenied
     if request.method == 'POST':
         form = StaffAccountCreationForm(request.POST)
         if form.is_valid():
             try:
                 utilisateur = create_staff_account(
                     actor=request.user,
+                    institute=space.school,
                     data=form.cleaned_data,
                 )
             except ValidationError as exc:

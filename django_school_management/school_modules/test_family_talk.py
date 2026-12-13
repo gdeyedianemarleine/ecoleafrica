@@ -35,6 +35,7 @@ class FamilyTalkTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(item.body, 'Bonjour')
         force_parent(self.client, self.parent)
         self.assertEqual(self.client.get(self.staff).status_code, 302)
+        self.assertEqual(self.client.get(self.portal + 'notes').context['unread_count'], 1)
         path = self.portal + 'messages'
         page = self.client.get(path)
         self.assertContains(page, 'Bonjour')

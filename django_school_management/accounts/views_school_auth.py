@@ -106,18 +106,9 @@ def _get_institute_logo_url(institute):
 
 
 def _get_academic_year_label(institute):
-    if institute and getattr(institute, "current_session", None):
-        return str(institute.current_session)
-    try:
-        from django_school_management.academics.models import AcademicSession
-
-        sess = AcademicSession.objects.order_by("-year").first()
-        if sess:
-            return str(sess)
-    except Exception:
-        pass
-    now = timezone.now()
-    return f"{now.year}-{now.year + 1}"
+    from django_school_management.school_modules.school_setup import school_session
+    session = school_session(institute) if institute else None
+    return str(session) if session else 'Année non définie'
 
 
 def normalize_school_code(raw):

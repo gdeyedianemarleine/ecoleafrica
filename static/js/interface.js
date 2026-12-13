@@ -3,7 +3,7 @@
   const shortcuts = document.getElementById('schoolShortcuts');
   const toggle = document.querySelector('[aria-controls="schoolShortcuts"]');
   if (shortcuts && toggle) {
-    const links = Array.from(shortcuts.children);
+    const links = Array.from(shortcuts.querySelectorAll('a[href]'));
     const updateShortcuts = () => {
       const columns = getComputedStyle(shortcuts).gridTemplateColumns.split(' ').length;
       const limit = Math.max(6, columns * 2);

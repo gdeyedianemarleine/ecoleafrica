@@ -119,3 +119,16 @@ body.app[data-space] .school-home>.school-banner>div{max-width:61%}
  [data-space=setup] .step-label{font-size:11px;line-height:1.3;overflow-wrap:anywhere}
  [data-space=setup] .step-connector{display:none}
 }
+
+#schoolShortcuts .empty-shortcuts{grid-column:1/-1;margin:0;color:#465b77}
+#schoolShortcuts a ~ .empty-shortcuts{display:none}
+.school-home .school-feed>.school-panel:only-child{grid-column:1/-1}
+.school-home .school-line>span,.school-home .school-stats>*{min-width:0;overflow-wrap:anywhere}
+.school-home .school-line>b,.saas-hero h1,.saas-kpi-val{overflow-wrap:anywhere}
+.school-home .school-stats>div:only-child{grid-column:1/-1}
+@media(max-width:480px){
+  body[data-space] .school-home .school-banner h1{overflow-wrap:anywhere}
+  body[data-space] .school-home .school-line{flex-wrap:wrap;gap:6px}
+  body[data-space] .school-home .school-line>span{flex:1 1 155px}
+  body[data-space] .school-home .school-line>b{max-width:100%}
+}

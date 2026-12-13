@@ -8,11 +8,11 @@
             <h1 class="h3">Factures{% if can_print_statement %} et relevés{% endif %}</h1>
             <p class="text-muted">Recherchez une facture, un nom ou un matricule.</p>
         </div>
-        <div class="col-md-6 text-end">
+        {% if space.can_collect %}<div class="col-md-6 text-end">
             <a href="{% url 'school_modules:fee_invoice_create' %}" class="btn btn-primary">
                 <i class="bi bi-plus-circle me-1"></i> Nouvelle facture
             </a>
-        </div>
+        </div>{% endif %}
     </div>
 
     <!-- Filtres -->
@@ -27,6 +27,7 @@
                     <label for="invoice-status" class="form-label">Statut</label>
                     <select id="invoice-status" name="status" class="form-select">
                         <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Tous</option>
+                        <option value="payable" {% if status_filter == 'payable' %}selected{% endif %}>À régler</option>
                         <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>En retard</option>
                         <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Brouillon</option>
                         <option value="issued" {% if status_filter == 'issued' %}selected{% endif %}>Émise</option>
@@ -118,7 +119,7 @@
                                 </span>
                             </td>
                             <td>
-                                {% if inv.status == 'issued' or inv.status == 'partially_paid' %}
+                                {% if space.can_collect and inv.status == 'issued' or space.can_collect and inv.status == 'partially_paid' %}
                                   <a class="btn btn-sm btn-outline-primary" href="{% url 'school_modules:record_payment' %}?invoice={{ inv.pk }}">Encaisser</a>
                                 {% else %}—{% endif %}
                             </td>
@@ -131,7 +132,7 @@
             <div class="text-center py-5">
                 <i class="bi bi-receipt display-1 text-muted"></i>
                 <p class="text-muted mt-3">Aucune facture trouvée</p>
-                <a href="{% url 'school_modules:fee_invoice_create' %}" class="btn btn-primary">Créer la première</a>
+                {% if space.can_collect %}<a href="{% url 'school_modules:fee_invoice_create' %}" class="btn btn-primary">Créer une facture</a>{% endif %}
             </div>
             {% endif %}
         </div>

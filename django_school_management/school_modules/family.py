@@ -20,7 +20,7 @@ from .family_login import parent_schools
 from .family_alerts import mobile, ready, visible
 from .family_finance import finance_context, receipt_response
 from .family_study import study_context
-from .family_talk import active_links, talk_action, talk_context
+from .family_talk import active_links, conversation, talk_action, talk_context
 from .models import FamilyLink, SchoolInvitation, UserSchoolMembership
 from .workspace import workspace
 
@@ -93,6 +93,8 @@ def portal(request):
             context.update(study_context(space, student, request.GET))
         if 'communication' not in space.denied and tab in ('accueil', 'messages', 'reunions', 'informations'):
             context.update(talk_context(space, link))
+        elif 'messages' in available:
+            context['unread_count'] = conversation(link).exclude(author=space.user).filter(read_at__isnull=True).count()
     return render(request, 'school_modules/family/portal.html', context)
 
 

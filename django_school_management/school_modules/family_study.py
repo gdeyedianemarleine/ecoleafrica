@@ -14,7 +14,7 @@ from .models import (
     SubjectCoefficient, TimetableSlot,
 )
 from .planning import school_subjects
-from .teaching_rules import active_year
+from .school_setup import school_session
 
 
 def _average(values):
@@ -170,7 +170,7 @@ def study_context(space, student, params):
         context.update(_grades(space.school, student, department_id, tab == 'notes'))
     # Les devoirs et les créneaux ne sont pas historisés par session.
     if tab in ('accueil', 'devoirs', 'planning') and (
-        not student.ac_session_id or student.ac_session_id != active_year(space.school)
+        not student.ac_session_id or student.ac_session != school_session(space.school)
     ):
         department_id = None
     if tab in ('accueil', 'devoirs') and 'devoirs' not in denied:

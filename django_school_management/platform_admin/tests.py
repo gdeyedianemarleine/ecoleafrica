@@ -70,6 +70,23 @@ class SuperAdminSaaSAcceptanceTests(TestCase):
         )
         call_command("seed_platform_catalog")
 
+    def test_dashboard_reserved_codes_and_active_dates(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        inst, code, _ = create_tenant_idempotent(self.su1, name="École test", custom_code="0456")
+        code.status = 'suspended'
+        code.save()
+        self.assertEqual(get_aggregated_school_metrics()['codes_capacity']['used'], 1)
+        plan = SaaSPlan.objects.create(code="dashboard", name="Test")
+        version = SaaSPlanVersion.objects.create(plan=plan, version_number=1, price_xof=10000)
+        today = timezone.localdate()
+        for offset in (-2, 0, 1):
+            day = today + timedelta(days=offset)
+            SchoolSubscription.objects.create(institute=inst, plan_version=version, status='active',
+                                              starts_at=day, ends_at=day)
+        self.client.force_login(self.su1)
+        self.assertEqual(self.client.get('/platform/').context['active_subs_count'], 1)
+
     def test_catalog_has_240_permissions_and_10_subroles(self):
         self.assertEqual(PlatformPermission.objects.count(), 240)
         self.assertEqual(PlatformRole.objects.count(), 10)
