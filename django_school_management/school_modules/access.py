@@ -24,10 +24,10 @@ GROUPS = {
     'communication': 'announcements announcement_detail student_inbox mark_read',
     'exports_excel': 'exports_excel_hub',
     'sms': 'sms_hub sms_notification_list sms_bulk_send',
-    'photos': 'photos_hub diagnostic_images_pdf',
+    'photos': 'photos_hub photo_batch diagnostic_images_pdf',
     'archives': 'archives_hub',
     'emploi_du_temps': 'timetable_hub',
-    'controle_desps': 'desps controle_desps remontee_desps',
+    'controle_desps': 'desps preinscriptions controle_desps remontee_desps',
     'recherche': 'recherche_globale',
     'fiches_examens': 'fiches_examens print_examen_doc print_examen_etiquettes',
     'autres_actions': 'autres_actions_hub fiche_preparametrage',
@@ -49,7 +49,7 @@ def check_access(request, name):
     if group in ('recherche', 'photos', 'archives', 'fiches_examens', 'exports_excel',
                  'autres_actions', 'statistiques', 'droits', 'profs') and not space.management:
         raise PermissionDenied
-    if group == 'controle_desps' and name != 'desps' and not space.management:
+    if group == 'controle_desps' and name not in ('desps', 'preinscriptions') and not space.management:
         raise PermissionDenied
     if group == 'sms' and not (space.management or space.finance):
         raise PermissionDenied
@@ -70,7 +70,7 @@ def check_access(request, name):
         return
     if (name.startswith('print_') or name == 'student_statement') and not perms.can_print:
         raise PermissionDenied
-    if writing and name != 'desps':
+    if writing and name not in ('desps', 'preinscriptions'):
         if name in ('configuration', 'fee_schedule_update', 'payslip', 'excuse_absence', 'repartition_auto'):
             allowed = perms.can_edit
         elif name in ('record_payment', 'bulk_payment', 'inscription_complete', 'announcements',

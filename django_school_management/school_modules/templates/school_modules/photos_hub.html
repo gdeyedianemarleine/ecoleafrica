@@ -29,7 +29,8 @@
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2.5">
-      <a href="?export=zip" class="inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#061B44] font-extrabold text-sm no-underline shadow-elevated hover:-translate-y-0.5 transition">
+      <a class="btn btn-light" href="{% url 'school_modules:photo_batch' %}">Importer par matricule</a>
+      <a href="?export=zip"  class="inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#061B44] font-extrabold text-sm no-underline shadow-elevated hover:-translate-y-0.5 transition">
         <i class="fas fa-file-archive text-base"></i>
         <span>Exporter les photos (ZIP)</span>
         <span class="px-2 py-0.5 rounded-full bg-[#061B44]/15 text-[#061B44] text-xs font-extrabold">{{ with_photo_count }}</span>

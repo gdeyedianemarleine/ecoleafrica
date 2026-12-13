@@ -23,6 +23,10 @@
       <h2 class="font-display text-2xl font-bold text-white">Élèves et contrôles DESPS</h2>
       <p class="text-sm text-blue-100">Vérifiez les matricules, les codes et les photos à partir de votre extrait Excel. Les dossiers restent inchangés.</p>
     </div>
+    <nav class="mt-3 d-flex flex-wrap" style="gap:8px" aria-label="Contrôles associés">
+      <a class="btn btn-light" href="{% url 'school_modules:preinscriptions' %}">Préinscriptions en ligne</a>
+      {% if space.management and 'photos' not in space.denied %}<a class="btn btn-outline-light" href="{% url 'school_modules:photo_batch' %}">Photos par matricule</a>{% endif %}
+    </nav>
   </header>
   {% include 'includes/agfne_portal.html' with check_page=True only %}
   <div id="desps-response" tabindex="-1" style="scroll-margin-top:90px">

@@ -1,0 +1,116 @@
+{% extends 'dashboard.html' %}
+{% block title %}Préinscriptions en ligne · {{ school.name }}{% endblock %}
+{% block dashboard-body %}
+{% include "school_modules/_desps_exam_layout.html" %}
+<style>
+.preinscriptions .sheet-box{padding:clamp(1rem,2vw,1.5rem);background:white;border:1px solid #d9e3ef;border-radius:1rem}
+.preinscriptions .sheet-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem}
+.preinscriptions h3{font-size:1.12rem;color:#142f52;font-weight:750}
+.preinscriptions p,.preinscriptions details{font-size:.92rem;line-height:1.55}
+.preinscriptions summary{color:#174882;cursor:pointer;font-weight:650}
+.preinscriptions .sheet-actions{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.preinscriptions .sheet-grid>*{min-width:0}
+.preinscriptions .sheet-grid label{display:block}
+.preinscriptions .totals>div{background:#eff5fc;padding:.8rem;border-radius:.75rem;font-size:.9rem;color:#344e6d}
+.preinscriptions .totals b{display:block;font-size:1.5rem;color:#112f54}
+.preinscriptions .warning{color:#983e0b;font-weight:700}
+.preinscriptions .valid{color:#04654f;font-weight:700}
+.preinscriptions .hint{color:#516783;font-size:.87rem}
+.preinscriptions .exam-list td{white-space:normal}
+@media screen and (min-width:768px){.preinscriptions .exam-list{min-width:55rem}}
+</style>
+<div class="exam-page preinscriptions space-y-4">
+  <header class="welcome-banner">
+    <div class="relative z-10">
+      <p>{{ school.name }} · Code DESPS <b>{{ code|default:"non configuré" }}</b></p>
+      <h2>Contrôle des préinscriptions en ligne</h2>
+      <p>Comparez un extrait Excel autorisé aux dossiers actifs de votre école. Ce contrôle ne se connecte pas à la DESPS et ne crée ni ne modifie aucune inscription.</p>
+    </div>
+  </header>
+  {% include 'includes/agfne_portal.html' only %}
+  {% if error %}<div role="alert" class="alert alert-danger">{{ error }}</div>{% endif %}
+  {% if not code %}
+    <div class="alert alert-warning">
+      Le code officiel de l’établissement est nécessaire pour isoler ses lignes.
+      {% if can_configure %}<a href="{% url 'school_modules:configuration' %}">Configurer le code DESPS</a>
+      {% else %}Demandez à la direction de renseigner ce code dans la configuration.{% endif %}
+    </div>
+  {% endif %}
+  <section class="sheet-box space-y-3">
+    <div class="sheet-actions justify-between">
+      <h3>Extrait de préinscription</h3>
+      {% if can_export %}
+      <form method="post">
+        {% csrf_token %}
+        <button type="submit" name="action" value="sample" class="btn btn-outline-primary">Télécharger le modèle vierge</button>
+      </form>
+      {% endif %}
+    </div>
+    <p>Indiquez <b>CODE_ETAB</b> et <b>MATRICULE</b> en première ligne. Conservez les zéros initiaux au format texte. Seules les lignes du code configuré seront examinées.</p>
+    <details>
+      <summary>Colonnes facultatives et lecture des statuts</summary>
+      <p>Ajoutez NOM_PRENOMS et CLASSE pour identifier les dossiers. Pour PHOTO_DESPS, indiquez Oui ou 1 pour une photo présente, Non ou 0 pour une photo absente. Une cellule vide reste indéterminée.</p>
+      <p>Dans STATUT_PREINSCRIPTION, « Validée » confirme la validation déclarée dans le fichier. « Oui » ou « Préinscrit » indique une déclaration sans confirmation de validation. « En attente », « Refusée », « Non validée » et « Non » restent distincts. Une simple présence ou une colonne générique STATUT ne vaut pas validation.</p>
+      <p>Utilisez la première feuille du classeur, avec un matricule unique par élève et par établissement. Limites de 20 000 lignes et 100 colonnes. Le modèle est une aide locale à la préparation des données.</p>
+    </details>
+    {% if code %}
+    <form method="post" enctype="multipart/form-data" class="ecole-form space-y-3">
+      {% csrf_token %}
+      <div class="sheet-grid">
+        <div><label for="extract">Extrait Excel · 5 Mo maximum</label>
+          <input id="extract" type="file" name="reference" accept=".xlsx,.xlsx.xls" required>
+        </div>
+        <div><label for="lookup">Matricule individuel (facultatif)</label>
+          <input id="lookup" type="text" maxlength="40" name="matricule" value="{{ query }}" placeholder="Tous les matricules">
+        </div>
+        <div><label for="scope">Filtre du contrôle et du rapport</label>
+          <select id="scope" name="filter">
+          {% for key,label in filters.items %}<option value="{{ key }}" {% if mode == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="sheet-actions">
+        <button class="btn btn-primary" name="action" value="check">Vérifier les préinscriptions</button>
+        {% if can_export %}<button class="btn btn-outline-primary" name="action" value="report">Télécharger le rapport Excel</button>{% endif %}
+      </div>
+      <p class="hint">L’extrait n’est pas conservé. Après un contrôle, sélectionnez-le de nouveau pour modifier la recherche ou télécharger le rapport.</p>
+    </form>
+    {% endif %}
+  </section>
+  {% if checked %}
+  <section class="sheet-box space-y-3" id="results">
+    <h3>Résultats {% if query %}· {{ query }}{% endif %}</h3>
+    <p>{{ source }} · {{ source_count }} ligne(s) pour le code {{ code }} · {{ excluded }} ligne(s) écartée(s) pour code différent ou absent.</p>
+    {% if 'STATUT_PREINSCRIPTION' not in fields %}<p class="warning">Le fichier ne précise pas le statut de préinscription. Aucune validation ne peut être confirmée.</p>{% endif %}
+    {% if 'PHOTO_DESPS' not in fields %}<p class="warning">Le fichier ne renseigne pas la présence des photos DESPS.</p>{% endif %}
+    <p class="hint">Totaux avant filtrage{% if query %} pour le matricule recherché{% endif %}. Les catégories peuvent se recouper.</p>
+    <div class="sheet-grid totals">
+      <div><b>{{ counts.identity|default:0 }}</b>Identités à rapprocher</div>
+      <div><b>{{ counts.validated|default:0 }}</b>Validations explicites</div>
+      <div><b>{{ counts.missing|default:0 }}</b>Sans dossier local actif</div>
+      <div><b>{{ counts.absent|default:0 }}</b>Absents de l’extrait</div>
+      <div><b>{{ counts.photo|default:0 }}</b>Photos signalées absentes</div>
+    </div>
+    <p><strong>{{ rows|length }} dossier(s) affiché(s)</strong></p>
+    {% if rows %}
+    <div class="table-responsive">
+      <table class="table exam-list">
+        <thead><tr><th>Matricule</th><th>Dossier local actif</th><th>Dans l’extrait</th><th>Préinscription</th><th>Photo DESPS</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+          <tr>
+            <td data-label="Matricule"><strong>{{ row.matricule|default:"Sans matricule" }}</strong>{% if row.alert %}<p class="warning">{{ row.alert }}</p>{% endif %}</td>
+            <td data-label="Dossier local actif"><div>{{ row.local }}{% if row.local_name %} · {{ row.local_name }}{% endif %}{% if row.local_class %}<br>{{ row.local_class }}{% endif %}</div></td>
+            <td data-label="Dans l’extrait"><div>{{ row.present }}{% if row.external_name %} · {{ row.external_name }}{% endif %}{% if row.external_class %}<br>{{ row.external_class }}{% endif %}</div></td>
+            <td data-label="Préinscription"><div><span class="{% if row.status == 'Validée' %}valid{% else %}warning{% endif %}">{{ row.status }}</span>{% if row.raw_status %}<br><span class="hint">Fichier · {{ row.raw_status }}</span>{% endif %}</div></td>
+            <td data-label="Photo DESPS" {% if row.photo == 'Absente' %}class="warning"{% endif %}>{{ row.photo }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p>Aucun dossier ne correspond au matricule et au filtre sélectionnés.</p>{% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

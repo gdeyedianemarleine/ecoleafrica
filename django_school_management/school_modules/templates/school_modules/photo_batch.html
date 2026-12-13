@@ -1,0 +1,111 @@
+{% extends "dashboard.html" %}
+{% block title %}Import des portraits | {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+<style>
+  .photo-import .school-line {display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+  .photo-import .school-line div {flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+  .photo-import .school-line img {border-radius:10px;object-fit:contain;background:#eef4fb}
+  .photo-import .school-line label {display:flex;align-items:center;gap:10px;min-height:44px;margin:0}
+  .photo-import input[type=checkbox] {width:20px;height:20px}
+  .photo-import input[type=file] {display:block;width:100%;margin:12px 0}
+  .photo-import button {min-height:44px}
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<div class="school-home photo-import">
+  {% for message in messages %}<div role="status" class="alert alert-info">{{ message }}</div>{% endfor %}
+  <header class="school-banner">
+    <div><p>{{ space.school.name }}</p><h1>Importer des portraits</h1></div>
+    <a class="btn" href="{% url 'school_modules:photos_hub' %}">Retour aux photos</a>
+  </header>
+  <form method="post" enctype="multipart/form-data" id="portrait-form">
+    {% csrf_token %}
+    <section class="school-panel">
+      <h2>Associer les fichiers par matricule</h2>
+      <p>Utilisez uniquement le matricule comme nom de fichier, par exemple <strong>MAT001.jpg</strong>. Choisissez plusieurs photos JPEG ou PNG, ou une seule archive ZIP.</p>
+      <label for="photos">50 portraits maximum · 4 Mo par envoi au total. Pour un ZIP, 20 Mo après décompression et 5 Mo par portrait.</label>
+      <input id="photos" type="file" name="photos" accept=".jpg,.jpeg,.png,.zip" multiple required>
+      <button class="btn btn-outline-primary" type="submit" name="action" value="preview">Afficher l’aperçu</button>
+      <span id="progress" role="status"></span>
+      <noscript>Pour confirmer, sélectionnez à nouveau les mêmes fichiers après l’aperçu.</noscript>
+    </section>
+    <div id="results" aria-live="polite">
+      {% if error %}<p class="alert alert-danger mt-3" role="alert">{{ error }}</p>{% endif %}
+      {% if rows %}
+        <section class="school-panel mt-3">
+          <h2>{{ count }} dossier{{ count|pluralize }} reconnu{{ count|pluralize }} sur {{ rows|length }} fichier{{ rows|length|pluralize }}</h2>
+          <p>Aucune photo enregistrée à ce stade. Vérifiez les associations et cochez uniquement les portraits à importer. L’aperçu reste valable 15 minutes.</p>
+          {% for row in rows %}
+            <div class="school-line">
+              {% if row.preview %}<img width="76" height="86" alt="Aperçu de {{ row.name }}" src="data:image/jpeg;base64,{{ row.preview }}">{% endif %}
+              <div>
+                <strong>{{ row.name }}</strong>
+                {% if row.error %}<small class="text-danger">{{ row.error }}</small>
+                {% else %}<small>{{ row.student.admission_student.name }} · {{ row.student.admission_student.choosen_department }}</small>{% endif %}
+              </div>
+              {% if row.preview %}
+                {% if row.student.admission_student.photo %}
+                  <label><input type="checkbox" name="replace" value="{{ row.student.pk }}">Remplacer la photo existante</label>
+                {% else %}
+                  <label><input type="checkbox" name="selected" value="{{ row.student.pk }}" checked>Ajouter</label>
+                {% endif %}
+              {% endif %}
+            </div>
+          {% endfor %}
+          {% if count %}
+            <input type="hidden" name="token" value="{{ token }}">
+            <button class="btn btn-primary" type="submit" name="action" value="apply">Enregistrer la sélection</button>
+          {% endif %}
+          <a class="btn btn-light" href="{% url 'school_modules:photo_batch' %}">Annuler</a>
+        </section>
+      {% endif %}
+    </div>
+  </form>
+</div>
+<script>
+(() => {
+  const form = document.getElementById('portrait-form');
+  const results = document.getElementById('results');
+  const progress = document.getElementById('progress');
+  const input = document.getElementById('photos');
+  function checkSize() {
+    const total = Array.from(input.files).reduce((sum, file) => sum + file.size, 0);
+    const error = total > 4 * 1024 * 1024
+      ? 'Le lot envoyé dépasse 4 Mo. Répartissez les photos en plusieurs lots.' : '';
+    input.setCustomValidity(error);
+    progress.textContent = error;
+    return !error;
+  }
+  input.addEventListener('change', () => {
+    results.replaceChildren();
+    checkSize();
+  });
+  form.addEventListener('submit', async event => {
+    if (!checkSize()) {
+      event.preventDefault();
+      return;
+    }
+    if (event.submitter?.value !== 'preview') return;
+    event.preventDefault();
+    const data = new FormData(form);
+    data.set('action', 'preview');
+    results.replaceChildren();
+    input.disabled = event.submitter.disabled = true;
+    progress.textContent = 'Vérification des fichiers…';
+    try {
+      const response = await fetch(window.location.href, {method:'POST', body:data});
+      const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const section = html.getElementById('results');
+      if (!response.ok || !section) throw Error();
+      results.replaceChildren(...section.childNodes);
+      progress.textContent = '';
+      results.scrollIntoView({block:'nearest'});
+    } catch {
+      progress.textContent = 'Aperçu indisponible. Vérifiez votre session et la taille du lot.';
+    } finally {
+      input.disabled = event.submitter.disabled = false;
+    }
+  });
+})();
+</script>
+{% endblock %}

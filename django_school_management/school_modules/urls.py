@@ -1,5 +1,6 @@
 from django.urls import include, path
-from . import configuration, desps, views_personnel, grade_exports
+from .portrait_view import portrait_view
+from . import configuration, desps, views_personnel, grade_exports, photo_batch, preinscriptions
 
 from django_school_management.accounts import views_school_auth
 from . import (
@@ -23,6 +24,9 @@ urlpatterns = [
     path("desps/moyennes/", grade_exports.export_grades, name="export_grades"),
     path('personnel-gestion/', include('django_school_management.school_modules.personnel_urls')),
     path('vie/', include('django_school_management.school_modules.vie_urls')),
+    path('desps/preinscriptions/', preinscriptions.preinscriptions_view, name='preinscriptions'),
+    path('photos/prive/<uuid:key>/', portrait_view, name='portrait'),
+    path('photos/import/', photo_batch.photo_batch_view, name='photo_batch'),
     path('desps/', desps.desps_view, name='desps'),
     path('configuration/', configuration.configure, name='configuration'),
     path('frais/tarifs/<int:pk>/facturation/', views_finance.fee_schedule_issue, name='fee_schedule_issue'),

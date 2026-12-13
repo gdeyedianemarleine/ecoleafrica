@@ -613,3 +613,10 @@ class Installment(TimeStampedModel):
 
     def __str__(self):
         return f'Échéance {self.due_date} - {self.amount} F'
+
+
+class PrivatePortrait(models.Model):
+    """Contenu JPEG privé. La référence est portée par AdmissionStudent.photo."""
+    name = models.CharField(primary_key=True, max_length=100)
+    image = models.BinaryField()
+    created = models.DateTimeField(auto_now_add=True)

@@ -25,8 +25,37 @@ def initialize_production():
         raise RuntimeError('Échec de l’initialisation. Vérifiez la configuration privée.') from None
 
 
+def migrate_portraits():
+    """Seule la création de la table de portraits est autorisée en production."""
+    if os.environ.get('VERCEL_ENV') != 'production' or os.environ.get('VERCEL_GIT_COMMIT_REF') != 'main':
+        return
+    if os.environ.get('DB_SCHEMA') != 'ecoleafrica' or not os.environ.get('DB_HOST'):
+        raise RuntimeError('Schéma privé indisponible.')
+    os.environ.update(VERCEL='1', DJANGO_SETTINGS_MODULE='config.settings')
+    import django
+    django.setup()
+    from django.db import connection, transaction
+    from django.db.migrations.executor import MigrationExecutor
+
+    target = ('students', '0040_private_portrait')
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT current_schema(), pg_advisory_xact_lock(724364, 811905)")
+            if cursor.fetchone()[0] != 'ecoleafrica':
+                raise RuntimeError('Schéma inattendu.')
+        executor = MigrationExecutor(connection)
+        if target not in executor.loader.applied_migrations:
+            plan = executor.migration_plan([target])
+            if [(m.app_label, m.name, reverse) for m, reverse in plan] != [(*target, False)]:
+                raise RuntimeError('Dépendances de la table de portraits non installées.')
+            executor.migrate([target], plan=plan)
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT name, image, created FROM students_privateportrait LIMIT 0')
+
+
 def main():
     if os.environ.get("DATABASE_URL") or os.environ.get("DB_HOST"):
+        migrate_portraits()
         initialize_production()
         return
 

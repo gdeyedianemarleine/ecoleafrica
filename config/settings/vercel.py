@@ -75,3 +75,6 @@ else:
         shutil.copyfile(demo, copy)
         demo = copy
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": demo}}
+
+# Le dossier temporaire de Vercel ne peut pas conserver les portraits des élèves.
+DEFAULT_FILE_STORAGE = 'django_school_management.students.portrait_storage.SchoolStorage'

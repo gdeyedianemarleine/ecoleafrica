@@ -68,3 +68,14 @@ Dans la console Super-Admin, la rubrique **Intégrations** donne accès aux serv
 4. Pour une recherche individuelle, **Retrouver un matricule** ouvre le formulaire officiel du secondaire. Saisissez les informations directement dans AGFNE. Le résultat ne revient pas automatiquement dans le dossier scolaire.
 
 Ce parcours ne partage ni compte, ni session, ni mot de passe avec le ministère. Pour un accès automatisé, le contact publié par la DESPS est infos@mena-desps.org. Demandez les conditions d’habilitation, le contrat d’interface et un environnement de test, sans joindre de données d’élèves.
+
+## Préinscriptions et portraits
+
+1. Dans **Configuration**, vérifiez le code officiel de l’école. Réservez la modification du code aux gestionnaires habilités.
+2. Dans **Vérification DESPS**, choisissez **Préinscriptions en ligne** et utilisez un extrait autorisé pour la campagne concernée. Les colonnes CODE_ETAB et MATRICULE sont obligatoires. Le modèle vierge est une aide locale. Chaque ligne dont le code ne correspond pas est écartée avant le rapprochement.
+3. Recherchez un matricule ou filtrez les dossiers à vérifier. Un élève peut être présent dans l’extrait et absent du registre local, ou inversement. STATUT_PREINSCRIPTION indique le statut déclaré par la source. Une ligne présente sans validation explicite ne prouve pas la validation. Les différences de noms pour un même matricule doivent être vérifiées avant toute correction. Les filtres ne modifient aucun dossier.
+4. Le champ PHOTO_DESPS doit provenir d’un extrait habilité. Une valeur inconnue ne prouve jamais l’absence de photographie.
+5. Pour les portraits obtenus légalement par l’école, ouvrez **Photos par matricule**. Utilisez des fichiers JPEG ou PNG comme MAT001.jpg ou une archive ZIP. Chaque lot accepte 50 fichiers et 4 Mo au total avant extraction. Vérifiez les miniatures et les correspondances. Tout remplacement exige une sélection explicite. Enregistrez la sélection dans les 15 minutes.
+6. Les nouveaux portraits sur Vercel sont conservés en JPEG dans le schéma PostgreSQL privé. L’accès HTTP exige une session et un dossier accessible. Les anciens fichiers temporaires manquants doivent être réimportés. Remplacer une image détache l’ancienne référence sans purger automatiquement les données historiques.
+
+La plateforme ne récupère pas de portrait sur le portail ministériel. Ce parcours ne nécessite ni mot de passe AGFNE dans École Africa ni partage de données avec un service de reconnaissance faciale.
