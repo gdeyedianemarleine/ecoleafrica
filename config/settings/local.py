@@ -12,12 +12,12 @@ CSRF_TRUSTED_ORIGINS = env.list(
     default=['http://127.0.0.1:8000', 'http://localhost:8000'],
 )
 
-THIRD_PARTY_APPS += [
+THIRD_PARTY_APPS = THIRD_PARTY_APPS + [
     'debug_toolbar',
 ]
 INSTALLED_APPS = DEFAULT_APPS + LOCAL_APPS + THIRD_PARTY_APPS
 
-MIDDLEWARE += [
+MIDDLEWARE = MIDDLEWARE + [
     'debug_toolbar.middleware.DebugToolbarMiddleware',
 ]
 

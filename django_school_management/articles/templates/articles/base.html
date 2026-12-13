@@ -47,9 +47,11 @@
        id="mainNav">
         <div class="container">
           <a class="navbar-brand p-0" href="{% url 'articles:home' %}">
-            <img src="{{ request_institute.logo.url }}" 
-              alt="{{ request_institute.site_title }}"
-              width="" height="50">
+            {% if request_institute.logo %}
+              <img src="{{ request_institute.logo.url }}" alt="{{ request_institute.name }}" height="50">
+            {% else %}
+              {{ request_institute.name|default:"École Pro Africa" }}
+            {% endif %}
           </a>
           <button class="navbar-toggler navbar-toggler-right" type="button" data-toggle="collapse" data-target="#navbarResponsive" aria-controls="navbarResponsive" aria-expanded="false" aria-label="Basculer la navigation">
             sujets

@@ -1,6 +1,11 @@
-from .base import *
+import os
 
-if DEBUG:
-    from .local import *
+if os.environ.get("VERCEL") == "1":
+    from .vercel import *
 else:
-    from .production import *
+    from .base import *
+
+    if DEBUG:
+        from .local import *
+    else:
+        from .production import *

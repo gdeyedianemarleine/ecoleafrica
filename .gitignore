@@ -138,3 +138,6 @@ db.sqlite
 dockerdata/
 docs/
 .DS_Store
+
+.vercel/
+/config/demo.sqlite3

@@ -36,6 +36,8 @@ from .validators import validate_profile_image
 def profile_complete(request):
     user = request.user
 
+    if can_access_dashboard(user):
+        return redirect('index_view')
     if user.approval_status == 'a':
         return redirect(user.get_author_url())
 

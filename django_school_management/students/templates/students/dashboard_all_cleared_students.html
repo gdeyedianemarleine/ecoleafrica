@@ -44,7 +44,11 @@
                         <tr>
                             <th scope="row">{{ applicant.id }}</th>
                             <td>
-                                <img src="{{ applicant.photo.url }}" width="50" height="50" class="rounded" alt="{{ applicant.name }}">
+                                {% if applicant.photo %}
+                                    <img src="{{ applicant.photo.url }}" width="50" height="50" class="rounded" alt="{{ applicant.name }}">
+                                {% else %}
+                                    —
+                                {% endif %}
                             </td>
                             <td>{{ applicant.name }}</td>
                             <td>{{ applicant.permanent_address }}</td>
@@ -72,5 +76,7 @@
 {% block extrajs %}
 <script src="{% static 'js/jquery.dataTables.min.js' %}"></script>
 <script src="{% static 'js/dataTables.bootstrap4.min.js' %}"></script>
+{% if admitted_students %}
 <script>$(document).ready(function(){ $('#admittedTable').dataTable(); });</script>
+{% endif %}
 {% endblock extrajs %}

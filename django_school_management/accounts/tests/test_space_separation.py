@@ -45,6 +45,16 @@ class SpaceSeparationTests(TestCase):
         self.ecole_user.is_staff = True  # même staff école : aucun accès admin
         self.ecole_user.save()
 
+    def test_approved_staff_reaches_dashboard_without_school_logo(self):
+        self.client.force_login(self.ecole_user)
+        response = self.client.get(reverse('account:profile_complete'))
+        self.assertRedirects(response, reverse('index_view'))
+
+    def test_author_profile_without_school_logo(self):
+        self.client.force_login(self.ecole_user)
+        response = self.client.get(self.ecole_user.get_author_url())
+        self.assertContains(response, self.school.name)
+
     # -- Backends cloisonnés -------------------------------------------
 
     def test_backend_ecole_refuse_superuser(self):
@@ -124,6 +134,6 @@ class SpaceSeparationTests(TestCase):
 
     def test_utilisateur_ecole_staff_bloque_administration_django(self):
         self.client.force_login(self.ecole_user)
-        response = self.client.get('/inside/')
+        response = self.client.get(reverse('admin:index'))
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, reverse('index_view'))

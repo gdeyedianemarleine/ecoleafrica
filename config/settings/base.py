@@ -53,8 +53,9 @@ env = environ.Env(
     DEMO_SUPERUSER_PASSWORD=(str, ''),
 )
 # reading .env files (root .env takes precedence over envs/.env)
-env.read_env(str(BASE_DIR / "envs/.env"))
-env.read_env(str(BASE_DIR / ".env"), overwrite=True)
+if os.environ.get("VERCEL") != "1":
+    env.read_env(str(BASE_DIR / "envs/.env"))
+    env.read_env(str(BASE_DIR / ".env"), overwrite=True)
 
 SECRET_KEY = env('SECRET_KEY')
 
@@ -372,12 +373,14 @@ if USE_SENTRY:
 
 # django-prometheus - production-ready defaults
 # Disable at build time (no DB); enable at runtime for migration gauges.
-PROMETHEUS_EXPORT_MIGRATIONS = env.bool('PROMETHEUS_EXPORT_MIGRATIONS', True)
+PROMETHEUS_EXPORT_MIGRATIONS = env.bool(
+    'PROMETHEUS_EXPORT_MIGRATIONS', os.environ.get("VERCEL") != "1"
+)
 PROMETHEUS_METRIC_NAMESPACE = "school"
 # SLO-friendly latency buckets (seconds): p50, p90, p95, p99
 PROMETHEUS_LATENCY_BUCKETS = (
     0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0,
-    2.5, 5.0, 7.5, 10.0, 25.0, 50.0, 75.0, float("inf"),
+    2.5, 5.0, 7.5, 10.0, 25.0, 50.0, 75.0,  # Prometheus appends +Inf automatically.
 )
 
 # for permission management
