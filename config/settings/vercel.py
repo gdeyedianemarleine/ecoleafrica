@@ -60,7 +60,8 @@ if os.environ.get("DATABASE_URL") or os.environ.get("DB_HOST"):
                 cursor.execute("SET search_path TO ecoleafrica")
                 cursor.execute("SELECT current_schema()")
                 if cursor.fetchone()[0] != "ecoleafrica":
-                    raise ImproperlyConfigured("Schéma PostgreSQL ecoleafrica inaccessible.")
+                    from django_school_management.utils.readiness import PrivateSchemaUnavailable
+                    raise PrivateSchemaUnavailable("Schéma PostgreSQL ecoleafrica inaccessible.")
 
     SECURE_SSL_REDIRECT = True
     SECURE_HSTS_SECONDS = 3600

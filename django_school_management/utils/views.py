@@ -6,6 +6,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.db import connection
 from django.core.cache import cache
 
+from .readiness import database_state, verify_database
+
 
 @csrf_exempt
 @require_GET
@@ -20,11 +22,10 @@ def health_view(request):
     checks = {}
 
     try:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT 1")
+        verify_database(connection)
         checks["database"] = "ok"
-    except Exception:
-        checks["database"] = "unavailable"
+    except Exception as exc:
+        checks["database"] = database_state(exc)
         status = "degraded"
         code = 503
 
