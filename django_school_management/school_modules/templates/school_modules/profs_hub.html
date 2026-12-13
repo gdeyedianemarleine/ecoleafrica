@@ -26,6 +26,36 @@
         {% empty %}<p>Aucun enseignant en attente.</p>{% endfor %}</div>
     </div>
   </details>
+  <section class="pa-card" id="registre">
+    <div class="pa-row"><h2>Répertoire des affectations · {{ assignments.paginator.count }}</h2>
+      {% if space.can_create %}<a href="#affectations" class="pa-link">Attribuer des matières</a>{% endif %}
+    </div>
+    <form class="pa-selects" method="get" action="#registre">
+      <label>Enseignant<select name="teacher"><option value="">Tous</option>{% for t in teachers %}<option value="{{ t.pk }}" {% if request.GET.teacher == t.pk|stringformat:'s' %}selected{% endif %}>{{ t.name }} · {{ t.employee_id }}</option>{% endfor %}</select></label>
+      <label>Classe<select name="department"><option value="">Toutes</option>{% for d in departments %}<option value="{{ d.pk }}" {% if request.GET.department == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+      <label>Matière<select name="subject"><option value="">Toutes</option>{% for s in subjects %}<option value="{{ s.pk }}" {% if request.GET.subject == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
+      <button>Filtrer</button>
+    </form>
+    {% if filters %}<a href="{% url 'school_modules:profs_hub' %}#registre">Effacer les filtres</a>{% endif %}
+    {% for a in assignments %}
+      <article class="pa-row"><div><strong>{{ a.teacher.name }}</strong> · {{ a.subject.name }}
+        <small>{{ a.classe.name|default:"Spécialité sans classe" }} {% if a.semester %}· {{ semester_label }} {{ a.semester.number }}{% endif %} · {{ a.lessons }} cours par semaine</small></div>
+        <div class="pa-buttons">
+          {% if a.classe and space.can_plan %}<a href="{% url 'school_modules:timetable_hub' %}?teacher={{ a.teacher_id }}&amp;department={{ a.classe.pk }}&amp;subject={{ a.subject_id }}">Planning →</a>{% endif %}
+          {% if space.can_edit and a.classe %}
+          <details><summary>Réattribuer</summary><form method="post" data-confirm="Transférer {{ a.subject.name }} en {{ a.classe.name }} pour toutes les périodes et tous les groupes attribués ?">
+            {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><input type="hidden" name="ancien" value="{{ a.teacher_id }}"><input type="hidden" name="action" value="replace_teacher">
+            <input type="hidden" name="revision" value="{{ a.revision }}">
+            {% if a.service_size > 1 %}<p>Les {{ a.service_size }} affectations de cette matière dans cette classe seront transférées ensemble, tous groupes et trimestres confondus.</p>{% endif %}
+            <label>Nouvel enseignant<select name="teacher" required><option value="">Sélectionner</option>{% for t in teachers %}{% if t.pk != a.teacher_id %}<option value="{{ t.pk }}">{{ t.name }} · {{ t.employee_id }}</option>{% endif %}{% endfor %}</select></label><button>Confirmer</button></form></details>
+          {% endif %}
+          {% if can_delete %}<form method="post" data-confirm="Retirer cette affectation ?">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="action" value="delete_assignment"><input type="hidden" name="version" value="{{ a.modified.isoformat }}"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><button class="pa-danger">Retirer</button></form>{% endif %}
+        </div>
+      </article>
+    {% empty %}<p>Aucune affectation ne correspond à cette sélection.</p>{% endfor %}
+    <div class="pa-buttons">{% if assignments.has_previous %}<a href="?{{ filters }}&amp;page={{ assignments.previous_page_number }}#registre">← Précédent</a>{% endif %}
+    {% if assignments.has_next %}<a href="?{{ filters }}&amp;page={{ assignments.next_page_number }}#registre">Suivant →</a>{% endif %}</div>
+  </section>
   {% if space.can_create %}
   <section class="pa-card" id="affectations">
     <h2>Attribuer des matières</h2>
@@ -90,34 +120,6 @@
     {% for pp in principals %}<div class="pa-row"><span><strong>{{ pp.class_label }}</strong> · {{ pp.teacher.name }}</span>
       {% if can_delete %}<form method="post" data-confirm="Retirer cette désignation de professeur principal ?">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="action" value="delete_pp"><input type="hidden" name="pp_id" value="{{ pp.pk }}"><button class="pa-danger">Retirer</button></form>{% endif %}</div>
     {% empty %}<p>Aucune désignation pour cette année.</p>{% endfor %}
-  </section>
-  <section class="pa-card" id="registre">
-    <h2>Répertoire des affectations · {{ assignments.paginator.count }}</h2>
-    <form class="pa-selects" method="get" action="#registre">
-      <label>Enseignant<select name="teacher"><option value="">Tous</option>{% for t in teachers %}<option value="{{ t.pk }}" {% if request.GET.teacher == t.pk|stringformat:'s' %}selected{% endif %}>{{ t.name }} · {{ t.employee_id }}</option>{% endfor %}</select></label>
-      <label>Classe<select name="department"><option value="">Toutes</option>{% for d in departments %}<option value="{{ d.pk }}" {% if request.GET.department == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
-      <label>Matière<select name="subject"><option value="">Toutes</option>{% for s in subjects %}<option value="{{ s.pk }}" {% if request.GET.subject == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
-      <button>Filtrer</button>
-    </form>
-    {% if filters %}<a href="{% url 'school_modules:profs_hub' %}#registre">Effacer les filtres</a>{% endif %}
-    {% for a in assignments %}
-      <article class="pa-row"><div><strong>{{ a.teacher.name }}</strong> · {{ a.subject.name }}
-        <small>{{ a.classe.name|default:"Spécialité sans classe" }} {% if a.semester %}· {{ semester_label }} {{ a.semester.number }}{% endif %} · {{ a.lessons }} cours par semaine</small></div>
-        <div class="pa-buttons">
-          {% if a.classe and space.can_plan %}<a href="{% url 'school_modules:timetable_hub' %}?teacher={{ a.teacher_id }}&amp;department={{ a.classe.pk }}&amp;subject={{ a.subject_id }}">Planning →</a>{% endif %}
-          {% if space.can_edit and a.classe %}
-          <details><summary>Réattribuer</summary><form method="post" data-confirm="Transférer {{ a.subject.name }} en {{ a.classe.name }} pour toutes les périodes et tous les groupes attribués ?">
-            {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><input type="hidden" name="ancien" value="{{ a.teacher_id }}"><input type="hidden" name="action" value="replace_teacher">
-            <input type="hidden" name="revision" value="{{ a.revision }}">
-            {% if a.service_size > 1 %}<p>Les {{ a.service_size }} affectations de cette matière dans cette classe seront transférées ensemble, tous groupes et trimestres confondus.</p>{% endif %}
-            <label>Nouvel enseignant<select name="teacher" required><option value="">Sélectionner</option>{% for t in teachers %}{% if t.pk != a.teacher_id %}<option value="{{ t.pk }}">{{ t.name }} · {{ t.employee_id }}</option>{% endif %}{% endfor %}</select></label><button>Confirmer</button></form></details>
-          {% endif %}
-          {% if can_delete %}<form method="post" data-confirm="Retirer cette affectation ?">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="action" value="delete_assignment"><input type="hidden" name="version" value="{{ a.modified.isoformat }}"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><button class="pa-danger">Retirer</button></form>{% endif %}
-        </div>
-      </article>
-    {% empty %}<p>Aucune affectation ne correspond à cette sélection.</p>{% endfor %}
-    <div class="pa-buttons">{% if assignments.has_previous %}<a href="?{{ filters }}&amp;page={{ assignments.previous_page_number }}#registre">← Précédent</a>{% endif %}
-    {% if assignments.has_next %}<a href="?{{ filters }}&amp;page={{ assignments.next_page_number }}#registre">Suivant →</a>{% endif %}</div>
   </section>
 </div>
 {% endblock %}

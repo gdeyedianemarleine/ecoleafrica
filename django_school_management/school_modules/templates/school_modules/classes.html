@@ -24,6 +24,7 @@
 #classes-ecole .cc-places button{flex:1 1 105px}
 #classes-ecole .cc-count{margin:12px 0 0}
 #classes-ecole .school-stats{margin:0}
+#classes-ecole [id]{scroll-margin-top:95px}
 </style>
 {% endblock %}
 {% block dashboard-body %}
@@ -31,7 +32,8 @@
   <section class="school-banner">
     <div>
       <p>{{ active_academic_year }} · Scolarité</p>
-      <h1>Classes et effectifs</h1>
+      <h1>Liste des classes</h1>
+      {% if space.can_create and space.configure and year %}<a class="btn btn-light" href="#ouvrir">Ouvrir une classe</a>{% endif %}
       <a class="btn btn-light" href="{% url 'academics:batch_list' %}">Promotions</a>
     </div>
   </section>
@@ -47,33 +49,12 @@
     {% endif %}
     <a href="?etat=sans_pp"><strong>{{ without_pp }}</strong>Sans professeur principal</a>
   </nav>
-  {% if space.can_create and space.configure and year %}
   <section class="cc-box">
-    <h2>Ouvrir une classe</h2>
-    {% if config and choices %}
-      <p class="mt-2">Choisissez le prochain indice d’un niveau. Une classe existante sera réutilisée. Si le nom est déjà réservé, le numéro de l’école sera ajouté.</p>
-      {% if not config.plan %}<p class="alert alert-warning">L’ouverture de la première classe active le plan. Seules les classes du plan seront proposées aux inscriptions. Pour ouvrir plusieurs niveaux ensemble, utilisez la <a href="{% url 'school_modules:configuration' %}">configuration de l’école</a>.</p>{% endif %}
-      <form method="post" class="cc-tools">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="create_class">
-        <input type="hidden" name="ecole" value="{{ space.school.pk }}">
-        <input type="hidden" name="annee" value="{{ year.pk }}">
-        <label>Prochaine classe
-          <select name="nom" required>
-            <option value="">Choisir une classe</option>
-            {% for name in choices %}<option>{{ name }}</option>{% endfor %}
-          </select>
-        </label>
-        <button class="btn btn-primary" type="submit">Ouvrir aux inscriptions</button>
-        <a class="btn btn-outline-primary" href="{% url 'school_modules:configuration' %}">Modifier le plan</a>
-      </form>
-    {% else %}
-      <p class="mt-2">{% if not config %}Définissez d’abord le nommage des classes.{% else %}Le plan a atteint sa limite de classes.{% endif %} <a href="{% url 'school_modules:configuration' %}">Configurer l’école</a></p>
-    {% endif %}
-  </section>
-  {% endif %}
-  <section class="cc-box">
-    <form method="get" class="cc-tools">
+    <form method="get" class="cc-tools" id="liste" action="#liste">
+      <label>Niveau
+        <select name="niveau"><option value="">Tous les niveaux</option>
+        {% for n in levels %}<option {% if n == level %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+      </label>
       <label>Classe
         <input type="search" name="q" maxlength="100" value="{{ query }}" placeholder="Ex. 6ème A">
       </label>
@@ -108,6 +89,12 @@
           {% if row.limit %}<progress value="{{ row.count }}" max="{{ row.limit }}" aria-label="Occupation de la classe {{ row.department.name }}"></progress>{% endif %}
         {% endif %}
         <p class="mt-2">Professeur principal<br><strong>{{ row.principals|join:", "|default:"Non attribué" }}</strong></p>
+        <div class="cc-line">
+          {% if space.statistics %}<a href="{% url 'school_modules:statistiques_hub' %}?niveau={{ row.level|urlencode }}{% if row.division != row.level %}&amp;classe={{ row.division|urlencode }}{% endif %}#liste">Élèves</a>{% endif %}
+          <a href="{% url 'school_modules:matieres' %}?classe={{ row.department.pk }}#catalogue">Matières</a>
+          <a href="{% url 'school_modules:enseignants' %}?classe={{ row.department.pk }}#annuaire">Enseignants</a>
+          <a href="{% url 'school_modules:profs_hub' %}?department={{ row.department.pk }}#registre">Affectations</a>
+        </div>
         <details>
           <summary>Affectations · {{ row.subjects|length }}</summary>
           {% for subject, teacher in row.subjects %}<p><strong>{{ subject }}</strong> · {{ teacher }}</p>
@@ -133,5 +120,30 @@
       </article>
     {% empty %}<p class="cc-box">Aucune classe{% if total %} ne correspond aux critères{% else %} enregistrée{% endif %}.</p>{% endfor %}
   </div>
+  {% if space.can_create and space.configure and year %}
+  <section class="cc-box" id="ouvrir">
+    <h2>Ouvrir une classe</h2>
+    {% if config and choices %}
+      <p class="mt-2">Choisissez le prochain indice d’un niveau. Une classe existante sera réutilisée. Si le nom est déjà réservé, le numéro de l’école sera ajouté.</p>
+      {% if not config.plan %}<p class="alert alert-warning">L’ouverture de la première classe active le plan. Seules les classes du plan seront proposées aux inscriptions. Pour ouvrir plusieurs niveaux ensemble, utilisez la <a href="{% url 'school_modules:configuration' %}">configuration de l’école</a>.</p>{% endif %}
+      <form method="post" class="cc-tools">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_class">
+        <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+        <input type="hidden" name="annee" value="{{ year.pk }}">
+        <label>Prochaine classe
+          <select name="nom" required>
+            <option value="">Choisir une classe</option>
+            {% for name in choices %}<option>{{ name }}</option>{% endfor %}
+          </select>
+        </label>
+        <button class="btn btn-primary" type="submit">Ouvrir aux inscriptions</button>
+        <a class="btn btn-outline-primary" href="{% url 'school_modules:configuration' %}">Modifier le plan</a>
+      </form>
+    {% else %}
+      <p class="mt-2">{% if not config %}Définissez d’abord le nommage des classes.{% else %}Le plan a atteint sa limite de classes.{% endif %} <a href="{% url 'school_modules:configuration' %}">Configurer l’école</a></p>
+    {% endif %}
+  </section>
+  {% endif %}
 </div>
 {% endblock %}

@@ -87,3 +87,12 @@ class CatalogueClassesTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(self.client.post(self.url, dict(self.params, action='set_capacity', classe=self.department.pk, places=5)).status_code, 403)
         UserMenuPermission.objects.create(institute=self.institute, user=self.user, menu_item='profs', granted=False)
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_level_search_and_links_before_form(self):
+        Department.objects.create(name='5ème C', code=503, short_name='5C', institute=self.institute)
+        response = self.client.get(self.url, {'niveau': '6ème', 'q': '6eme a'})
+        self.assertEqual([r['department'] for r in response.context['rows']], [self.department])
+        self.assertContains(response, f'?classe={self.department.pk}#annuaire')
+        self.assertContains(response, f'?classe={self.department.pk}#catalogue')
+        html = response.content.decode()
+        self.assertLess(html.index('id="liste"'), html.index('id="ouvrir"'))

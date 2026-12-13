@@ -24,47 +24,33 @@
 #ens .ens-pending{margin:0 0 18px;padding:15px;background:#edf5ff;border-radius:16px}
 #ens .ens-badge{font-size:.8rem;color:#075f55;background:#dcf7ef;padding:4px 8px;border-radius:8px;font-weight:700;align-self:start}
 #ens #fiche,#ens #comptes,#ens #fiches{scroll-margin-top:7rem}
+#ens #annuaire{scroll-margin-top:95px}
+#ens #annuaire select{flex:1 1 210px;min-width:0}
+@media(max-width:580px){#ens #annuaire select,#ens #annuaire input{flex-basis:100%}}
 </style>
 {% endblock %}
 {% block dashboard-body %}
 <div id="ens" class="school-home">
   <section class="school-banner">
-    <div><p>Équipe pédagogique · {{ active_academic_year }}</p><h1>Enseignants</h1></div>
+    <div><p>Équipe pédagogique · {{ active_academic_year }}</p><h1>Liste des enseignants</h1>
+      {% if space.can_create %}<a class="btn btn-light" href="?ajouter=1#fiche">Ajouter un enseignant</a>{% endif %}</div>
   </section>
   {% for message in messages %}<p role="status" class="alert alert-info">{{ message }}</p>{% endfor %}
-  {% if space.can_create and 'droits' not in space.denied %}<div class="ens-row"><a class="btn btn-primary" href="{% url 'school_modules:create_teacher_account' %}">Créer une fiche avec compte</a></div>{% endif %}
-  {% if form %}
-    <details id="fiche" class="school-panel" {% if form.is_bound or form.instance.pk or form.account %}open{% endif %}>
-      <summary>{% if form.instance.pk %}Modifier la fiche de {{ form.instance.name }}{% elif form.account %}Créer la fiche du compte {{ form.account.username }}{% else %}Ajouter un enseignant sans compte{% endif %}</summary>
-      <p>Les champs marqués d’un astérisque sont obligatoires. Les coordonnées de la fiche ne changent pas les identifiants de connexion.</p>
-      <form method="post">
-        {% csrf_token %}
-        <input type="hidden" name="ecole" value="{{ space.school.pk }}">
-        {% if form.instance.pk %}<input type="hidden" name="teacher" value="{{ form.instance.pk }}">{% endif %}
-        {% if form.account %}
-          <input type="hidden" name="account" value="{{ form.account.pk }}">
-          <p>Ce compte pourra accéder aux classes et matières de la nouvelle fiche. Si la fiche existe déjà, utilisez « Rattacher un compte existant » dans l’annuaire.</p>
-        {% endif %}
-        {{ form.non_field_errors }}
-        <div class="ens-grid">
-          {% for field in form %}<div><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{{ field }}{{ field.errors }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}</div>{% endfor %}
-        </div>
-        <div class="ens-row mt-3">
-          <button class="btn btn-primary" name="action" value="{% if form.instance.pk %}edit_teacher{% elif form.account %}create_profile{% else %}create_teacher{% endif %}">Enregistrer la fiche</button>
-          <a href="{% url 'school_modules:enseignants' %}">Annuler</a>
-        </div>
-      </form>
-    </details>
-  {% endif %}
-  <form method="get" class="ens-row">
+  <form method="get" class="ens-row" id="annuaire" action="#annuaire">
     <label for="ens-q">Rechercher</label>
     <input type="search" id="ens-q" name="q" value="{{ q }}" maxlength="150" placeholder="Nom, matricule, fonction ou e-mail">
+    <select name="classe" aria-label="Classe enseignée"><option value="">Toutes les classes</option>
+      {% for d in departments %}<option value="{{ d.pk }}" {% if d == department %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+    </select>
+    <select name="matiere" aria-label="Matière enseignée"><option value="">Toutes les matières</option>
+      {% for s in subjects %}<option value="{{ s.pk }}" {% if s == subject %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+    </select>
     <select name="origine" aria-label="Origine des comptes">
       <option value="">Tous les enseignants</option>
       <option value="plateforme" {% if platform_only %}selected{% endif %}>Créés par le Super Admin</option>
     </select>
     <button class="btn btn-primary">Filtrer</button>
-    {% if q or platform_only %}<a href="{% url 'school_modules:enseignants' %}">Réinitialiser</a>{% endif %}
+    {% if q or platform_only or department or subject %}<a href="{% url 'school_modules:enseignants' %}">Réinitialiser</a>{% endif %}
   </form>
   <h2>{{ total }} enseignant{{ total|pluralize }}{% if q %} pour « {{ q }} »{% endif %}</h2>
   {% if pending.paginator.count %}
@@ -89,9 +75,9 @@
     </div>
     {% if pending.has_other_pages %}
     <nav aria-label="Pages des comptes sans fiche" class="ens-row">
-      {% if pending.has_previous %}<a href="?q={{ q|urlencode }}{% if platform_only %}&amp;origine=plateforme{% endif %}&amp;page={{ page.number }}&amp;comptes={{ pending.previous_page_number }}#comptes">Précédente</a>{% endif %}
+      {% if pending.has_previous %}<a href="?q={{ q|urlencode }}{% if platform_only %}&amp;origine=plateforme{% endif %}{% if department %}&amp;classe={{ department.pk }}{% endif %}{% if subject %}&amp;matiere={{ subject.pk }}{% endif %}&amp;page={{ page.number }}&amp;comptes={{ pending.previous_page_number }}#comptes">Précédente</a>{% endif %}
       <span>Page {{ pending.number }} sur {{ pending.paginator.num_pages }}</span>
-      {% if pending.has_next %}<a href="?q={{ q|urlencode }}{% if platform_only %}&amp;origine=plateforme{% endif %}&amp;page={{ page.number }}&amp;comptes={{ pending.next_page_number }}#comptes">Suivante</a>{% endif %}
+      {% if pending.has_next %}<a href="?q={{ q|urlencode }}{% if platform_only %}&amp;origine=plateforme{% endif %}{% if department %}&amp;classe={{ department.pk }}{% endif %}{% if subject %}&amp;matiere={{ subject.pk }}{% endif %}&amp;page={{ page.number }}&amp;comptes={{ pending.next_page_number }}#comptes">Suivante</a>{% endif %}
     </nav>
     {% endif %}
   </section>
@@ -129,18 +115,42 @@
       </details>
       {% else %}<small>Sans compte actif rattaché</small>{% endif %}
       <div class="ens-row">
-        {% if space.can_edit %}<a href="?modifier={{ teacher.pk }}">Modifier</a>{% endif %}
-        <a href="{% url 'school_modules:profs_hub' %}?teacher={{ teacher.pk }}">Affectations →</a>
+        {% if space.can_edit %}<a href="?modifier={{ teacher.pk }}#fiche">Modifier</a>{% endif %}
+        <a href="{% url 'school_modules:profs_hub' %}?teacher={{ teacher.pk }}{% if department %}&amp;department={{ department.pk }}{% endif %}{% if subject %}&amp;subject={{ subject.pk }}{% endif %}#registre">Affectations →</a>
       </div>
     </article>
   {% empty %}<p>Aucune fiche à afficher.</p>{% endfor %}
   </div>
   {% if page.has_other_pages %}
     <nav aria-label="Pages de l’annuaire" class="ens-row">
-      {% if page.has_previous %}<a href="?q={{ q|urlencode }}{% if platform_only %}&amp;origine=plateforme{% endif %}&amp;page={{ page.previous_page_number }}&amp;comptes={{ pending.number }}#fiches">Précédente</a>{% endif %}
+      {% if page.has_previous %}<a href="?q={{ q|urlencode }}{% if platform_only %}&amp;origine=plateforme{% endif %}{% if department %}&amp;classe={{ department.pk }}{% endif %}{% if subject %}&amp;matiere={{ subject.pk }}{% endif %}&amp;page={{ page.previous_page_number }}&amp;comptes={{ pending.number }}#fiches">Précédente</a>{% endif %}
       <span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
-      {% if page.has_next %}<a href="?q={{ q|urlencode }}{% if platform_only %}&amp;origine=plateforme{% endif %}&amp;page={{ page.next_page_number }}&amp;comptes={{ pending.number }}#fiches">Suivante</a>{% endif %}
+      {% if page.has_next %}<a href="?q={{ q|urlencode }}{% if platform_only %}&amp;origine=plateforme{% endif %}{% if department %}&amp;classe={{ department.pk }}{% endif %}{% if subject %}&amp;matiere={{ subject.pk }}{% endif %}&amp;page={{ page.next_page_number }}&amp;comptes={{ pending.number }}#fiches">Suivante</a>{% endif %}
     </nav>
+  {% endif %}
+  {% if space.can_create and 'droits' not in space.denied %}<div class="ens-row"><a class="btn btn-primary" href="{% url 'school_modules:create_teacher_account' %}">Créer une fiche avec compte</a></div>{% endif %}
+  {% if form %}
+    <details id="fiche" class="school-panel" {% if form.is_bound or form.instance.pk or form.account or request.GET.ajouter %}open{% endif %}>
+      <summary>{% if form.instance.pk %}Modifier la fiche de {{ form.instance.name }}{% elif form.account %}Créer la fiche du compte {{ form.account.username }}{% else %}Ajouter un enseignant sans compte{% endif %}</summary>
+      <p>Les champs marqués d’un astérisque sont obligatoires. Les coordonnées de la fiche ne changent pas les identifiants de connexion.</p>
+      <form method="post" action="#fiche">
+        {% csrf_token %}
+        <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+        {% if form.instance.pk %}<input type="hidden" name="teacher" value="{{ form.instance.pk }}">{% endif %}
+        {% if form.account %}
+          <input type="hidden" name="account" value="{{ form.account.pk }}">
+          <p>Ce compte pourra accéder aux classes et matières de la nouvelle fiche. Si la fiche existe déjà, utilisez « Rattacher un compte existant » dans l’annuaire.</p>
+        {% endif %}
+        {{ form.non_field_errors }}
+        <div class="ens-grid">
+          {% for field in form %}<div><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{{ field }}{{ field.errors }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}</div>{% endfor %}
+        </div>
+        <div class="ens-row mt-3">
+          <button class="btn btn-primary" name="action" value="{% if form.instance.pk %}edit_teacher{% elif form.account %}create_profile{% else %}create_teacher{% endif %}">Enregistrer la fiche</button>
+          <a href="{% url 'school_modules:enseignants' %}">Annuler</a>
+        </div>
+      </form>
+    </details>
   {% endif %}
 </div>
 {% endblock %}

@@ -22,7 +22,7 @@ from django_school_management.institute.models import InstituteProfile
 from django_school_management.teachers.models import Designation, Teacher
 from django_school_management.platform_admin.models import PlatformAuditEvent
 from .models import CYCLE_CHOICES, TeacherAssignment, TimetableSlot, UserSchoolMembership
-from .planning import school_assignments, school_subjects, selected
+from .planning import for_class, school_assignments, school_subjects, selected
 from .teaching_rules import current_principals
 from .workspace import management_required
 
@@ -249,6 +249,18 @@ def enseignants(request):
         directory = directory.filter(Q(employee_id__in=codes) | Q(name__icontains=query)
                                      | Q(employee_id__icontains=query) | Q(email__icontains=query)
                                      | Q(designation__title__icontains=query))
+    departments = space.departments.order_by('name')
+    subjects = school_subjects(school)
+    department = selected(departments, request.GET['classe']) if request.GET.get('classe') else None
+    subject = selected(subjects, request.GET['matiere']) if request.GET.get('matiere') else None
+    if department or subject:
+        links = school_assignments(school)
+        if department:
+            links = for_class(links, department)
+        if subject:
+            links = links.filter(subject=subject)
+        directory = directory.filter(pk__in=links.values('teacher_id'))
+        accounts = accounts.none()
     page = Paginator(directory, 20).get_page(request.GET.get('page'))
     services(space, page)
     pending = Paginator(without_profile(school, accounts).order_by('last_name', 'username'), 12).get_page(
@@ -261,6 +273,7 @@ def enseignants(request):
         account.can_complete = account.pk in local and can_link and space.can_create
         account.platform_account = account.username in platform
     return render(request, 'school_modules/enseignants.html', {
+        'departments': departments, 'subjects': subjects, 'department': department, 'subject': subject,
         'space': space, 'form': form, 'page': page, 'q': query, 'can_link': can_link,
         'pending': pending, 'platform_only': platform_only, 'total': page.paginator.count + pending.paginator.count,
         'accounts': available_accounts(school).order_by('last_name', 'username') if can_link else None,

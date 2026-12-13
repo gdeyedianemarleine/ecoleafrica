@@ -139,3 +139,17 @@ class AnnuaireTests(SchoolModulesFixtureMixin, TestCase):
         self.assertRedirects(self.client.post(self.url, post), self.url)
         self.assertTrue(self.school.teachers.filter(employee_id='Emp-55').exists())
         self.assertFalse(self.school.teachers.filter(employee_id='ATTEMPT').exists())
+
+    def test_combined_filters_select_one_service(self):
+        from django_school_management.academics.models import Department, Subject
+        second = Department.objects.create(name='5ème C', code=503, short_name='5C', institute=self.school)
+        other = Department.objects.create(name='5ème D', code=504, short_name='5D', institute=self.other)
+        alt = Subject.objects.create(name='Dessin', subject_code=983, theory_marks=20, practical_marks=0)
+        TeacherAssignment.objects.create(department=self.department, teacher=self.teacher, subject=self.subject)
+        TeacherAssignment.objects.create(department=second, teacher=self.teacher, subject=alt)
+        filters = {'classe': self.department.pk, 'matiere': self.subject.pk}
+        page = self.client.get(self.url, filters)
+        self.assertEqual(page.context['total'], 1)
+        self.assertContains(page, f'&amp;subject={self.subject.pk}#registre')
+        self.assertEqual(self.client.get(self.url, dict(filters, matiere=alt.pk)).context['total'], 0)
+        self.assertEqual(self.client.get(self.url, dict(filters, classe=other.pk)).status_code, 404)

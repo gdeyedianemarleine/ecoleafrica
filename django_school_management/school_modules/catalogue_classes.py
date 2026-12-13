@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
@@ -155,6 +156,12 @@ def classes(request):
     config = class_plan(space.school)
     rows = _rows(space)
     query = request.GET.get('q', '').strip()[:100]
+    from .views_stats_inscription import _division
+    level = request.GET.get('niveau', '')
+    for row in rows:
+        row['level'], row['division'] = _division(row['department'].name)
+    levels = {row['level'] for row in rows}
+    choices = [name for name in LEVELS if name in levels] + sorted(levels.difference(LEVELS))
     state = request.GET.get('etat', '')
     filters = {
         'libres': lambda row: bool(row['free']) and not row['outside'],
@@ -162,10 +169,12 @@ def classes(request):
         'sans_pp': lambda row: not row['principals'],
         'hors_plan': lambda row: row['outside'],
     }
-    visible = [row for row in rows if query.casefold() in row['department'].name.casefold()
+    needle = slugify(query).replace('-', '')
+    visible = [row for row in rows if (not level or row['level'] == level)
+               and (not query or (needle and needle in slugify(row['department'].name).replace('-', '')))
                and (state not in filters or filters[state](row))]
     return render(request, 'school_modules/classes.html', {
-        'space': space, 'rows': visible, 'query': query, 'state': state,
+        'space': space, 'rows': visible, 'levels': choices, 'level': level, 'query': query, 'state': state,
         'year': space.session, 'total': len(rows), 'count': sum(row['count'] for row in rows),
         'full': sum(row['free'] == 0 for row in rows),
         'without_pp': sum(not row['principals'] for row in rows),
