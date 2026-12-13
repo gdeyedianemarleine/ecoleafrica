@@ -1,0 +1,41 @@
+<div class="family-list">
+  <section class="family-card">
+    <h2>Emploi du temps de la classe</h2>
+    {% if study_current_lesson %}
+      <p><strong>En ce moment · {{ study_current_lesson.subject.name }}</strong> jusqu’à {{ study_current_lesson.end_time|time:"H:i" }}{% if study_current_lesson.room %} · Salle {{ study_current_lesson.room }}{% endif %}</p>
+    {% endif %}
+    {% if study_next_lesson %}
+      <p>Prochain cours · <strong>{{ study_next_lesson.subject.name }}</strong> le {{ study_next_date|date:"l j F" }} à {{ study_next_lesson.start_time|time:"H:i" }}{% if study_next_lesson.room %} · Salle {{ study_next_lesson.room }}{% endif %}</p>
+      <p class="family-muted">Horaires habituels, hors vacances et jours fériés.</p>
+      <nav class="family-row" aria-label="Choisir un jour">
+        <a class="family-btn" href="?enfant={{ student.pk }}&amp;onglet=planning" {% if not study_day %}aria-current="page"{% endif %}>Semaine</a>
+        {% for number, label, lessons in study_days %}
+          <a class="family-btn" href="?enfant={{ student.pk }}&amp;onglet=planning&amp;jour={{ number }}" {% if study_day == number %}aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    {% else %}<p class="family-empty">Aucun cours planifié pour cette classe.</p>{% endif %}
+  </section>
+  {% if study_next_lesson %}
+    <div class="family-grid">
+      {% for number, label, lessons in study_days %}
+        {% if not study_day or study_day == number %}
+          <section class="family-card">
+            <h2>{{ label }}{% if number == study_weekday %} · Aujourd’hui{% endif %}</h2>
+            <div class="family-list">
+              {% for lesson in lessons %}
+                <article class="family-item">
+                  <div class="family-row">
+                    <strong>{{ lesson.subject.name }}</strong>
+                    <span class="family-badge">{{ lesson.start_time|time:"H:i" }} – {{ lesson.end_time|time:"H:i" }}</span>
+                  </div>
+                  {% if lesson.teacher %}<span>{{ lesson.teacher.name }}</span>{% endif %}
+                  {% if lesson.room %}<span class="family-muted">Salle {{ lesson.room }}</span>{% endif %}
+                </article>
+              {% empty %}<p class="family-empty">Aucun cours prévu.</p>{% endfor %}
+            </div>
+          </section>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>

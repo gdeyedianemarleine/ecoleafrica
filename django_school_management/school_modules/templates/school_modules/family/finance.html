@@ -1,0 +1,85 @@
+<div class="family-list">
+  <section class="family-card" aria-labelledby="family-balance-title">
+    <h2 id="family-balance-title">Solde des factures</h2>
+    <p class="family-muted">Toutes années scolaires · Situation au {{ finance.today|date:"d/m/Y" }}</p>
+    <div class="family-grid">
+      <div class="family-item"><span class="family-muted">Facturé</span><strong>{{ finance.billed|floatformat:"0g" }} FCFA</strong></div>
+      <div class="family-item"><span class="family-muted">Réglé</span><strong>{{ finance.paid|floatformat:"0g" }} FCFA</strong></div>
+      <div class="family-item">
+        <span class="family-muted">Reste à payer</span><strong>{{ finance.balance|floatformat:"0g" }} FCFA</strong>
+        {% if finance.overdue %}<span>Dont {{ finance.overdue|floatformat:"0g" }} FCFA en retard</span>{% endif %}
+      </div>
+    </div>
+    {% if finance.next_due %}
+      <p>Prochaine échéance le <strong>{{ finance.next_due|date:"d/m/Y" }}</strong> pour {{ finance.next_amount|floatformat:"0g" }} FCFA.</p>
+    {% elif finance.invoices and not finance.balance %}
+      <p>Toutes les factures sont réglées.</p>
+    {% endif %}
+  </section>
+
+  <section class="family-card" aria-labelledby="family-invoices-title">
+    <h2 id="family-invoices-title">Factures et échéances</h2>
+    <div class="family-list">
+      {% for invoice in finance.invoices %}
+        <article class="family-item">
+          <div class="family-row">
+            <strong>{{ invoice.label }}</strong>
+            {% if invoice.balance %}<span class="family-badge">Reste {{ invoice.balance|floatformat:"0g" }} FCFA</span>
+            {% else %}<span class="family-badge">Réglée</span>{% endif %}
+          </div>
+          <span class="family-muted">{{ invoice.number }} · Émise le {{ invoice.issued|date:"d/m/Y" }}</span>
+          <span>{{ invoice.paid|floatformat:"0g" }} FCFA réglés sur {{ invoice.amount|floatformat:"0g" }} FCFA</span>
+          {% for day, amount in invoice.dates %}
+            <div class="family-row">
+              <span>{% if day < finance.today %}En retard depuis le{% else %}À régler le{% endif %} {{ day|date:"d/m/Y" }}</span>
+              <strong>{{ amount|floatformat:"0g" }} FCFA</strong>
+            </div>
+          {% endfor %}
+        </article>
+      {% empty %}<p class="family-empty">Aucune facture émise pour cet élève.</p>{% endfor %}
+    </div>
+  </section>
+
+  <section class="family-card" aria-labelledby="family-payments-title">
+    <h2 id="family-payments-title">Règlements sur facture</h2>
+    <div class="family-list">
+      {% for payment in finance.payments %}
+        <article class="family-item">
+          <div class="family-row">
+            <strong>{{ payment.date|date:"d/m/Y" }} · {{ payment.method }}</strong>
+            <span>{% if payment.refunded %}Remboursé · {% endif %}{{ payment.amount|floatformat:"0g" }} FCFA</span>
+          </div>
+          <span class="family-muted">{{ payment.number }}</span>
+          {% for number, amount in payment.items %}
+            <div class="family-row"><span>{{ number }}</span><span>{{ amount|floatformat:"0g" }} FCFA</span></div>
+          {% endfor %}
+          {% if payment.document_id %}
+            <div><a class="family-btn" href="{% url 'school_modules:family_receipt' student.pk payment.document_id %}" aria-label="Télécharger le reçu {{ payment.number }} en PDF">Reçu PDF</a></div>
+          {% endif %}
+        </article>
+      {% empty %}<p class="family-empty">Aucun règlement sur facture enregistré.</p>{% endfor %}
+    </div>
+  </section>
+
+  {% if finance.direct %}
+    <section class="family-card" aria-labelledby="family-direct-title">
+      <div class="family-row">
+        <h2 id="family-direct-title">Versements directs</h2>
+        <strong>{{ finance.direct_total|floatformat:"0g" }} FCFA</strong>
+      </div>
+      <p class="family-muted">Ces versements ne sont associés à aucune facture. Ils sont comptabilisés séparément et ne réduisent pas le solde affiché ci-dessus.</p>
+      <div class="family-list">
+        {% for payment in finance.direct %}
+          <article class="family-item">
+            <div class="family-row"><strong>{{ payment.label }}</strong><span>{{ payment.amount|floatformat:"0g" }} FCFA</span></div>
+            <span class="family-muted">{{ payment.date|date:"d/m/Y" }} · {{ payment.method }} · {{ payment.number }}</span>
+            {% if payment.document_id %}
+              <div><a class="family-btn" href="{% url 'school_modules:family_receipt' student.pk payment.document_id %}" aria-label="Télécharger le reçu {{ payment.number }} en PDF">Reçu PDF</a></div>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+  <p class="family-muted">Seuls les reçus déjà émis par la comptabilité sont disponibles en PDF.</p>
+</div>

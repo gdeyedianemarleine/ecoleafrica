@@ -1,0 +1,19 @@
+<section class="family-card">
+  <h2>Annonces de l’établissement</h2>
+  <p class="family-muted">Retrouvez les annonces adressées à {{ student.admission_student.name }}. L’élève confirme leur lecture dans sa propre messagerie.</p>
+  <div class="family-list">
+    {% for receipt in information_receipts %}
+      <article class="family-item">
+        <div class="family-row">
+          <strong>{{ receipt.announcement.title }}</strong>
+          <span class="family-muted">{{ receipt.announcement.sent_at|date:"d/m/Y à H:i" }}</span>
+        </div>
+        <small class="family-muted">{{ receipt.announcement.author.get_full_name|default:"Équipe scolaire" }}</small>
+        <div style="overflow-wrap:anywhere">{{ receipt.announcement.body|linebreaksbr }}</div>
+        {% if receipt.read_at %}<small class="family-muted">Lecture confirmée par l’élève le {{ receipt.read_at|date:"d/m/Y à H:i" }}</small>{% endif %}
+      </article>
+    {% empty %}
+      <p class="family-empty">Aucune annonce reçue pour cet élève.</p>
+    {% endfor %}
+  </div>
+</section>

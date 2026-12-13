@@ -1,0 +1,137 @@
+{% extends "dashboard.html" %}
+{% block title %}Échanges avec les familles | {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+<style>
+  .family-inbox {overflow-wrap:anywhere}
+  .family-inbox .family-layout {display:grid;grid-template-columns:minmax(240px,1fr) minmax(0,2fr);gap:16px;align-items:start}
+  .family-inbox .family-thread {display:grid;gap:16px;min-width:0}
+  .family-inbox .school-line {flex-wrap:wrap}
+  .family-inbox .family-contact {display:block;padding:12px 8px;border-radius:9px;margin-top:8px;color:var(--ink)}
+  .family-inbox .family-contact:hover,.family-inbox .family-contact[aria-current] {background:#edf5ff;color:#154f9e}
+  .family-inbox small {display:block;color:var(--muted);margin-block:5px}
+  .family-inbox .family-bubble {border-radius:12px;background:#f3f6fa;padding:14px;margin-top:14px}
+  .family-inbox .family-sent {background:#e7f4fd;margin-left:5%}
+  .family-inbox .family-bubble .btn {margin-top:8px}
+  .family-inbox .family-propose input,.family-inbox .family-propose textarea {display:block;width:100%;border:1px solid #b7c7da;border-radius:9px;padding:10px;font:inherit}
+  .family-inbox summary {cursor:pointer;color:var(--accent);font-weight:700;padding:10px 0}
+  @media(max-width:840px) {
+    .family-inbox .family-layout {grid-template-columns:minmax(0,1fr)}
+    .family-inbox .family-contacts {max-height:320px;overflow:auto}
+    .family-inbox .btn {min-height:44px}
+  }
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<div class="school-home family-inbox">
+  {% for message in messages %}
+    <div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>
+  {% endfor %}
+  <header class="school-banner">
+    <div><p>{{ space.school.name }}</p><h1>Échanges avec les familles</h1></div>
+    {% if can_manage_links %}<a class="btn" href="{% url 'school_modules:family_links' %}">Gérer les rattachements</a>{% endif %}
+  </header>
+  <div class="family-layout">
+    <section class="school-panel">
+      <h2>Familles</h2>
+      <form method="get">
+        <label for="contact-search">Parent, élève ou matricule</label>
+        <input class="form-control" type="search" name="q" value="{{ query }}" maxlength="100" id="contact-search">
+        <button class="btn btn-primary mt-2">Rechercher</button>
+        {% if query %}<a class="btn btn-light mt-2" href="{% url 'school_modules:family_talk' %}">Effacer</a>{% endif %}
+      </form>
+      <nav class="family-contacts" aria-label="Conversations">
+        {% for contact in contacts %}
+          <a class="family-contact" href="?link={{ contact.pk }}&amp;q={{ query|urlencode }}&amp;page={{ contacts.number }}#conversation" {% if contact.pk == link.pk %}aria-current="page"{% endif %}>
+            <strong>{{ contact.student.admission_student.name }}</strong>
+            {% if contact.unread %}<span class="badge badge-primary">Non lu</span>{% endif %}
+            <small>{{ contact.student.registration_number|default:"Sans matricule" }} · {{ contact.student.admission_student.choosen_department }}</small>
+            {{ contact.parent.get_full_name|default:contact.parent.username }}
+          </a>
+        {% empty %}<p class="mt-3">Aucun rattachement actif trouvé.</p>{% endfor %}
+      </nav>
+      {% if contacts.has_other_pages %}
+        <div class="school-pager">
+          {% if contacts.has_previous %}<a href="?q={{ query|urlencode }}&amp;page={{ contacts.previous_page_number }}">Précédent</a>{% endif %}
+          {{ contacts.number }} / {{ contacts.paginator.num_pages }}
+          {% if contacts.has_next %}<a href="?q={{ query|urlencode }}&amp;page={{ contacts.next_page_number }}">Suivant</a>{% endif %}
+        </div>
+      {% endif %}
+    </section>
+    {% if link %}
+      <div class="family-thread" id="conversation">
+        <section class="school-panel">
+          <h2>{{ link.parent.get_full_name|default:link.parent.username }}</h2>
+          <p>{{ link.student.admission_student.name }} · {{ link.student.registration_number|default:"Sans matricule" }} · {{ link.student.admission_student.choosen_department }}</p>
+          {% if can_send %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_message">
+            <label for="family-body">Message au parent</label>
+            <textarea class="form-control" id="family-body" rows="3" name="body" maxlength="4000" required></textarea>
+            <button class="btn btn-primary mt-2">Envoyer le message</button>
+          </form>
+          {% endif %}
+        </section>
+        <section class="school-panel" id="meetings">
+          <h2>Rendez-vous</h2>
+          {% if can_send %}
+          <details class="family-propose" {% if meeting_form.errors %}open{% endif %}>
+            <summary>Proposer un rendez-vous</summary>
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="create_meeting">
+              {{ meeting_form.as_p }}
+              <button class="btn btn-primary mb-3">Envoyer la proposition</button>
+            </form>
+          </details>
+          {% endif %}
+          {% for meeting in meetings %}
+            <article class="school-line">
+              <div>
+                <strong>{{ meeting.title }}</strong>
+                <small>{{ meeting.starts_at|date:"d/m/Y à H:i" }} · {{ meeting.location }}</small>
+                {{ meeting.details|linebreaksbr }}
+              </div>
+              <div>
+                <strong>{{ meeting.get_status_display }}</strong>
+                {% if can_respond and meeting.starts_at > talk_now and meeting.status != 'cancelled' %}
+                  <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="cancel_meeting">
+                    <input type="hidden" name="meeting_id" value="{{ meeting.pk }}">
+                    <button class="btn btn-outline-danger mt-2">Annuler le rendez-vous</button>
+                  </form>
+                {% endif %}
+              </div>
+            </article>
+          {% empty %}<p>Aucun rendez-vous proposé.</p>{% endfor %}
+        </section>
+        <section class="school-panel">
+          <h2>Historique des échanges</h2>
+          {% for item in family_messages %}
+            <article class="family-bubble {% if item.author_id != link.parent_id %}family-sent{% endif %}">
+              <strong>{% if item.author_id == link.parent_id %}Parent{% else %}Direction{% endif %} · {{ item.author.get_full_name|default:"Compte indisponible" }}</strong>
+              <small>{{ item.created|date:"d/m/Y à H:i" }}</small>
+              <div>{{ item.body|linebreaksbr }}</div>
+              {% if item.read_at %}
+                <small>Lu le {{ item.read_at|date:"d/m/Y à H:i" }}</small>
+              {% elif can_respond and item.author_id == link.parent_id %}
+                <form method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="mark_read">
+                  <input type="hidden" name="message_id" value="{{ item.pk }}">
+                  <button class="btn btn-outline-primary">Confirmer la lecture</button>
+                </form>
+              {% else %}
+                <small>En attente de lecture</small>
+              {% endif %}
+            </article>
+          {% empty %}<p>Aucun échange pour le moment.</p>{% endfor %}
+        </section>
+      </div>
+    {% else %}
+      <div class="school-panel"><h2>Choisissez une famille</h2><p>Ouvrez une conversation pour envoyer un message ou proposer un rendez-vous au parent sélectionné.</p></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

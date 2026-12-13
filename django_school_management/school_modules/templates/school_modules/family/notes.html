@@ -1,0 +1,54 @@
+<div class="family-list">
+  <section class="family-card">
+    <div class="family-row">
+      <h2>Notes par matière</h2>
+      {% if study_average != None %}<span class="family-badge">Moyenne indicative · {{ study_average|floatformat:2 }}/20</span>{% endif %}
+    </div>
+    {% if study_grade_count %}
+      <p class="family-muted">Les notes sont ramenées sur 20 et pondérées par les coefficients de la classe. Chaque trimestre renseigné compte autant dans la moyenne indicative.</p>
+      <nav class="family-row" aria-label="Accéder aux notes d’un trimestre">
+        {% for term in study_terms %}
+          <a href="#trimestre-{{ term.number }}" class="family-btn">T{{ term.number }}{% if term.average != None %} · {{ term.average|floatformat:2 }}/20{% endif %}</a>
+        {% endfor %}
+      </nav>
+    {% else %}
+      <p class="family-empty">Aucune note enregistrée pour cet élève.</p>
+    {% endif %}
+  </section>
+  {% for term in study_terms %}
+  <section class="family-card" id="trimestre-{{ term.number }}">
+    <div class="family-row">
+      <h2>Trimestre {{ term.number }}</h2>
+      {% if term.average != None %}<strong>{{ term.average|floatformat:2 }}/20</strong>{% endif %}
+    </div>
+    <div class="family-grid">
+      {% for grade in term.grades %}
+        <article class="family-item">
+          <div class="family-row">
+            <strong>{{ grade.subject }}</strong>
+            <span class="family-badge">{{ grade.score|floatformat:"-2" }}/20</span>
+          </div>
+          <span class="family-muted">Coefficient {{ grade.weight|floatformat:"-1" }}{% if grade.scale != 20 %} · Note d’origine {{ grade.raw|floatformat:"-2" }}/{{ grade.scale }}{% endif %}</span>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  {% if study_reports %}
+    <section class="family-card">
+      <h2>Résultats annuels publiés</h2>
+      <div class="family-list">
+        {% for report in study_reports %}
+          <article class="family-item">
+            <div class="family-row">
+              <strong>{{ report.academic_session }}{% if report.classe_label %} · {{ report.classe_label }}{% endif %}</strong>
+              {% if report.mga != None %}<span class="family-badge">{{ report.mga|floatformat:2 }}/20</span>{% endif %}
+            </div>
+            {% if report.annual_rank %}<span>Rang {{ report.annual_rank }}{% if report.class_size %} sur {{ report.class_size }}{% endif %}</span>{% endif %}
+            {% if report.council_closed %}<span>{{ report.get_council_decision_display }}</span>{% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+</div>

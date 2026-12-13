@@ -1,0 +1,81 @@
+{% extends 'dashboard.html' %}
+{% block title %}Accès des parents | École Pro Africa{% endblock %}
+{% block dashboard-body %}
+<style>
+.fam-admin{max-width:1120px;margin:auto;color:#173353;display:grid;gap:18px;overflow-wrap:anywhere}
+.fam-admin *{box-sizing:border-box;min-width:0}
+.fam-admin header,.fam-admin section{padding:clamp(14px,2.6vw,28px);border-radius:18px;border:1px solid #dde5ef;background:white}
+.fam-admin header{background:linear-gradient(112deg,#102d57,#1457a2);color:white}
+.fam-admin h1,.fam-admin h2,.fam-admin p{margin:0;color:inherit}
+.fam-admin h1{font-size:26px;font-weight:800}
+.fam-admin h2{font-size:18px;font-weight:750;margin-bottom:10px}
+.fam-admin p,.fam-admin small{font-size:14px;line-height:1.5}
+.fam-admin main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);gap:18px;align-items:start}
+.fam-admin header,.fam-admin article,.fam-admin .row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}
+.fam-admin article{border-top:1px solid #e0eaf2;padding:15px 0}
+.fam-admin article div{flex:1 1 180px}
+.fam-admin form p{display:grid;gap:6px;margin:12px 0}
+.fam-admin label{font-weight:650;margin:0}
+.fam-admin input,.fam-admin select,.fam-admin button,.fam-admin .go{width:100%;padding:11px;font-size:16px;line-height:1.4;border:1px solid #bacbdc;border-radius:10px;background:#fff;color:#183558;min-height:44px}
+.fam-admin input[type=checkbox]{width:20px;min-height:20px}
+.fam-admin input[type=search]{flex:1 1 170px}
+.fam-admin button,.fam-admin .go{background:#1657ba;color:white;font-weight:650;border:0;width:auto;cursor:pointer}
+.fam-admin header .go{background:white;color:#163960}
+.fam-admin button.remove{background:#fff2ee;color:#9b301b}
+.fam-admin .errorlist{color:#aa1d31}
+.fam-admin a{text-decoration:underline}
+.fam-admin input[readonly]{font-size:13px;background:#f5f9fd}
+@media(max-width:850px){.fam-admin main{grid-template-columns:100%}}
+</style>
+<div class="fam-admin">
+<header><div><h1>Accès des parents</h1><p>{{ space.school.name }}</p></div>
+{% if 'communication' not in space.denied %}<a class="go" href="{% url 'school_modules:family_talk' %}">Messages et réunions</a>{% endif %}</header>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+<main>
+<section>
+<h2>Associer un enfant</h2>
+<p>Choisissez l’élève et son responsable. Pour une première invitation, indiquez son adresse e-mail. Pour ajouter une sœur ou un frère, sélectionnez le même compte après activation.</p>
+{% if not space.permissions or space.permissions.can_create %}
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="attach">
+{{ form.non_field_errors }}
+{% for field in form %}<p>{{ field.errors }}{% if field.name == 'verified' %}<label>{{ field }} {{ field.label }}</label>{% else %}{{ field.label_tag }}{{ field }}{% endif %}</p>{% endfor %}
+<button type="submit">Autoriser ou créer l’invitation</button></form>
+{% endif %}
+</section>
+<section>
+{% if pending %}
+<h2>Invitations à transmettre</h2>
+<p>Copiez le lien et partagez-le uniquement avec le responsable vérifié. Aucun e-mail automatique n’est envoyé.</p>
+{% for invite in pending %}
+<article><div><b>{{ invite.student.admission_student.name }}</b><p>{{ invite.email }}</p><small>Expire le {{ invite.expires_at|date:"d/m/Y à H:i" }}</small></div>
+{% if not space.permissions or space.permissions.can_delete %}
+<form method="post">{% csrf_token %}<input type="hidden" name="id" value="{{ invite.pk }}"><button class="remove" name="action" value="cancel">Annuler</button></form>
+{% endif %}
+<input readonly aria-label="Lien privé d’activation" value="{{ invite.activation_url }}" onclick="this.select()">
+<button type="button" class="copy-link">Copier le lien</button></article>
+{% endfor %}
+{% endif %}
+<h2>Accès actifs ({{ page.paginator.count }})</h2>
+<form class="row-actions"><input type="search" name="q" value="{{ q }}" placeholder="Élève, matricule, e-mail" aria-label="Rechercher un accès"><button>Filtrer</button></form>
+{% for item in page %}
+<article><div><b>{{ item.student.admission_student.name }}</b><p>{{ item.student.registration_number }} · {{ item.student.ac_session }}</p>
+<p>{{ item.parent.get_full_name|default:item.parent.username }} · {{ item.parent.email }}</p>
+{% if 'communication' not in space.denied %}<a href="{% url 'school_modules:family_talk' %}?link={{ item.pk }}">Contacter le parent</a>{% endif %}</div>
+{% if not space.permissions or space.permissions.can_delete %}
+<form method="post" onsubmit="return confirm('Retirer l’accès à cet enfant ?')">{% csrf_token %}<input type="hidden" name="id" value="{{ item.pk }}"><button name="action" value="revoke" class="remove">Retirer l’accès</button></form>
+{% endif %}</article>
+{% empty %}<article>Aucun rattachement actif pour cette sélection.</article>{% endfor %}
+<nav class="row-actions">{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&amp;q={{ q|urlencode }}">Précédent</a>{% endif %}
+{% if page.has_next %}<a href="?page={{ page.next_page_number }}&amp;q={{ q|urlencode }}">Suivant</a>{% endif %}</nav>
+</section>
+</main>
+</div>
+<script>
+document.querySelectorAll('.copy-link').forEach(button => button.addEventListener('click', async () => {
+  const input = button.previousElementSibling;
+  input.select();
+  try {await navigator.clipboard.writeText(input.value); button.textContent='Lien copié';}
+  catch {button.textContent='Copiez le texte sélectionné';}
+}));
+</script>
+{% endblock %}

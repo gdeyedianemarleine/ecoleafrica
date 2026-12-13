@@ -3,6 +3,7 @@
 
 {% block dashboard-body %}
 <div class="container">
+  <a class="btn btn-outline-primary" href="{% url 'school_modules:family_links' %}">Inviter un parent et associer son enfant</a>
   <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
       <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
@@ -45,7 +46,7 @@
                 <select class="form-control ep-select" id="role" name="role">
                   <option value="teacher">Enseignant</option>
                   <option value="educator">Éducateur</option>
-                  <option value="parent">Parent</option>
+
                   <option value="student">Élève</option>
                 </select>
               </div>

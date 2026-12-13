@@ -1,0 +1,31 @@
+<section class="family-card">
+  <div class="family-row">
+    <h2>Travail de la classe</h2>
+    <nav class="family-row" aria-label="Échéances des devoirs">
+      <a class="family-btn" href="?enfant={{ student.pk }}&amp;onglet=devoirs" {% if not study_past %}aria-current="page"{% endif %}>À venir ({{ study_homework_count }})</a>
+      <a class="family-btn" href="?enfant={{ student.pk }}&amp;onglet=devoirs&amp;periode=passes" {% if study_past %}aria-current="page"{% endif %}>Échéances passées</a>
+    </nav>
+  </div>
+  <div class="family-list">
+    {% for task in study_homework %}
+      <article class="family-item">
+        <div class="family-row">
+          <strong>{{ task.subject.name }}</strong>
+          <time class="family-badge" datetime="{{ task.due_date|date:'Y-m-d' }}">{% if task.due_date == study_today %}Aujourd’hui{% else %}{{ task.due_date|date:"l j F Y"|capfirst }}{% endif %}</time>
+        </div>
+        <span class="family-muted">{{ task.get_devoir_type_display }}{% if task.teacher %} · {{ task.teacher.name }}{% endif %}</span>
+        <strong>{{ task.title }}</strong>
+        {% if task.instructions %}<p>{{ task.instructions|linebreaksbr }}</p>{% endif %}
+      </article>
+    {% empty %}
+      <p class="family-empty">{% if study_past %}Aucun devoir passé pour cette classe.{% else %}Aucun devoir à venir pour cette classe.{% endif %}</p>
+    {% endfor %}
+  </div>
+  {% if study_homework.has_other_pages %}
+    <nav class="family-row" aria-label="Pages des devoirs">
+      {% if study_homework.has_previous %}<a class="family-btn" href="?enfant={{ student.pk }}&amp;onglet=devoirs{% if study_past %}&amp;periode=passes{% endif %}&amp;page={{ study_homework.previous_page_number }}">Précédent</a>{% endif %}
+      <span>Page {{ study_homework.number }} sur {{ study_homework.paginator.num_pages }}</span>
+      {% if study_homework.has_next %}<a class="family-btn" href="?enfant={{ student.pk }}&amp;onglet=devoirs{% if study_past %}&amp;periode=passes{% endif %}&amp;page={{ study_homework.next_page_number }}">Suivant</a>{% endif %}
+    </nav>
+  {% endif %}
+</section>

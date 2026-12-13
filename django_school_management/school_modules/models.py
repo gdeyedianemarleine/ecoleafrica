@@ -2257,3 +2257,4 @@ class SchoolPolicy(models.Model):
 from .personnel_models import StaffDay, ZKTimeConfig, ClockBadge, Payslip
 from .vie_models import DailyAttendance, SchoolAnnouncement, AnnouncementReceipt
 from .planning_models import TeacherUnavailability
+from .family_models import FamilyLink, FamilyMeeting, FamilyMessage

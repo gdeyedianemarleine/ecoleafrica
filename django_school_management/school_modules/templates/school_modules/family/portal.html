@@ -1,0 +1,192 @@
+{% load static %}
+{% url 'school_modules:family_portal' as portal %}
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="same-origin">
+  <title>{% for slug,label,icon in tabs %}{% if tab == slug %}{{ label }} · {% endif %}{% endfor %}Espace famille | {{ space.school.name }}</title>
+  <link rel="icon" href="{% static 'images/favicon.png' %}">
+  <link rel="stylesheet" href="{% static 'vendor/fa/css/all.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/family.css' %}">
+</head>
+<body>
+  <a class="skip" href="#contenu">Aller au contenu</a>
+  <header class="mast">
+    <div class="wrap">
+      <a class="brand" href="{{ portal }}{% if student %}?enfant={{ student.pk }}{% endif %}">
+        <span class="brand-mark"><i class="fas fa-graduation-cap" aria-hidden="true"></i></span>
+        <span>Espace famille<small>École Pro Africa</small></span>
+      </a>
+      {% if authorized_schools|length > 1 %}
+        <form class="chooser school" action="{% url 'account:school_auth_switch' %}" method="post">
+          {% csrf_token %}
+          <select name="institute_id" aria-label="Établissement">
+            {% for school in authorized_schools %}
+              <option value="{{ school.pk }}"{% if school.pk == space.school.pk %} selected{% endif %}>{{ school.name }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" aria-label="Changer d’établissement" title="Changer d’établissement"><i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+        </form>
+      {% else %}
+        <span class="school"><i class="fas fa-school" aria-hidden="true"></i> {{ space.school.name }}</span>
+      {% endif %}
+      <form method="post" action="{% url 'account_logout' %}" class="logout">
+        {% csrf_token %}
+        <button type="submit" aria-label="Se déconnecter" title="Se déconnecter"><i class="fas fa-right-from-bracket" aria-hidden="true"></i><span>Déconnexion</span></button>
+      </form>
+    </div>
+  </header>
+
+  <div class="wrap layout">
+    {% if student %}
+      <details class="sections" open>
+        <summary><i class="fas fa-bars" aria-hidden="true"></i> Rubriques <i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+        <nav aria-label="Rubriques de l’espace famille">
+          {% for slug,label,icon in tabs %}
+            <a href="{{ portal }}?enfant={{ student.pk }}&amp;onglet={{ slug }}"{% if tab == slug %} aria-current="page"{% endif %}>
+              <i class="fas fa-{{ icon }}" aria-hidden="true"></i>{{ label }}
+              {% if slug == 'messages' and unread_count %}<span class="count">{{ unread_count }}<span class="sr-only"> non lu{{ unread_count|pluralize }}</span></span>{% endif %}
+            </a>
+          {% endfor %}
+        </nav>
+      </details>
+      <script type="module">
+        const menu = document.querySelector('.sections');
+        const compact = window.matchMedia('(max-width: 850px)');
+        function adaptMenu() { menu.open = !compact.matches; }
+        adaptMenu();
+        compact.addEventListener('change', adaptMenu);
+      </script>
+    {% endif %}
+
+    <main id="contenu" tabindex="-1">
+      {% for message in messages %}
+        <div class="notice {{ message.tags }}" role="status">{{ message }}</div>
+      {% endfor %}
+      {% if not student %}
+        <section class="family-card unlinked">
+          <i class="fas fa-user-graduate" aria-hidden="true"></i>
+          <h1>Aucun enfant rattaché</h1>
+          <p>Contactez le secrétariat de {{ space.school.name }} pour faire associer votre compte à la fiche de votre enfant. Munissez-vous de son nom et de son matricule.</p>
+          {% if authorized_schools|length > 1 %}<p>Vous pouvez aussi sélectionner un autre établissement en haut de la page.</p>{% endif %}
+        </section>
+      {% else %}
+        <div class="student{% if tab == 'accueil' %} cover{% endif %}">
+          <div>
+            <span class="eyebrow">Élève</span>
+            <strong>{{ student.admission_student.name }}</strong>
+            <div class="family-row">
+              {% if student.admission_student.choosen_department %}<span><i class="fas fa-chalkboard" aria-hidden="true"></i> {{ student.admission_student.choosen_department }}</span>{% endif %}
+              {% if student.registration_number %}<span>Matricule {{ student.registration_number }}</span>{% endif %}
+            </div>
+          </div>
+          {% if children|length > 1 %}
+            <form class="chooser" action="{{ portal }}" method="get">
+              <input type="hidden" name="onglet" value="{{ tab }}">
+              <label for="enfant" class="sr-only">Choisir un enfant</label>
+              <select id="enfant" name="enfant">
+                {% for child in children %}
+                  <option value="{{ child.pk }}"{% if student.pk == child.pk %} selected{% endif %}>{{ child.admission_student.name }}{% if child.registration_number %} · {{ child.registration_number }}{% endif %}</option>
+                {% endfor %}
+              </select>
+              <button type="submit">Afficher</button>
+            </form>
+          {% endif %}
+        </div>
+        {% if tab == 'accueil' %}
+          <h1>Vue d’ensemble</h1>
+          <div class="metrics">
+            {% if 'paiements' in available %}
+              <a class="family-card metric teal" href="{{ portal }}?enfant={{ student.pk }}&amp;onglet=paiements">
+                <span><i class="fas fa-wallet" aria-hidden="true"></i>Reste à payer</span>
+                <strong>{{ finance.balance|floatformat:"0g" }} <small>FCFA</small></strong>
+                <span class="family-muted">{% if finance.overdue %}Dont {{ finance.overdue|floatformat:"0g" }} FCFA en retard{% elif finance.next_due %}Échéance le {{ finance.next_due|date:"j b Y" }}{% else %}Voir les paiements{% endif %}</span>
+              </a>
+            {% endif %}
+            {% if 'notes' in available %}
+              <a class="family-card metric" href="{{ portal }}?enfant={{ student.pk }}&amp;onglet=notes">
+                <span><i class="fas fa-chart-line" aria-hidden="true"></i>Moyenne indicative</span>
+                <strong>{% if study_average != None %}{{ study_average|floatformat:"2" }} <small>/ 20</small>{% else %}—{% endif %}</strong>
+                <span class="family-muted">{% if study_grade_count %}{{ study_grade_count }} note{{ study_grade_count|pluralize }}{% else %}Aucune note{% endif %}</span>
+              </a>
+            {% endif %}
+            {% if 'devoirs' in available %}
+              <a class="family-card metric purple" href="{{ portal }}?enfant={{ student.pk }}&amp;onglet=devoirs">
+                <span><i class="fas fa-book-open" aria-hidden="true"></i>Devoirs</span>
+                <strong>{{ study_homework_count }}</strong>
+                <span class="family-muted">À venir</span>
+              </a>
+            {% endif %}
+            {% if 'absences' in available %}
+              <a class="family-card metric amber" href="{{ portal }}?enfant={{ student.pk }}&amp;onglet=absences">
+                <span><i class="fas fa-clock" aria-hidden="true"></i>Absences</span>
+                <strong>{% with days=study_absent_days|add:study_excused_days %}{{ days }} <small>jour{{ days|pluralize }}</small>{% endwith %}</strong>
+                <span class="family-muted">{% if study_late_days %}{{ study_late_days }} retard{{ study_late_days|pluralize }}{% else %}Aucun retard{% endif %}</span>
+              </a>
+            {% endif %}
+          </div>
+          <div class="family-grid">
+            {% if 'planning' in available or 'devoirs' in available or 'paiements' in available %}
+              <section class="family-card">
+                <h2>À retenir</h2>
+                <div class="family-list">
+                  {% if 'planning' in available and study_next_lesson %}
+                    <a class="event" href="{{ portal }}?enfant={{ student.pk }}&amp;onglet=planning">
+                      <i class="fas fa-calendar-day" aria-hidden="true"></i>
+                      <span>Prochain cours<strong>{{ study_next_lesson.subject.name }}</strong>{% if study_next_date %}{{ study_next_date|date:"l j F"|capfirst }}{% else %}{{ study_next_lesson.get_day_of_week_display }}{% endif %} à {{ study_next_lesson.start_time|time:"H\hi" }}</span>
+                    </a>
+                  {% endif %}
+                  {% if 'devoirs' in available and study_next_homework %}
+                    <a class="event purple" href="{{ portal }}?enfant={{ student.pk }}&amp;onglet=devoirs">
+                      <i class="fas fa-book-open" aria-hidden="true"></i>
+                      <span>Prochain devoir<strong>{{ study_next_homework.title }}</strong>{{ study_next_homework.subject.name }} · {{ study_next_homework.due_date|date:"l j F" }}</span>
+                    </a>
+                  {% endif %}
+                  {% if 'paiements' in available and finance.next_due %}
+                    <a class="event teal" href="{{ portal }}?enfant={{ student.pk }}&amp;onglet=paiements">
+                      <i class="fas fa-wallet" aria-hidden="true"></i>
+                      <span>Prochaine échéance<strong>{{ finance.next_amount|floatformat:"0g" }} FCFA</strong>{{ finance.next_due|date:"l j F Y" }}</span>
+                    </a>
+                  {% endif %}
+                  {% if not study_next_lesson and not study_next_homework and not finance.next_due %}
+                    <p class="family-muted">Aucune échéance à venir.</p>
+                  {% endif %}
+                </div>
+              </section>
+            {% endif %}
+            {% if 'messages' in available or 'reunions' in available or 'informations' in available %}
+              <section class="family-card">
+                <h2>Vie de l’école</h2>
+                <div class="family-list">
+                  {% if 'messages' in available %}
+                    <a class="event" href="{{ portal }}?enfant={{ student.pk }}&amp;onglet=messages">
+                      <i class="fas fa-envelope" aria-hidden="true"></i>
+                      <span><strong>Messages</strong>{% if unread_count %}{{ unread_count }} message{{ unread_count|pluralize }} non lu{{ unread_count|pluralize }}{% else %}Aucun message non lu{% endif %}</span>
+                    </a>
+                  {% endif %}
+                  {% if 'reunions' in available %}
+                    <a class="event amber" href="{{ portal }}?enfant={{ student.pk }}&amp;onglet=reunions">
+                      <i class="fas fa-users" aria-hidden="true"></i>
+                      <span>{% if next_meeting %}Prochaine réunion<strong>{{ next_meeting.title }}</strong>{{ next_meeting.starts_at|date:"j F à H\hi" }}{% if next_meeting.location %} · {{ next_meeting.location }}{% endif %}{% else %}<strong>Réunions</strong>Aucune réunion prévue{% endif %}</span>
+                    </a>
+                  {% endif %}
+                  {% if 'informations' in available %}
+                    <a class="event teal" href="{{ portal }}?enfant={{ student.pk }}&amp;onglet=informations"><i class="fas fa-bullhorn" aria-hidden="true"></i><strong>Informations de l’école</strong></a>
+                  {% endif %}
+                </div>
+              </section>
+            {% endif %}
+          </div>
+          {% if available|length == 1 %}<p class="family-empty">Aucune rubrique n’est accessible actuellement. Contactez l’établissement pour vérifier vos accès.</p>{% endif %}
+        {% else %}
+          {% for slug,label,icon in tabs %}{% if slug == tab %}<h1>{{ label }}</h1>{% endif %}{% endfor %}
+          {% include fragment %}
+        {% endif %}
+      {% endif %}
+    </main>
+  </div>
+</body>
+</html>

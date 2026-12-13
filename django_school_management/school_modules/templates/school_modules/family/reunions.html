@@ -1,0 +1,32 @@
+<section class="family-card">
+  <h2>Rendez-vous avec l’établissement</h2>
+  {% if can_respond %}<p class="family-muted">Vous pouvez modifier votre réponse jusqu’au début du rendez-vous.</p>{% endif %}
+  <div class="family-list">
+    {% for meeting in meetings %}
+      <article class="family-item">
+        <div class="family-row">
+          <strong>{{ meeting.title }}</strong>
+          <span class="family-badge">{{ meeting.get_status_display }}</span>
+        </div>
+        <div>{{ meeting.starts_at|date:"l j F Y à H:i"|capfirst }} · {{ meeting.location }}</div>
+        {% if meeting.organizer.get_full_name %}<small class="family-muted">Avec {{ meeting.organizer.get_full_name }}</small>{% endif %}
+        {% if meeting.details %}<div style="overflow-wrap:anywhere">{{ meeting.details|linebreaksbr }}</div>{% endif %}
+        {% if meeting.status != 'cancelled' %}
+          {% if can_respond and meeting.starts_at > talk_now %}
+            <form method="post" action="?enfant={{ student.pk }}&amp;onglet=reunions" class="family-row">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="reply_meeting">
+              <input type="hidden" name="meeting_id" value="{{ meeting.pk }}">
+              {% if meeting.status != 'yes' %}<button type="submit" class="family-btn" name="answer" value="yes">Je serai présent(e)</button>{% endif %}
+              {% if meeting.status != 'no' %}<button type="submit" class="family-btn" name="answer" value="no">Je suis indisponible</button>{% endif %}
+            </form>
+          {% elif meeting.starts_at <= talk_now %}
+            <small class="family-muted">Rendez-vous passé</small>
+          {% endif %}
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="family-empty">Aucun rendez-vous proposé pour {{ student.admission_student.name }}.</p>
+    {% endfor %}
+  </div>
+</section>

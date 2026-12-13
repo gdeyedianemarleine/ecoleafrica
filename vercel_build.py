@@ -25,8 +25,8 @@ def initialize_production():
         raise RuntimeError('Échec de l’initialisation. Vérifiez la configuration privée.') from None
 
 
-def migrate_portraits():
-    """Seule la création de la table de portraits est autorisée en production."""
+def migrate_private_tables():
+    """Seules les tables de portraits et du portail familial sont autorisées."""
     if os.environ.get('VERCEL_ENV') != 'production' or os.environ.get('VERCEL_GIT_COMMIT_REF') != 'main':
         return
     if os.environ.get('DB_SCHEMA') != 'ecoleafrica' or not os.environ.get('DB_HOST'):
@@ -37,25 +37,29 @@ def migrate_portraits():
     from django.db import connection, transaction
     from django.db.migrations.executor import MigrationExecutor
 
-    target = ('students', '0040_private_portrait')
+    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal')]
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_schema(), pg_advisory_xact_lock(724364, 811905)")
             if cursor.fetchone()[0] != 'ecoleafrica':
                 raise RuntimeError('Schéma inattendu.')
         executor = MigrationExecutor(connection)
-        if target not in executor.loader.applied_migrations:
-            plan = executor.migration_plan([target])
-            if [(m.app_label, m.name, reverse) for m, reverse in plan] != [(*target, False)]:
-                raise RuntimeError('Dépendances de la table de portraits non installées.')
-            executor.migrate([target], plan=plan)
+        pending = [t for t in targets if t not in executor.loader.applied_migrations]
+        if pending:
+            plan = executor.migration_plan(pending)
+            if [(m.app_label, m.name, reverse) for m, reverse in plan] != [(*t, False) for t in pending]:
+                raise RuntimeError('Migrations hors périmètre, initialisation interrompue.')
+            executor.migrate(pending, plan=plan)
         with connection.cursor() as cursor:
-            cursor.execute('SELECT name, image, created FROM students_privateportrait LIMIT 0')
+            cursor.execute('SELECT name, image, created FROM ecoleafrica.students_privateportrait LIMIT 0')
+            cursor.execute('SELECT parent_id, student_id, active FROM ecoleafrica.school_modules_familylink LIMIT 0')
+            cursor.execute('SELECT link_id, body FROM ecoleafrica.school_modules_familymessage LIMIT 0')
+            cursor.execute('SELECT link_id, starts_at FROM ecoleafrica.school_modules_familymeeting LIMIT 0')
 
 
 def main():
     if os.environ.get("DATABASE_URL") or os.environ.get("DB_HOST"):
-        migrate_portraits()
+        migrate_private_tables()
         initialize_production()
         return
 

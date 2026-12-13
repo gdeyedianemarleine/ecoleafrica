@@ -1,3 +1,4 @@
+from . import family, family_talk
 from .excel_students import excel_students
 from django.urls import include, path
 from .portrait_view import portrait_view
@@ -21,6 +22,10 @@ from django_school_management.accounts import views_school_auth
 app_name = 'school_modules'
 
 urlpatterns = [
+    path("parents/", family.portal, name="family_portal"),
+    path("parents/<int:student_id>/recu/<int:document_id>/", family.receipt, name="family_receipt"),
+    path("familles/", family.manage, name="family_links"),
+    path("familles/echanges/", family_talk.staff_talk, name="family_talk"),
     path('frais/eleves/<int:pk>/releve/', views_finance.student_statement, name='student_statement'),
     path("desps/moyennes/", grade_exports.export_grades, name="export_grades"),
     path('personnel-gestion/', include('django_school_management.school_modules.personnel_urls')),

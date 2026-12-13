@@ -1,0 +1,48 @@
+<div class="family-list">
+  <section class="family-card">
+    <h2>Appels quotidiens</h2>
+    <div class="family-grid">
+      <div class="family-item"><span class="family-muted">Absences non justifiées</span><strong>{{ study_absent_days }} jour{{ study_absent_days|pluralize }}</strong></div>
+      <div class="family-item"><span class="family-muted">Absences justifiées</span><strong>{{ study_excused_days }} jour{{ study_excused_days|pluralize }}</strong></div>
+      <div class="family-item"><span class="family-muted">Retards</span><strong>{{ study_late_days }}</strong></div>
+    </div>
+    <div class="family-list">
+      {% for record in study_calls %}
+        <div class="family-item">
+          <div class="family-row">
+            <time datetime="{{ record.day|date:'Y-m-d' }}">{{ record.day|date:"l j F Y"|capfirst }}</time>
+            <span class="family-badge">{{ record.get_status_display }}</span>
+          </div>
+        </div>
+      {% empty %}
+        <p class="family-empty">Aucune absence ni aucun retard signalé à l’appel.</p>
+      {% endfor %}
+    </div>
+    {% if study_calls.has_other_pages %}
+      <nav class="family-row" aria-label="Historique des appels">
+        {% if study_calls.has_previous %}<a class="family-btn" href="?enfant={{ student.pk }}&amp;onglet=absences&amp;page={{ study_calls.previous_page_number }}">Précédent</a>{% endif %}
+        <span>Page {{ study_calls.number }} sur {{ study_calls.paginator.num_pages }}</span>
+        {% if study_calls.has_next %}<a class="family-btn" href="?enfant={{ student.pk }}&amp;onglet=absences&amp;page={{ study_calls.next_page_number }}">Suivant</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+  <section class="family-card">
+    <div class="family-row">
+      <h2>Relevés mensuels et conduite</h2>
+      {% if study_monthly %}<span class="family-badge">{{ study_absence_hours }} h d’absence</span>{% endif %}
+    </div>
+    {% if study_monthly %}<p class="family-muted">Les heures relevées par l’école peuvent correspondre aux mêmes absences que les appels quotidiens. Elles ne s’ajoutent pas aux journées ci-dessus.</p>{% endif %}
+    <div class="family-list">
+      {% for record in study_monthly %}
+        <article class="family-item">
+          <div class="family-row">
+            <strong>{{ record.get_trimestre_display }}{% if record.month_label %} · {{ record.month_label }}{% endif %}</strong>
+            <span>{{ record.absence_hours }} h d’absence</span>
+          </div>
+          {% if record.conduct_score != None %}<span>Conduite · {{ record.conduct_score|floatformat:"-2" }}/20</span>{% endif %}
+          {% if record.appreciation %}<span>{{ record.appreciation }}</span>{% endif %}
+        </article>
+      {% empty %}<p class="family-empty">Aucun relevé mensuel enregistré.</p>{% endfor %}
+    </div>
+  </section>
+</div>

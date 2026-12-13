@@ -1,0 +1,41 @@
+{% if can_send %}
+<section class="family-card">
+  <h2>Écrire à la direction</h2>
+  <p class="family-muted">Cet échange concerne {{ student.admission_student.name }}. Seule la direction de l’établissement et vous pouvez le consulter dans cet espace.</p>
+  <form method="post" action="?enfant={{ student.pk }}&amp;onglet=messages" class="family-list">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="send_message">
+    <label for="family-body">Votre message</label>
+    <textarea name="body" id="family-body" rows="4" maxlength="4000" required></textarea>
+    <div><button class="family-btn" type="submit">Envoyer le message</button></div>
+  </form>
+</section>
+{% endif %}
+<section class="family-card">
+  <h2>Conversation {% if unread_count %}<span class="family-badge">{{ unread_count }} non lu{{ unread_count|pluralize }}</span>{% endif %}</h2>
+  <div class="family-list">
+    {% for item in family_messages %}
+      <article class="family-item">
+        <div class="family-row">
+          <strong>{% if item.author_id == link.parent_id %}Vous{% else %}Direction{% if item.author.get_full_name %} · {{ item.author.get_full_name }}{% endif %}{% endif %}</strong>
+          <span class="family-muted">{{ item.created|date:"d/m/Y à H:i" }}</span>
+        </div>
+        <div style="overflow-wrap:anywhere">{{ item.body|linebreaksbr }}</div>
+        {% if item.read_at %}
+          <small class="family-muted">Lu le {{ item.read_at|date:"d/m/Y à H:i" }}</small>
+        {% elif can_respond and item.author_id != link.parent_id %}
+          <form method="post" action="?enfant={{ student.pk }}&amp;onglet=messages">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="mark_read">
+            <input type="hidden" name="message_id" value="{{ item.pk }}">
+            <button type="submit" class="family-btn">Confirmer la lecture</button>
+          </form>
+        {% else %}
+          <small class="family-muted">En attente de lecture</small>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="family-empty">Aucun échange pour le moment.</p>
+    {% endfor %}
+  </div>
+</section>

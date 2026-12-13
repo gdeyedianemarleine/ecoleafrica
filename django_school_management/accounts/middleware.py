@@ -65,6 +65,18 @@ def _is_platform_operator(user):
 class SpaceSeparationMiddleware:
     def process_view(self, request, view_func, view_args, view_kwargs):
         match = request.resolver_match
+        if request.user.is_authenticated and request.path.startswith(SCHOOL_PREFIXES):
+            from django_school_management.school_modules.workspace import workspace
+            from django.core.exceptions import PermissionDenied
+
+            # Les vues historiques de gestion n'utilisent pas toutes les habilitations de l'école.
+            if workspace(request).role == 'parent' and match.view_name not in {
+                'index_view', 'account:profile_complete', 'account:dashboard', 'account:accept_invitation',
+                'account:school_auth_switch', 'account:school_auth_reset', 'account:school_auth_select',
+                'account:verify_school_code_api', 'account:logout', 'school_modules:family_portal',
+                'school_modules:family_receipt', 'financial_documents:verify_document',
+            }:
+                raise PermissionDenied
         if match.namespace == 'school_modules' and request.user.is_authenticated:
             from django_school_management.school_modules.access import check_access
             check_access(request, match.url_name)

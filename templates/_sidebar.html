@@ -68,6 +68,14 @@
         </a>
       </li>
 
+      {% if space.management %}
+        {% if 'droits' not in space.denied and 'inscription' not in space.denied %}
+          <li class="nav-item"><a class="sidebar-link" href="{% url 'school_modules:family_links' %}"><span class="icon-holder"><i class="fas fa-users"></i></span><span class="title">Accès des parents</span></a></li>
+        {% endif %}
+        {% if 'communication' not in space.denied %}
+          <li class="nav-item"><a class="sidebar-link" href="{% url 'school_modules:family_talk' %}"><span class="icon-holder"><i class="fas fa-comments"></i></span><span class="title">Échanges familles</span></a></li>
+        {% endif %}
+      {% endif %}
       {% if not space.management %}
         <li class="role-links">{% include "includes/school_links.html" %}</li>
       {% else %}

@@ -88,6 +88,8 @@ def dashboard(request):
     if request.user.is_superuser:
         return redirect('platform_admin:console')
     space = workspace(request)
+    if space.role == 'parent':
+        return redirect('school_modules:family_portal')
     institute = space.school
     is_admin = space.management or (not request.user.institute_id and request.user.requested_role == 'admin')
 

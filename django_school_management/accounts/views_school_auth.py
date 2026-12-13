@@ -630,6 +630,17 @@ def accept_invitation_view(request, token):
             UserSchoolMembership.objects.create(
                 user=user, institute=invitation.institute, role=invitation.role, is_active=True,
             )
+            if invitation.role == "parent" and invitation.student_id:
+                from django_school_management.school_modules.models import FamilyLink
+                from django_school_management.students.models import Student
+                child = get_object_or_404(
+                    Student, pk=invitation.student_id,
+                    admission_student__choosen_department__institute=invitation.institute,
+                )
+                FamilyLink.objects.get_or_create(
+                    institute=invitation.institute, parent=user, student=child,
+                    defaults={"updated_by": invitation.invited_by},
+                )
             invitation.accepted_at = timezone.now()
             invitation.save(update_fields=["accepted_at"])
             if not existing:
