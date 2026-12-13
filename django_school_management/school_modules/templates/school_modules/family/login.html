@@ -11,9 +11,10 @@ small{font-weight:800;letter-spacing:.12em;color:#154ea5}h1{margin:6px 0;font-si
 input,button{width:100%;padding:12px;border:1px solid #a2b7ce;border-radius:10px;font:inherit;color:inherit}label{display:block;margin:12px 0 4px;font-size:.92rem;font-weight:650}
 button{background:#ffcf55;border:none;font-weight:750;cursor:pointer;margin-top:20px}button:hover{background:#ffc12b}a{display:block;color:#164d99;text-align:center;margin-top:16px;font-weight:600;font-size:.94rem}.errorlist{color:#a32234;padding:0;list-style:none}
 </style>
+{% include 'includes/identity.html' %}
 </head>
-<body><main>
-<small>ÉCOLE PRO AFRICA</small>
+<body class="epa-auth epa-family"><div class="family-shell"><div class="family-hero"><strong>Chaque progrès se partage en famille.</strong></div>
+<main><div class="family-name">{% include 'includes/mark.html' %}<small>ÉCOLE PRO AFRICA</small></div>
 <h1>Espace Parents</h1>
 <p>Utilisez le matricule de l’un de vos enfants et votre mot de passe personnel. Pour un premier accès, demandez une invitation à l’école.</p>
 <form method="post">{% csrf_token %}
@@ -22,4 +23,4 @@ button{background:#ffcf55;border:none;font-weight:750;cursor:pointer;margin-top:
 <button>Accéder à mon espace</button>
 </form>
 <a href="{% url 'pages:landing' %}">← Choisir un espace</a>
-</main></body></html>
+</main></div></body></html>

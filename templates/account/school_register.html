@@ -8,10 +8,11 @@
   <link rel="stylesheet" href="{% static 'vendor/fa/css/all.min.css' %}">
   <link rel="stylesheet" href="{% static 'css/school-register.css' %}">
   <script defer src="{% static 'js/school-register.js' %}"></script>
+{% include 'includes/identity.html' %}
 </head>
-<body>
+<body class="epa-auth epa-registration">
   <header class="top">
-    <a class="brand" href="{% url 'account_login' %}"><i class="fas fa-graduation-cap" aria-hidden="true"></i>École Pro Africa</a>
+    <a class="brand" href="{% url 'account_login' %}">{% include 'includes/mark.html' %}École Pro Africa</a>
     <a class="login" href="{% url 'account_login' %}"><span>Déjà inscrit ? </span>Se connecter <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
   </header>
   <main>
@@ -25,7 +26,7 @@
         <li><b>4</b>Contact</li>
         <li><b>5</b>Accès</li>
       </ol>
-      <img class="campus" src="{% static 'images/school-register.svg' %}" alt="">
+
     </aside>
     <div class="body">
       <div class="school">

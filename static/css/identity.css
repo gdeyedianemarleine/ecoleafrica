@@ -1,0 +1,84 @@
+.epa-mark{display:block;flex:none;width:52px;height:52px;border-radius:25%;box-shadow:0 4px 14px #04173320}
+.epa-loading[hidden]{display:none!important}
+.epa-loading{position:fixed;z-index:10000;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:94vw;background:#fff;border:1px solid #dae4fa;color:#102d61;border-radius:16px;box-shadow:0 12px 36px #06193b40;overflow:hidden;padding:10px 18px 13px 10px;pointer-events:none;font:650 15px/1.3 system-ui,sans-serif;white-space:nowrap}
+.epa-loading img{display:block;width:38px;height:38px}
+.epa-loading:after{content:'';position:absolute;bottom:0;left:0;height:4px;background:#ffc440;width:100%}
+@media(prefers-reduced-motion:no-preference){
+  .epa-loading:after{width:42%;animation:epa-track 1s ease-in-out infinite alternate}
+  .epa-loading img{animation:epa-pulse .85s ease-in-out infinite alternate}
+  @keyframes epa-track{to{transform:translateX(140%)}}
+  @keyframes epa-pulse{from{transform:scale(.88)}to{transform:scale(1)}}
+}
+@media(prefers-reduced-motion:reduce){body.epa-auth *,body.epa-auth *:before,body.epa-auth *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.epa-auth{--school:url('../images/identity/ecole-1920.webp');--family:url('../images/identity/famille-1920.webp');--team:url('../images/identity/inscription-1920.webp')}
+@media(max-width:760px){
+  .epa-auth{--school:url('../images/identity/ecole-840.webp');--family:url('../images/identity/famille-840.webp');--team:url('../images/identity/inscription-840.webp')}
+}
+.epa-landing header .epa-mark{margin:0 auto 12px;width:74px;height:74px}
+.epa-landing nav a{overflow:hidden;padding-top:0}
+.epa-landing nav a:before{content:'';display:block;height:clamp(125px,17vw,188px);margin:0 calc(-1 * clamp(20px,4vw,32px)) -27px;background:var(--family) 50% 36% /cover}
+.epa-landing nav a+a:before{background-image:var(--school);background-position:50% 28%}
+.epa-landing nav svg{box-shadow:0 3px 14px #09265324;border:3px solid white}
+.epa-school .auth-left{padding:32px;min-height:620px;justify-content:flex-start;background:linear-gradient(180deg,#051a40e8,transparent 26%,transparent 41%,#071f4be6 75%,#071e4b),var(--school) 47% center /cover}
+.epa-school .hero-block{margin:auto 0 16px}
+.epa-school .hero-block:after{display:none}
+.epa-school .hero-block p{font-size:17px;margin:12px 0}
+.epa-school .hero-block h1{font-size:clamp(34px,3.1vw,46px)}
+.epa-school .brand-row img,.epa-invite .epa-mark,.epa-admin .epa-mark{outline:2px solid #ffffffa6}
+.epa-school .brand-title{font-size:21px}
+.epa-school .card-top-icon:not(:has(img)){display:none}
+.epa-family .family-shell{width:min(100%,990px);display:grid;grid-template-columns:1.12fr 1fr;background:white;border-radius:26px;overflow:hidden;box-shadow:0 22px 70px #0e34791f}
+.epa-family .family-hero{background:linear-gradient(0deg,#09295aef,transparent 48%),var(--family) 48% center/cover;display:flex;align-items:end;padding:32px}
+.epa-family .family-hero strong{font-size:32px;line-height:1.16;letter-spacing:-.03em;color:white;max-width:18ch}
+.epa-family main{padding:clamp(24px,3vw,42px);width:auto;box-shadow:none;border:0;align-self:center}
+.epa-family .family-name{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.epa-family main button{background:#154fc3;color:white}
+.epa-family main button:hover{background:#0c398d}
+.epa-registration .brand img{width:42px;height:42px}
+.epa-registration aside{background:linear-gradient(#081e48f5 0%,#0b3064ef 42%,#0c387594 67%,#08235318),var(--team) 50% center /cover}
+.epa-registration aside li{color:white;text-shadow:0 1px 4px #041f48}
+.epa-registration aside li b{text-shadow:none}
+.epa-admin.ecole-hero-bg,.epa-invite{background:linear-gradient(105deg,#061a43eb,#082653ad),var(--team) 50% 35%/cover fixed!important;border-radius:0}
+.epa-admin .epa-mark{margin:auto;width:62px;height:62px}
+.epa-invite .epa-mark{margin:0 0 16px}
+@media(max-width:960px){
+  .epa-school .auth-left{min-height:150px;padding:18px;justify-content:end;background:linear-gradient(90deg,#061e4ef2 0%,#071d40a1 48%,transparent 90%),var(--school) 25% 29% /cover}
+  .epa-school .brand-row{gap:10px}
+  .epa-school .brand-title{font-size:16px}
+  .epa-school .brand-row img{width:40px;height:40px}
+  .epa-school .auth-right{padding-top:8px}
+}
+@media(max-width:760px){
+  .epa-registration aside{padding-top:54px;background:linear-gradient(0deg,#082653 5%,#0c3069c9 60%,#0a29501a),var(--team) 50% 28% /cover}
+  .epa-registration .brand img{width:34px;height:34px}
+  .epa-family .family-shell{display:block;max-width:480px}
+  .epa-family .family-hero{height:clamp(126px,36vw,170px);background-position:50% 30%;padding:0}
+  .epa-family .family-hero strong{display:none}
+  .epa-family main{padding:0 20px 20px}
+  .epa-family .family-name{margin-bottom:0}
+  .epa-family .family-name img{margin-top:-26px;outline:3px solid white}
+  .epa-family .family-name small{font-size:11px;margin-top:7px}
+  .epa-family main h1{margin-top:10px;font-size:24px}
+  .epa-family main p{font-size:14px;margin-bottom:10px}
+  .epa-family main label{margin-top:8px}
+  .epa-family main input{padding:10px}
+  .epa-landing nav{gap:14px}
+  .epa-landing header{margin-bottom:16px}
+  .epa-landing header .epa-mark{width:52px;height:52px;margin-bottom:6px}
+  .epa-landing nav h2{margin:8px 0 2px;font-size:19px}
+  .epa-landing nav p{font-size:14px;margin-bottom:12px}
+  .epa-landing nav svg{height:42px;width:42px;padding:6px}
+  .epa-landing nav a:before{height:95px;margin-bottom:-22px}
+}
+@media(min-width:761px){
+  .epa-registration aside{background:linear-gradient(155deg,#071f4a,#164894);padding-bottom:156px}
+  .epa-registration aside:after{content:'';position:absolute;bottom:0;left:0;right:0;height:calc(100% - 346px);background:linear-gradient(#124185,transparent 30%),var(--team) center 33% /cover}
+}
+@media(max-width:540px){
+  .epa-school .auth-left{background-position:50% 50%,35% 22%;background-size:cover,126% auto}
+  .epa-school .brand-row{align-items:center}
+  .epa-school .brand-title{font-size:14px}
+  .epa-invite{padding:12px}
+  .epa-invite .card{padding:20px;min-width:0;overflow-wrap:anywhere}
+  .epa-invite .badge-school{max-width:100%}
+}

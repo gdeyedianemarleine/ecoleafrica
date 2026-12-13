@@ -17,7 +17,7 @@
   {% if request_institute and request_institute.favicon %}
     <link rel="icon" href="{{ request_institute.favicon.url }}">
   {% else %}
-    <link rel="icon" href="{% static 'images/favicon.png' %}">
+    <link rel="icon" type="image/svg+xml" href="{% static 'images/identity/ecole-pro-africa.svg' %}">
   {% endif %}
   <!-- Utility classes & Themify icons (adminatorinlines) -->
   <link href="{% static 'css/adminatorinlines.css' %}" rel="stylesheet">

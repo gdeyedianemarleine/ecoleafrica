@@ -241,13 +241,14 @@
     }
   </style>
 {% include 'includes/interface.html' %}
+{% include 'includes/identity.html' %}
 </head>
-<body>
+<body class="epa-auth epa-school">
   <div class="auth-shell">
     <!-- Panneau gauche ÉCOLE PRO AFRICA -->
     <aside class="auth-left">
       <div class="brand-row">
-        <div class="brand-emblem"><i class="fas fa-graduation-cap"></i></div>
+        {% include 'includes/mark.html' %}
         <div>
           <div class="brand-title">ÉCOLE PRO AFRICA</div>
           <div class="brand-sub">Espace École</div>
@@ -580,6 +581,7 @@
             return;
           }
 
+          document.dispatchEvent(new CustomEvent('epa:verify', {detail:true}));
           verifyBtn.disabled = true;
           verifySpinner.classList.remove('hidden');
           verifyIcon.classList.add('hidden');
@@ -627,6 +629,7 @@
           } catch (err) {
             step1Form.submit();
           } finally {
+            document.dispatchEvent(new CustomEvent('epa:verify', {detail:false}));
             verifyBtn.disabled = false;
             verifySpinner.classList.add('hidden');
             verifyIcon.classList.remove('hidden');
