@@ -1,470 +1,122 @@
-{% extends 'dashboard.html' %}
-{% block title %}Gestion des professeurs | ECOLE PRO AFRICA{% endblock %}
-
+{% extends "dashboard.html" %}
+{% load static %}
+{% block title %}Affectations · {{ space.school.name }}{% endblock %}
 {% block dashboard-body %}
-<div class="space-y-6">
-  {% if messages %}
-    <div class="space-y-2">
-      {% for message in messages %}
-        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border
-          {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200
-          {% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200
-          {% elif 'info' in message.tags %}bg-blue-50 text-blue-700 border-blue-200
-          {% else %}bg-emerald-50 text-emerald-700 border-emerald-200{% endif %}">
-          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'info' in message.tags %}fa-info-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
-          <span>{{ message }}</span>
-        </div>
-      {% endfor %}
+<div id="ped-work">
+  <header>
+    <div><small>ORGANISATION PÉDAGOGIQUE · {{ active_academic_year }}</small>
+      <h1>Affectations</h1><p>Attribuez les matières par classe et désignez les professeurs principaux.</p></div>
+    {% if space.can_plan %}<a href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i> Planifier les cours</a>{% endif %}
+  </header>
+  {% for message in messages %}<div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>{% endfor %}
+  <nav class="pa-stats" aria-label="Suivi des affectations">
+    <a href="#registre"><b>{{ service_count }}</b>Matières attribuées par classe</a>
+    <a href="#section-pp"><b>{{ missing_pp|length }}</b>Classes sans professeur principal</a>
+    <a href="#a-verifier"><b>{{ gaps|length }}</b>Trimestres à couvrir par matière</a>
+    <a href="#a-verifier"><b>{{ unused|length }}</b>Enseignants sans classe</a>
+  </nav>
+  <details id="a-verifier" class="pa-card">
+    <summary>Points à vérifier</summary>
+    <div class="pa-columns">
+      <div><h3>Disciplines sans enseignant</h3>
+        {% for dept,subject,classe,matiere,term,number in gaps %}<a class="pa-row" href="?department={{ dept }}&amp;subject={{ subject }}&amp;semester={{ term }}#affectations">{{ classe }} · {{ matiere }} · {{ semester_label }} {{ number }} →</a>
+        {% empty %}<p>Aucun manque identifié parmi les matières du programme enregistré.</p>{% endfor %}</div>
+      <div><h3>Enseignants sans classe</h3>
+        {% for t in unused %}<a class="pa-row" href="?teacher={{ t.pk }}#affectations">{{ t.name }} · {{ t.employee_id }} →</a>
+        {% empty %}<p>Aucun enseignant en attente.</p>{% endfor %}</div>
     </div>
+  </details>
+  {% if space.can_create %}
+  <section class="pa-card" id="affectations">
+    <h2>Attribuer des matières</h2>
+    {% if not teachers or not subjects or not departments %}
+      <p>Complétez les éléments nécessaires pour démarrer.</p>
+      {% if not teachers %}<a class="pa-link" href="{% url 'school_modules:enseignants' %}">Ajouter un enseignant →</a>{% endif %}
+      {% if not departments %}<a class="pa-link" href="{% url 'school_modules:classes' %}">Ouvrir une classe →</a>{% endif %}
+      {% if not subjects %}<a class="pa-link" href="{% url 'school_modules:matieres' %}">Créer une matière →</a>{% endif %}
+    {% else %}
+    <form method="post" id="pa-bulk" action="{% url 'school_modules:profs_hub' %}#affectations">
+      {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}">
+      <div class="pa-selects">
+        <label>Enseignant
+          <select name="teacher" required><option value="">Choisir un enseignant</option>
+            {% for t in teachers %}<option value="{{ t.pk }}" {% if choice_teacher == t.pk|stringformat:'s' %}selected{% endif %}>{{ t.name }} · {{ t.employee_id }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Cycle
+          <select name="cycle">{% for value,text in cycles %}<option value="{{ value }}" {% if request.POST.cycle == value or not request.POST.cycle and value == 'SECONDAIRE GENERAL' %}selected{% endif %}>{{ text }}</option>{% endfor %}</select>
+        </label>
+        <label>Période
+          <select name="semester"><option value="">Tous les trimestres</option>{% for term in semesters %}<option value="{{ term.pk }}" {% if choice_term == term.pk|stringformat:'s' %}selected{% endif %}>{{ semester_label }} {{ term.number }}</option>{% endfor %}</select>
+        </label>
+      </div>
+      <div class="pa-columns">
+        <fieldset><legend>Classes</legend>
+          <input type="search" placeholder="Rechercher une classe" aria-label="Rechercher une classe" hidden>
+          <div class="pa-options">{% for d in departments %}<label><input type="checkbox" name="department" value="{{ d.pk }}" {% if d.pk|stringformat:'s' in choice_departments %}checked{% endif %}>{{ d.name }}</label>{% endfor %}</div>
+        </fieldset>
+        <fieldset><legend>Matières · deux au maximum</legend>
+          <input type="search" placeholder="Rechercher une matière" aria-label="Rechercher une matière" hidden>
+          <div class="pa-options">{% for s in subjects %}<label><input type="checkbox" name="subjects" value="{{ s.pk }}" {% if s.pk|stringformat:'s' in choice_subjects %}checked{% endif %}>{{ s.name }} · {{ s.subject_code }}</label>{% endfor %}</div>
+        </fieldset>
+      </div>
+      <p>Chaque matière cochée sera attribuée dans chaque classe sélectionnée. En cas de conflit, tout le lot sera annulé.</p>
+      <output id="pa-total" aria-live="polite"></output>
+      {% if preview %}<div id="pa-preview" role="status"><h3>Aperçu · aucune modification enregistrée</h3>
+        {% for d,s,exists in preview %}<div>{{ d.name }} · {{ s.name }} — {% if exists %}Déjà attribuée{% else %}À attribuer{% endif %}</div>{% endfor %}
+      </div>{% endif %}
+      <div class="pa-buttons"><button name="action" value="preview_bulk" class="pa-secondary">Vérifier le lot</button><button name="action" value="assign_bulk">Enregistrer les affectations</button></div>
+    </form>
+    {% endif %}
+  </section>
   {% endif %}
-
-  <!-- Bannière d'en-tête institutionnelle -->
-  <div class="welcome-banner fade-in-up">
-    <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-      <div>
-        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
-          <i class="fas fa-chalkboard-teacher"></i> Corps enseignant
-        </span>
-        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
-          Gestion des Enseignants &amp; Attributions
-        </h2>
-        <p class="text-blue-100/90 text-sm mb-0">
-          Affectation groupée des matières et classes aux professeurs et pilotage de la charge pédagogique.
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-        <a class="btn btn-light" href="#affectations">Affecter un professeur</a>
-        <a class="btn btn-light" href="{% url 'school_modules:timetable_hub' %}">Emploi du temps</a>
-        <a href="{% url 'school_modules:create_teacher_account' %}"
-           class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm no-underline shadow-sm transition">
-          <i class="fas fa-user-plus"></i>
-          <span>Nouveau compte professeur</span>
-        </a>
-      </div>
-    </div>
-  </div>
-
-  <!-- 4 Cartes KPI pastel (Maquette Gestion des enseignants) -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-    <div class="stat-card kpi-blue fade-in-up delay-1 flex items-center justify-between gap-3">
-      <div>
-        <div class="stat-label">Professeurs actifs</div>
-        <div class="stat-value font-display">{{ teachers|length }}</div>
-        <div class="text-xs font-semibold text-blue-700/80 mt-1">
-          <i class="fas fa-user-check mr-1"></i>Enseignants enregistrés
-        </div>
-      </div>
-      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg"
-           style="background:#DBEAFE;color:#1D63ED;">
-        <i class="fas fa-chalkboard-teacher"></i>
-      </div>
-    </div>
-
-    <div class="stat-card kpi-purple fade-in-up delay-2 flex items-center justify-between gap-3">
-      <div>
-        <div class="stat-label">Attributions en cours</div>
-        <div class="stat-value font-display">{{ assignments|length }}</div>
-        <div class="text-xs font-semibold text-purple-700/80 mt-1">
-          <i class="fas fa-link mr-1"></i>Affectations matière / classe
-        </div>
-      </div>
-      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg"
-           style="background:#EDE9FE;color:#7C3AED;">
-        <i class="fas fa-tasks"></i>
-      </div>
-    </div>
-
-    <div class="stat-card kpi-amber fade-in-up delay-3 flex items-center justify-between gap-3">
-      <div>
-        <div class="stat-label">Matières enseignées</div>
-        <div class="stat-value font-display">{{ subjects|length }}</div>
-        <div class="text-xs font-semibold text-amber-700/80 mt-1">
-          <i class="fas fa-book mr-1"></i>Disciplines au catalogue
-        </div>
-      </div>
-      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg"
-           style="background:#FEF3C7;color:#D97706;">
-        <i class="fas fa-book-open"></i>
-      </div>
-    </div>
-
-    <div class="stat-card kpi-green fade-in-up delay-4 flex items-center justify-between gap-3">
-      <div>
-        <div class="stat-label">Professeurs Principaux</div>
-        <div class="stat-value font-display">{{ active_pp_count }}</div>
-        <div class="text-xs font-semibold text-emerald-700/80 mt-1">
-          <i class="fas fa-user-tie mr-1"></i>PP pour l’année en cours
-        </div>
-      </div>
-      <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg"
-           style="background:#D1FAE5;color:#059669;">
-        <i class="fas fa-user-tie"></i>
-      </div>
-    </div>
-  </div>
-
-  <!-- Gestion des Professeurs Principaux (PP) par classe -->
-  <div id="section-pp" class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-base"
-             style="background:#ECFDF5;color:#059669;">
-          <i class="fas fa-user-tie"></i>
-        </div>
-        <div>
-          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">
-            Gestion du Professeur Principal (PP) d'une classe
-          </h3>
-          <p class="text-xs text-slate-500 mb-0">
-            Un seul professeur principal par classe et une seule classe par professeur principal chaque année. Retirez la désignation précédente avant de la remplacer.
-          </p>
-        </div>
-      </div>
-      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold"
-            style="background:#ECFDF5;color:#047857;">
-        <i class="fas fa-award text-[10px]"></i> {{ active_pp_count }} PP actif(s)
-      </span>
-    </div>
-
-    <form method="POST" data-no-double-submit class="ecole-form grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="assign_pp">
-      <div>
-        <label for="pp_dept_select">Niveau / Filière *</label>
-        <select name="department" id="pp_dept_select" required>
-          <option value="">— Choisir un niveau —</option>
-          {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="pp_indice_select">Indice de classe (1 à 20 / A à M)</label>
-        <select name="classe_indice" id="pp_indice_select">
-          <option value="">— Classe unique, sans indice —</option>
-          {% for idx in indices %}<option value="{{ idx }}">{{ idx }}</option>{% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="pp_teacher_select">Professeur Principal *</label>
-        <select name="teacher" id="pp_teacher_select" required>
-          <option value="">— Choisir l'enseignant —</option>
-          {% for t in teachers %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="pp_session_select">Année scolaire</label>
-        <select name="ac_session" id="pp_session_select">
-          <option value="">Année en cours</option>
-          {% for s in sessions %}<option value="{{ s.pk }}">{{ s }}</option>{% endfor %}
-        </select>
-      </div>
-      <div class="md:col-span-2 lg:col-span-4 flex justify-end pt-2 border-t border-slate-100">
-        <button type="submit" class="btn btn-primary px-5 py-2.5 inline-flex items-center gap-2">
-          <i class="fas fa-user-check"></i>
-          <span>Désigner comme Professeur Principal</span>
-        </button>
-      </div>
+  <section id="section-pp" class="pa-card">
+    <h2>Professeurs principaux</h2>
+    <p>Un seul professeur principal par classe et une seule classe par professeur principal pour {{ active_academic_year }}.</p>
+    {% if missing_pp %}<p>En attente · {% for d in missing_pp %}{{ d.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    {% if space.can_create and space.session and teachers and departments %}
+    <form method="post" class="pa-selects" id="pa-pp">
+      {% csrf_token %}<input type="hidden" name="action" value="assign_pp"><input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="ac_session" value="{{ space.session.pk }}">
+      <label>Classe<select name="department" required><option value="">Choisir la classe</option>
+        {% for d in departments %}{% if d.pk not in pp_departments %}<option value="{{ d.pk }}" {% if d.has_index %}data-indexed="1"{% endif %} {% if d.pk|stringformat:'s' in choice_departments and choice_departments|length == 1 %}selected{% endif %}>{{ d.name }}</option>{% endif %}{% endfor %}
+      </select></label>
+      <label>Indice si le niveau est partagé<select name="classe_indice"><option value="">Classe entière</option>{% for i in indices %}<option>{{ i }}</option>{% endfor %}</select></label>
+      <label>Enseignant disponible<select name="teacher" required><option value="">Choisir le professeur</option>
+        {% for t in teachers %}{% if t.pk not in pp_teachers %}<option value="{{ t.pk }}">{{ t.name }} · {{ t.employee_id }}</option>{% endif %}{% endfor %}
+      </select></label>
+      <button>Désigner</button>
     </form>
-
-    <div class="table-responsive rounded-xl border border-slate-200/80">
-      <table class="table table-hover mb-0">
-        <thead class="bg-slate-50">
-          <tr>
-            <th>Classe</th>
-            <th>Professeur Principal désigné</th>
-            <th>Année scolaire</th>
-            <th class="text-right">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for pp in professeurs_principaux %}
-            <tr>
-              <td class="font-bold text-ecole-navy">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-extrabold">
-                  <i class="fas fa-chalkboard"></i> {{ pp.class_label }}
-                </span>
-              </td>
-              <td class="font-semibold text-slate-800">
-                <i class="fas fa-user-tie text-emerald-600 mr-1.5"></i>{{ pp.teacher.name }}
-              </td>
-              <td class="text-xs text-slate-500">{{ pp.ac_session|default:"Année active" }}</td>
-              <td class="text-right">
-                <form method="POST" style="display:inline;" onsubmit="return confirm('Retirer ce Professeur Principal ?');">
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="delete_pp">
-                  <input type="hidden" name="pp_id" value="{{ pp.pk }}">
-                  <button type="submit" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border border-red-200 bg-red-50 text-red-700 hover:bg-red-600 hover:text-white transition cursor-pointer">
-                    <i class="fas fa-trash-alt text-[11px]"></i> Retirer
-                  </button>
-                </form>
-              </td>
-            </tr>
-          {% empty %}
-            <tr>
-              <td colspan="4" class="text-center text-slate-500 py-5 text-xs">
-                Aucun Professeur Principal désigné pour le moment.
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <div id="affectations" class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-slate-100">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-base"
-             style="background:#EFF6FF;color:#1D63ED;">
-          <i class="fas fa-link"></i>
-        </div>
-        <div>
-          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">
-            Attribution groupée de matières et de classes
-          </h3>
-          <p class="text-xs text-slate-500 mb-0">
-            Chaque matière cochée sera affectée au professeur pour chacune des classes choisies.
-          </p>
-        </div>
-      </div>
-      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold"
-            style="background:#EFF6FF;color:#1D63ED;">
-        <i class="fas fa-bolt text-[10px]"></i> Affectation rapide
-      </span>
-    </div>
-
-    <form method="POST" data-no-double-submit class="ecole-form grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="assign_bulk">
-
-      <div>
-        <label for="prof_teacher_select">Professeur</label>
-        <select name="teacher" id="prof_teacher_select" required class="w-full">
-          <option value="">— Choisir un professeur —</option>
-          {% for t in teachers %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}
-        </select>
-      </div>
-
-      <div>
-        <fieldset>
-          <legend class="text-sm font-bold">Classes</legend>
-          <div style="max-height:12rem;overflow:auto">
-          {% for d in departments %}
-            <label style="display:flex;gap:.5rem;align-items:center"><input style="width:1rem;height:1rem" type="checkbox" name="department" value="{{ d.pk }}">{{ d.name }}</label>
-          {% empty %}Aucune classe enregistrée.{% endfor %}
-          </div>
-        </fieldset>
-      </div>
-
-      <div>
-        <label for="prof_cycle_select">Cycle</label>
-        <select name="cycle" id="prof_cycle_select" class="w-full">
-          {% for code, label in cycles %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
-        </select>
-      </div>
-
-      <div>
-        <fieldset>
-          <legend class="text-sm font-bold">Matières</legend>
-          <div style="max-height:12rem;overflow:auto">
-          {% for s in subjects %}
-            <label style="display:flex;gap:.5rem;align-items:center"><input style="width:1rem;height:1rem" type="checkbox" name="subjects" value="{{ s.pk }}">{{ s.name }}</label>
-          {% empty %}Aucune matière enregistrée.{% endfor %}
-          </div>
-        </fieldset>
-      </div>
-
-      <div class="md:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-        <span class="text-xs text-slate-500">Un seul enseignant par matière dans chaque classe. Deux matières maximum par professeur. En cas de conflit, tout le lot est annulé.</span>
-        <button type="submit" class="btn btn-primary px-5 py-2.5 inline-flex items-center gap-2">
-          <i class="fas fa-save"></i>
-          <span>Enregistrer l'attribution</span>
-        </button>
-      </div>
+    {% elif not space.session %}<p>Configurez l’année scolaire pour désigner les responsables.</p>{% endif %}
+    {% for pp in principals %}<div class="pa-row"><span><strong>{{ pp.class_label }}</strong> · {{ pp.teacher.name }}</span>
+      {% if can_delete %}<form method="post" data-confirm="Retirer cette désignation de professeur principal ?">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="action" value="delete_pp"><input type="hidden" name="pp_id" value="{{ pp.pk }}"><button class="pa-danger">Retirer</button></form>{% endif %}</div>
+    {% empty %}<p>Aucune désignation pour cette année.</p>{% endfor %}
+  </section>
+  <section class="pa-card" id="registre">
+    <h2>Répertoire des affectations · {{ assignments.paginator.count }}</h2>
+    <form class="pa-selects" method="get" action="#registre">
+      <label>Enseignant<select name="teacher"><option value="">Tous</option>{% for t in teachers %}<option value="{{ t.pk }}" {% if request.GET.teacher == t.pk|stringformat:'s' %}selected{% endif %}>{{ t.name }} · {{ t.employee_id }}</option>{% endfor %}</select></label>
+      <label>Classe<select name="department"><option value="">Toutes</option>{% for d in departments %}<option value="{{ d.pk }}" {% if request.GET.department == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+      <label>Matière<select name="subject"><option value="">Toutes</option>{% for s in subjects %}<option value="{{ s.pk }}" {% if request.GET.subject == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
+      <button>Filtrer</button>
     </form>
-  </div>
-
-  <!-- Tableau des attributions / enseignants avec recherche dynamique -->
-  <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
-    <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-             style="background:#F5F3FF;color:#7C3AED;">
-          <i class="fas fa-table"></i>
+    {% if filters %}<a href="{% url 'school_modules:profs_hub' %}#registre">Effacer les filtres</a>{% endif %}
+    {% for a in assignments %}
+      <article class="pa-row"><div><strong>{{ a.teacher.name }}</strong> · {{ a.subject.name }}
+        <small>{{ a.classe.name|default:"Spécialité sans classe" }} {% if a.semester %}· {{ semester_label }} {{ a.semester.number }}{% endif %} · {{ a.lessons }} cours par semaine</small></div>
+        <div class="pa-buttons">
+          {% if a.classe and space.can_plan %}<a href="{% url 'school_modules:timetable_hub' %}?teacher={{ a.teacher_id }}&amp;department={{ a.classe.pk }}">Planning →</a>{% endif %}
+          {% if space.can_edit and a.classe %}
+          <details><summary>Réattribuer</summary><form method="post" data-confirm="Transférer cette affectation à l’enseignant choisi ?">
+            {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><input type="hidden" name="ancien" value="{{ a.teacher_id }}"><input type="hidden" name="action" value="replace_teacher">
+            <label>Nouvel enseignant<select name="teacher" required><option value="">Sélectionner</option>{% for t in teachers %}{% if t.pk != a.teacher_id %}<option value="{{ t.pk }}">{{ t.name }} · {{ t.employee_id }}</option>{% endif %}{% endfor %}</select></label><button>Confirmer</button></form></details>
+          {% endif %}
+          {% if can_delete %}<form method="post" data-confirm="Retirer cette affectation ?">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="action" value="delete_assignment"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><button class="pa-danger">Retirer</button></form>{% endif %}
         </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Répertoire des attributions</h3>
-            <span id="profsCountBadge"
-                  class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold"
-                  style="background:#EFF6FF;color:#1D63ED;">
-              {{ assignments|length }}
-            </span>
-          </div>
-          <p class="text-xs text-slate-500 mb-0">Liste complète des matières et classes confiées aux enseignants.</p>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2.5">
-        <div class="relative flex-1 sm:flex-initial">
-          <i class="fas fa-search text-slate-400 text-xs absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-          <input type="search"
-                 id="profsSearchInput"
-                 data-table-filter="#profsTable"
-                 placeholder="Rechercher prof, matière, classe..."
-                 class="pl-9 pr-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-slate-50/70 focus:bg-white focus:outline-none focus:border-ecole-royal w-full sm:w-64 transition"
-                 autocomplete="off">
-        </div>
-        <select id="profsCycleFilter"
-                class="px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:border-ecole-royal bg-white text-slate-700 font-semibold">
-          <option value="">Tous les cycles</option>
-          {% for code, label in cycles %}
-            <option value="{{ code|lower }}">{{ label }}</option>
-          {% endfor %}
-        </select>
-        <button type="button" id="profsResetFilter"
-                class="hidden px-3 py-2 text-xs font-bold rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition cursor-pointer">
-          <i class="fas fa-times mr-1"></i>Réinitialiser
-        </button>
-      </div>
-    </div>
-
-    <div class="table-responsive">
-      <table class="table table-hover mb-0" id="profsTable">
-        <thead>
-          <tr>
-            <th>Professeur</th>
-            <th>Matière</th>
-            <th>Classe / Niveau</th>
-            <th>Cycle</th>
-            <th class="text-right">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for a in assignments %}
-            <tr class="prof-assignment-row" data-cycle="{{ a.cycle|lower }}">
-              <td>
-                <div class="flex items-center gap-3">
-                  <span class="w-9 h-9 rounded-full flex items-center justify-center font-display font-extrabold text-xs shrink-0 shadow-xs"
-                        style="{% cycle 'background:#DBEAFE;color:#1D4ED8;' 'background:#EDE9FE;color:#6D28D9;' 'background:#FEF3C7;color:#B45309;' 'background:#D1FAE5;color:#047857;' 'background:#FCE7F3;color:#BE185D;' %}">
-                    {{ a.teacher.name|slice:":2"|upper }}
-                  </span>
-                  <div class="min-w-0">
-                    <div class="font-bold text-ecole-navy text-sm leading-tight">{{ a.teacher.name }}</div>
-                    <a href="{% url 'school_modules:timetable_hub' %}?teacher={{ a.teacher_id }}">Voir sa semaine</a>
-                  </div>
-                </div>
-              </td>
-              <td>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold"
-                      style="{% cycle 'background:#EFF6FF;color:#1D4ED8;' 'background:#F5F3FF;color:#6D28D9;' 'background:#ECFDF5;color:#047857;' 'background:#FFFBEB;color:#B45309;' %}">
-                  <i class="fas fa-book-open text-[10px] opacity-80"></i>
-                  {{ a.subject.name }}
-                </span>
-              </td>
-              <td>
-                {% if a.department %}
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200/80">
-                    <i class="fas fa-layer-group text-[10px] text-slate-400"></i>
-                    {{ a.department.name }}
-                  </span>
-                {% else %}
-                  <span class="text-xs text-slate-400 font-semibold">{% if a.batch_id %}{{ a.batch.department.name }}{% else %}Classe à préciser{% endif %}</span>
-                {% endif %}
-              </td>
-              <td>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold"
-                      style="background:#E0F2FE;color:#0369A1;">
-                  <span class="w-1.5 h-1.5 rounded-full" style="background:#0284C7;"></span>
-                  {{ a.cycle }}
-                </span>
-              </td>
-              <td class="text-right">
-                {% if a.department_id or a.batch_id %}
-                  <a class="btn btn-light btn-sm" href="{% url 'school_modules:timetable_hub' %}?assignment={{ a.pk }}#planning">Planifier</a>
-                {% endif %}
-                <form method="POST" style="display:inline;" onsubmit="return confirm('Retirer cette attribution ?');">
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="delete_assignment">
-                  <input type="hidden" name="assignment_id" value="{{ a.pk }}">
-                  <button type="submit"
-                          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-red-200 bg-red-50 text-red-700 hover:bg-red-600 hover:text-white hover:border-red-600 transition cursor-pointer">
-                    <i class="fas fa-trash-alt text-[11px]"></i>
-                    <span>Retirer</span>
-                  </button>
-                </form>
-              </td>
-            </tr>
-          {% empty %}
-            <tr data-epa-server-empty="true">
-              <td colspan="5" class="text-center text-slate-500 py-10">
-                <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2.5 text-xl">
-                  <i class="fas fa-folder-open"></i>
-                </div>
-                <div class="font-display font-bold text-ecole-navy text-sm">Aucune attribution enregistrée</div>
-                <div class="text-xs text-slate-500 mt-0.5">Utilisez le formulaire ci-dessus pour affecter des matières à un professeur.</div>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
+      </article>
+    {% empty %}<p>Aucune affectation ne correspond à cette sélection.</p>{% endfor %}
+    <div class="pa-buttons">{% if assignments.has_previous %}<a href="?{{ filters }}&amp;page={{ assignments.previous_page_number }}#registre">← Précédent</a>{% endif %}
+    {% if assignments.has_next %}<a href="?{{ filters }}&amp;page={{ assignments.next_page_number }}#registre">Suivant →</a>{% endif %}</div>
+  </section>
 </div>
 {% endblock %}
-
-{% block extrajs %}
-<script>
-(function () {
-  var searchInput = document.getElementById('profsSearchInput');
-  var cycleSelect = document.getElementById('profsCycleFilter');
-  var resetBtn = document.getElementById('profsResetFilter');
-  var countBadge = document.getElementById('profsCountBadge');
-  var rows = Array.from(document.querySelectorAll('#profsTable tbody tr.prof-assignment-row'));
-  var total = rows.length;
-
-  function syncCycleAndCounter() {
-    var q = (searchInput ? searchInput.value : '').trim();
-    var cycle = (cycleSelect ? cycleSelect.value : '').trim().toLowerCase();
-    var visible = 0;
-
-    rows.forEach(function (row) {
-      var matchCycle = !cycle || (row.dataset.cycle || '') === cycle;
-      row.hidden = !matchCycle;
-      if (matchCycle && row.style.display !== 'none') {
-        visible += 1;
-      }
-    });
-
-    if (countBadge) {
-      countBadge.textContent = (q || cycle) ? (visible + ' / ' + total) : String(total);
-    }
-    if (resetBtn) {
-      resetBtn.classList.toggle('hidden', !(q || cycle));
-    }
-  }
-
-  if (searchInput) {
-    searchInput.addEventListener('input', function () {
-      window.setTimeout(syncCycleAndCounter, 0);
-    });
-    searchInput.addEventListener('search', function () {
-      window.setTimeout(syncCycleAndCounter, 0);
-    });
-  }
-  if (cycleSelect) {
-    cycleSelect.addEventListener('change', syncCycleAndCounter);
-  }
-  if (resetBtn) {
-    resetBtn.addEventListener('click', function () {
-      if (searchInput) {
-        searchInput.value = '';
-        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      if (cycleSelect) cycleSelect.value = '';
-      syncCycleAndCounter();
-      if (searchInput) searchInput.focus();
-    });
-  }
-})();
-</script>
-{% endblock %}
+{% block extrajs %}<script defer src="{% static 'js/affectations.js' %}"></script>{% endblock %}

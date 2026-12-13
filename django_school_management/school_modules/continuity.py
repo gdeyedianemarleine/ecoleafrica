@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
 from .models import TeacherUnavailability
-from .planning import school_assignments, school_subjects, visible_slots
+from .planning import school_assignments, school_subjects, _school_slots
 
 
 def duration(slot):
@@ -33,7 +33,7 @@ def analyse(space, absent, day):
     load = defaultdict(int)
     for block in TeacherUnavailability.objects.filter(teacher__institute=space.school):
         busy[block.day_of_week, block.teacher_id].append((block.start_time, block.end_time))
-    week = list(visible_slots(space).select_related('department', 'subject', 'teacher')
+    week = list(_school_slots(space).select_related('department', 'subject', 'teacher')
                 .order_by('day_of_week', 'start_time', 'pk'))
     for slot in week:
         busy[slot.day_of_week, slot.teacher_id].append((slot.start_time, slot.end_time))

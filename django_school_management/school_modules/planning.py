@@ -5,6 +5,7 @@ from datetime import time
 from itertools import chain
 
 from django import forms
+from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -46,7 +47,7 @@ def selected(queryset, key):
 class BulkAssignmentForm(forms.Form):
     department = forms.ModelMultipleChoiceField(queryset=None)
     subjects = forms.ModelMultipleChoiceField(queryset=None)
-    semester = forms.ModelChoiceField(queryset=Semester.objects.all(), required=False)
+    semester = forms.ModelChoiceField(queryset=Semester.objects.filter(number__in=(1, 2, 3)), required=False)
     cycle = forms.ChoiceField(choices=CYCLE_CHOICES, required=False)
 
     def __init__(self, data, *, space, teacher):
@@ -56,12 +57,19 @@ class BulkAssignmentForm(forms.Form):
         self.fields['subjects'].queryset = school_subjects(space.school)
 
     def clean_subjects(self):
+        from .teaching_rules import discipline_name
+
         subjects = self.cleaned_data['subjects']
+        names = {discipline_name(subject.name) for subject in subjects}
+        templates = [subject.subject_template_id for subject in subjects if subject.subject_template_id]
+        if len(names) != len(subjects) or len(set(templates)) != len(templates):
+            raise forms.ValidationError('La sélection contient plusieurs fois la même discipline.')
         existing = set(self.teacher.class_assignments.values_list('subject_id', flat=True))
         if len(existing.union(s.pk for s in subjects)) > 2:
             raise forms.ValidationError('Chaque professeur peut enseigner deux matières distinctes au maximum.')
         return subjects
 
+    @transaction.atomic
     def save(self):
         created = 0
         for dept in self.cleaned_data['department']:
@@ -117,7 +125,7 @@ def conflicts(slots, department_id, teacher_id, room, start, end):
             return 'La classe est déjà occupée.'
         if slot.teacher_id == teacher_id and teacher_id:
             return 'Le professeur a déjà un cours.'
-        if room and room_key(slot.room) == room_key(room):
+        if room_key(room) and room_key(slot.room) == room_key(room):
             return 'La salle est déjà réservée.'
     return ''
 
@@ -212,13 +220,25 @@ def suggest(courses, slots, target, duration, room):
     return proposed, missing, hashlib.sha256(repr(snapshot).encode()).hexdigest()
 
 
-def visible_slots(space):
-    slots = TimetableSlot.objects.filter(
+def _school_slots(space):
+    if not space.school or not space.can_plan:
+        return TimetableSlot.objects.none()
+    return TimetableSlot.objects.filter(
         Q(teacher=None) | Q(teacher__institute=space.school), department__institute=space.school
     )
+
+
+def visible_slots(space):
+    if not space.school or not space.can_plan:
+        return TimetableSlot.objects.none()
+    slots = _school_slots(space).filter(subject__in=school_subjects(space.school))
+    if space.role in ('teacher', 'student') and not space.user.employee_or_student_id:
+        return slots.none()
     if space.role == 'teacher':
         return slots.filter(teacher__in=space.teachers)
-    return slots.filter(department__in=space.departments)
+    if space.role == 'student':
+        return slots.filter(department_id__in=space.current_students.values('admission_student__choosen_department_id'))
+    return slots
 
 
 def assignment_in_use(assignment):

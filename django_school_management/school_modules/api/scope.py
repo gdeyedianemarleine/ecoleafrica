@@ -44,6 +44,9 @@ class SchoolResource:
                 field.queryset = space.students
             elif key == 'department':
                 field.queryset = space.departments
+            elif key == 'subject':
+                from ..planning import school_subjects
+                field.queryset = school_subjects(space.school)
             elif key == 'teacher':
                 field.queryset = space.teachers
             elif key == 'result':

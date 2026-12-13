@@ -2,6 +2,7 @@
   <section class="family-card" aria-labelledby="family-balance-title">
     <h2 id="family-balance-title">Solde des factures</h2>
     <p class="family-muted">Toutes années scolaires · Situation au {{ finance.today|date:"d/m/Y" }}</p>
+    {% if finance.reconciliation %}<p role="alert">Solde provisoire. Un règlement est en cours de vérification. Contactez la comptabilité avant tout nouveau versement.</p>{% endif %}
     <div class="family-grid">
       <div class="family-item"><span class="family-muted">Facturé</span><strong>{{ finance.billed|floatformat:"0g" }} FCFA</strong></div>
       <div class="family-item"><span class="family-muted">Réglé</span><strong>{{ finance.paid|floatformat:"0g" }} FCFA</strong></div>

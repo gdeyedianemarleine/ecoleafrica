@@ -240,7 +240,15 @@ class InKindFeeViewSet(SchoolResource, viewsets.ModelViewSet):
 
 
 class GradeDeadlineViewSet(SchoolResource, viewsets.ModelViewSet):
-    module = 'parametrage'
+    module = 'trimestres'
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        from ..views_academic import _shared_calendar_editable
+        if request.method not in permissions.SAFE_METHODS and not _shared_calendar_editable(workspace(request)):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('Calendrier partagé en lecture seule.')
+
     school_path = ''
     queryset = GradeDeadline.objects.all()
     serializer_class = GradeDeadlineSerializer
@@ -248,7 +256,12 @@ class GradeDeadlineViewSet(SchoolResource, viewsets.ModelViewSet):
 
 
 class SubjectCoefficientViewSet(SchoolResource, viewsets.ModelViewSet):
-    module = 'parametrage'
+    module = 'coefficients'
+
+    def get_queryset(self):
+        from ..planning import school_subjects
+        return super().get_queryset().filter(subject__in=school_subjects(workspace(self.request).school))
+
     school_path = 'department__institute'
     queryset = SubjectCoefficient.objects.select_related('department', 'subject').all()
     serializer_class = SubjectCoefficientSerializer

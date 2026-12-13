@@ -94,7 +94,7 @@
                     <tbody>
                         {% for inv in invoices %}
                         <tr>
-                            <td><code>{{ inv.invoice_number }}</code></td>
+                            <td><code>{{ inv.invoice_number }}</code>{% if inv.reconciliation %}<br><small class="text-danger">Solde à rapprocher</small>{% endif %}</td>
                             <td>
                                 {% if can_print_statement and not inv.student.is_dropped and not inv.student.is_alumni %}
                                   <a href="{% url 'school_modules:student_statement' inv.student_id %}">{{ inv.student.admission_student.name }} · Relevé</a>
@@ -105,7 +105,7 @@
                                 <span class="badge bg-info">{{ inv.get_invoice_type_display }}</span>
                             </td>
                             <td>{{ inv.issue_date|date:"d/m/Y" }}</td>
-                            <td>{{ inv.due_date|date:"d/m/Y" }}</td>
+                            <td>{{ inv.first_due|date:"d/m/Y" }}{% if inv.overdue_amount %}<br><small class="text-danger">En retard · {{ inv.overdue_amount|floatformat:"0g" }} FCFA</small>{% endif %}</td>
                             <td class="text-end fw-bold">{{ inv.total_amount|floatformat:"0g" }} FCFA</td>
                             <td class="text-end text-success">
                                 {{ inv.paid_amount|floatformat:"0g" }} FCFA

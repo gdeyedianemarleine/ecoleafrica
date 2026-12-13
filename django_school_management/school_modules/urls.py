@@ -1,3 +1,4 @@
+from . import affectations, catalogue_classes, catalogue_matieres, catalogue_enseignants
 from .family_alerts import retry_sms
 from django.views.generic import RedirectView
 from . import family, family_talk
@@ -64,7 +65,10 @@ urlpatterns = [
     path('inscription/effectifs-reinscription/', views_extra.class_capacity_view, name='class_capacity'),
 
     # 3. Gestion des profs
-    path('profs/', views_academic.profs_hub, name='profs_hub'),
+    path('profs/', affectations.profs_hub, name='profs_hub'),
+    path('profs/classes/', catalogue_classes.classes, name='classes'),
+    path('profs/matieres/', catalogue_matieres.matieres, name='matieres'),
+    path('profs/enseignants/', catalogue_enseignants.enseignants, name='enseignants'),
     path('profs/creer-compte/', views_extra.create_teacher_account_view, name='create_teacher_account'),
 
     # 4. Statistiques élèves (6 points statistiques officiels)

@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from django_school_management.institute.models import InstituteProfile
-from .models import FeeInvoice, PaymentAllocation, UserModulePermission
+from .models import FeeInstallment, FeeInvoice, PaymentAllocation, UserModulePermission
 from .test_workspace import url
 from .tests import SchoolModulesFixtureMixin
 
@@ -78,3 +78,45 @@ class StudentStatementTests(SchoolModulesFixtureMixin, TestCase):
         self.other_user.save()
         self.client.force_login(self.other_user)
         self.assertEqual(self.client.get(self.path).status_code, 403)
+
+    def test_overdue_installment_before_invoice_deadline(self):
+        invoice = self.invoice('ECHELONNEE', 30, 'partially_paid')
+        for number, offset in enumerate((-2, 30), 1):
+            FeeInstallment.objects.create(
+                invoice=invoice, installment_number=number, amount=6000,
+                due_date=self.today + timedelta(days=offset),
+            )
+        self.receipt('PARTIEL', [(invoice, 2000)])
+        for number in range(6):
+            self.invoice(f'AVENIR-{number}', number)
+        self.assertEqual(self.client.get(self.path).context['overdue'], 4000)
+        listing = self.client.get(url('fee_invoice_list'), {'status': 'overdue'})
+        self.assertEqual(list(listing.context['invoices']), [invoice])
+        dashboard = self.client.get('/dashboard/')
+        self.assertEqual(dashboard.context['overdue'], 1)
+        self.assertEqual(dashboard.context['next_invoices'][0].first_amount, 4000)
+        report = self.client.get(url('finance_reports'), {'report_type': 'aging'})
+        self.assertEqual(report.context['outstanding'], 4000)
+        self.receipt('SOLDE-TRANCHE', [(invoice, 4000)])
+        self.assertEqual(self.client.get(self.path).context['overdue'], 0)
+        self.assertEqual(self.client.get('/dashboard/').context['overdue'], 0)
+
+    def test_validate_full_receipts_even_when_split_across_pages(self):
+        first = self.invoice('FIRST', 1)
+        for number in range(40):
+            self.invoice(f'INTER-{number}', 2)
+        last = self.invoice('LAST', 3)
+        self.receipt('OK', [(first, 500), (last, 2000)])
+        self.receipt('ERR', [(first, 900), (last, 1200)])
+        PaymentAllocation.objects.filter(receipt_number='ERR').update(amount=1200)
+        self.receipt('BROKEN', [(first, 300)])
+        PaymentAllocation.objects.filter(receipt_number='BROKEN').update(allocations_json=[None])
+        page = self.client.get(url('fee_invoice_list'))
+        self.assertContains(page, 'Solde à rapprocher')
+        self.assertEqual(page.context['invoices'][0].paid_amount, 2000)
+        self.assertEqual(first.paid_amount, 500)
+        statement = self.client.get(self.path)
+        self.assertEqual(statement.context['paid'], 2500)
+        self.assertEqual(statement.context['reconciliation'], 2)
+        self.assertContains(statement, 'Solde provisoire')
+        self.assertNotContains(statement, 'BROKEN')

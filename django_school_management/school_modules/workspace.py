@@ -283,11 +283,13 @@ class Workspace:
             )
         if self.finance:
             from .billing import PAYABLE, balances
-            open_invoices = self.invoices.filter(status__in=PAYABLE)
+            open_invoices = balances(self.invoices.filter(status__in=PAYABLE))
+            open_invoices = [inv for inv in open_invoices if inv.first_amount]
+            open_invoices.sort(key=lambda inv: (inv.first_due, inv.pk))
             data.update(
-                overdue=open_invoices.filter(due_date__lt=today).count(),
-                open_count=open_invoices.count(),
-                next_invoices=balances(open_invoices.order_by('due_date', 'pk')[:5]),
+                overdue=sum(inv.overdue_amount > 0 for inv in open_invoices),
+                open_count=len(open_invoices),
+                next_invoices=open_invoices[:5],
             )
         return data
 

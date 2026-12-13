@@ -10,7 +10,11 @@
 {% if space.role == 'teacher' and space.academic %}
   <a class="sidebar-link" href="{% url 'school_modules:teacher_dashboard_ecolemedia' %}"><i class="fas fa-chalkboard-teacher"></i>Mes cours</a>
 {% endif %}
-{% if space.management and 'profs' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}"><i class="fas fa-chalkboard-teacher"></i>Affectations</a>{% endif %}
+{% if space.management and 'profs' not in space.denied %}
+<a class="sidebar-link" href="{% url 'school_modules:classes' %}"><i class="fas fa-layer-group"></i>Classes</a>
+<a class="sidebar-link" href="{% url 'school_modules:matieres' %}"><i class="fas fa-book"></i>Matières</a>
+<a class="sidebar-link" href="{% url 'school_modules:enseignants' %}"><i class="fas fa-chalkboard-teacher"></i>Enseignants</a>
+<a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}"><i class="fas fa-chalkboard-teacher"></i>Affectations</a>{% endif %}
 {% if space.management and 'droits' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:permission_matrix' %}"><i class="fas fa-user-shield"></i>Droits d’accès</a>{% endif %}
 {% if space.academic %}
   <a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}"><i class="fas fa-pen"></i>Notes</a>

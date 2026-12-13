@@ -1,27 +1,28 @@
-{% extends 'layout.html' %}
-{% load static %}
-
-{% block content %}
-<section id="teacher-detail-section">
-  <div id="teacher-detail-section--inner">
-    <div class="container">
-      <div class="row py-5">
-        <div class="col-4">
-          <img class="teacher-profile-img"
-             {% if teacher.photo %}
-                src="{{ teacher.photo.url }}"
-             {% else %}
-                {% static 'images/money.jpg' %}
-             {% endif %}
-            alt="" width="300" height="200">
-        </div>
-        <div class="col-8">
-          <h2>{{ teacher.name }}</h2>
-          <p></p>
-          <a href="{% url 'teachers:delete_teacher' pk=teacher.pk %}" class="btn btn-danger">Supprimer le profil</a>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
+{% extends 'dashboard.html' %}
+{% block title %}{{ teacher.name }} · {{ space.school.name }}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home" style="overflow-wrap:anywhere">
+  <section class="school-banner">
+    <div><p>{{ space.school.name }} · {{ teacher.employee_id }}</p><h1>{{ teacher.name }}</h1></div>
+  </section>
+  <section class="school-panel">
+    <h2>{{ teacher.designation.title }}</h2>
+    <p>Téléphone · {{ teacher.mobile|default:"Non renseigné" }}</p>
+    <p>Courriel · {{ teacher.email|default:"Non renseigné" }}</p>
+    <p>Service hebdomadaire · {{ teacher.weekly }}</p>
+    {% if teacher.principals %}<p>Professeur principal · {{ teacher.principals|join:", " }}</p>{% endif %}
+    <h2>Matières et classes</h2>
+    <ul>
+      {% for subject, department in teacher.groups %}
+        <li>{{ subject }} · {{ department }}</li>
+      {% empty %}
+        <li>Aucune affectation enregistrée</li>
+      {% endfor %}
+    </ul>
+    <a class="btn btn-outline-primary" href="{% url 'school_modules:enseignants' %}">Annuaire</a>
+    {% if space.can_edit %}
+      <a class="btn btn-primary" href="{% url 'school_modules:enseignants' %}?modifier={{ teacher.pk }}">Modifier la fiche</a>
+    {% endif %}
+  </section>
+</div>
 {% endblock %}

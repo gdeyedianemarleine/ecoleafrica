@@ -94,8 +94,8 @@
         <h2><i aria-hidden="true" class="fas fa-file-invoice"></i>Échéances à suivre</h2>
         {% for inv in next_invoices %}
           <a class="school-line" href="{% if space.can_collect %}{% url 'school_modules:record_payment' %}?invoice={{ inv.pk }}{% else %}{% url 'school_modules:fee_invoice_list' %}?q={{ inv.invoice_number|urlencode }}{% endif %}">
-            <span><b>{{ inv.student.admission_student.name }}</b><small>{{ inv.invoice_number }} · {{ inv.due_date|date:"d/m/Y" }}</small></span>
-            <b {% if inv.due_date < today %}class="text-danger"{% endif %}>{{ inv.remaining_balance|floatformat:"0g" }} FCFA</b>
+            <span><b>{{ inv.student.admission_student.name }}</b><small>{{ inv.invoice_number }} · {{ inv.first_due|date:"d/m/Y" }}</small></span>
+            <b {% if inv.first_due < today %}class="text-danger"{% endif %}>{{ inv.first_amount|floatformat:"0g" }} FCFA</b>
           </a>
         {% empty %}<p>Aucune facture en attente de règlement.</p>{% endfor %}
         <a href="{% url 'school_modules:fee_invoice_list' %}">Voir les factures →</a>

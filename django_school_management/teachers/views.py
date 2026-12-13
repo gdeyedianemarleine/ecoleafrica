@@ -1,113 +1,85 @@
-from django.http import HttpResponseNotFound
-from django.shortcuts import render, redirect, get_object_or_404
-from django.urls import reverse_lazy
-from django.views.generic import ListView
-from django.views.generic import UpdateView
-from django.contrib.auth.decorators import login_required, user_passes_test
-from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+"""Compatibilité des liens historiques avec l’annuaire de l’école active."""
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.http import Http404, HttpResponseGone
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views import View
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_safe
 
-from .models import Teacher, Designation
-from .forms import TeacherForm, TeacherDesignationForm
-from permission_handlers.administrative import (
-    user_editor_admin_or_su,
-    user_is_admin_or_su,
-    user_is_teacher_or_administrative,
-)
-from permission_handlers.basic import user_is_teacher, user_is_verified
-from django_school_management.mixins.no_permission import LoginRequiredNoPermissionMixin
-from django_school_management.mixins.institute import get_user_institute
+from django_school_management.school_modules.catalogue_enseignants import services
+from django_school_management.school_modules.planning import selected
+from django_school_management.school_modules.workspace import management_required, workspace
 
 
-@user_passes_test(user_is_teacher_or_administrative)
+def _directory(request):
+    if not request.space.school or 'profs' in request.space.denied:
+        raise PermissionDenied
+    return request.space.teachers
+
+
+@never_cache
+@management_required
+@require_safe
 def teachers_view(request):
-    """
-    :param request:
-    :return: list of teachers to logged in user, login form instead.
-    """
-    institute = get_user_institute(request.user)
-    teachers = Teacher.objects.filter(institute=institute) if institute else Teacher.objects.all()
-    context = {'teachers': teachers}
-    return render(request, 'teachers/teacher_list.html', context)
+    _directory(request)
+    return redirect('school_modules:enseignants')
 
 
-# TODO: Reduce duplicate queries.
-@user_passes_test(user_is_admin_or_su)
+@never_cache
+@management_required
+@require_safe
 def add_teacher_view(request):
-    """
-    :param request:
-    :return: teacher add form
-    """
-    if request.method == 'POST':
-        form = TeacherForm(request.POST, request.FILES)
-        if form.is_valid():
-            teacher = form.save(commit=False)
-            teacher.institute = get_user_institute(request.user)
-            teacher.created_by = request.user
-            teacher.save()
-            form.save_m2m()
-            return redirect('teachers:all_teacher')
-        context = {'form': form}
-        return render(request, 'teachers/add_teacher.html', context)
-    form = TeacherForm()
-    context = {'form': form}
-    return render(request, 'teachers/add_teacher.html', context)
+    _directory(request)
+    if not request.space.can_create:
+        raise PermissionDenied
+    return redirect('school_modules:enseignants')
 
 
-@user_passes_test(user_is_verified)
+@never_cache
+@management_required
+@require_safe
 def teacher_detail_view(request, pk):
-    teacher = get_object_or_404(Teacher, pk=pk)
-    context = {'teacher': teacher}
-    return render(request, 'teachers/teacher_detail.html', context)
+    teacher = selected(_directory(request).select_related('designation'), str(pk))
+    services(request.space, [teacher])
+    return render(request, 'teachers/teacher_detail.html', {'teacher': teacher, 'space': request.space})
 
 
-class teacher_update_view(LoginRequiredNoPermissionMixin, UserPassesTestMixin, UpdateView):
-    model = Teacher
-    fields = '__all__'
-    template_name = 'teachers/update_teacher.html'
-
-    def test_func(self):
-        user = self.request.user
-        return user_editor_admin_or_su(user)
-
-    def get_success_url(self):
-        teacher_id = self.kwargs['pk']
-        return reverse_lazy('teachers:teacher_details', kwargs={'pk': teacher_id})
+class teacher_update_view(View):
+    @staticmethod
+    @never_cache
+    @management_required
+    def get(request, pk):
+        if not request.space.can_edit:
+            raise PermissionDenied
+        teacher = selected(_directory(request), str(pk))
+        return redirect(f"{reverse('school_modules:enseignants')}?modifier={teacher.pk}")
 
 
-@user_passes_test(user_is_admin_or_su)
-def teacher_delete_view(requset, pk):
-    teacher = Teacher.objects.get(pk=pk)
-    teacher.delete()
-    return redirect('teachers:all_teacher')
+@never_cache
+@management_required
+@require_safe
+def teacher_delete_view(request, pk):
+    _directory(request)
+    return HttpResponseGone('La suppression directe des fiches est désactivée pour préserver les affectations.')
 
 
-@user_passes_test(user_is_admin_or_su)
-def create_designation(request):
-    if request.method == 'POST':
-        form = TeacherDesignationForm(request.POST)
-        if form.is_valid():
-            form.save()
-            return redirect('teachers:designations')
-    else:
-        form = TeacherDesignationForm()
-    context = {'form': form}
-    return render(request, 'teachers/designation_create.html', context)
+# La fonction se renseigne désormais sur la fiche de l’enseignant.
+create_designation = add_teacher_view
 
 
-class designation_list_view(LoginRequiredNoPermissionMixin, UserPassesTestMixin, ListView):
-    model = Designation
-    template_name = 'teachers/designation_list.html'
-
-    def test_func(self):
-        user = self.request.user
-        return user_is_verified(user)
+class designation_list_view(View):
+    get = staticmethod(teachers_view)
 
 
-@user_passes_test(user_is_teacher)
+@never_cache
+@login_required
+@require_safe
 def teacher_my_portal(request, teacher_id: str):
-    if request.user.employee_or_student_id != teacher_id:
-        return HttpResponseNotFound("Page not found!")
-
-    ctx = dict()
-    return render(request, "teachers/my-portal.html", ctx)
+    space = workspace(request)
+    if not space.school or space.role != 'teacher' or not space.academic:
+        raise PermissionDenied
+    if request.user.employee_or_student_id != teacher_id or not space.teachers.exists():
+        raise Http404
+    return redirect('school_modules:teacher_dashboard_ecolemedia')

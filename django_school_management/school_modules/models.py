@@ -556,9 +556,9 @@ class FeeInvoice(TimeStampedModel):
     def paid_amount(self):
         if hasattr(self, '_allocated'):
             return self._allocated
-        payments = PaymentAllocation.objects.filter(student_id=self.student_id, transaction_status='completed')
-        return sum((Decimal(str(line['amount'])) for payment in payments for line in payment.allocations_json
-                    if str(line.get('invoice_id')) == str(self.pk)), Decimal(0))
+        from .billing import reconciled_allocations
+        amounts, _, _ = reconciled_allocations([self])
+        return amounts[str(self.pk)]
 
     @property
     def remaining_balance(self):

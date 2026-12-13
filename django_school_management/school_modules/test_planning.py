@@ -1,5 +1,6 @@
 from datetime import time
 
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -70,11 +71,14 @@ class WeeklyPlanningTests(SchoolModulesFixtureMixin, TestCase):
 
     def test_individual_views(self):
         self.client.post(self.profs, self.data)
-        for dept, teacher, room in [(self.department, self.teacher, 'A11'),
-                                    (self.department, None, 'A12'), (self.second, self.teacher, 'A13')]:
-            TimetableSlot.objects.create(department=dept, teacher=teacher, room=room,
-                                         subject=self.subject, day_of_week=1, start_time=time(9 if dept == self.second else 8),
-                                         end_time=time(10 if dept == self.second else 9))
+        for dept, teacher, room, hour in [(self.department, self.teacher, 'A11', 8),
+                                          (self.department, None, 'A12', 9),
+                                          (self.second, self.teacher, 'A13', 9)]:
+            TimetableSlot.objects.create(department=dept, teacher=teacher, room=room, subject=self.subject,
+                                         day_of_week=1, start_time=time(hour), end_time=time(hour + 1))
+        with self.assertRaisesMessage(ValidationError, 'La classe est déjà occupée'):
+            TimetableSlot.objects.create(department=self.department, teacher=None, room='A12', subject=self.subject,
+                                         day_of_week=1, start_time=time(8), end_time=time(9))
         self.other_user.institute = self.institute
         self.other_user.employee_or_student_id = self.teacher.employee_id
         self.other_user.save()

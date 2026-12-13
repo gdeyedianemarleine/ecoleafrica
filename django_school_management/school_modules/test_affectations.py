@@ -1,0 +1,165 @@
+"""Parcours du responsable pédagogique, de l'aperçu au contrôle du registre."""
+from datetime import time
+
+from django.test import TestCase
+from django.urls import reverse
+
+from django_school_management.academics.models import Department
+from django_school_management.institute.models import InstituteProfile
+from django_school_management.result.models import SubjectGroup
+from django_school_management.teachers.models import Teacher
+from .models import TeacherAssignment, TimetableSlot, UserModulePermission
+from .tests import SchoolModulesFixtureMixin
+
+
+class AffectationsTests(SchoolModulesFixtureMixin, TestCase):
+    def setUp(self):
+        self.create_base_fixtures()
+        self.institute.onboarding_completed = True
+        self.institute.save()
+        self.client.force_login(self.user)
+        self.url = reverse('school_modules:profs_hub')
+        self.other = Teacher.objects.create(
+            employee_id='EMP-002', name='Marie Touré', designation=self.designation,
+            institute=self.institute,
+        )
+        self.data = dict(
+            action='assign_bulk', ecole=self.institute.pk, teacher=self.teacher.pk,
+            department=[self.department.pk], subjects=[self.subject.pk],
+        )
+
+    def assign(self):
+        self.assertRedirects(self.client.post(self.url, self.data), self.url)
+        return TeacherAssignment.objects.get()
+
+    def transfer(self, item):
+        return self.client.post(self.url, dict(
+            action='replace_teacher', ecole=self.institute.pk, assignment_id=item.pk,
+            ancien=self.teacher.pk, teacher=self.other.pk,
+        ))
+
+    def test_preview_does_not_write_and_distinguishes_duplicate(self):
+        preview = dict(self.data, action='preview_bulk')
+        response = self.client.post(self.url, preview)
+        self.assertEqual(response.context['preview'], [(self.department, self.subject, False)])
+        self.assertFalse(TeacherAssignment.objects.exists())
+        self.assign()
+        response = self.client.post(self.url, preview)
+        self.assertEqual(response.context['preview'], [(self.department, self.subject, True)])
+        self.assign()
+        self.assertEqual(TeacherAssignment.objects.count(), 1)
+
+    def test_conflict_prevents_partial_batch(self):
+        other_class = Department.objects.create(
+            name='6ème B', short_name='6B', code=602, institute=self.institute,
+        )
+        TeacherAssignment.objects.create(teacher=self.other, subject=self.subject, department=other_class)
+        data = dict(self.data, department=[self.department.pk, other_class.pk])
+        for action in ['preview_bulk', 'assign_bulk']:
+            self.assertContains(self.client.post(self.url, dict(data, action=action)),
+                                'Aucune affectation du lot enregistrée')
+            self.assertFalse(TeacherAssignment.objects.filter(teacher=self.teacher).exists())
+
+    def test_transfer_rejects_stale_submission(self):
+        item = self.assign()
+        self.assertRedirects(self.transfer(item), self.url)
+        item.refresh_from_db()
+        self.assertEqual(item.teacher, self.other)
+        self.assertContains(self.transfer(item), 'Cette affectation a changé')
+        self.assertEqual(TeacherAssignment.objects.get().teacher, self.other)
+
+    def test_planned_lesson_prevents_transfer(self):
+        item = self.assign()
+        TimetableSlot.objects.create(
+            teacher=self.teacher, department=self.department, subject=self.subject,
+            day_of_week=1, start_time=time(8), end_time=time(9),
+        )
+        self.assertContains(self.transfer(item), 'Des cours sont planifiés')
+        self.assertEqual(TeacherAssignment.objects.get().teacher, self.teacher)
+
+    def test_create_permission_does_not_grant_edit_or_delete(self):
+        UserModulePermission.objects.create(
+            user=self.user, allowed_modules=['profs'], can_create=True, can_edit=False, can_delete=False,
+        )
+        item = self.assign()
+        page = self.client.get(self.url)
+        self.assertNotContains(page, 'Réattribuer')
+        self.assertNotContains(page, 'value="delete_assignment"')
+        self.assertEqual(self.transfer(item).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {
+            'action': 'delete_assignment', 'assignment_id': item.pk,
+        }).status_code, 403)
+        self.assertEqual(TeacherAssignment.objects.get().teacher, self.teacher)
+
+    def test_filter_and_stale_school_boundary(self):
+        school = InstituteProfile.objects.create(name='Autre école', school_code='EX001')
+        self.other.institute = school
+        self.other.save()
+        self.assertEqual(self.client.get(self.url, {'teacher': self.other.pk}).status_code, 404)
+        self.assertEqual(self.client.post(self.url, dict(self.data, ecole=school.pk)).status_code, 403)
+        self.assertFalse(TeacherAssignment.objects.exists())
+
+    def test_programme_and_counters_are_school_wide_even_when_filtered(self):
+        group = SubjectGroup.objects.create(department=self.department, semester=self.semester)
+        group.subjects.add(self.subject)
+        page = self.client.get(self.url)
+        self.assertEqual(len(page.context['gaps']), 1)
+        self.assertIn(self.teacher, page.context['unused'])
+        self.assign()
+        page = self.client.get(self.url, {'teacher': self.other.pk})
+        self.assertEqual(page.context['assignments'].paginator.count, 0)
+        self.assertEqual(page.context['service_count'], 1)
+        self.assertEqual(page.context['gaps'], [])
+        self.assertEqual(page.context['unused'], [self.other])
+
+    def test_programme_reports_only_uncovered_terms(self):
+        from django_school_management.academics.models import Semester
+
+        second, _ = Semester.objects.get_or_create(number=2)
+        for term in (self.semester, second):
+            group = SubjectGroup.objects.create(department=self.department, semester=term)
+            group.subjects.add(self.subject)
+        self.data['semester'] = self.semester.pk
+        self.assign()
+        response = self.client.get(self.url)
+        self.assertEqual([row[-1] for row in response.context['gaps']], [2])
+        self.assertContains(response, f'&amp;semester={second.pk}#affectations')
+        self.client.post(self.url, dict(self.data, semester=second.pk))
+        response = self.client.get(self.url)
+        self.assertEqual(response.context['gaps'], [])
+        self.assertEqual(response.context['service_count'], 1)
+
+    def test_full_school_workflow(self):
+        from django_school_management.academics.models import Subject
+        from .models import SchoolConfiguration, SubjectCoefficient, ProfesseurPrincipal
+
+        self.institute.current_session = self.session
+        self.institute.save()
+        SchoolConfiguration.objects.create(
+            institute=self.institute, enseignement='general', nommage='lettres', plan={'6ème': 1},
+        )
+
+        def submit(page, action, **kwargs):
+            url = reverse('school_modules:' + page)
+            response = self.client.post(url, dict(ecole=self.institute.pk, action=action, **kwargs))
+            self.assertEqual(response.status_code, 302, action)
+
+        submit('classes', 'create_class', annee=self.session.pk, nom='6ème B')
+        dept = self.institute.departments.get(name='6ème B')
+        submit('matieres', 'create_subject', nom='Allemand', theorie=15, pratique=5)
+        subject = Subject.objects.get(name='Allemand')
+        submit('matieres', 'add_programme', matiere=subject.pk, classes=[dept.pk],
+               trimestres=[1, 2, 3], coefficient='2,5')
+        self.assertEqual(SubjectCoefficient.objects.get(subject=subject, department=dept).coefficient, 2.5)
+        submit('enseignants', 'create_teacher', employee_id='ENS-6B', name='Awa Test',
+               designation_title='Professeur', mobile='0700000000')
+        teacher = self.institute.teachers.get(employee_id='ENS-6B')
+        self.assertEqual(len(self.client.get(self.url).context['gaps']), 3)
+        submit('profs_hub', 'assign_bulk', teacher=teacher.pk, department=[dept.pk], subjects=[subject.pk])
+        submit('profs_hub', 'assign_pp', ac_session=self.session.pk, teacher=teacher.pk, department=dept.pk)
+        self.assertEqual(ProfesseurPrincipal.objects.get(department=dept).teacher, teacher)
+        self.assertEqual(TeacherAssignment.objects.get(department=dept, subject=subject).teacher, teacher)
+        context = self.client.get(self.url).context
+        self.assertEqual(context['gaps'], [])
+        self.assertNotIn(teacher, context['unused'])
+        self.assertNotIn(dept, context['missing_pp'])

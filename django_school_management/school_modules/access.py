@@ -13,7 +13,7 @@ GROUPS = {
     'historique_connexions': 'login_history',
     'mots_passe': 'password_activation',
     'inscription': 'inscription_hub inscription_complete reinscription_ancien reinscription_ancien_detail reinscription_collective reinscription_admin modif_inscription class_capacity transferts_eleves repartition_auto actualisation_eleves edition_rapide_lv2_matricules',
-    'profs': 'profs_hub create_teacher_account',
+    'profs': 'profs_hub create_teacher_account classes enseignants matieres',
     'statistiques': 'statistiques_hub',
     'notes': 'notes_hub conduite_absences cahier_de_texte devoirs_notifications daily_attendance attendance_report excuse_absence toggle_conduite_moyenne',
     'impressions': 'impressions_hub print_document',
@@ -71,7 +71,9 @@ def check_access(request, name):
     if (name.startswith('print_') or name == 'student_statement') and not perms.can_print:
         raise PermissionDenied
     if writing and name not in ('desps', 'preinscriptions'):
-        if name in ('configuration', 'fee_schedule_update', 'payslip', 'excuse_absence', 'repartition_auto'):
+        if name == 'profs_hub' and action in ('assign_bulk', 'assign_pp', 'preview_bulk'):
+            allowed = perms.can_create
+        elif name in ('configuration', 'fee_schedule_update', 'payslip', 'excuse_absence', 'repartition_auto'):
             allowed = perms.can_edit
         elif name in ('record_payment', 'bulk_payment', 'inscription_complete', 'announcements',
                      'payroll', 'create_teacher_account', 'cash_register_open') or name.endswith(('_create', '_issue')):

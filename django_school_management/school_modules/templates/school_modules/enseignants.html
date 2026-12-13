@@ -1,0 +1,104 @@
+{% extends 'dashboard.html' %}
+{% block title %}Enseignants · {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+<style>
+#ens{max-width:1200px;margin:auto;overflow-wrap:anywhere}
+#ens .ens-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#ens .ens-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:15px}
+#ens .ens-grid>*{min-width:0}
+#ens h2{font-size:1.13rem;font-weight:800;color:#103866;margin-bottom:5px}
+#ens label{font-weight:650;display:block;font-size:.9rem}
+#ens :is(input:not([type=hidden]),select){background:#f8fbff;border:1px solid #c8d7ea;border-radius:10px;width:100%;max-width:100%;min-width:0;min-height:44px;font-size:16px;padding:8px 10px}
+#ens .ens-row input{flex:1 1 190px}
+#ens .ens-row a,#ens button,#ens summary{min-height:44px;padding:10px;cursor:pointer;font-weight:650}
+#ens .ens-row a,#ens summary{color:#1456ab}
+#ens .ens-row a.btn-primary{color:white}
+#ens form{margin-bottom:0}
+#ens .school-panel{margin:0;padding:18px}
+#ens small{display:block;color:#48617e}
+#ens .errorlist{color:#a31d32}
+#ens .ens-service{margin:12px 0;background:#eef6ff;border-radius:12px;color:#12457a;padding:12px}
+#ens .ens-service div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+#ens .ens-grid article{display:flex;flex-direction:column;gap:7px}
+#ens .ens-grid article .ens-row{margin-top:auto}
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<div id="ens" class="school-home">
+  <section class="school-banner">
+    <div><p>Équipe pédagogique · {{ active_academic_year }}</p><h1>Enseignants</h1></div>
+  </section>
+  {% for message in messages %}<p role="status" class="alert alert-info">{{ message }}</p>{% endfor %}
+  {% if space.can_create and 'droits' not in space.denied %}<div class="ens-row"><a class="btn btn-primary" href="{% url 'school_modules:create_teacher_account' %}">Créer une fiche avec compte</a></div>{% endif %}
+  {% if form %}
+    <details class="school-panel" {% if form.is_bound or form.instance.pk %}open{% endif %}>
+      <summary>{% if form.instance.pk %}Modifier la fiche de {{ form.instance.name }}{% else %}Ajouter un enseignant sans compte{% endif %}</summary>
+      <p>Les champs marqués d’un astérisque sont obligatoires. Les coordonnées de la fiche ne changent pas les identifiants de connexion.</p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+        {% if form.instance.pk %}<input type="hidden" name="teacher" value="{{ form.instance.pk }}">{% endif %}
+        {{ form.non_field_errors }}
+        <div class="ens-grid">
+          {% for field in form %}<div><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{{ field }}{{ field.errors }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}</div>{% endfor %}
+        </div>
+        <div class="ens-row mt-3">
+          <button class="btn btn-primary" name="action" value="{% if form.instance.pk %}edit_teacher{% else %}create_teacher{% endif %}">Enregistrer la fiche</button>
+          <a href="{% url 'school_modules:enseignants' %}">Annuler</a>
+        </div>
+      </form>
+    </details>
+  {% endif %}
+  <form method="get" class="ens-row">
+    <label for="ens-q">Rechercher</label>
+    <input type="search" id="ens-q" name="q" value="{{ q }}" maxlength="150" placeholder="Nom, matricule, fonction ou e-mail">
+    <button class="btn btn-primary">Filtrer</button>
+    {% if q %}<a href="{% url 'school_modules:enseignants' %}">Réinitialiser</a>{% endif %}
+  </form>
+  <h2>{{ page.paginator.count }} enseignant{{ page.paginator.count|pluralize }}{% if q %} pour « {{ q }} »{% endif %}</h2>
+  <div class="ens-grid">
+  {% for teacher in page %}
+    <article class="school-panel">
+      <h2>{{ teacher.name }}</h2>
+      <small>{{ teacher.employee_id }} · {{ teacher.designation.title }}</small>
+      {% if teacher.mobile %}<span>{{ teacher.mobile }}</span>{% endif %}
+      {% if teacher.email %}<span>{{ teacher.email }}</span>{% endif %}
+      <div class="ens-service">
+        <strong>{{ teacher.weekly }} par semaine</strong>
+        {% for label in teacher.principals %}<p>Professeur principal · {{ label }}</p>{% endfor %}
+        {% for subject, client_class in teacher.groups %}<div><span>{{ subject }}</span><b>{{ client_class }}</b></div>{% empty %}<small>Aucune matière attribuée.</small>{% endfor %}
+      </div>
+      {% if teacher.has_account %}<small>Compte actif rattaché</small>
+      {% elif can_link and accounts %}
+      <details>
+        <summary>Rattacher un compte existant</summary>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+          <input type="hidden" name="teacher" value="{{ teacher.pk }}">
+          <label for="compte-{{ teacher.pk }}">Professeur validé sans matricule</label>
+          <select id="compte-{{ teacher.pk }}" name="account" required>
+            <option value="">Choisir le compte</option>
+            {% for account in accounts %}<option value="{{ account.pk }}">{{ account.get_full_name }} ({{ account.username }})</option>{% endfor %}
+          </select>
+          <p>Ce compte pourra accéder aux classes et matières de {{ teacher.name }}.</p>
+          <button name="action" value="link_teacher" class="btn btn-primary">Confirmer le rattachement</button>
+        </form>
+      </details>
+      {% else %}<small>Sans compte actif rattaché</small>{% endif %}
+      <div class="ens-row">
+        {% if space.can_edit %}<a href="?modifier={{ teacher.pk }}">Modifier</a>{% endif %}
+        <a href="{% url 'school_modules:profs_hub' %}?teacher={{ teacher.pk }}">Affectations →</a>
+      </div>
+    </article>
+  {% empty %}<p>Aucune fiche à afficher.</p>{% endfor %}
+  </div>
+  {% if page.has_other_pages %}
+    <nav aria-label="Pages de l’annuaire" class="ens-row">
+      {% if page.has_previous %}<a href="?q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">Précédente</a>{% endif %}
+      <span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a href="?q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Suivante</a>{% endif %}
+    </nav>
+  {% endif %}
+</div>
+{% endblock %}

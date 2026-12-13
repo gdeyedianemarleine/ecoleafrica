@@ -11,6 +11,9 @@
   <link rel="stylesheet" href="{% static 'css/fontello/fontello-codes.css' %}">
   <link rel="stylesheet" href="{% static 'css/fontello/fontello-embedded.css' %}">
   <link rel="stylesheet" href="{% static 'css/fontello/fontello.css' %}">
+  {% if request.resolver_match.url_name == 'profs_hub' or request.resolver_match.url_name == 'classes' or request.resolver_match.url_name == 'matieres' or request.resolver_match.url_name == 'enseignants' %}
+  <link rel="stylesheet" href="{% static 'css/pedagogie.css' %}">
+  {% endif %}
   {% block extra_header %}{% endblock %}
   <!-- CUSTOM CSS -->
   <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
@@ -42,6 +45,7 @@
 
       <main class="main-content bgc-grey-100">
         <div id="mainContent" tabindex="-1">
+          {% if space.management and 'profs' not in space.denied %}{% include 'includes/pedagogie_nav.html' with page=request.resolver_match.url_name %}{% endif %}
           {% block dashboard-body %}{% include "includes/workspace_home.html" %}{% endblock dashboard-body %}
         </div>
       </main>

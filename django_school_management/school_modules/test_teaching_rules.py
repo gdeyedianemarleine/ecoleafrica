@@ -25,6 +25,9 @@ class TeachingRulesTests(SchoolModulesFixtureMixin, TestCase):
                        classe_indice='A', ac_session=self.session.pk)
 
     def test_principal_no_silent_replacement_or_second_class(self):
+        # Ancien mode où un niveau regroupe des divisions indiquées séparément.
+        self.department.name = '6ème'
+        self.department.save(update_fields=['name'])
         self.client.post(self.url, self.pp)
         for changes in (dict(teacher=self.other.pk), dict(classe_indice='B'), dict(department=self.second.pk),
                         dict(teacher=self.other.pk, classe_indice='', ac_session='')):
@@ -85,7 +88,9 @@ class TeachingRulesTests(SchoolModulesFixtureMixin, TestCase):
         from .teaching_rules import current_principals
         self.client.post(self.url, self.pp)
         future = AcademicSession.objects.create(year=2027)
-        self.client.post(self.url, dict(self.pp, department=self.second.pk, ac_session=future.pk))
+        # La page gère uniquement l’année courante. Simuler une seconde année déjà enregistrée.
+        ProfesseurPrincipal.objects.create(department=self.second, teacher=self.teacher, ac_session=future)
+        self.assertEqual(ProfesseurPrincipal.objects.count(), 2)
         self.assertEqual(current_principals(self.institute).get().department, self.department)
         self.assertEqual(self.client.get(self.url).context['active_pp_count'], 1)
         with self.assertRaises(ValidationError):

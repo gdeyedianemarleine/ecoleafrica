@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.db import transaction
 from django.core.exceptions import ValidationError
 from .workspace import management_required
+from .catalogue_enseignants import create_teacher_account_view
 from .planning import (
     UnavailabilityForm, can_manage_unavailability, courses_for, school_assignments, school_subjects,
     selected, suggest, teacher_blocks, visible_slots,
@@ -14,13 +15,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django_school_management.academics.models import AcademicSession, Semester
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.students.models import Student
-from django_school_management.teachers.models import Designation, Teacher
+from django_school_management.teachers.models import Teacher
 
 from .models import (
     TRIMESTRE_CHOICES,
     ClassCapacity,
     LoginAuditLog,
-    TeacherAssignment,
     TeacherGradeDeadline,
 )
 
@@ -81,72 +81,6 @@ def password_activation_view(request):
 
     return render(request, 'school_modules/password_activation.html', {
         'users': User.objects.filter(institute=request.space.school, is_superuser=False).order_by('username'),
-    })
-
-
-@management_required
-@transaction.atomic
-def create_teacher_account_view(request):
-    """Création complète d'un compte professeur (cmpte_prof_nvo.php)."""
-    if request.method == 'POST':
-        nom = (request.POST.get('nom') or '').strip()
-        prenoms = (request.POST.get('prenoms') or '').strip()
-        full_name = f"{nom} {prenoms}".strip()
-        login_name = (request.POST.get('login') or '').strip()
-        email = (request.POST.get('email') or '').strip()
-        mp = request.POST.get('mp') or ''
-        mp2 = request.POST.get('mp2') or ''
-        telephone = (request.POST.get('telephone') or '').strip()[:11]
-        subject_id = request.POST.get('idmatiere') or None
-
-        if not full_name or not login_name:
-            messages.error(request, 'Le nom et le login sont obligatoires.')
-            return redirect('school_modules:create_teacher_account')
-        if mp != mp2 or len(mp) < 6:
-            messages.error(request, 'Mot de passe invalide ou non confirmé (6 caractères min.).')
-            return redirect('school_modules:create_teacher_account')
-        if User.objects.filter(username=login_name).exists():
-            messages.error(request, f"Le login '{login_name}' existe déjà.")
-            return redirect('school_modules:create_teacher_account')
-
-        if subject_id:
-            selected(school_subjects(request.space.school), subject_id)
-        user = User.objects.create_user(
-            institute=request.space.school,
-            username=login_name,
-            email=email or f"{login_name}@ecole.local",
-            password=mp,
-            first_name=prenoms[:30],
-            last_name=nom[:30],
-            requested_role='teacher',
-            approval_status='a',
-            is_active=True,
-        )
-        designation, _ = Designation.objects.get_or_create(
-            title=request.POST.get('idfonction') or 'Professeur'
-        )
-        user.employee_or_student_id = f"PROF-{user.pk}"
-        user.save(update_fields=['employee_or_student_id'])
-        teacher = Teacher.objects.create(
-            institute=request.space.school, created_by=request.user, employee_id=user.employee_or_student_id,
-            name=full_name,
-            designation=designation,
-            mobile=telephone or '0000000000',
-            email=email or user.email,
-            joining_date=request.POST.get('date_naiss') or None,
-        )
-        if subject_id:
-            TeacherAssignment.objects.get_or_create(
-                teacher=teacher,
-                subject_id=subject_id,
-                defaults={'cycle': request.POST.get('libelletypeenseignant') or 'SECONDAIRE GENERAL'},
-            )
-        messages.success(request, f"Compte professeur créé avec succès pour {full_name} (login : {login_name}).")
-        return redirect('school_modules:profs_hub')
-
-    return render(request, 'school_modules/create_teacher_account.html', {
-        'subjects': school_subjects(request.space.school),
-        'designations': Designation.objects.all(),
     })
 
 

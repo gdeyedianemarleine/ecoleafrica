@@ -15,13 +15,13 @@
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <form method="POST" style="display:inline;">
+      {% if space.can_edit %}<form method="POST" style="display:inline;">
         {% csrf_token %}
         <input type="hidden" name="action" value="apply_mena_defaults">
         <button type="submit" class="btn btn-success inline-flex items-center gap-1.5">
-          <i class="fas fa-magic"></i> Appliquer barème officiel MENA/DPFC
+          <i class="fas fa-magic"></i> Compléter les coefficients manquants du référentiel MENA
         </button>
-      </form>
+      </form>{% endif %}
       <a href="{% url 'school_modules:parametrage_hub' %}" class="btn btn-outline-primary">&larr; Retour Paramétrage</a>
     </div>
   </div>
@@ -43,10 +43,10 @@
       <h3 class="font-display font-bold text-ecole-navy text-base m-0 flex items-center gap-2">
         <i class="fas fa-plus-circle text-ecole-emerald"></i> Ajouter ou modifier un coefficient
       </h3>
-      <span class="text-xs text-slate-400">Si le couple Niveau + Matière existe déjà, son coefficient est mis à jour.</span>
+      <span class="text-xs text-slate-400">Un coefficient nul exclut la matière du calcul de la moyenne.</span>
     </div>
 
-    <form method="POST" class="ecole-form grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+    <form method="POST" {% if not space.can_edit %}hidden{% endif %} class="ecole-form grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
       {% csrf_token %}
       <div class="md:col-span-4">
         <label for="coeffDeptSelect">Niveau / Département <span class="text-rose-500">*</span></label>
@@ -68,7 +68,7 @@
       </div>
       <div class="md:col-span-2">
         <label for="coeffValueInput">Coefficient <span class="text-rose-500">*</span></label>
-        <input type="number" step="0.5" min="0.5" name="coefficient" id="coeffValueInput" value="1" required>
+        <input type="number" step="0.1" min="0" max="999.9" name="coefficient" id="coeffValueInput" value="1" required>
       </div>
       <div class="md:col-span-2">
         <button type="submit" class="btn btn-primary w-full inline-flex items-center justify-center gap-1.5">
@@ -149,7 +149,7 @@
                   >
                     <i class="fas fa-pen text-[10px]"></i> Modifier
                   </button>
-                  <form method="POST" style="display:inline;" onsubmit="return confirm('Supprimer ce coefficient ?');">
+                  <form method="POST" {% if space.permissions and not space.permissions.can_delete %}hidden{% endif %} style="display:inline;" onsubmit="return confirm('Supprimer ce coefficient ?');">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="delete_one">
                     <input type="hidden" name="coeff_id" value="{{ c.pk }}">

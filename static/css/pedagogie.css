@@ -1,0 +1,76 @@
+#ped-nav, #ped-work .pa-stats {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.6rem;
+  margin:0 0 1rem; overflow-wrap:anywhere;
+}
+#ped-nav a, #ped-work .pa-stats a, #ped-work .pa-card {
+  background:white; border:1px solid #d7e3ee; border-radius:16px;
+  color:#143251; box-shadow:0 4px 14px #16396608; padding:clamp(.85rem,2vw,1.4rem);
+}
+#ped-nav a {
+  display:flex; gap:.55rem; align-items:center; justify-content:center;
+  font-size:.92rem; padding:.8rem .35rem; font-weight:700; text-decoration:none;
+}
+#ped-nav a:hover, #ped-work .pa-stats a:hover { background:#eef6ff; border-color:#88b0ef }
+#ped-nav a[aria-current] { background:#11469b; color:white; border-color:#11469b }
+#ped-work { color:#193853; overflow-wrap:anywhere }
+#ped-work *, #ped-nav * { min-width:0; scroll-margin-top:7rem }
+#ped-work [hidden] {display:none!important}
+#ped-work header, #ped-work .pa-row, #ped-work .pa-buttons {
+  display:flex; gap:.85rem; flex-wrap:wrap; align-items:center; justify-content:space-between;
+}
+#ped-work header {
+  border-radius:20px; padding:clamp(1.1rem,3vw,2rem); margin-bottom:1rem;
+  background:linear-gradient(110deg,#092850,#114a8c 63%,#006c77); color:white;
+}
+#ped-work header small { letter-spacing:.08em; color:#bcebf4; font-weight:700 }
+#ped-work header h1 { font-size:clamp(1.65rem,4vw,2.35rem); color:white; margin:.35rem 0 }
+#ped-work header p { margin:0; color:#edf6ff }
+#ped-work .pa-stats a { font-size:.9rem; text-decoration:none; font-weight:600 }
+#ped-work .pa-stats b { display:block; color:#1252ac; font-size:1.75rem; line-height:1.3 }
+#ped-work .pa-card { margin:0 0 1rem }
+#ped-work h2 { font-size:1.22rem; margin:0 0 .9rem }
+#ped-work h3, #ped-work legend { font-weight:700; font-size:1rem; margin:.6rem 0 }
+#ped-work summary { cursor:pointer; font-weight:700; color:#174f9c }
+#ped-work .pa-columns, #ped-work .pa-selects {
+  display:grid; gap:1rem; grid-template-columns:repeat(2,minmax(0,1fr)); margin:1rem 0;
+}
+#ped-work .pa-selects {grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));align-items:end}
+#ped-work label {display:block; margin:0; font-size:.91rem; font-weight:600}
+#ped-work select, #ped-work input[type=search] {
+  display:block; width:100%; padding:.65rem; font-size:1rem; margin:.35rem 0 0;
+  color:#193853; background-color:white; border:1px solid #afc5da; border-radius:10px; min-height:46px;
+}
+#ped-work .pa-options {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));
+  max-height:17rem; overflow:auto; gap:.4rem; padding:.4rem .1rem;
+}
+#ped-work .pa-options label {
+  display:flex; align-items:center; gap:.65rem; padding:.65rem; background:#f3f7fb;
+  border-radius:10px; cursor:pointer; min-height:46px;
+}
+#ped-work .pa-options label:has(:checked) {background:#e3f6f2;box-shadow:inset 0 0 0 1px #119080;color:#075c50}
+#ped-work input[type=checkbox] {flex:none; width:18px; height:18px; accent-color:#077667}
+#ped-work .pa-buttons {justify-content:flex-start; margin:.5rem 0}
+#ped-work button, #ped-work header a, #ped-work .pa-link {
+  display:inline-block; border:none; border-radius:10px; background:#1051b4; color:white;
+  min-height:44px; padding:.75rem 1rem; font-weight:700; text-decoration:none; white-space:normal;
+}
+#ped-work header a {background:#ffdc85; color:#112e52}
+#ped-work .pa-danger {background:#fff0ee;color:#a92024}
+#ped-work .pa-secondary {background:#ecf3ff;color:#124991}
+#ped-work button:hover {filter:brightness(.94)}
+#ped-work .pa-row {padding:.85rem 0; border-top:1px solid #e0e9f1}
+#ped-work .pa-row small { display:block; color:#50677d; margin-top:.25rem }
+#ped-work details form {margin-top:.6rem; display:grid; gap:.5rem}
+#ped-work output, #ped-work #pa-preview {display:block; color:#065f56; font-weight:600; margin-bottom:.8rem}
+#ped-work #pa-preview {padding:1rem; max-height:18rem; overflow:auto; background:#e9f9f5; border-radius:12px}
+@media(max-width:800px) {
+  #ped-nav, #ped-work .pa-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ped-work .pa-columns {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:520px) {
+  #ped-nav a {font-size:.81rem; gap:.32rem}
+  #ped-work .pa-row, #ped-work .pa-buttons {flex-direction:column; align-items:stretch}
+  #ped-work button, #ped-work header a {width:100%;text-align:center}
+}
+#ped-work button:disabled {opacity:.56;cursor:not-allowed}

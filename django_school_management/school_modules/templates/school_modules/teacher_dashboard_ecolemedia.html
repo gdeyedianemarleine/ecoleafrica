@@ -8,8 +8,8 @@
     </section>
   {% else %}
   <section class="school-banner">
-    <div><p>{{ active_academic_year }} · ESPACE PROFESSEUR</p><h1>Mes cours</h1></div>
-    <a class="btn btn-light" href="{% url 'school_modules:cahier_de_texte' %}">{% if space.can_edit %}Ajouter une séance{% else %}Consulter les séances{% endif %}</a>
+    <div><p>{{ active_academic_year }} · {{ space.label }}</p><h1>{% if space.role == "teacher" %}Mes cours{% else %}Suivi des cours{% endif %}</h1></div>
+    <a class="btn btn-light" href="{% url 'school_modules:cahier_de_texte' %}">{% if can_post %}Ajouter une séance{% else %}Consulter les séances{% endif %}</a>
   </section>
   <div class="school-stats">
 {% if space.can_plan %}    <a href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i><strong>{{ classes|length }}</strong>Classes</a>{% else %}<div><strong>{{ classes|length }}</strong>{{ department_label_plural }}</div>{% endif %}
@@ -17,12 +17,13 @@
     <a href="{% url 'school_modules:devoirs_notifications' %}"><i class="fas fa-pen"></i><strong>{{ my_devoirs_count }}</strong>Devoirs créés</a>
   </div>
   <section class="school-panel">
-    <h2>Suivi des classes</h2>
-    {% for c in classes %}
-      <div class="school-line flex-wrap"><b>{{ c.name }}</b>
+    <h2>Classes et matières attribuées</h2>
+    {% for c, subject, teacher in courses %}
+      <div class="school-line flex-wrap"><b>{{ c.name }} · {{ subject.name }}{% if space.role != "teacher" %} · {{ teacher.name }}{% endif %}</b>
         <a href="{% url 'school_modules:notes_hub' %}?department={{ c.pk }}">Notes</a>
 {% if space.can_plan %}        <a href="{% url 'school_modules:timetable_hub' %}?department={{ c.pk }}">Emploi du temps</a>{% endif %}
-        <a href="{% url 'school_modules:cahier_de_texte' %}?department={{ c.pk }}">Cahier de textes</a>
+        <a href="{% url 'school_modules:cahier_de_texte' %}?department={{ c.pk }}&amp;subject={{ subject.pk }}">Cahier de textes</a>
+        <a href="{% url 'school_modules:devoirs_notifications' %}?department={{ c.pk }}&amp;subject={{ subject.pk }}">Devoirs</a>
       </div>
     {% empty %}<p>Vous n’avez pas encore de classe. La direction peut vous attribuer une classe et une matière.</p>{% endfor %}
     <a class="btn btn-outline-primary" href="{% url 'school_modules:conduite_absences' %}">Conduite et absences</a>
@@ -37,7 +38,7 @@
       <h2>Devoirs à rendre</h2>
       {% for d in upcoming %}<div class="school-line"><span><b>{{ d.title }}</b><small>{{ d.department.name }}</small></span>{{ d.due_date|date:"d/m/Y" }}</div>
       {% empty %}<p>Aucune échéance à venir.</p>{% endfor %}
-      <a href="{% url 'school_modules:devoirs_notifications' %}">{% if space.can_edit %}Programmer un devoir{% else %}Consulter les devoirs{% endif %} →</a>
+      <a href="{% url 'school_modules:devoirs_notifications' %}">{% if can_post %}Programmer un devoir{% else %}Consulter les devoirs{% endif %} →</a>
     </section>
   </div>
   {% endif %}

@@ -124,6 +124,7 @@
 {% endblock %}
 
 {% block dashboard-body %}
+{% if not space.can_edit %}<p class="alert alert-info">Accès en consultation. Retrouvez les moyennes dans les onglets Résultats et Vue annuelle.</p>{% endif %}
 <div class="space-y-6">
   {% if messages %}
     <div class="space-y-2">
@@ -187,11 +188,11 @@
     </button>
     <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-lock" aria-selected="false">
       <i class="fas fa-lock"></i>
-      <span>Verrouiller notes</span>
+      <span>Échéances</span>
     </button>
     <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-import" aria-selected="false">
       <i class="fas fa-file-csv"></i>
-      <span>Import Excel / CSV</span>
+      <span>Import CSV</span>
     </button>
     <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-results" aria-selected="false">
       <i class="fas fa-list-ul"></i>
@@ -218,7 +219,7 @@
         </span>
       </div>
 
-      <form method="POST" id="singleGradeForm" class="ecole-form space-y-4">
+      <form method="POST" {% if not space.can_edit %}hidden{% endif %} id="singleGradeForm" class="ecole-form space-y-4">
         {% csrf_token %}
         <input type="hidden" name="action" value="save_single">
 
@@ -228,7 +229,7 @@
             <select id="singleStudent" name="student" required>
               <option value="">Choisir un élève...</option>
               {% for s in students %}
-                <option value="{{ s.pk }}">{{ s.admission_student.name }}{% if s.registration_number %} ({{ s.registration_number }}){% endif %}</option>
+                <option value="{{ s.pk }}" data-department="{{ s.admission_student.choosen_department_id }}" data-batch="{{ s.batch_id }}">{{ s.admission_student.name }}{% if s.registration_number %} ({{ s.registration_number }}){% endif %}</option>
               {% endfor %}
             </select>
           </div>
@@ -308,7 +309,7 @@
             {% endfor %}
           </select>
           <select id="bulkIndiceSelect" name="indice" class="form-control form-control-sm" style="min-width: 130px;" onchange="this.form.submit()">
-            <option value="">Tous indices (1..20 / A..M)</option>
+            <option value="">Tous les indices</option>
             {% for idx in indices %}
               <option value="{{ idx }}" {% if selected_indice == idx %}selected{% endif %}>Indice {{ idx }}</option>
             {% endfor %}
@@ -336,9 +337,10 @@
         </div>
       </div>
 
-      <form method="POST" id="bulkGradeForm" class="ecole-form space-y-4">
+      <form method="POST" {% if not space.can_edit %}hidden{% endif %} id="bulkGradeForm" class="ecole-form space-y-4">
         {% csrf_token %}
         <input type="hidden" name="action" value="save_class_bulk">
+        <input type="hidden" name="department" value="{{ selected_dept }}">
 
         <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
           <div>
@@ -384,7 +386,7 @@
             </thead>
             <tbody>
               {% for st in class_students %}
-                <tr class="bulk-student-row" data-search="{{ st.admission_student.name|lower }} {{ st.registration_number|default:st.temporary_id|lower }}">
+                <tr class="bulk-student-row" data-department="{{ st.admission_student.choosen_department_id }}" data-batch="{{ st.batch_id }}" data-search="{{ st.admission_student.name|lower }} {{ st.registration_number|default:st.temporary_id|lower }}">
                   <td class="text-xs font-mono text-slate-600 align-middle">{{ st.registration_number|default:st.temporary_id }}</td>
                   <td class="font-semibold text-ecole-navy align-middle">{{ st.admission_student.name }}</td>
                   <td class="align-middle">
@@ -514,7 +516,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
         <div>
           <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Vue annuelle des moyennes (/20)</h3>
-          <p class="text-xs text-slate-500 mb-0">Synthèse consolidée des moyennes sur /20 des 3 trimestres et moyenne annuelle par élève.</p>
+          <p class="text-xs text-slate-500 mb-0">Moyennes pondérées par les coefficients des matières visibles. La moyenne reste provisoire tant que les trois trimestres ne sont pas renseignés.</p>
         </div>
         <span class="grade-pill grade-pill-good">{{ annual_rows|length }} élève(s)</span>
       </div>
@@ -542,7 +544,7 @@
                 <td class="text-center">
                   {% if row.annual_avg is not None %}
                     <span class="grade-pill {% if row.annual_avg >= 14 %}grade-pill-excellent{% elif row.annual_avg >= 12 %}grade-pill-good{% elif row.annual_avg >= 10 %}grade-pill-pass{% else %}grade-pill-low{% endif %}">
-                      {{ row.annual_avg }} / 20
+                      {{ row.annual_avg }} / 20{% if row.partial %} · provisoire{% endif %}
                     </span>
                   {% else %}
                     <span class="text-xs text-slate-400">—</span>
@@ -558,17 +560,18 @@
     </div>
   </section>
 
-  <!-- ONGLET 2D : Verrouiller notes par trimestre -->
+  <!-- ONGLET 2D : Échéances par trimestre -->
   <section id="tab-lock" class="notes-tab-panel" role="tabpanel">
     <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
         <div>
           <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Verrouillage de la saisie des notes</h3>
-          <p class="text-xs text-slate-500 mb-0">Bloquez ou autorisez la saisie et la modification des notes trimestre par trimestre.</p>
+          <p class="text-xs text-slate-500 mb-0">{% if calendar_editable %}Bloquez ou autorisez la saisie des notes par trimestre.{% else %}Calendrier partagé en lecture seule. Les échéances individuelles des enseignants s’appliquent également.{% endif %}</p>
         </div>
-        <a href="{% url 'school_modules:grade_deadlines' %}" class="btn btn-outline-primary btn-sm">
+        {% if space.management and 'trimestres' not in space.denied %}<a href="{% url 'school_modules:grade_deadlines' %}" class="btn btn-outline-primary btn-sm">
           <i class="fas fa-calendar-alt mr-1.5"></i>Configurer les dates limites
-        </a>
+        </a>{% endif %}
+        {% if space.management and 'dates_profs' not in space.denied %}<a href="{% url 'school_modules:teacher_deadlines' %}">Échéances par enseignant</a>{% endif %}
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -587,7 +590,7 @@
                 Date limite : <strong>{% if dl and dl.entry_deadline %}{{ dl.entry_deadline|date:"d/m/Y" }}{% else %}Non définie{% endif %}</strong>
               </p>
             </div>
-            <form method="POST">
+            {% if calendar_editable %}<form method="POST">
               {% csrf_token %}
               <input type="hidden" name="action" value="toggle_lock_trimestre">
               <input type="hidden" name="trimestre" value="{{ num }}">
@@ -595,19 +598,19 @@
                 <i class="fas {% if dl and dl.is_locked %}fa-unlock{% else %}fa-lock{% endif %} mr-1.5"></i>
                 {% if dl and dl.is_locked %}Déverrouiller {{ label }}{% else %}Verrouiller {{ label }}{% endif %}
               </button>
-            </form>
+            </form>{% endif %}
           </div>
         {% endfor %}
       </div>
     </div>
   </section>
 
-  <!-- ONGLET 3 : Import Excel / CSV -->
+  <!-- ONGLET 3 : Import CSV -->
   <section id="tab-import" class="notes-tab-panel" role="tabpanel">
     <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
         <div>
-          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Importation de moyennes via Excel / CSV</h3>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Importation de moyennes par CSV</h3>
           <p class="text-xs text-slate-500 mb-0">Fichier CSV (séparateur <code>;</code>) avec les colonnes <code>matricule;moyenne</code>.</p>
         </div>
         <button type="button" id="downloadCsvTemplateBtn" class="btn btn-outline-primary btn-sm">
@@ -615,7 +618,7 @@
         </button>
       </div>
 
-      <form method="POST" enctype="multipart/form-data" class="ecole-form space-y-4">
+      <form method="POST" {% if not space.can_edit %}hidden{% endif %} enctype="multipart/form-data" class="ecole-form space-y-4">
         {% csrf_token %}
         <input type="hidden" name="action" value="import_grades_csv">
 
@@ -740,14 +743,14 @@
                   </span>
                 </td>
                 <td class="text-right align-middle">
-                  <form method="POST" style="display:inline;" onsubmit="return confirm('Supprimer la moyenne de {{ r.student.admission_student.name|escapejs }} en {{ r.subject.name|escapejs }} ({{ r.total_marks }}/20) ?');">
+                  {% if not space.permissions or space.permissions.can_delete %}<form method="POST" style="display:inline;" onsubmit="return confirm('Supprimer la moyenne de {{ r.student.admission_student.name|escapejs }} en {{ r.subject.name|escapejs }} ({{ r.total_marks }}/20) ?');">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="delete_grade">
                     <input type="hidden" name="result_id" value="{{ r.pk }}">
                     <button type="submit" class="btn btn-sm btn-danger">
                       <i class="fas fa-trash-alt mr-1"></i>Supprimer
                     </button>
-                  </form>
+                  </form>{% endif %}
                 </td>
               </tr>
             {% empty %}
@@ -819,6 +822,7 @@
 {% endblock %}
 
 {% block extrajs %}
+{{ grade_assignments|json_script:"grade-assignments" }}
 <script>
 (function () {
   // -------------------------------------------------------------------
@@ -840,6 +844,7 @@
     });
     if (updateUrl && window.history && window.history.replaceState) {
       const url = new URL(window.location.href);
+      url.searchParams.set('tab', tabId.slice(4));
       url.hash = tabId;
       window.history.replaceState(null, '', url.toString());
     }
@@ -859,6 +864,8 @@
     activateTab(hashTab, false);
   } else if (params.get('department') !== null) {
     activateTab('tab-bulk', false);
+  } else if (!{{ space.can_edit|yesno:"true,false" }}) {
+    activateTab('tab-results', false);
   }
 
   // -------------------------------------------------------------------
@@ -979,6 +986,7 @@
     let pass = 0;
     let invalid = 0;
     bulkInputs.forEach((inp) => {
+      if (inp.disabled) return;
       inp.max = String(scaleVal);
       const info = applyGradeVisual(inp, scaleVal);
       if (info.value !== null) {
@@ -1009,7 +1017,7 @@
         // Aller au prochain champ visible
         for (let next = idx + 1; next < bulkInputs.length; next++) {
           const row = bulkInputs[next].closest('tr');
-          if (!row || !row.classList.contains('hidden')) {
+          if (!bulkInputs[next].disabled && (!row || !row.classList.contains('hidden'))) {
             bulkInputs[next].focus();
             bulkInputs[next].select();
             break;
@@ -1019,6 +1027,43 @@
     });
   });
 
+  const assignments = JSON.parse(document.getElementById('grade-assignments').textContent);
+  if (assignments !== null) {
+    for (const mode of ['single', 'bulk']) {
+      const term = document.getElementById(mode + 'Semester');
+      const subject = document.getElementById(mode + 'Subject');
+      const pupil = document.getElementById('singleStudent');
+      const choices = mode === 'single' ? [...pupil.options].filter(option => option.value) :
+        [...document.querySelectorAll('.bulk-student-row')];
+      const filter = () => {
+        const matching = assignments.filter(a => !a.semester_id || String(a.semester_id) === term.value);
+        const accepts = (a, row) =>
+          (!a.department_id || String(a.department_id) === row.dataset.department) &&
+          (!a.batch_id || String(a.batch_id) === row.dataset.batch);
+        for (const option of subject.options) {
+          option.hidden = option.disabled = !matching.some(a =>
+            String(a.subject_id) === option.value && choices.some(row => accepts(a, row)));
+        }
+        if (!subject.selectedOptions.length || subject.selectedOptions[0].disabled) {
+          subject.value = [...subject.options].find(option => !option.disabled)?.value || '';
+        }
+        for (const row of choices) {
+          row.hidden = !matching.some(a => String(a.subject_id) === subject.value && accepts(a, row));
+          if (mode === 'single') {
+            row.disabled = row.hidden;
+            if (row.hidden && row.selected) pupil.value = '';
+          } else {
+            row.querySelector('input').disabled = row.hidden;
+          }
+        }
+        if (mode === 'bulk') updateBulkStats();
+      };
+      term.addEventListener('change', filter);
+      subject.addEventListener('change', filter);
+      filter();
+    }
+  }
+
   const bulkClearBtn = document.getElementById('bulkClearBtn');
   if (bulkClearBtn) {
     bulkClearBtn.addEventListener('click', () => {
@@ -1027,6 +1072,9 @@
     });
   }
 
+  document.getElementById('bulkGradeForm').addEventListener('submit', () => {
+    bulkInputs.forEach(input => { if (!input.value.trim()) input.disabled = true; });
+  });
   const bulkStudentSearch = document.getElementById('bulkStudentSearch');
   if (bulkStudentSearch) {
     bulkStudentSearch.addEventListener('input', () => {
@@ -1049,9 +1097,9 @@
   if (csvFileInput && csvFileLabel) {
     csvFileInput.addEventListener('change', () => {
       const f = csvFileInput.files && csvFileInput.files[0];
-      csvFileLabel.innerHTML = f
-        ? 'Fichier sélectionné : <strong>' + f.name + '</strong> (' + Math.max(1, Math.round(f.size / 1024)) + ' Ko)'
-        : 'Format accepté : <code>.csv</code> encodé en UTF-8, séparateur point-virgule (<code>;</code>).';
+      csvFileLabel.textContent = f
+        ? 'Fichier sélectionné : ' + f.name + ' (' + Math.max(1, Math.round(f.size / 1024)) + ' Ko)'
+        : 'Format accepté : .csv encodé en UTF-8, séparateur point-virgule.';
     });
   }
   if (csvDropzone) {

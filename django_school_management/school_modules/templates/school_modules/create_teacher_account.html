@@ -1,294 +1,35 @@
 {% extends 'dashboard.html' %}
-{% block title %}Créer un Compte Professeur | ÉCOLE PRO AFRICA{% endblock %}
-
+{% block title %}Compte enseignant · {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+<style>
+#new-teacher{max-width:1050px;margin:auto;overflow-wrap:anywhere}
+#new-teacher .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+#new-teacher .fields>div{min-width:0}
+#new-teacher label{display:block;font-weight:650;font-size:.93rem}
+#new-teacher :is(input:not([type=hidden]),select){width:100%;min-width:0;min-height:45px;padding:9px 12px;font-size:16px;background:#f8fbff;border:1px solid #c8d7ea;border-radius:10px;color:#103866}
+#new-teacher .errorlist{color:#a31d32;margin:.4rem 0}
+#new-teacher h2{font-size:1.12rem;font-weight:750;color:#103866;margin:20px 0 12px}
+#new-teacher button{min-height:44px}
+</style>
+{% endblock %}
 {% block dashboard-body %}
-<div class="space-y-6">
-  <!-- Bannière institutionnelle -->
-  <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
-    <div>
-      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
-        <i class="fas fa-chalkboard-teacher"></i> Corps Enseignant
-      </span>
-      <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
-        Création d'un compte Professeur
-      </h2>
-      <p class="text-blue-100 text-sm mb-0">
-        Crée simultanément le profil enseignant, son affectation pédagogique et ses identifiants de connexion.
-      </p>
-    </div>
-    <a href="{% url 'school_modules:profs_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-ecole-navy hover:bg-blue-50 font-bold text-sm no-underline shadow-sm transition">
-      <i class="fas fa-arrow-left"></i> Retour Gestion des Profs
-    </a>
-  </div>
-
-  {% if messages %}
-    <div class="space-y-2">
-      {% for message in messages %}
-        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border
-          {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200
-          {% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200
-          {% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
-          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
-          <span>{{ message }}</span>
-        </div>
-      {% endfor %}
-    </div>
-  {% endif %}
-
-  <!-- Repères visuels des 3 étapes (cartes pastel) -->
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-    <div class="stat-card kpi-blue">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white font-display font-extrabold shadow-sm" style="background:#1D63ED;">1</div>
-        <div>
-          <div class="stat-label mb-0">Étape 1</div>
-          <div class="font-display font-bold text-ecole-navy text-sm">Identité &amp; Coordonnées</div>
-        </div>
-      </div>
-    </div>
-    <div class="stat-card kpi-green">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white font-display font-extrabold shadow-sm" style="background:#059669;">2</div>
-        <div>
-          <div class="stat-label mb-0">Étape 2</div>
-          <div class="font-display font-bold text-ecole-navy text-sm">Affectation pédagogique</div>
-        </div>
-      </div>
-    </div>
-    <div class="stat-card kpi-purple">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white font-display font-extrabold shadow-sm" style="background:#7C3AED;">3</div>
-        <div>
-          <div class="stat-label mb-0">Étape 3</div>
-          <div class="font-display font-bold text-ecole-navy text-sm">Identifiants de connexion</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <form method="POST" id="createTeacherForm" class="ecole-form space-y-6">
+<div class="school-home" id="new-teacher">
+  <section class="school-banner">
+    <div><p>Enseignants · {{ active_academic_year }}</p><h1>Créer un compte professeur</h1></div>
+    <a href="{% url 'school_modules:enseignants' %}" class="btn btn-light">Annuaire</a>
+  </section>
+  <form method="post" class="school-panel">
     {% csrf_token %}
-
-    <!-- Section 1 : Identité -->
-    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
-      <div class="flex items-center gap-3 pb-4 mb-5 border-b border-slate-100">
-        <div class="w-9 h-9 rounded-xl text-white flex items-center justify-center font-display font-extrabold text-sm shrink-0 shadow-sm" style="background:#1D63ED;">1</div>
-        <div>
-          <h3 class="font-display font-bold text-ecole-navy text-base mb-0">Identité &amp; Coordonnées</h3>
-          <p class="text-xs text-slate-500 mb-0">État civil, matricule et informations de contact du professeur.</p>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div>
-          <label>Civilité</label>
-          <select name="idcivilite" class="w-full">
-            <option value="M.">Monsieur</option>
-            <option value="Mme">Madame</option>
-            <option value="Mlle">Mademoiselle</option>
-          </select>
-        </div>
-        <div>
-          <label>Nom <span class="text-rose-500">*</span></label>
-          <input type="text" name="nom" class="w-full" required placeholder="Ex: KOUASSI">
-        </div>
-        <div>
-          <label>Prénoms <span class="text-rose-500">*</span></label>
-          <input type="text" name="prenoms" class="w-full" required placeholder="Ex: Yao Jean">
-        </div>
-
-        <div>
-          <label>Date de naissance</label>
-          <input type="date" name="date_naiss" class="w-full">
-        </div>
-        <div>
-          <label>Lieu de naissance</label>
-          <input type="text" name="lieunaiss" class="w-full" placeholder="Ex: Abidjan">
-        </div>
-        <div>
-          <label>Sexe</label>
-          <select name="idsexe" class="w-full">
-            <option value="M">Masculin</option>
-            <option value="F">Féminin</option>
-          </select>
-        </div>
-
-        <div>
-          <label>Téléphone</label>
-          <input type="text" name="telephone" class="w-full" placeholder="0700000000">
-        </div>
-        <div>
-          <label>Email</label>
-          <input type="email" name="email" class="w-full" placeholder="prof@ecole.ci">
-        </div>
-        <div>
-          <label>Matricule</label>
-          <input type="text" name="matricule" class="w-full" placeholder="Ex: PROF-001">
-        </div>
-      </div>
-    </div>
-
-    <!-- Section 2 : Affectation pédagogique -->
-    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
-      <div class="flex items-center gap-3 pb-4 mb-5 border-b border-slate-100">
-        <div class="w-9 h-9 rounded-xl text-white flex items-center justify-center font-display font-extrabold text-sm shrink-0 shadow-sm" style="background:#059669;">2</div>
-        <div>
-          <h3 class="font-display font-bold text-ecole-navy text-base mb-0">Affectation pédagogique</h3>
-          <p class="text-xs text-slate-500 mb-0">Fonction occupée, matière principale et cycle d'enseignement.</p>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div>
-          <label>Fonction</label>
-          <input type="text" name="idfonction" class="w-full" value="Professeur">
-        </div>
-        <div>
-          <label>Matière principale</label>
-          <select name="idmatiere" class="w-full">
-            <option value="">— Choisir —</option>
-            {% for s in subjects %}<option value="{{ s.pk }}">{{ s.name }}</option>{% endfor %}
-          </select>
-        </div>
-        <div>
-          <label>Cycle / Type d'enseignant</label>
-          <select name="libelletypeenseignant" class="w-full">
-            <option value="SECONDAIRE GENERAL">Secondaire Général</option>
-            <option value="PRIMAIRE">Primaire</option>
-          </select>
-        </div>
-      </div>
-    </div>
-
-    <!-- Section 3 : Identifiants de connexion -->
-    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
-      <div class="flex items-center gap-3 pb-4 mb-5 border-b border-slate-100">
-        <div class="w-9 h-9 rounded-xl text-white flex items-center justify-center font-display font-extrabold text-sm shrink-0 shadow-sm" style="background:#7C3AED;">3</div>
-        <div>
-          <h3 class="font-display font-bold text-ecole-navy text-base mb-0">Identifiants de connexion</h3>
-          <p class="text-xs text-slate-500 mb-0">Accès sécurisé de l'enseignant à la plateforme (6 caractères minimum).</p>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div>
-          <label>Login de connexion <span class="text-rose-500">*</span></label>
-          <input type="text" name="login" class="w-full" required placeholder="ex: kouassi.prof" autocomplete="username">
-        </div>
-
-        <div>
-          <label>Mot de passe <span class="text-rose-500">*</span></label>
-          <div class="relative">
-            <input type="password" name="mp" id="teacherMp" class="w-full" minlength="6" required autocomplete="new-password" style="padding-right: 2.5rem;">
-            <button type="button" class="toggle-pw-btn absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-ecole-navy border-0 bg-transparent p-1 cursor-pointer" data-target="teacherMp" title="Afficher / masquer">
-              <i class="fas fa-eye text-xs"></i>
-            </button>
-          </div>
-          <div id="mpLengthHint" class="text-xs mt-1.5 text-slate-500 flex items-center gap-1.5">
-            <i class="fas fa-shield-alt text-[11px]"></i>
-            <span>6 caractères minimum requis</span>
-          </div>
-        </div>
-
-        <div>
-          <label>Confirmer mot de passe <span class="text-rose-500">*</span></label>
-          <div class="relative">
-            <input type="password" name="mp2" id="teacherMp2" class="w-full" minlength="6" required autocomplete="new-password" style="padding-right: 2.5rem;">
-            <button type="button" class="toggle-pw-btn absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-ecole-navy border-0 bg-transparent p-1 cursor-pointer" data-target="teacherMp2" title="Afficher / masquer">
-              <i class="fas fa-eye text-xs"></i>
-            </button>
-          </div>
-          <div id="mpMatchIndicator" class="text-xs mt-1.5 text-slate-500 flex items-center gap-1.5">
-            <i class="fas fa-info-circle text-[11px]"></i>
-            <span>Ressaisissez le mot de passe pour confirmer</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-3 pt-5 mt-5 border-t border-slate-100">
-        <a href="{% url 'school_modules:profs_hub' %}" class="btn btn-outline-secondary rounded-lg font-semibold">Annuler</a>
-        <button type="submit" id="submitTeacherBtn" class="btn btn-primary px-5 py-2 font-bold inline-flex items-center gap-2">
-          <i class="fas fa-user-check"></i> Créer le compte professeur
-        </button>
-      </div>
-    </div>
+    <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+    <p>Ce formulaire crée une nouvelle fiche avec un accès actif. Pour rattacher un compte à une fiche existante, ouvrez l’annuaire. Les champs marqués d’un astérisque sont obligatoires.</p>
+    {% if form.errors %}<div role="alert">Corrigez les champs signalés et saisissez à nouveau le mot de passe.{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}
+      {% if field.name == 'nom' %}<h2>Identité et coordonnées</h2><div class="fields">{% endif %}
+      {% if field.name == 'matricule' %}</div><h2>Fonction et affectation</h2><div class="fields">{% endif %}
+      {% if field.name == 'login' %}</div><h2>Connexion</h2><div class="fields">{% endif %}
+      <div><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{{ field }}{{ field.errors }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}</div>
+    {% endfor %}</div>
+    <button class="btn btn-primary mt-4">Créer la fiche et le compte</button>
   </form>
 </div>
-{% endblock %}
-
-{% block extrajs %}
-<script>
-(function () {
-  const form = document.getElementById('createTeacherForm');
-  const mpInput = document.getElementById('teacherMp');
-  const mp2Input = document.getElementById('teacherMp2');
-  const lengthHint = document.getElementById('mpLengthHint');
-  const matchIndicator = document.getElementById('mpMatchIndicator');
-  const submitBtn = document.getElementById('submitTeacherBtn');
-
-  function updatePasswordStatus() {
-    const pw1 = mpInput.value;
-    const pw2 = mp2Input.value;
-
-    // Longueur minimale
-    if (pw1.length === 0) {
-      lengthHint.className = 'text-xs mt-1.5 text-slate-500 flex items-center gap-1.5';
-      lengthHint.innerHTML = '<i class="fas fa-shield-alt text-[11px]"></i><span>6 caractères minimum requis</span>';
-    } else if (pw1.length < 6) {
-      lengthHint.className = 'text-xs mt-1.5 text-amber-600 font-semibold flex items-center gap-1.5';
-      lengthHint.innerHTML = '<i class="fas fa-exclamation-triangle text-[11px]"></i><span>Encore ' + (6 - pw1.length) + ' caractère(s) requis</span>';
-    } else {
-      lengthHint.className = 'text-xs mt-1.5 text-emerald-700 font-semibold flex items-center gap-1.5';
-      lengthHint.innerHTML = '<i class="fas fa-check-circle text-[11px]"></i><span>Longueur valide (' + pw1.length + ' caractères)</span>';
-    }
-
-    // Correspondance des mots de passe
-    if (pw2.length === 0) {
-      matchIndicator.className = 'text-xs mt-1.5 text-slate-500 flex items-center gap-1.5';
-      matchIndicator.innerHTML = '<i class="fas fa-info-circle text-[11px]"></i><span>Ressaisissez le mot de passe pour confirmer</span>';
-      mp2Input.style.borderColor = '';
-      if (submitBtn) submitBtn.disabled = false;
-    } else if (pw1 === pw2) {
-      matchIndicator.className = 'text-xs mt-1.5 text-emerald-700 font-semibold flex items-center gap-1.5';
-      matchIndicator.innerHTML = '<i class="fas fa-check-circle text-[11px]"></i><span>Les mots de passe correspondent</span>';
-      mp2Input.style.borderColor = '#059669';
-      if (submitBtn) submitBtn.disabled = false;
-    } else {
-      matchIndicator.className = 'text-xs mt-1.5 text-rose-600 font-semibold flex items-center gap-1.5';
-      matchIndicator.innerHTML = '<i class="fas fa-times-circle text-[11px]"></i><span>Les mots de passe ne correspondent pas</span>';
-      mp2Input.style.borderColor = '#DC2626';
-      if (submitBtn) submitBtn.disabled = false;
-    }
-  }
-
-  if (mpInput && mp2Input) {
-    mpInput.addEventListener('input', updatePasswordStatus);
-    mp2Input.addEventListener('input', updatePasswordStatus);
-  }
-
-  if (form) {
-    form.addEventListener('submit', function (e) {
-      if (mpInput.value !== mp2Input.value) {
-        e.preventDefault();
-        updatePasswordStatus();
-        mp2Input.focus();
-      }
-    });
-  }
-
-  document.querySelectorAll('.toggle-pw-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      const target = document.getElementById(btn.dataset.target);
-      if (!target) return;
-      const isHidden = target.type === 'password';
-      target.type = isHidden ? 'text' : 'password';
-      const icon = btn.querySelector('i');
-      if (icon) {
-        icon.classList.toggle('fa-eye', !isHidden);
-        icon.classList.toggle('fa-eye-slash', isHidden);
-      }
-    });
-  });
-})();
-</script>
 {% endblock %}

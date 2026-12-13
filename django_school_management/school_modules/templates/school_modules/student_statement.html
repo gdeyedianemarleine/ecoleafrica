@@ -91,6 +91,7 @@
     </dl>
     <p class="note">Tous les montants sont en francs CFA.</p>
 
+    {% if reconciliation %}<p class="late" role="alert">Solde provisoire. {{ reconciliation }} règlement(s) à rapprocher avant relance ou encaissement, exclus du calcul.</p>{% endif %}
     <h2>Factures émises</h2>
     <div class="scroll">
       <table aria-label="Factures émises">
@@ -100,8 +101,8 @@
           <tr>
             <td>{{ invoice.invoice_number }}<br><small>{{ invoice.issue_date|date:"d/m/Y" }}</small></td>
             <td>{{ invoice.get_invoice_type_display }}</td>
-            <td>{{ invoice.due_date|date:"d/m/Y" }}
-              {% if invoice.remaining_balance and invoice.due_date < today %}<br><small class="late">En retard</small>{% endif %}
+            <td>{{ invoice.first_due|date:"d/m/Y" }}
+              {% if invoice.overdue_amount %}<br><small class="late">En retard · {{ invoice.overdue_amount|floatformat:"0g" }} FCFA</small>{% endif %}
             </td>
             <td class="num">{{ invoice.total_amount|floatformat:"0g" }}</td>
             <td class="num">{{ invoice.paid_amount|floatformat:"0g" }}</td>

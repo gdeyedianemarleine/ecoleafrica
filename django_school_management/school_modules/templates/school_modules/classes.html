@@ -1,0 +1,137 @@
+{% extends 'dashboard.html' %}
+{% block title %}Classes et effectifs · {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+<style>
+#classes-ecole{max-width:1200px;margin:auto;display:grid;gap:18px;grid-template-columns:minmax(0,1fr);color:#133864}
+#classes-ecole .cc-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#classes-ecole .cc-line>*{min-width:0;max-width:100%}
+#classes-ecole .cc-tools{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));align-items:end}
+#classes-ecole .cc-cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+#classes-ecole .cc-box{border:1px solid #dce6f1;background:#fff;border-radius:18px;padding:clamp(14px,2vw,22px);overflow-wrap:anywhere;min-width:0}
+#classes-ecole :is(h1,h2,h3){font-weight:800;margin:0}
+#classes-ecole h2{font-size:1.25rem}
+#classes-ecole h3{font-size:1.1rem}
+#classes-ecole label{display:grid;gap:5px;margin:0;font-size:.88rem;font-weight:600}
+#classes-ecole :is(input,button,select,.btn){min-height:44px;font-size:1rem;border-radius:10px;max-width:100%;min-width:0}
+#classes-ecole :is(input,select){width:100%;background:#f7faff;border:1px solid #c8d7eb;padding:8px;color:#16365c}
+#classes-ecole .cc-state{background:#ecf7f5;color:#12605b;font-weight:700;border-radius:10px;padding:5px 9px;font-size:.85rem}
+#classes-ecole .cc-state.warn{background:#fff2d9;color:#864c04}
+#classes-ecole progress{accent-color:#1377d4;width:100%;margin:10px 0}
+#classes-ecole summary{cursor:pointer;font-weight:600;padding:12px 0;color:#1355a3}
+#classes-ecole details{border-top:1px solid #e6edf6}
+#classes-ecole .cc-places{align-items:end;padding-bottom:10px}
+#classes-ecole .cc-places label{flex:1 1 120px}
+#classes-ecole .cc-places button{flex:1 1 105px}
+#classes-ecole .cc-count{margin:12px 0 0}
+#classes-ecole .school-stats{margin:0}
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<div id="classes-ecole" class="school-home">
+  <section class="school-banner">
+    <div>
+      <p>{{ active_academic_year }} · Scolarité</p>
+      <h1>Classes et effectifs</h1>
+      <a class="btn btn-light" href="{% url 'academics:batch_list' %}">Promotions</a>
+    </div>
+  </section>
+  {% for message in messages %}<div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-success{% endif %}">{{ message }}</div>{% endfor %}
+  {% if not year %}
+    <p class="alert alert-info">Choisissez l’année scolaire de votre établissement pour activer les effectifs et les plafonds. {% if space.configure %}<a href="{% url 'school_modules:configuration' %}">Configurer l’école</a>{% endif %}</p>
+  {% endif %}
+  <nav class="school-stats" aria-label="Indicateurs de toutes les classes">
+    <a href="{% url 'school_modules:classes' %}"><strong>{{ total }}</strong>Classes enregistrées</a>
+    {% if year %}
+      <div><strong>{{ count }}</strong>Élèves inscrits</div>
+      <a href="?etat=pleines"><strong>{{ full }}</strong>Classes complètes</a>
+    {% endif %}
+    <a href="?etat=sans_pp"><strong>{{ without_pp }}</strong>Sans professeur principal</a>
+  </nav>
+  {% if space.can_create and space.configure and year %}
+  <section class="cc-box">
+    <h2>Ouvrir une classe</h2>
+    {% if config and choices %}
+      <p class="mt-2">Choisissez le prochain indice d’un niveau. Une classe existante sera réutilisée. Si le nom est déjà réservé, le numéro de l’école sera ajouté.</p>
+      {% if not config.plan %}<p class="alert alert-warning">L’ouverture de la première classe active le plan. Seules les classes du plan seront proposées aux inscriptions. Pour ouvrir plusieurs niveaux ensemble, utilisez la <a href="{% url 'school_modules:configuration' %}">configuration de l’école</a>.</p>{% endif %}
+      <form method="post" class="cc-tools">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_class">
+        <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+        <input type="hidden" name="annee" value="{{ year.pk }}">
+        <label>Prochaine classe
+          <select name="nom" required>
+            <option value="">Choisir une classe</option>
+            {% for name in choices %}<option>{{ name }}</option>{% endfor %}
+          </select>
+        </label>
+        <button class="btn btn-primary" type="submit">Ouvrir aux inscriptions</button>
+        <a class="btn btn-outline-primary" href="{% url 'school_modules:configuration' %}">Modifier le plan</a>
+      </form>
+    {% else %}
+      <p class="mt-2">{% if not config %}Définissez d’abord le nommage des classes.{% else %}Le plan a atteint sa limite de classes.{% endif %} <a href="{% url 'school_modules:configuration' %}">Configurer l’école</a></p>
+    {% endif %}
+  </section>
+  {% endif %}
+  <section class="cc-box">
+    <form method="get" class="cc-tools">
+      <label>Classe
+        <input type="search" name="q" maxlength="100" value="{{ query }}" placeholder="Ex. 6ème A">
+      </label>
+      <label>État
+        <select name="etat">
+          <option value="">Toutes les classes</option>
+          <option value="libres" {% if state == 'libres' %}selected{% endif %}>Places disponibles</option>
+          <option value="pleines" {% if state == 'pleines' %}selected{% endif %}>Complètes</option>
+          <option value="sans_pp" {% if state == 'sans_pp' %}selected{% endif %}>Sans professeur principal</option>
+          <option value="hors_plan" {% if state == 'hors_plan' %}selected{% endif %}>Hors plan</option>
+        </select>
+      </label>
+      <button type="submit" class="btn btn-primary">Filtrer</button>
+      <a class="btn btn-outline-primary" href="{% url 'school_modules:classes' %}">Réinitialiser</a>
+    </form>
+  </section>
+  <h2>Classes affichées · {{ rows|length }} / {{ total }}</h2>
+  <div class="cc-cards">
+    {% for row in rows %}
+      <article class="cc-box">
+        <div class="cc-line">
+          <h3>{{ row.department.name }}</h3>
+          {% if row.outside %}<span class="cc-state warn">Hors plan</span>{% endif %}
+          {% if year and row.limit != None %}
+            {% if row.over %}<span class="cc-state warn">Plafond dépassé</span>
+            {% elif row.free == 0 %}<span class="cc-state warn">Complète</span>
+            {% elif not row.outside %}<span class="cc-state">{{ row.free }} place{{ row.free|pluralize }} libre{{ row.free|pluralize }}</span>{% endif %}
+          {% endif %}
+        </div>
+        {% if year %}
+          <p class="cc-count"><strong>{{ row.count }} élève{{ row.count|pluralize }}</strong>{% if row.limit != None %} sur {{ row.limit }}{% else %} · Plafond non défini{% endif %}</p>
+          {% if row.limit %}<progress value="{{ row.count }}" max="{{ row.limit }}" aria-label="Occupation de la classe {{ row.department.name }}"></progress>{% endif %}
+        {% endif %}
+        <p class="mt-2">Professeur principal<br><strong>{{ row.principals|join:", "|default:"Non attribué" }}</strong></p>
+        <details>
+          <summary>Affectations · {{ row.subjects|length }}</summary>
+          {% for subject, teacher in row.subjects %}<p><strong>{{ subject }}</strong> · {{ teacher }}</p>
+          {% empty %}<p>Aucune matière attribuée.</p>{% endfor %}
+          <a class="btn btn-outline-primary mb-2" href="{% url 'school_modules:profs_hub' %}?department={{ row.department.pk }}#affectations">Gérer les affectations</a>
+        </details>
+        {% if year and space.can_edit and space.enrollment %}
+        <details>
+          <summary>Modifier le plafond</summary>
+          <form method="post" class="cc-line cc-places">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="set_capacity">
+            <input type="hidden" name="classe" value="{{ row.department.pk }}">
+            <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+            <input type="hidden" name="annee" value="{{ year.pk }}">
+            <label>Effectif maximal
+              <input type="number" name="places" min="{{ row.minimum }}" max="2147483647" value="{{ row.limit|default_if_none:'' }}" required>
+            </label>
+            <button type="submit" class="btn btn-primary">Enregistrer</button>
+          </form>
+        </details>
+        {% endif %}
+      </article>
+    {% empty %}<p class="cc-box">Aucune classe{% if total %} ne correspond aux critères{% else %} enregistrée{% endif %}.</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

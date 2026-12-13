@@ -114,6 +114,11 @@ class GradeDeadlineSerializer(serializers.ModelSerializer):
 
 
 class SubjectCoefficientSerializer(serializers.ModelSerializer):
+    def validate_coefficient(self, value):
+        if value < 0:
+            raise serializers.ValidationError('Un coefficient doit être positif ou nul.')
+        return value
+
     department_name = serializers.CharField(source='department.name', read_only=True)
     subject_name = serializers.CharField(source='subject.name', read_only=True)
 

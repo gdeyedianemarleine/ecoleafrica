@@ -9,18 +9,22 @@ Vues métier des 5 modules complémentaires inspirés de membres.ecolemedia.net 
 """
 
 from collections import Counter
+from decimal import Decimal
+
+from django import forms
+from django.core.paginator import Paginator
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.core.exceptions import PermissionDenied
 from .workspace import workspace
-from .planning import school_subjects
+from .planning import school_subjects, school_assignments, selected
+from .services import calculate_sms_segments
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from django_school_management.academics.models import Department, Subject
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.students.models import Student
 
@@ -36,158 +40,216 @@ from .models import (
 )
 
 
-@login_required
-def cahier_de_texte_view(request):
-    """Cahier de texte numérique par classe, matière et séance."""
+def _can_teach(space):
+    return space.management or space.role in ('teacher', 'academic_officer', 'directeur_etudes')
+
+
+def _assignments(space):
+    """Une option par classe, matière et professeur, indépendamment des trimestres."""
+    rows = school_assignments(space.school)
+    if space.session:
+        rows = rows.filter(Q(batch=None) | Q(batch__year=space.session))
+    if space.role == 'teacher':
+        if not space.user.employee_or_student_id or space.teachers.count() != 1:
+            return {}
+        rows = rows.filter(teacher__in=space.teachers)
+    options = {}
+    for row in rows:
+        dept = row.department or (row.batch and row.batch.department)
+        if not dept or (row.batch and row.batch.department_id != dept.pk):
+            continue
+        options[(dept.pk, row.subject_id, row.teacher_id)] = (dept, row.subject, row.teacher)
+    return options
+
+
+def _records(space, options, model):
+    records = model.objects.filter(
+        Q(teacher=None) | Q(teacher__institute=space.school),
+        department__institute=space.school, subject__in=school_subjects(space.school),
+    )
+    if space.role == 'teacher':
+        allowed = Q(pk__in=[])
+        for department, subject, teacher in options:
+            allowed |= Q(department_id=department, subject_id=subject) & (
+                Q(teacher_id=teacher) | Q(teacher=None, created_by=space.user)
+            )
+        records = records.filter(allowed)
+    return records.select_related('department', 'teacher', 'subject')
+
+
+class _CourseForm(forms.Form):
+    assignment = forms.ChoiceField(label='Classe · Matière · Enseignant')
+    title = forms.CharField(label='Intitulé', max_length=200)
+
+    def __init__(self, *args, options, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.options = {'-'.join(map(str, ids)): row for ids, row in options.items()}
+        self.fields['assignment'].choices = [('', 'Choisir une affectation')] + [
+            (key, f'{dept.name} · {subject.name} · {teacher.name}')
+            for key, (dept, subject, teacher) in self.options.items()
+        ]
+        self.calendar = getattr(school, 'configuration_ecole', None)
+
+    def clean(self):
+        data = super().clean()
+        key = self.date_key
+        day = data.get(key)
+        if day:
+            if self.calendar and ((self.calendar.rentree and day < self.calendar.rentree)
+                                  or (self.calendar.fin and day > self.calendar.fin)):
+                self.add_error(key, 'Choisissez une date comprise entre la rentrée et la fin des cours.')
+            elif key == 'due_date' and day < timezone.localdate():
+                self.add_error(key, 'La date limite ne peut pas être passée.')
+            elif key == 'session_date' and day > timezone.localdate():
+                self.add_error(key, 'La séance doit avoir déjà eu lieu.')
+        return data
+
+    def save(self, model, user):
+        data = dict(self.cleaned_data)
+        department, subject, teacher = self.options[data.pop('assignment')]
+        return model.objects.create(created_by=user, department=department, subject=subject, teacher=teacher, **data)
+
+
+class LessonForm(_CourseForm):
+    date_key = 'session_date'
+    session_date = forms.DateField(label='Date de la séance', initial=timezone.localdate,
+                                   widget=forms.DateInput(format='%Y-%m-%d', attrs={'type':'date'}))
+    duration_hours = forms.DecimalField(label='Durée en heures', initial=1, min_value=Decimal('0.1'),
+                                        max_value=24, max_digits=4, decimal_places=1)
+    lesson_content = forms.CharField(label='Contenu de la séance', widget=forms.Textarea(attrs={'rows':3}))
+    homework_assigned = forms.CharField(label='Travail à faire (facultatif)', required=False,
+                                         widget=forms.Textarea(attrs={'rows':2}))
+
+
+class HomeworkForm(_CourseForm):
+    date_key = 'due_date'
+    devoir_type = forms.ChoiceField(label='Type de devoir', choices=DevoirMaison.TYPE_CHOICES, initial='devoir_maison')
+    due_date = forms.DateField(label='Date limite', widget=forms.DateInput(format='%Y-%m-%d', attrs={'type':'date'}))
+    instructions = forms.CharField(label='Consignes', widget=forms.Textarea(attrs={'rows':3}))
+    notify_parents = forms.BooleanField(label='Afficher dans l’espace Parents', required=False, initial=True)
+
+
+def _prepare_notifications(request, space, homework, options):
+    if not space.can_edit or 'sms' in space.denied or not homework.notify_parents:
+        raise PermissionDenied
+    if homework.is_notified or homework.due_date < timezone.localdate():
+        messages.warning(request, 'Ce devoir a déjà été notifié ou sa date limite est passée.')
+        return
+    if (homework.department_id, homework.subject_id, homework.teacher_id) not in options:
+        messages.error(request, 'L’affectation de ce devoir n’est plus active.')
+        return
+    students = space.current_students.filter(
+        admission_student__choosen_department=homework.department,
+    ).select_related('extended_profile', 'admission_student')
+    body = (f'[DEVOIR {homework.department.name}] {homework.subject.name} — {homework.title} '
+            f'(pour le {homework.due_date:%d/%m/%Y}).')
+    pending = []
+    for student in students:
+        profile = getattr(student, 'extended_profile', None)
+        phone = (getattr(profile, 'whatsapp_correspondant', '') or student.guardian_mobile or '').strip()
+        if phone:
+            pending.append(SMSMessage(
+                direction='outbound', category='devoir', student=student, institute=space.school,
+                recipient_phone=phone[:30], recipient_name=student.admission_student.name[:120],
+                body=body, sms_count=calculate_sms_segments(body)['segments'], status='pending', sent_by=request.user,
+            ))
+    if not pending:
+        messages.warning(request, 'Aucun destinataire avec un numéro de téléphone dans cette classe.')
+        return
+    SMSMessage.objects.bulk_create(pending)
+    homework.is_notified = True
+    homework.save(update_fields=['is_notified'])
+    messages.success(request, f'{len(pending)} notification(s) en attente d’envoi.')
+
+
+def _teaching_page(request, model, form_type, route):
     space = workspace(request)
     if not space.academic:
         raise PermissionDenied
-    records = CahierDeTexteEntry.objects.filter(department__in=space.departments)
-    if space.role == 'teacher':
-        records = records.filter(created_by=request.user)
-    if request.method == 'POST':
-        action = request.POST.get('action') or 'add'
-        if action == 'delete':
-            records.filter(pk=request.POST.get('entry_id')).delete()
-            messages.info(request, 'Séance supprimée du cahier de texte.')
-            return redirect('school_modules:cahier_de_texte')
-
-        dept_id = request.POST.get('department')
-        subj_id = request.POST.get('subject')
-        if dept_id and subj_id:
-            get_object_or_404(space.departments, pk=dept_id)
-            get_object_or_404(school_subjects(space.school), pk=subj_id)
-            if space.role == 'teacher' and not space.assignments.filter(
-                Q(department_id=dept_id) | Q(batch__department_id=dept_id), subject_id=subj_id
-            ).exists():
+    writing = request.method == 'POST'
+    if writing:
+        if not _can_teach(space):
+            raise PermissionDenied
+        InstituteProfile.objects.select_for_update().get(pk=space.school.pk)
+    options = _assignments(space)
+    records = _records(space, options, model)
+    homework = model is DevoirMaison
+    data = None
+    if writing:
+        action = request.POST.get('action', 'add')
+        if action in ('delete', 'notify'):
+            key = 'devoir_id' if homework else 'entry_id'
+            row = selected(records.select_for_update(of=('self',)), request.POST.get(key))
+            if space.role == 'teacher' and row.created_by_id != request.user.pk:
                 raise PermissionDenied
-        if request.POST.get('teacher'):
-            get_object_or_404(space.teachers, pk=request.POST['teacher'])
-        title = (request.POST.get('title') or '').strip()
-        content = (request.POST.get('lesson_content') or '').strip()
-        if dept_id and subj_id and title and content:
-            CahierDeTexteEntry.objects.create(
-                department_id=dept_id,
-                subject_id=subj_id,
-                teacher_id=request.POST.get('teacher') or None,
-                session_date=request.POST.get('session_date') or timezone.localdate(),
-                duration_hours=request.POST.get('duration_hours') or 1.0,
-                title=title,
-                lesson_content=content,
-                homework_assigned=(request.POST.get('homework_assigned') or '').strip(),
-                created_by=request.user,
-            )
-            messages.success(request, f"Séance « {title} » enregistrée dans le cahier de texte.")
-        else:
-            messages.error(request, 'Veuillez renseigner la classe, la matière, le titre et le contenu.')
-        return redirect('school_modules:cahier_de_texte')
-
-    dept_filter = request.GET.get('department') or ''
-    subj_filter = request.GET.get('subject') or ''
-    entries = records.select_related('department', 'subject', 'teacher').all()
-    if dept_filter:
-        entries = entries.filter(department_id=dept_filter)
-    if subj_filter:
-        entries = entries.filter(subject_id=subj_filter)
-
-    return render(request, 'school_modules/cahier_de_texte.html', {
-        'entries': entries[:80],
-        'departments': space.departments.order_by('name'),
-        'subjects': school_subjects(space.school).order_by('name'),
-        'teachers': space.teachers.order_by('name'),
-        'dept_filter': dept_filter,
-        'subj_filter': subj_filter,
-        'today': timezone.localdate(),
+            if action == 'delete':
+                if space.permissions and not space.permissions.can_delete:
+                    raise PermissionDenied
+                row.delete()
+                messages.info(request, 'Devoir supprimé.' if homework else 'Séance supprimée.')
+            elif homework:
+                _prepare_notifications(request, space, row, options)
+            else:
+                raise PermissionDenied
+            return redirect('school_modules:' + route)
+        if action not in ('add', 'create') or not space.can_create:
+            raise PermissionDenied
+        data = request.POST.copy()
+        # Compatibilité des formulaires ouverts avant la sélection unique d’affectation.
+        if 'assignment' not in data and data.get('department') and data.get('subject'):
+            matches = [ids for ids in options if str(ids[0]) == data['department']
+                       and str(ids[1]) == data['subject']
+                       and (not data.get('teacher') or str(ids[2]) == data['teacher'])]
+            if len(matches) != 1:
+                raise PermissionDenied
+            data['assignment'] = '-'.join(map(str, matches[0]))
+            data.setdefault('duration_hours', '1')
+            data.setdefault('devoir_type', 'devoir_maison')
+    departments = {d.pk: d for d, _, _ in options.values()}
+    subjects = {s.pk: s for _, s, _ in options.values()}
+    if space.role != 'teacher':
+        departments.update({d.pk: d for d in space.departments})
+        subjects.update({s.pk: s for s in school_subjects(space.school)})
+    dept = request.GET.get('department', '')
+    subject = request.GET.get('subject', '')
+    if dept:
+        records = records.filter(department_id=dept) if dept in map(str, departments) else records.none()
+    if subject:
+        records = records.filter(subject_id=subject) if subject in map(str, subjects) else records.none()
+    choices = [ids for ids in options if (not dept or dept == str(ids[0]))
+               and (not subject or subject == str(ids[1]))]
+    initial = {'assignment': '-'.join(map(str, choices[0]))} if len(choices) == 1 else {}
+    form = form_type(data, options=options, school=space.school, initial=initial)
+    today = timezone.localdate()
+    form.fields[form.date_key].widget.attrs['min' if homework else 'max'] = today.isoformat()
+    if writing and form.is_valid():
+        form.save(model, request.user)
+        messages.success(request, 'Devoir programmé.' if homework else 'Séance enregistrée.')
+        return redirect('school_modules:' + route)
+    if homework:
+        records = records.annotate(past=Q(due_date__lt=today)).order_by('past', 'due_date', 'pk')
+    page = Paginator(records, 20).get_page(request.GET.get('page'))
+    return render(request, f'school_modules/{route}.html', {
+        'page_obj': page, 'form': form, 'homework': homework, 'today': today,
+        'departments': sorted(departments.values(), key=lambda d:d.name),
+        'subjects': sorted(subjects.values(), key=lambda s:s.name),
+        'dept_filter': dept, 'subj_filter': subject, 'has_assignment': bool(options),
+        'can_post': _can_teach(space) and space.can_create,
+        'can_remove': _can_teach(space) and (not space.permissions or space.permissions.can_delete),
+        'can_notify': _can_teach(space) and space.can_edit and 'sms' not in space.denied,
     })
 
 
 @login_required
 @transaction.atomic
+def cahier_de_texte_view(request):
+    return _teaching_page(request, CahierDeTexteEntry, LessonForm, 'cahier_de_texte')
+
+
+@login_required
+@transaction.atomic
 def devoirs_notifications_view(request):
-    """Gestion des devoirs programmés et notifications parents/élèves."""
-    space = workspace(request)
-    if not space.academic:
-        raise PermissionDenied
-    records = DevoirMaison.objects.filter(department__in=space.departments)
-    if space.role == 'teacher':
-        records = records.filter(created_by=request.user)
-    if request.method == 'POST':
-        action = request.POST.get('action') or 'add'
-        if action == 'delete':
-            records.filter(pk=request.POST.get('devoir_id')).delete()
-            messages.info(request, 'Devoir supprimé.')
-            return redirect('school_modules:devoirs_notifications')
-
-        if action == 'notify':
-            if 'sms' in space.denied:
-                raise PermissionDenied
-            devoir = get_object_or_404(records.select_for_update(of=('self',)), pk=request.POST.get('devoir_id'))
-            if devoir.is_notified:
-                messages.warning(request, 'Notification déjà préparée.')
-                return redirect('school_modules:devoirs_notifications')
-            students = space.students.filter(
-                admission_student__choosen_department=devoir.department
-            ).select_related('admission_student', 'extended_profile')
-            sent_count = 0
-            for st in students:
-                phone = getattr(getattr(st, 'extended_profile', None), 'whatsapp_correspondant', '') or st.guardian_mobile
-                if phone:
-                    SMSMessage.objects.create(
-                        direction='outbound',
-                        category='devoir', student=st, institute=space.school,
-                        recipient_phone=phone[:30],
-                        recipient_name=st.admission_student.name[:120],
-                        body=f"[DEVOIR {devoir.department.name}] {devoir.subject.name}: {devoir.title} (pour le {devoir.due_date.strftime('%d/%m/%Y')}).",
-                        status='pending',
-                        sent_by=request.user,
-                    )
-                    sent_count += 1
-            devoir.is_notified = sent_count > 0
-            devoir.save(update_fields=['is_notified'])
-            messages.success(
-                request,
-                f"Notification du devoir « {devoir.title} » mise en attente ({sent_count} parent(s)/élève(s)).",
-            )
-            return redirect('school_modules:devoirs_notifications')
-
-        dept_id = request.POST.get('department')
-        subj_id = request.POST.get('subject')
-        if dept_id and subj_id:
-            get_object_or_404(space.departments, pk=dept_id)
-            get_object_or_404(school_subjects(space.school), pk=subj_id)
-            if space.role == 'teacher' and not space.assignments.filter(
-                Q(department_id=dept_id) | Q(batch__department_id=dept_id), subject_id=subj_id
-            ).exists():
-                raise PermissionDenied
-        if request.POST.get('teacher'):
-            get_object_or_404(space.teachers, pk=request.POST['teacher'])
-        title = (request.POST.get('title') or '').strip()
-        due_date = request.POST.get('due_date')
-        if dept_id and subj_id and title and due_date:
-            DevoirMaison.objects.create(
-                department_id=dept_id,
-                subject_id=subj_id,
-                teacher_id=request.POST.get('teacher') or None,
-                devoir_type=request.POST.get('devoir_type') or 'devoir_maison',
-                title=title,
-                instructions=(request.POST.get('instructions') or '').strip(),
-                due_date=due_date,
-                notify_parents=request.POST.get('notify_parents') == 'on',
-                created_by=request.user,
-            )
-            messages.success(request, f"Devoir « {title} » programmé avec succès.")
-        else:
-            messages.error(request, 'Veuillez renseigner tous les champs obligatoires du devoir.')
-        return redirect('school_modules:devoirs_notifications')
-
-    devoirs = records.select_related('department', 'subject', 'teacher').all()
-    return render(request, 'school_modules/devoirs_notifications.html', {
-        'devoirs': devoirs[:80],
-        'departments': space.departments.order_by('name'),
-        'subjects': school_subjects(space.school).order_by('name'),
-        'teachers': space.teachers.order_by('name'),
-        'type_choices': DevoirMaison.TYPE_CHOICES,
-    })
+    return _teaching_page(request, DevoirMaison, HomeworkForm, 'devoirs_notifications')
 
 
 @login_required
@@ -417,10 +479,14 @@ def teacher_dashboard_ecolemedia_view(request):
         return render(request, 'school_modules/teacher_dashboard_ecolemedia.html')
     if not space.academic:
         raise PermissionDenied
-    entries = CahierDeTexteEntry.objects.filter(department__in=space.departments, created_by=request.user)
-    homework = DevoirMaison.objects.filter(department__in=space.departments, created_by=request.user)
+    options = _assignments(space)
+    entries = _records(space, options, CahierDeTexteEntry)
+    homework = _records(space, options, DevoirMaison)
+    departments = {dept.pk: dept for dept, _, _ in options.values()}
     return render(request, 'school_modules/teacher_dashboard_ecolemedia.html', {
         'my_entries_count': entries.count(), 'my_devoirs_count': homework.count(),
-        'classes': space.departments, 'entries': entries.select_related('subject', 'department')[:6],
+        'classes': sorted(departments.values(), key=lambda dept: dept.name),
+        'courses': options.values(), 'can_post': _can_teach(space) and space.can_create and bool(options),
+        'entries': entries.select_related('subject', 'department')[:6],
         'upcoming': homework.filter(due_date__gte=timezone.localdate()).order_by('due_date')[:6],
     })

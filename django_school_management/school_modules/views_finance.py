@@ -8,7 +8,7 @@ from django.core.paginator import Paginator
 
 from .workspace import workspace
 from .fee_rules import TUITION_ERROR, billing_students, level_code, preview, student_terms
-from .billing import PAYABLE, balances, settle
+from .billing import PAYABLE, balances, payment_parts, settle
 from .forms import InvoiceLine, ReceiptForm, ClosingForm
 
 from django.contrib import messages
@@ -736,10 +736,8 @@ def fee_invoice_list(request):
     type_filter = request.GET.get('type', 'all')
 
     qs = request.space.invoices.order_by('-issue_date', '-pk')
-    if status_filter == 'payable':
+    if status_filter in ('payable', 'overdue'):
         qs = qs.filter(status__in=PAYABLE)
-    elif status_filter == 'overdue':
-        qs = qs.filter(status__in=PAYABLE, due_date__lt=timezone.localdate())
     elif status_filter and status_filter != 'all':
         qs = qs.filter(status=status_filter)
     if type_filter and type_filter != 'all':
@@ -758,12 +756,14 @@ def fee_invoice_list(request):
                 | Q(temporary_id__icontains=query)
             ).order_by('admission_student__name', 'pk')[:16])
 
+    if status_filter == 'overdue':
+        qs = [inv for inv in balances(qs) if inv.overdue_amount]
     page = Paginator(qs, 40).get_page(request.GET.get('page'))
     return render(
         request,
         'school_modules/fee_invoice_list.html',
         {
-            'invoices': balances(page.object_list),
+            'invoices': page.object_list if status_filter == 'overdue' else balances(page.object_list),
             'statement_students': matches[:15],
             'more_students': len(matches) > 15,
             'can_print_statement': can_print,
@@ -799,11 +799,15 @@ def student_statement(request, pk):
     payments = PaymentAllocation.objects.filter(
         student=student, transaction_status__in=['completed', 'refunded']
     ).order_by('payment_date', 'pk')
+    reconciliation = 0
     for payment in payments:
-        for line in payment.allocations_json:
-            number = numbers.get(str(line.get('invoice_id')))
-            if number:
-                entries.append((payment, number, Decimal(str(line['amount']))))
+        parts = payment_parts(payment, numbers)
+        if not parts:
+            if payment.transaction_status == 'completed':
+                reconciliation += 1
+            continue
+        for key, amount in parts.items():
+            entries.append((payment, numbers[key], amount))
 
     direct = list(TuitionPayment.objects.filter(
         student=student, is_deleted=False
@@ -817,10 +821,11 @@ def student_statement(request, pk):
         'today': today,
         'invoices': invoices,
         'entries': entries,
+        'reconciliation': reconciliation,
         'billed': sum(invoice.total_amount for invoice in invoices),
         'paid': sum(invoice.paid_amount for invoice in invoices),
         'balance': sum(invoice.remaining_balance for invoice in invoices),
-        'overdue': sum(invoice.remaining_balance for invoice in invoices if invoice.due_date < today),
+        'overdue': sum(invoice.overdue_amount for invoice in invoices),
         'direct': direct,
         'direct_total': sum(payment.amount for payment in direct),
     })
@@ -1092,11 +1097,11 @@ def sms_bulk_send(request):
 
             if payment_filter:
                 invoices = request.space.invoices.filter(status__in=PAYABLE)
-                if payment_filter == 'overdue':
-                    invoices = invoices.filter(due_date__lt=timezone.localdate())
-                elif payment_filter == 'pending':
-                    invoices = invoices.filter(due_date__gte=timezone.localdate())
-                recipients = recipients.filter(pk__in=invoices.values('student_id'))
+                invoices = [inv for inv in balances(invoices.filter(student__in=recipients)) if not inv.reconciliation]
+                overdue = {inv.student_id for inv in invoices if inv.overdue_amount}
+                unpaid = {inv.student_id for inv in invoices if inv.first_amount}
+                targets = {'overdue': overdue, 'pending': unpaid - overdue, 'unsettled': unpaid}[payment_filter]
+                recipients = recipients.filter(pk__in=targets)
             sent_count = 0
             for student in recipients:
                 placeholder_name = student.admission_student.name
@@ -1181,8 +1186,7 @@ def finance_reports(request):
     total = paid = Decimal(0)
     for invoice in balances(qs):
         student = invoice.student
-        days = (timezone.localdate() - invoice.due_date).days
-        if mode == 'aging' and (days <= 0 or not invoice.remaining_balance):
+        if mode == 'aging' and not invoice.overdue_amount:
             continue
         label = f"{student.admission_student.name} · {student.registration_number or student.pk}"
         if mode == 'by_student':
@@ -1196,14 +1200,17 @@ def finance_reports(request):
         elif mode == 'by_invoice_type':
             key = invoice.get_invoice_type_display()
         elif mode == 'aging':
+            days = (timezone.localdate() - invoice.first_due).days
             key = f"{label} · {invoice.invoice_number} · {days} j"
         else:
             key = f"{invoice.invoice_number} · {label}"
         rows[key][0] += 1
-        rows[key][1] += invoice.total_amount
-        rows[key][2] += invoice.paid_amount
-        total += invoice.total_amount
-        paid += invoice.paid_amount
+        billed = invoice.past_billed if mode == 'aging' else invoice.total_amount
+        received = billed - invoice.overdue_amount if mode == 'aging' else invoice.paid_amount
+        rows[key][1] += billed
+        rows[key][2] += received
+        total += billed
+        paid += received
     details = [(key, n, billed, received, billed - received) for key, (n, billed, received) in rows.items()]
     methods = payments.values('payment_method').annotate(n=Count('pk'), total=Sum('amount')).order_by('-total')
     return render(

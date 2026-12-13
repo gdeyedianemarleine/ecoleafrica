@@ -2,6 +2,7 @@
 {% block title %}Découpage trimestres &amp; dates limites | ÉCOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
+{% if not calendar_editable %}<p class="alert alert-info">Calendrier partagé en lecture seule. Utilisez les échéances individuelles pour les enseignants de votre école.</p>{% endif %}
 <div class="space-y-6">
   <!-- Bannière institutionnelle -->
   <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
@@ -117,7 +118,7 @@
           {% endif %}
         </div>
 
-        <form method="POST" class="ecole-form space-y-4 flex-1 flex flex-col justify-between" data-no-double-submit>
+        <fieldset {% if not calendar_editable %}disabled{% endif %}><form method="POST" class="ecole-form space-y-4 flex-1 flex flex-col justify-between" data-no-double-submit>
           {% csrf_token %}
           <input type="hidden" name="trimestre" value="{{ num }}">
 
@@ -154,7 +155,7 @@
               <i class="fas fa-save"></i> Enregistrer {{ label }}
             </button>
           </div>
-        </form>
+        </form></fieldset>
       </div>
     </div>
     {% endfor %}
@@ -171,13 +172,13 @@
     </a>
   </div>
 
-  <form method="post" action="{% url 'school_modules:grade_deadlines' %}" class="mt-4">
+  {% if calendar_editable %}<form method="post" action="{% url 'school_modules:grade_deadlines' %}" class="mt-4">
     {% csrf_token %}
     <input type="hidden" name="action" value="apply_defaults">
     <button type="submit" class="btn btn-primary py-2 px-4 font-bold inline-flex items-center gap-2">
       <i class="fas fa-magic"></i> Appliquer le découpage par défaut
     </button>
-  </form>
+  </form>{% endif %}
 
   <!-- Dates clés de l'année scolaire -->
   <div class="rounded-2xl border p-4 text-xs" style="background:#F8FAFC;border-color:#E2E8F0;color:#334155;">

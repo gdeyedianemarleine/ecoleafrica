@@ -963,6 +963,9 @@ class MonEcoleNumeriqueAndScaleTests(SchoolModulesFixtureMixin, APITestCase):
         self.assertContains(resp, '20/12/2026')
 
     def test_professeur_principal_assignment_and_bulletin_display(self):
+        # Mode historique avec indice de classe indépendant du niveau.
+        self.department.name = '6ème'
+        self.department.save(update_fields=['name'])
         from django_school_management.school_modules.models import (
             ProfesseurPrincipal,
             StudentExtendedProfile,

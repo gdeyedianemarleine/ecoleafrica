@@ -110,6 +110,7 @@ class FamilyFinanceTests(SchoolModulesFixtureMixin, TestCase):
         self.allocation('MIXTE', [(self.invoice('VALIDE'), 500), (foreign, 2000)])
         account = finance_context(self.space, self.student)['finance']
         self.assertEqual(account['payments'], [])
+        self.assertTrue(account['reconciliation'])
         self.assertEqual(account['balance'], 20000)
         sibling = Student.objects.create(
             admission_student=AdmissionStudent.objects.create(

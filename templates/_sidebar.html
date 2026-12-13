@@ -149,9 +149,12 @@
         </a>
         <ul class="dropdown-menu">
       {% if 'profs' not in space.denied %}
+          <li><a class="sidebar-link" href="{% url 'school_modules:classes' %}"><i class="fas fa-layer-group fa-fw mr-2"></i>Classes et effectifs</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:matieres' %}"><i class="fas fa-book fa-fw mr-2"></i>Matières par classe</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:enseignants' %}"><i class="fas fa-chalkboard-teacher fa-fw mr-2"></i>Enseignants</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}"><i class="fas fa-tasks fa-fw mr-2"></i>Attributions matières/classes</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}#section-pp"><i class="fas fa-user-tie fa-fw mr-2"></i>Professeurs Principaux (PP)</a></li>
-      {% if space.can_create %}
+      {% if space.can_create and 'droits' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:create_teacher_account' %}"><i class="fas fa-user-plus fa-fw mr-2"></i>Créer un compte prof</a></li>
       {% endif %}
       {% endif %}

@@ -14,7 +14,7 @@ from django.utils.http import content_disposition_header
 
 from django_school_management.financial_documents.models import DOC_TYPE_RECEIPT, IssuedFinancialDocument
 from django_school_management.financial_documents.services import allocation_lines, render_issued_document_pdf
-from .billing import PAYABLE
+from .billing import PAYABLE, payment_parts, payment_schedule
 from .models import FamilyLink, FeeInstallment, FeeInvoice, PaymentAllocation, TuitionPayment
 
 
@@ -44,42 +44,6 @@ def _receipts(space, student):
     )
 
 
-def _payment_parts(payment, invoices):
-    """Écarter intégralement les ventilations invalides ou concernant une autre école."""
-    amounts = defaultdict(Decimal)
-    try:
-        for line in payment.allocations_json:
-            key = str(line['invoice_id'])
-            amount = Decimal(str(line['amount']))
-            if key not in invoices or not amount.is_finite() or amount <= 0 or amount % 1:
-                return {}
-            amounts[key] += amount
-    except (ArithmeticError, KeyError, TypeError, ValueError):
-        return {}
-    return amounts if sum(amounts.values()) == payment.amount else {}
-
-
-def _remaining_dates(invoice, paid, assigned):
-    """Répartir les versements non ventilés sur les premières échéances à couvrir."""
-    parts = invoice.active_installments
-    if not parts or sum(part.amount for part in parts) != invoice.total_amount:
-        return [(invoice.due_date, max(0, invoice.total_amount - paid))]
-    targets = [min(part.amount, assigned.get((str(invoice.pk), str(part.pk)), 0)) for part in parts]
-    credits = [min(part.amount, max(part.paid_amount, target)) for part, target in zip(parts, targets)]
-    if sum(credits) > paid:
-        # Après remboursement, seules les affectations encore confirmées font foi.
-        credits = targets
-    available = paid - sum(credits)
-    dates = []
-    for part, credit in zip(parts, credits):
-        due = part.amount - credit
-        applied = min(due, available)
-        available -= applied
-        if due > applied:
-            dates.append((part.due_date, due - applied))
-    return dates
-
-
 def finance_context(space, student):
     _check_link(space, student)
     today = timezone.localdate()
@@ -99,11 +63,14 @@ def finance_context(space, student):
     paid = defaultdict(Decimal)
     assigned = defaultdict(Decimal)
     payments = []
+    reconciliation = False
     for payment in PaymentAllocation.objects.filter(
         student=student, transaction_status__in=('completed', 'refunded'),
     ).order_by('-payment_date', '-pk'):
-        parts = _payment_parts(payment, invoices)
+        parts = payment_parts(payment, invoices)
         if not parts:
+            if payment.transaction_status == 'completed':
+                reconciliation = True
             continue
         refunded = payment.transaction_status == 'refunded'
         if not refunded:
@@ -125,7 +92,7 @@ def finance_context(space, student):
     rows = []
     deadlines = defaultdict(Decimal)
     for key, invoice in invoices.items():
-        dates = [(day, amount) for day, amount in _remaining_dates(invoice, paid[key], assigned) if amount]
+        dates = [(day, amount) for day, _, amount in payment_schedule(invoice, paid[key], assigned) if amount]
         for day, amount in dates:
             deadlines[day] += amount
         rows.append({
@@ -148,6 +115,7 @@ def finance_context(space, student):
     upcoming = min((day for day in deadlines if day >= today), default=None)
     return {'finance': {
         'today': today,
+        'reconciliation': reconciliation,
         'billed': sum((row['amount'] for row in rows), Decimal(0)),
         'paid': sum(paid.values(), Decimal(0)),
         'balance': sum(deadlines.values(), Decimal(0)),

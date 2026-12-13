@@ -1,0 +1,83 @@
+{% extends "dashboard.html" %}
+{% block dashboard-body %}
+<div class="school-home">
+  {% for message in messages %}<div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>{% endfor %}
+  <section class="school-banner">
+    <div><p>Pédagogie · {{ active_academic_year }}</p>
+    <h1>{% if homework %}Devoirs{% else %}Cahier de textes{% endif %}</h1>
+    {% if homework %}<a class="btn btn-light" href="{% url 'school_modules:cahier_de_texte' %}">Cahier de textes</a>
+    {% else %}<a class="btn btn-light" href="{% url 'school_modules:devoirs_notifications' %}">Devoirs</a>{% endif %}
+    </div>
+  </section>
+  <div class="school-feed">
+    {% if can_post %}
+    <section class="school-panel" style="min-width:0">
+      <h2>{% if homework %}Programmer un devoir{% else %}Nouvelle séance{% endif %}</h2>
+      {% if has_assignment %}
+      <form method="post" class="ecole-form">
+        {% csrf_token %}<input type="hidden" name="action" value="create">
+        {{ form.non_field_errors }}
+        {% for field in form %}
+        <div class="mb-3">
+          {% if field.name == 'notify_parents' %}
+            <label>{{ field }} {{ field.label }}</label>
+            <small class="d-block">Les SMS se préparent séparément, après l’enregistrement.</small>
+          {% else %}
+            <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+            {{ field }}
+          {% endif %}
+          {% for error in field.errors %}<div role="alert" class="text-danger">{{ error }}</div>{% endfor %}
+        </div>
+        {% endfor %}
+        <button class="btn btn-primary" type="submit">Enregistrer</button>
+      </form>
+      {% else %}
+        <p>Aucune affectation disponible. Une classe, une matière et un enseignant doivent être associés avant la saisie.</p>
+        {% if space.management and 'profs' not in space.denied %}<a href="{% url 'school_modules:profs_hub' %}">Gérer les affectations →</a>{% endif %}
+      {% endif %}
+    </section>
+    {% endif %}
+    <section class="school-panel" style="min-width:0;overflow-wrap:anywhere">
+      <h2>{% if homework %}Devoirs programmés{% else %}Séances enregistrées{% endif %} ({{ page_obj.paginator.count }})</h2>
+      <form method="get" class="d-flex flex-wrap mb-3" style="gap:8px">
+        <select name="department" aria-label="Classe" class="form-control" style="flex:1 1 150px;min-width:0">
+          <option value="">Toutes les classes</option>
+          {% for d in departments %}<option value="{{ d.pk }}" {% if dept_filter == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+        </select>
+        <select name="subject" aria-label="Matière" class="form-control" style="flex:1 1 150px;min-width:0">
+          <option value="">Toutes les matières</option>
+          {% for s in subjects %}<option value="{{ s.pk }}" {% if subj_filter == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-outline-primary">Filtrer</button>
+      </form>
+      {% for row in page_obj %}
+      <article class="border-top py-3">
+        <strong>{{ row.department.name }} · {{ row.subject.name }}</strong>
+        <small class="d-block">{{ row.teacher.name|default:"Enseignant non renseigné" }}</small>
+        <h3 class="h6 mt-2">{{ row.title }}</h3>
+        {% if homework %}
+          <p>{{ row.get_devoir_type_display }} · {% if row.past %}Échéance passée{% else %}À rendre{% endif %} le {{ row.due_date|date:"d/m/Y" }}</p>
+          {{ row.instructions|linebreaks }}
+          <small>{% if row.is_notified %}SMS préparés{% elif row.notify_parents %}Visible dans l’espace Parents{% else %}Non publié auprès des parents{% endif %}</small>
+        {% else %}
+          <small>{{ row.session_date|date:"d/m/Y" }} · {{ row.duration_hours|floatformat:"-1" }} h</small>
+          {{ row.lesson_content|linebreaks }}
+          {% if row.homework_assigned %}<strong>Travail à faire</strong>{{ row.homework_assigned|linebreaks }}{% endif %}
+        {% endif %}
+        {% if space.role != 'teacher' or row.created_by_id == request.user.pk %}
+        <form class="d-flex flex-wrap mt-2" style="gap:8px" method="post">
+          {% csrf_token %}
+          <input type="hidden" name="{% if homework %}devoir_id{% else %}entry_id{% endif %}" value="{{ row.pk }}">
+          {% if homework and can_notify and row.notify_parents and not row.is_notified and not row.past %}
+            <button class="btn btn-outline-primary" name="action" value="notify">Préparer les SMS</button>
+          {% endif %}
+          {% if can_remove %}<button class="btn btn-outline-danger" name="action" value="delete" onclick="return confirm('Confirmer la suppression ?')">Supprimer</button>{% endif %}
+        </form>
+        {% endif %}
+      </article>
+      {% empty %}<p>Aucun résultat pour cette sélection.</p>{% endfor %}
+      {% include "includes/pager.html" %}
+    </section>
+  </div>
+</div>
+{% endblock %}

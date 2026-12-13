@@ -4,9 +4,12 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from .models import TimetableSlot
+from .teaching_rules import TeachingQuerySet, TeachingWrite
 
 
-class TeacherUnavailability(models.Model):
+class TeacherUnavailability(TeachingWrite, models.Model):
+    objects = TeachingQuerySet.as_manager()
+
     teacher = models.ForeignKey(
         'teachers.Teacher', on_delete=models.CASCADE, related_name='unavailabilities',
     )

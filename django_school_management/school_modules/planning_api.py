@@ -107,6 +107,10 @@ class PlanningAccess(PlanningWriteLock):
                 allowed = allowed and (space.management or space.role in ('academic_officer', 'directeur_etudes'))
         if not allowed:
             raise PermissionDenied()
+        if space.permissions and request.method not in permissions.SAFE_METHODS:
+            needed = {'POST': 'can_create', 'DELETE': 'can_delete'}.get(request.method, 'can_edit')
+            if not getattr(space.permissions, needed):
+                raise PermissionDenied()
 
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):

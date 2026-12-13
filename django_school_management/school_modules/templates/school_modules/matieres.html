@@ -1,0 +1,131 @@
+{% extends 'dashboard.html' %}
+{% block title %}Matières et programmes · {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+<style>
+#disciplines{max-width:1180px;margin:auto;color:#15395d;overflow-wrap:anywhere}
+#disciplines .catalog-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;margin:16px 0}
+#disciplines :is(.school-panel,fieldset,.catalog-grid>*){min-width:0;margin:0}
+#disciplines .catalog-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+#disciplines label,#disciplines legend{font-size:.93rem;font-weight:650;margin:8px 0 4px}
+#disciplines :is(input:not([type=checkbox]),select){width:100%;min-width:0;min-height:44px;border:1px solid #c7d7ec;background:#f6f9ff;border-radius:10px;padding:.55rem;color:#15395d;font-size:16px}
+#disciplines .catalog-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));max-height:190px;overflow-y:auto;gap:6px}
+#disciplines .catalog-checks label{background:#f2f6fc;display:flex;align-items:center;gap:8px;border-radius:10px;padding:8px;margin:0;min-height:42px}
+#disciplines .catalog-checks label:has(input:checked){background:#e4f4f0;color:#075849;box-shadow:inset 0 0 0 1px #469d8a}
+#disciplines .catalog-checks input{width:18px;height:18px;flex-shrink:0}
+#disciplines :is(.result-line,.catalog-entry){padding:12px 0;border-top:1px solid #dce7f4}
+#disciplines small{font-size:.87rem;color:#49627e;display:block}
+#disciplines .errorlist{color:#a91934;font-size:.9rem;padding:4px;list-style:none}
+#disciplines .catalog-row>div{flex:1 1 130px;min-width:0}
+#disciplines .btn{white-space:normal;min-height:42px}
+#disciplines .catalog-row input[type=search]{flex:1 1 200px}
+#disciplines .school-banner>div{max-width:100%}
+#disciplines #import-csv{margin:16px 0;scroll-margin-top:85px}
+#disciplines #import-csv ol{max-height:310px;overflow:auto;list-style:none;padding:0}
+#disciplines summary{cursor:pointer;font-weight:700;color:#14569f;padding-top:8px}
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<article id="disciplines" class="school-home">
+  {% for message in messages %}<div class="alert alert-info" role="status">{{ message }}</div>{% endfor %}
+  <section class="school-banner"><div>
+    <p>Organisation pédagogique</p><h1>Matières et programmes</h1>
+    <a class="btn btn-light" href="#catalogue">Parcourir le catalogue ↓</a>
+    {% if can_create_subject %}<a class="btn btn-light" href="#import-csv">Importer un CSV</a>{% endif %}
+  </div></section>
+  <div class="catalog-grid">
+    {% if current or can_create_subject %}
+      <section class="school-panel" id="edition">
+        <h2>{% if current %}Modifier la matière{% else %}Nouvelle matière{% endif %}</h2>
+        <p>Le barème total correspond à la somme des deux parties. Pour une note sur 20 sans pratique, utilisez 20 et 0.</p>
+        <form method="post" action="{% url 'school_modules:matieres' %}#edition">
+          {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}">
+          {% if current %}<input type="hidden" name="modifier" value="{{ current.pk }}"><input type="hidden" name="action" value="edit_subject">
+          {% else %}<input type="hidden" name="action" value="create_subject">{% endif %}
+          {{ form.non_field_errors }}
+          {{ form.nom.label_tag }}{{ form.nom }}{{ form.nom.errors }}
+          <div class="catalog-row">
+            <div>{{ form.theorie.label_tag }}{{ form.theorie }}{{ form.theorie.errors }}</div>
+            <div>{{ form.pratique.label_tag }}{{ form.pratique }}{{ form.pratique.errors }}</div>
+          </div>
+          <button class="btn btn-primary mt-3" type="submit">{% if current %}Enregistrer les modifications{% else %}Créer la matière{% endif %}</button>
+          {% if current %}<a href="{% url 'school_modules:matieres' %}">Annuler</a>{% endif %}
+        </form>
+      </section>
+    {% elif space.can_create %}<section class="school-panel"><h2>Catalogue de l’établissement</h2><p>Pour créer une matière locale, utilisez un compte rattaché à cette école à titre principal. Vous pouvez ajouter les matières du catalogue aux classes de l’école sélectionnée.</p></section>{% endif %}
+    {% if space.can_create %}
+      <section class="school-panel" id="programme">
+        <h2>Ajouter au programme</h2>
+        <form method="post" action="{% url 'school_modules:matieres' %}#programme">
+          {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="action" value="add_programme">
+          {{ programme.non_field_errors }}
+          {{ programme.matiere.label_tag }}{{ programme.matiere }}{{ programme.matiere.errors }}
+          <fieldset><legend>Classes concernées</legend><div class="catalog-checks">
+            {% for item in programme.classes %}<label>{{ item.tag }}{{ item.choice_label }}</label>{% empty %}<p>Créez d’abord une classe dans la configuration de l’école.</p>{% endfor %}
+          </div>{{ programme.classes.errors }}</fieldset>
+          <fieldset><legend>Trimestres</legend><div class="catalog-checks">
+            {% for item in programme.trimestres %}<label>{{ item.tag }}{{ item.choice_label }}</label>{% endfor %}
+          </div>{{ programme.trimestres.errors }}</fieldset>
+          {% if programme.coefficient %}{{ programme.coefficient.label_tag }}{{ programme.coefficient }}{{ programme.coefficient.errors }}
+          <small>Laissez vide pour conserver les coefficients actuels. Une valeur saisie remplace le coefficient des classes cochées pour tous les trimestres. Zéro exclut la matière de la moyenne.</small>{% endif %}
+          <button class="btn btn-primary mt-3" type="submit">Ajouter aux classes</button>
+        </form>
+      </section>
+    {% endif %}
+  </div>
+  {% if can_create_subject %}
+  <section class="school-panel" id="import-csv">
+    <h2>Importer des matières</h2>
+    <p>Fichier CSV UTF-8 de 500 lignes et 128 Kio maximum. Utilisez les colonnes <code>nom;theorie;pratique</code>. Les codes sont générés automatiquement.</p>
+    <p><a href="?modele=csv" download>Télécharger le modèle CSV</a></p>
+    {% if import_errors %}
+      <div role="alert"><strong>Aucune matière importée. Corrigez le fichier puis réessayez.</strong>
+        <ol class="errorlist">{% for error in import_errors %}<li>{{ error }}</li>{% endfor %}</ol>
+      </div>
+    {% endif %}
+    {% if preview %}
+      <h3 class="h5">Aperçu · {{ preview|length }} matière{{ preview|length|pluralize }}</h3>
+      <ol>{% for row in preview %}<li class="catalog-row result-line"><strong>{{ row.line }} · {{ row.nom }}</strong><span>Théorie {{ row.theorie }} · Pratique {{ row.pratique }}</span></li>{% endfor %}</ol>
+      <form method="post" action="{% url 'school_modules:matieres' %}#import-csv">
+        {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}">
+        <input type="hidden" name="action" value="create_csv_confirm"><input type="hidden" name="token" value="{{ token }}">
+        <p>Vous avez 15 minutes pour confirmer l’import dans {{ space.school.name }}.</p>
+        <button class="btn btn-primary" type="submit">Confirmer l’import</button>
+        <a href="{% url 'school_modules:matieres' %}#import-csv">Annuler</a>
+      </form>
+    {% else %}
+      <form method="post" enctype="multipart/form-data" action="{% url 'school_modules:matieres' %}#import-csv">
+        {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="action" value="create_csv_preview">
+        <label for="csv-matieres">Fichier de matières</label><input id="csv-matieres" type="file" name="fichier" accept=".csv,text/csv" required>
+        <button class="btn btn-outline-primary mt-3" type="submit">Vérifier et prévisualiser</button>
+      </form>
+    {% endif %}
+  </section>
+  {% endif %}
+  <section class="school-panel" id="catalogue">
+    <h2>Catalogue · {{ subjects|length }}</h2>
+    <form method="get" action="#catalogue" class="catalog-row mb-3">
+      <input type="search" name="q" value="{{ query }}" aria-label="Rechercher une matière" placeholder="Nom ou code interne">
+      <button class="btn btn-outline-primary">Rechercher</button>
+      {% if query %}<a href="{% url 'school_modules:matieres' %}#catalogue">Tout afficher</a>{% endif %}
+    </form>
+    {% for subject in subjects %}
+      <div class="catalog-entry">
+        <div class="catalog-row"><div><strong>{{ subject.name }}</strong>
+          <small>Code {{ subject.subject_code }} · {% if subject.local %}Locale{% else %}Partagée{% endif %} · Théorie {{ subject.theory_marks }} · Pratique {{ subject.practical_marks }}</small>
+        </div>
+        <a class="btn btn-outline-primary" href="{% url 'school_modules:profs_hub' %}?subject={{ subject.pk }}" aria-label="Affectations de la matière {{ subject.name }}">Affectations</a>
+        {% if subject.editable %}<a class="btn btn-outline-primary" href="?modifier={{ subject.pk }}#edition" aria-label="Modifier {{ subject.name }}">Modifier</a>
+        {% elif subject.local %}<small>Lecture seule</small>{% endif %}</div>
+        {% if subject.programmes %}
+          <details><summary>{{ subject.programmes|length }} classe{{ subject.programmes|length|pluralize }} concernée{{ subject.programmes|length|pluralize }}</summary>
+            {% for row in subject.programmes %}<div class="result-line"><strong>{{ row.name }}</strong> · {% for term in row.terms %}T{{ term }} {% empty %}Programme à compléter{% endfor %}
+              {% if row.coefficient != None %} · Coef. {{ row.coefficient|floatformat:"-1" }}{% endif %}
+              <small>{% if row.teachers %}{{ row.teachers|join:", " }}{% else %}Enseignant à affecter{% endif %}</small>
+            </div>{% endfor %}
+          </details>
+        {% else %}<small>Aucune classe associée.</small>{% endif %}
+      </div>
+    {% empty %}<p>Aucune matière trouvée.</p>{% endfor %}
+  </section>
+</article>
+{% endblock %}
