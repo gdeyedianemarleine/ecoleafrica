@@ -12,7 +12,9 @@
         <select name="type" class="form-control form-control-sm mr-2">
           <option value="">Tous les types</option>
           <option value="receipt" {% if doc_type == 'receipt' %}selected{% endif %}>Reçus de paiement</option>
+          {% if space.payroll %}
           <option value="payslip" {% if doc_type == 'payslip' %}selected{% endif %}>Bulletins de paie</option>
+          {% endif %}
         </select>
         <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter mr-1"></i>Filtrer</button>
       </form>

@@ -596,7 +596,8 @@ class SchoolModulesViewsTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(response.status_code, 302)
         sms = SMSMessage.objects.get(recipient_phone='0709080706')
         self.assertEqual(sms.direction, 'outbound')
-        self.assertEqual(sms.status, 'sent')
+        self.assertEqual(sms.status, 'pending')
+        self.assertEqual(sms.institute, self.institute)
         self.assertEqual(sms.sms_count, 1)
         self.assertEqual(sms.sent_by, self.user)
 
@@ -750,6 +751,9 @@ class SchoolModulesAPITests(SchoolModulesFixtureMixin, APITestCase):
         self.assertEqual(sms_resp.status_code, status.HTTP_201_CREATED)
         self.assertEqual(sms_resp.data['sms_count'], 2)
 
+        self.assertEqual(sms_resp.data['status'], 'pending')
+        self.assertEqual(self.client.get(f'{self.BASE_URL}sms/stats/').data['total_messages'], 0)
+        SMSMessage.objects.filter(pk=sms_resp.data['id']).update(status='sent')
         stats_resp = self.client.get(f'{self.BASE_URL}sms/stats/')
         self.assertEqual(stats_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(stats_resp.data['total_messages'], 1)

@@ -2,11 +2,15 @@ import csv
 import io
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
+from django import forms
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UsernameField
+from django.contrib.auth.password_validation import password_validators_help_texts, validate_password
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.utils import timezone
 from .workspace import workspace, management_required
 from django.db.models import Count, Q, Sum
@@ -92,78 +96,116 @@ def parametrage_hub(request):
     })
 
 
+# Les comptes de direction relèvent du circuit de gestion des responsables.
+_DIRECTION_ROLES = {'admin', 'director', 'directeur_general', 'fondateur'}
+_AGENT_ROLES = {
+    code: label for code, label in User.REQUESTED_ACCOUNT_TYPE_CHOICES if code not in _DIRECTION_ROLES
+}
+_AGENT_TYPES = {
+    code: label for code, label in UserModulePermission.USER_TYPE_CHOICES
+    if code not in {'super_admin', 'chef_etab'}
+}
+
+
+class SchoolAgentForm(forms.Form):
+    username = UsernameField(max_length=150, validators=User._meta.get_field('username').validators)
+    full_name = forms.CharField(required=False, max_length=300)
+    email = forms.EmailField(required=False)
+    requested_role = forms.ChoiceField(choices=tuple(_AGENT_ROLES.items()))
+    user_type = forms.ChoiceField(choices=tuple(_AGENT_TYPES.items()))
+    password = forms.CharField(strip=False, min_length=8, widget=forms.PasswordInput)
+
+    def clean_username(self):
+        username = self.cleaned_data['username']
+        if User.objects.filter(username__iexact=username).exists():
+            raise ValidationError("Cet identifiant est déjà utilisé.")
+        return username
+
+    def clean(self):
+        data = super().clean()
+        if self.errors:
+            return data
+        first_name, _, last_name = data['full_name'].partition(' ')
+        self.agent = User(
+            username=data['username'],
+            first_name=first_name[:150],
+            last_name=last_name[:150],
+            email=data['email'] or f"{data['username']}@ecole.local",
+            requested_role=data['requested_role'],
+            approval_status='a',
+            is_active=True,
+        )
+        if User.objects.filter(email__iexact=self.agent.email).exists():
+            self.add_error('email', "Cette adresse e-mail est déjà utilisée.")
+        try:
+            validate_password(data['password'], user=self.agent)
+        except ValidationError as error:
+            self.add_error('password', error)
+        return data
+
+
 @management_required
+@transaction.atomic
 def user_access_management(request):
-    """
-    Gestion complète des utilisateurs, droits d'accès et privilèges (droit.php / droit_chef_etab.php) :
-    1. Création rapide d'un compte agent
-    2. Activation d'utilisateur + Type (Super Administrateur / Chef d'étab / Censeur / Économe / Utilisateur)
-    3. Attribution granulaire des droits sur les 16 modules + Saisie/Modif/Suppr/Impr/Export
-    4. Désactivation / Révocation d'un utilisateur
-    5. Retrait complet des droits d'un utilisateur
-    6. Suppression totale sécurisée d'un utilisateur
-    7. Attribution d'accès aux années d'archives
-    """
+    """Gestion des agents et de leurs autorisations dans l'école active."""
     institute = request.space.school
+    users_qs = User.objects.filter(institute=institute, is_superuser=False)
+    # Un rattachement explicite peut accorder plus de droits que le rôle principal.
+    protected = UserSchoolMembership.objects.filter(
+        institute=institute, role__in=_DIRECTION_ROLES
+    ).values('user_id')
+    agents = users_qs.exclude(
+        Q(pk=request.user.pk) | Q(is_staff=True) | Q(requested_role__in=_DIRECTION_ROLES) | Q(pk__in=protected)
+    )
 
     if request.method == 'POST':
         action = request.POST.get('action')
-
         if action == 'create_user':
-            username = (request.POST.get('username') or '').strip()
-            email = (request.POST.get('email') or '').strip()
-            password = (request.POST.get('password') or '').strip()
-            full_name = (request.POST.get('full_name') or '').strip()
-            role = request.POST.get('requested_role') or 'academic_officer'
-            user_type = request.POST.get('user_type') or 'utilisateur'
-            if not username or len(password) < 6:
-                messages.error(request, "Identifiant obligatoire et mot de passe de 6 caractères minimum.")
-            elif User.objects.filter(username=username).exists():
-                messages.error(request, f"L'identifiant « {username} » existe déjà.")
-            else:
-                parts = full_name.split(' ', 1)
-                new_u = User.objects.create_user(
-                    username=username,
-                    email=email or f"{username}@ecole.local",
-                    password=password,
-                    first_name=parts[0][:30] if parts else '',
-                    last_name=parts[1][:30] if len(parts) > 1 else '',
-                    requested_role=role,
-                    approval_status='a',
-                    is_active=True,
-                )
-                if institute and hasattr(new_u, 'institute_id'):
-                    new_u.institute = institute
-                    new_u.save(update_fields=['institute'])
+            data = request.POST.copy()
+            data.setdefault('requested_role', 'academic_officer')
+            data.setdefault('user_type', 'utilisateur')
+            form = SchoolAgentForm(data)
+            if form.is_valid():
+                agent = form.agent
+                agent.institute = institute
+                agent.set_password(form.cleaned_data['password'])
+                agent.save()
                 UserModulePermission.objects.create(
-                    user=new_u,
-                    user_type=user_type,
-                    allowed_modules=[m[0] for m in MON_ECOLE_MODULES] if user_type in ('super_admin', 'chef_etab') else ['recherche', 'personnel'],
+                    user=agent,
+                    user_type=form.cleaned_data['user_type'],
+                    allowed_modules=['recherche', 'personnel'],
                     updated_by=request.user,
                 )
-                messages.success(request, f"Compte « {username} » créé et activé avec succès.")
+                messages.success(request, f"Compte « {agent.username} » créé et activé avec succès.")
+            else:
+                for field in form.errors.values():
+                    for error in field:
+                        messages.error(request, error)
             return redirect('school_modules:user_access')
 
-        user_id = request.POST.get('user_id')
-        target = get_object_or_404(User, pk=user_id, institute=institute, is_superuser=False)
+        try:
+            target_id = int(request.POST.get('user_id', ''))
+        except ValueError:
+            raise PermissionDenied
+        target = get_object_or_404(agents.select_for_update(), pk=target_id)
 
         if action == 'toggle_active':
-            if target.pk == request.user.pk and target.is_active:
-                messages.error(request, "Vous ne pouvez pas désactiver votre propre compte connecté.")
-            else:
-                target.is_active = not target.is_active
-                target.save(update_fields=['is_active'])
-                state = 'activé' if target.is_active else 'désactivé / révoqué'
-                messages.success(request, f"Utilisateur {target.username} {state}.")
+            target.is_active = not target.is_active
+            target.save(update_fields=['is_active'])
+            state = 'activé' if target.is_active else 'désactivé / révoqué'
+            messages.success(request, f"Utilisateur {target.username} {state}.")
         elif action == 'update_role':
             role = request.POST.get('requested_role')
-            if role and role in dict(User.REQUESTED_ACCOUNT_TYPE_CHOICES):
-                UserSchoolMembership.objects.filter(user=target, institute=institute).update(role=role)
-                target.requested_role = role
-                target.save(update_fields=['requested_role'])
-                messages.success(request, f"Rôle de {target.username} mis à jour ({role}).")
+            if role not in _AGENT_ROLES:
+                raise PermissionDenied
+            UserSchoolMembership.objects.filter(user=target, institute=institute).update(role=role)
+            target.requested_role = role
+            target.save(update_fields=['requested_role'])
+            messages.success(request, f"Rôle de {target.username} mis à jour ({_AGENT_ROLES[role]}).")
         elif action == 'save_privileges':
-            user_type = request.POST.get('user_type') or 'utilisateur'
+            user_type = request.POST.get('user_type', 'utilisateur')
+            if user_type not in _AGENT_TYPES:
+                raise PermissionDenied
             selected_mods = request.POST.getlist('modules')
             valid_mod_keys = {m[0] for m in MON_ECOLE_MODULES}
             clean_mods = [m for m in selected_mods if m in valid_mod_keys]
@@ -193,6 +235,7 @@ def user_access_management(request):
             perm.can_create = False
             perm.can_edit = False
             perm.can_delete = False
+            perm.can_print = False
             perm.can_export = False
             perm.archive_sessions = []
             perm.updated_by = request.user
@@ -207,24 +250,29 @@ def user_access_management(request):
                 perm.save()
                 messages.success(request, f"Accès aux archives « {year_label} » attribué à {target.username}.")
         elif action == 'delete_user':
-            if target.pk == request.user.pk or target.is_superuser:
-                messages.error(request, "Suppression refusée : impossible de supprimer un Super-Administrateur ou votre propre compte.")
-            else:
-                uname = target.username
-                target.delete()
-                messages.warning(request, f"Compte utilisateur « {uname} » supprimé définitivement.")
+            uname = target.username
+            target.delete()
+            messages.warning(request, f"Compte utilisateur « {uname} » supprimé définitivement.")
         return redirect('school_modules:user_access')
 
-    users_qs = User.objects.filter(institute=institute, is_superuser=False)
     users = list(users_qs.select_related('module_permission').order_by('-date_joined'))
+    agent_ids = set(agents.values_list('pk', flat=True))
+    editable_users = [user for user in users if user.pk in agent_ids]
     selected_uid = request.GET.get('edit_user')
-    selected_user = users_qs.filter(pk=selected_uid).first() if selected_uid else (users[0] if users else None)
+    selected_user = next(
+        (user for user in editable_users if str(user.pk) == selected_uid),
+        editable_users[0] if editable_users else None,
+    )
     selected_perm = (UserModulePermission.objects.filter(user=selected_user).first() or UserModulePermission(user=selected_user)) if selected_user else None
 
     return render(request, 'school_modules/user_access.html', {
         'users': users,
-        'role_choices': User.REQUESTED_ACCOUNT_TYPE_CHOICES,
-        'user_type_choices': UserModulePermission.USER_TYPE_CHOICES,
+        'editable_users': editable_users,
+        'agent_ids': agent_ids,
+        'role_choices': tuple(_AGENT_ROLES.items()),
+        'filter_roles': User.REQUESTED_ACCOUNT_TYPE_CHOICES,
+        'user_type_choices': tuple(_AGENT_TYPES.items()),
+        'password_hints': password_validators_help_texts(),
         'module_choices': MON_ECOLE_MODULES,
         'sessions': AcademicSession.objects.all().order_by('-year'),
         'selected_user': selected_user,
@@ -405,7 +453,6 @@ def inscription_hub(request):
 
 @management_required
 def profs_hub(request):
-    from django.db import transaction
     from .planning import BulkAssignmentForm, assignment_in_use, school_assignments, school_subjects, selected
 
     space = request.space

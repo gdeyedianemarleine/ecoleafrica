@@ -522,6 +522,7 @@ class TimetableForm(forms.ModelForm):
         self.fields['subject'].queryset = school_subjects(school)
 
     def clean(self):
+        from .models import TeacherUnavailability
         from .planning import conflicts, for_class, school_assignments
 
         data = super().clean()
@@ -536,6 +537,11 @@ class TimetableForm(forms.ModelForm):
         legacy = subject.instructor_id == teacher.pk and not teacher.class_assignments.exists()
         if not legacy and not for_class(assignments, data['department']).filter(subject=subject).exists():
             raise ValidationError("Affectez d’abord ce professeur à cette classe et à cette matière.")
+        if TeacherUnavailability.objects.filter(
+            teacher=teacher, day_of_week=data['day_of_week'],
+            start_time__lt=data['end_time'], end_time__gt=data['start_time'],
+        ).exists():
+            raise ValidationError("Le professeur est indisponible sur cette plage.")
         slots = self.Meta.model.objects.filter(
             department__institute=self.school, day_of_week=data['day_of_week'],
             start_time__lt=data['end_time'], end_time__gt=data['start_time'],

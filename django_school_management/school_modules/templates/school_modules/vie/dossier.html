@@ -30,6 +30,7 @@
   <div class="school-feed">
     <section class="school-panel">
       <h2>Appels quotidiens</h2>
+      <a href="{% url 'school_modules:attendance_report' %}?student={{ student.pk }}">Bilan d’assiduité par période</a>
       <p>{{ absent }} jour{{ absent|pluralize }} d’absence · {{ late }} retard{{ late|pluralize }}</p>
       {% for record in page %}
         <div class="school-line"><span>{{ record.day|date:"d/m/Y" }}<small>{{ record.note }}</small></span><strong>{{ record.get_status_display }}</strong></div>

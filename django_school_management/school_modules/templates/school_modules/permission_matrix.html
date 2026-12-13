@@ -51,6 +51,11 @@
     </div>
 
     <div class="p-5">
+      <form method="get" class="d-flex flex-wrap gap-2 mb-3">
+        <input type="search" name="q" value="{{ q }}" placeholder="Nom ou identifiant" aria-label="Rechercher un utilisateur">
+        <button type="submit" class="btn btn-primary">Rechercher</button>
+        {% if q %}<a class="btn" href="?">Réinitialiser</a>{% endif %}
+      </form>
       <div class="overflow-x-auto">
         <table class="min-w-full divide-y divide-slate-200">
           <thead class="bg-slate-50">
@@ -76,7 +81,10 @@
               </td>
               {% for item_key, item_label in menu_items %}
                 <td class="px-4 py-3 text-center">
-                  <form method="POST" class="inline-block">
+                  {% if row.protected %}
+                  <span title="Compte protégé" aria-label="Compte protégé"><i class="fas fa-lock"></i></span>
+                  {% else %}
+                  <form method="POST" data-module="{{ item_label }}" class="inline-block">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="toggle_permission">
                     <input type="hidden" name="user_id" value="{{ row.user.pk }}">
@@ -94,6 +102,7 @@
                     </button>
                     {% endwith %}
                   </form>
+                  {% endif %}
                 </td>
               {% endfor %}
             </tr>
@@ -109,8 +118,24 @@
           </tbody>
         </table>
       </div>
+      <nav class="d-flex flex-wrap gap-3 mt-3" aria-label="Utilisateurs">
+        {% if page.has_previous %}<a href="?q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">Précédent</a>{% endif %}
+        <span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}<a href="?q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Suivant</a>{% endif %}
+      </nav>
     </div>
   </div>
+
+  <details class="card p-3">
+    <summary>Journal des 15 derniers changements de droits</summary>
+    {% for log in audit %}
+      <div class="border-bottom py-2">
+        <small>{{ log.performed_at|date:"d/m/Y H:i" }}</small>
+        <div>{{ log.user.username }} a {% if log.granted %}autorisé{% else %}refusé{% endif %} le menu
+        <strong>{{ log.get_menu_item_display }}</strong> pour {{ log.target_user.username }}.</div>
+      </div>
+    {% empty %}<p>Aucun changement enregistré pour cet établissement.</p>{% endfor %}
+  </details>
 
   <!-- Légende des permissions -->
   <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft p-5">
@@ -120,12 +145,8 @@
     </h3>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-600">
       <div>
-        <p><strong>Icone vérifié</strong> (check) : Accès autorisé au module</p>
-        <p><strong>Icone croix</strong> (x) : Accès refusé, l'utilisateur ne voit pas ce module</p>
-      </div>
-      <div class="text-slate-500 text-xs">
-        <p>Note : Les permissions par défaut sont allumées (gris vert) sauf si explicitement refusées.</p>
-        <p>Ces permissions s'ajoutent aux rôles hérités (admin, prof, élève, parent, etc.).</p>
+        <p>La coche permet le menu dans la limite du rôle et des privilèges du compte. La croix indique un refus.</p>
+        <p>Le cadenas protège votre compte et les comptes de direction ou d’administration.</p>
       </div>
     </div>
   </div>
@@ -140,7 +161,7 @@
       </div>
       <div>
         <h3 class="font-display font-bold text-ecole-navy text-base m-0">Modifier une permission</h3>
-        <p class="text-xs text-amber-700 m-0">Action irréversible dans l'immédiat</p>
+        <p class="text-xs text-amber-700 m-0">La modification sera journalisée.</p>
       </div>
     </div>
     <div class="p-5 text-sm text-slate-600 space-y-2">
@@ -174,8 +195,9 @@
   }
 
   // Confirmation avant changement de permission
-  document.querySelectorAll('form[method="POST"]').forEach(form => {
+  document.querySelectorAll('form[data-module]').forEach(form => {
     form.addEventListener('submit', function (e) {
+      e.preventDefault();
       if (pendingForm && pendingForm !== form) {
         // Si un autre form est déjà en attente
         e.preventDefault();
@@ -183,8 +205,7 @@
       }
       pendingForm = form;
       const granted = form.querySelector('input[name="granted"]').value === 'true';
-      const menuItem = form.querySelector('input[name="menu_item"]').value;
-      const menuLabel = form.closest('td').querySelector('th').textContent.trim();
+      const menuLabel = form.dataset.module;
       const userName = form.closest('tr').querySelector('td:first-child .font-medium').textContent;
 
       modalMessage.textContent = "L'utilisateur \"" + userName + "\" va avoir son accès au module \"" + menuLabel + "\" " + (granted ? 'AUTORISÉ' : 'REFUSÉ') + ".";

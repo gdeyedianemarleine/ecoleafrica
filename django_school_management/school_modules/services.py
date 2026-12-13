@@ -34,6 +34,14 @@ def calculate_sms_segments(text: str) -> dict:
     }
 
 
+def csv_value(value):
+    if value is None:
+        return ''
+    if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')):
+        return "'" + value
+    return value
+
+
 def export_tabular_response(filename: str, headers: list, rows: list) -> HttpResponse:
     """
     Exporte des données tabulaires en fichier Excel (.xlsx si openpyxl est disponible,
@@ -76,6 +84,7 @@ def export_tabular_response(filename: str, headers: list, rows: list) -> HttpRes
 
         for col_idx in range(1, len(clean_headers) + 1):
             cell = ws.cell(row=1, column=col_idx)
+            cell.data_type = 's'
             cell.fill = header_fill
             cell.font = header_font
             cell.alignment = header_alignment
@@ -98,6 +107,8 @@ def export_tabular_response(filename: str, headers: list, rows: list) -> HttpRes
 
             for col_idx, val in enumerate(formatted_row, start=1):
                 cell = ws.cell(row=row_idx, column=col_idx)
+                if isinstance(val, str):
+                    cell.data_type = 's'
                 cell.font = data_font
                 cell.alignment = data_alignment
                 cell.border = cell_border
@@ -136,9 +147,9 @@ def export_tabular_response(filename: str, headers: list, rows: list) -> HttpRes
         output = io.StringIO()
         output.write('\ufeff')
         writer = csv.writer(output, delimiter=';')
-        writer.writerow(headers)
+        writer.writerow([csv_value(v) for v in headers])
         for row in rows:
-            writer.writerow([str(cell) if cell is not None else '' for cell in row])
+            writer.writerow([csv_value(cell) for cell in row])
 
         response = HttpResponse(output.getvalue(), content_type='text/csv; charset=utf-8')
         safe_name = filename.replace('.xlsx', '.csv')
@@ -161,7 +172,11 @@ def export_photos_zip_response(students) -> HttpResponse:
                         with photo.open('rb') as f:
                             ext = photo.name.split('.')[-1]
                             safe_id = student.registration_number or student.temporary_id or str(student.pk)
-                            zf.writestr(f"{safe_id}_{student.admission_student.name}.{ext}", f.read())
+                            label = f"{safe_id}_{student.admission_student.name}"
+                            name = ''.join(c for c in label if c.isalnum() or c in ' _-').strip()
+                            if ext.casefold() not in ('png', 'jpg', 'jpeg', 'webp'):
+                                continue
+                            zf.writestr(f"{name or student.pk}.{ext}", f.read())
                             count += 1
                 except Exception:
                     continue

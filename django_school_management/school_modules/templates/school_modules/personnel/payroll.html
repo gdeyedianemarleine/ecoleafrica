@@ -15,8 +15,12 @@
   </div>
 </section>
 <section>
-  <div class="line"><h3>Préparer un bulletin</h3><a href="{% url 'financial_documents:payroll_list' %}">Archives et saisie détaillée</a></div>
+  <div class="line">{% if controls.create %}<h3>Préparer un bulletin</h3>{% endif %}<a href="{% url 'financial_documents:payroll_list' %}">Archives et saisie détaillée</a></div>
+  {% if controls.create %}
   <p class="muted">Montants en FCFA. CNPS, ITS et CMU sont calculés selon le barème du module financier. Indiquez uniquement les retenues supplémentaires. Les absences ne déclenchent aucune retenue automatique.</p>
   <form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Créer le brouillon</button></form>
+  {% elif space.policy.finance_mode == 'closed' %}
+  <p class="muted">Exercice clôturé. Les bulletins restent consultables.</p>
+  {% endif %}
 </section>
 {% endblock %}

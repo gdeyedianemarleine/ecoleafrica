@@ -1,3 +1,4 @@
+from datetime import timedelta
 from urllib.parse import urlencode
 
 from django import forms
@@ -213,3 +214,107 @@ def mark_read(request, pk):
     receipt = get_object_or_404(receipts, pk=pk)
     receipts.filter(pk=receipt.pk, read_at__isnull=True).update(read_at=timezone.now())
     return redirect('school_modules:student_inbox')
+
+
+class StudentChoice(forms.ModelChoiceField):
+    def label_from_instance(self, student):
+        return f"{student.admission_student.name} · {student.registration_number or 'Sans matricule'}"
+
+
+class AttendanceFilters(forms.Form):
+    start = forms.DateField(label='Du', input_formats=['%Y-%m-%d'])
+    end = forms.DateField(label='Au', input_formats=['%Y-%m-%d'])
+    department = forms.ModelChoiceField(
+        label='Classe lors de l’appel', queryset=None, required=False, empty_label='Toutes les classes',
+    )
+    student = StudentChoice(label='Élève', queryset=None, required=False, empty_label='Tous les élèves')
+
+    def __init__(self, space, query):
+        today = timezone.localdate()
+        params = query.copy()
+        params.setdefault('start', (today - timedelta(days=29)).isoformat())
+        params.setdefault('end', today.isoformat())
+        super().__init__(params)
+        self.fields['department'].queryset = space.departments.order_by('name')
+        self.fields['student'].queryset = space.students.order_by('admission_student__name', 'pk')
+        for name in ('start', 'end'):
+            self.fields[name].widget = forms.DateInput(
+                format='%Y-%m-%d', attrs={'type': 'date', 'max': today.isoformat()}
+            )
+        for field in self.fields.values():
+            field.widget.attrs['class'] = 'form-control'
+
+    def clean(self):
+        data = super().clean()
+        if data.get('end') and data['end'] > timezone.localdate():
+            self.add_error('end', 'La période doit se terminer au plus tard aujourd’hui.')
+        if data.get('start') and data.get('end') and data['start'] > data['end']:
+            self.add_error('end', 'La fin doit suivre ou égaler la date de début.')
+        return data
+
+
+def accessible_calls(space):
+    return DailyAttendance.objects.filter(
+        institute=space.school, student__in=space.students, department__in=space.departments,
+    )
+
+
+@login_required
+def attendance_report(request):
+    space = staff(request)
+    form = AttendanceFilters(space, request.GET)
+    context = {'space': space, 'form': form}
+    if form.is_valid():
+        data = form.cleaned_data
+        student, department = data['student'], data['department']
+        calls = accessible_calls(space).filter(day__range=(data['start'], data['end']))
+        filters = {'start': data['start'], 'end': data['end']}
+        if department:
+            calls = calls.filter(department=department)
+            filters['department'] = department.pk
+        context['period'] = urlencode(filters)
+        if student:
+            calls = calls.filter(student=student)
+            filters['student'] = student.pk
+        counts = {
+            'total': Count('pk'),
+            'present': Count('pk', filter=Q(status='present')),
+            'late': Count('pk', filter=Q(status='late')),
+            'absent': Count('pk', filter=Q(status='absent')),
+            'excused': Count('pk', filter=Q(status='excused')),
+        }
+        totals = calls.aggregate(**counts)
+        if totals['total']:
+            totals['rate'] = 100 * (totals['present'] + totals['late']) / totals['total']
+        if student:
+            rows = calls.select_related('department').order_by('-day')
+        else:
+            rows = calls.values(
+                'student_id', 'student__admission_student__name', 'student__registration_number', 'department__name'
+            ).annotate(**counts).order_by('department__name', 'student__admission_student__name', 'student_id')
+        context.update(
+            student=student, totals=totals, page=page(request, rows), report_filters=urlencode(filters),
+        )
+    return render(request, 'school_modules/vie/report.html', context)
+
+
+@login_required
+@require_POST
+def excuse_absence(request, pk):
+    space = staff(request)
+    with transaction.atomic():
+        call = get_object_or_404(accessible_calls(space).select_for_update(), pk=pk)
+        note = request.POST.get('note', '').strip()
+        if call.status != 'absent':
+            messages.error(request, 'Ce statut a changé. Vérifiez le registre.')
+        elif not note or len(note) > 200:
+            messages.error(request, 'Indiquez la référence du justificatif, dans la limite de 200 caractères.')
+        else:
+            call.status = 'excused'
+            call.note = note
+            call.recorded_by = request.user
+            call.save(update_fields=['status', 'note', 'recorded_by', 'updated_at'])
+            messages.success(request, 'Absence justifiée dans le registre.')
+    params = {k: request.GET[k] for k in ('start', 'end', 'department', 'page') if k in request.GET}
+    params['student'] = call.student_id
+    return redirect(reverse('school_modules:attendance_report') + '?' + urlencode(params))

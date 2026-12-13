@@ -15,9 +15,9 @@ GROUPS = {
     'inscription': 'inscription_hub inscription_complete reinscription_ancien reinscription_ancien_detail reinscription_collective reinscription_admin modif_inscription class_capacity transferts_eleves repartition_auto actualisation_eleves edition_rapide_lv2_matricules',
     'profs': 'profs_hub create_teacher_account',
     'statistiques': 'statistiques_hub',
-    'notes': 'notes_hub conduite_absences cahier_de_texte devoirs_notifications daily_attendance toggle_conduite_moyenne',
+    'notes': 'notes_hub conduite_absences cahier_de_texte devoirs_notifications daily_attendance attendance_report excuse_absence toggle_conduite_moyenne',
     'impressions': 'impressions_hub print_document',
-    'comptabilite': 'fee_config comptabilite_hub print_receipt fee_schedule_list fee_schedule_create fee_schedule_update fee_schedule_issue fee_invoice_list fee_invoice_create record_payment bulk_payment cash_register_session_list cash_register_open cash_register_close cash_movement_create finance_reports payment_refund_create payment_audit_trail',
+    'comptabilite': 'student_statement fee_config comptabilite_hub print_receipt fee_schedule_list fee_schedule_create fee_schedule_update fee_schedule_issue fee_invoice_list fee_invoice_create record_payment bulk_payment cash_register_session_list cash_register_open cash_register_close cash_movement_create finance_reports payment_refund_create payment_audit_trail',
     'personnel': 'espace_personnel staff_attendance',
     'staff_time': 'zktime',
     'payroll': 'payroll payslip',
@@ -64,18 +64,25 @@ def check_access(request, name):
                  (group == 'exports_excel' and writing))
     if exporting and ('exports_excel' in space.denied or (perms and not perms.can_export)):
         raise PermissionDenied
+    if name == 'toggle_conduite_moyenne' and not space.management:
+        raise PermissionDenied
     if not perms:
         return
-    if name.startswith('print_') and not perms.can_print:
+    if (name.startswith('print_') or name == 'student_statement') and not perms.can_print:
         raise PermissionDenied
     if writing and name != 'desps':
-        if name in ('configuration', 'fee_schedule_update', 'payslip'):
+        if name in ('configuration', 'fee_schedule_update', 'payslip', 'excuse_absence', 'repartition_auto'):
+            allowed = perms.can_edit
+        elif name in ('record_payment', 'bulk_payment', 'inscription_complete', 'announcements',
+                     'payroll', 'create_teacher_account', 'cash_register_open') or name.endswith(('_create', '_issue')):
+            allowed = perms.can_create
+        elif name == 'sms_hub' and action in ('send_sms', 'send_bulk_csv'):
+            allowed = perms.can_create
+        elif name == 'transferts_eleves' and action in ('approve', 'reject'):
             allowed = perms.can_edit
         elif action.startswith(('delete', 'remove')):
             allowed = perms.can_delete
-        elif name.endswith(('_create', '_issue', '_open')) or action.startswith(('create', 'add')) or name in (
-            'record_payment', 'bulk_payment', 'inscription_complete', 'announcements', 'payroll', 'create_teacher_account'
-        ):
+        elif action.startswith(('create', 'add')) or (name == 'timetable_hub' and action == 'publish'):
             allowed = perms.can_create
         else:
             allowed = perms.can_edit

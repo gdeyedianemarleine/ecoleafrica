@@ -1,0 +1,67 @@
+{% extends "school_modules/vie/base.html" %}
+{% block heading %}Bilan d’assiduité{% endblock %}
+{% block action %}<a class="btn" href="{% url 'school_modules:daily_attendance' %}">Appel quotidien</a>{% endblock %}
+{% block body %}
+<section class="school-panel">
+  <form class="row g-3 align-items-end">
+    {% for field in form %}
+      <div class="col-sm-6 col-xl-3">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+    {% endfor %}
+    <div class="col-12">
+      <button class="btn btn-primary">Afficher le bilan</button>
+      <a class="btn btn-light" href="{% url 'school_modules:attendance_report' %}">30 derniers jours · Tous les élèves</a>
+    </div>
+  </form>
+</section>
+{% if totals.total %}
+  <div class="school-stats">
+    <div><strong>{{ totals.rate|floatformat:1 }} %</strong>Présence</div>
+    <div><strong>{{ totals.present }}</strong>Présences à l’heure</div>
+    <div><strong>{{ totals.late }}</strong>Retards</div>
+    <div><strong>{{ totals.absent }}</strong>Absences non justifiées</div>
+    <div><strong>{{ totals.excused }}</strong>Absences justifiées</div>
+  </div>
+  <section class="school-panel">
+    {% if student %}
+      <a class="float-right" href="?{{ period }}">Tous les élèves</a>
+      <h2>{{ student.admission_student.name }} · {{ student.registration_number|default:"Sans matricule" }}</h2>
+    {% else %}
+      <h2>Résultats par classe et par élève</h2>
+    {% endif %}
+    <p>Le taux de présence inclut les retards. Seuls les {{ totals.total }} appels individuels enregistrés sur la période sont comptés.</p>
+    {% if student %}
+      {% for call in page %}
+        <div class="school-line flex-wrap">
+          <span>{{ call.day|date:"d/m/Y" }} · {{ call.department }}<small>{{ call.note }}</small></span>
+          <strong>{{ call.get_status_display }}</strong>
+          {% if call.status == 'absent' %}
+            <details>
+              <summary class="text-primary">Justifier l’absence</summary>
+              <form class="mt-2" method="post" action="{% url 'school_modules:excuse_absence' call.pk %}?{{ report_filters }}&amp;page={{ page.number }}">
+                {% csrf_token %}
+                <label>Observation et référence du justificatif
+                  <input class="form-control" name="note" maxlength="200" value="{{ call.note }}" required>
+                </label>
+                <small>Conservez l’observation utile et ajoutez la référence. Évitez les données médicales.</small>
+                <button class="btn btn-primary mt-2">Confirmer la justification</button>
+              </form>
+            </details>
+          {% endif %}
+        </div>
+      {% endfor %}
+    {% else %}
+      <p>Sélectionnez un élève pour consulter ses appels et justifier une absence.</p>
+      {% for row in page %}
+        <a class="school-line flex-wrap" href="?{{ period }}&amp;student={{ row.student_id }}">
+          <span><strong>{{ row.student__admission_student__name }}</strong>
+            <small>{{ row.department__name }} · {{ row.student__registration_number|default:"Sans matricule" }} · {{ row.total }} appel{{ row.total|pluralize }}</small>
+          </span>
+          <span>{{ row.late }} retard{{ row.late|pluralize }} · {{ row.absent }} absence{{ row.absent|pluralize }} non justifiée{{ row.absent|pluralize }} · {{ row.excused }} justifiée{{ row.excused|pluralize }} →</span>
+        </a>
+      {% endfor %}
+    {% endif %}
+  </section>
+{% elif totals %}
+  <section class="school-panel">Aucun appel enregistré pour cette sélection.</section>
+{% endif %}
+{% endblock %}

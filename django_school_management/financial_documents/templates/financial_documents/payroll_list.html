@@ -7,6 +7,7 @@
 
   <a class="btn btn-primary mb-3" href="{% url 'school_modules:payroll' %}">Paie mensuelle et suivi des règlements</a>
   <div class="row">
+    {% if controls.create %}
     <!-- Formulaire de création d'une fiche de paie -->
     <div class="col-lg-5 mb-4">
       <div class="card border-0 shadow-sm">
@@ -188,6 +189,7 @@
               <input type="text" name="observations" class="form-control form-control-sm" placeholder="Optionnel">
             </div>
 
+            {% if controls.pay %}
             <div class="custom-control custom-checkbox mb-1">
               <input type="checkbox" class="custom-control-input" id="validate_immediately" name="validate_immediately" value="1" checked>
               <label class="custom-control-label small font-weight-bold" for="validate_immediately">Valider, verrouiller et émettre le bulletin officiel immédiatement</label>
@@ -197,6 +199,7 @@
               <label class="custom-control-label small text-muted" for="record_expense">Enregistrer automatiquement la dépense salaire en Comptabilité</label>
             </div>
 
+            {% endif %}
             <button type="submit" class="btn btn-block text-white font-weight-bold" style="background: #163A50;">
               <i class="fas fa-save mr-1"></i>Enregistrer le bulletin de paie
             </button>
@@ -205,8 +208,9 @@
       </div>
     </div>
 
+    {% endif %}
     <!-- Liste des bulletins & Génération collective mensuelle -->
-    <div class="col-lg-7 mb-4">
+    <div class="{% if controls.create %}col-lg-7{% else %}col-12{% endif %} mb-4">
       <div class="card border-0 shadow-sm mb-3">
         <div class="card-body py-3">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -221,6 +225,7 @@
               <button type="submit" class="btn btn-sm btn-outline-primary">Filtrer</button>
             </form>
 
+            {% if controls.print %}
             <form method="get" action="{% url 'financial_documents:bulk_payslips_pdf' %}" target="_blank" class="form-inline">
               <input type="hidden" name="year" value="{{ sel_year }}">
               <input type="hidden" name="month" value="{% if sel_month %}{{ sel_month }}{% else %}{{ current_month }}{% endif %}">
@@ -233,6 +238,7 @@
                 <i class="fas fa-file-pdf mr-1"></i>Lot Mensuel PDF
               </button>
             </form>
+            {% endif %}
           </div>
           <div class="mt-2 small text-muted">
             Masse nette affichée : <strong class="text-dark">{{ total_net }} F CFA</strong> &bull;
@@ -272,20 +278,22 @@
                   <td>
                     {% if e.is_locked %}
                       <span class="badge badge-success"><i class="fas fa-lock mr-1"></i>{{ e.get_status_display }}</span>
-                    {% else %}
+                    {% elif controls.pay %}
                       <form method="post" action="{% url 'financial_documents:payroll_validate' e.pk %}" class="d-inline">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-xs btn-warning py-0 px-2">Valider &amp; Verrouiller</button>
                       </form>
-                    {% endif %}
+                    {% else %}Brouillon{% endif %}
                   </td>
                   <td>
+                    {% if controls.print %}
                     <div class="btn-group btn-group-sm">
                       <a href="{% url 'financial_documents:payslip_pdf' e.pk %}?format=A4_PORTRAIT" target="_blank" class="btn btn-outline-primary py-0 px-2" title="A4 Portrait">A4P</a>
                       <a href="{% url 'financial_documents:payslip_pdf' e.pk %}?format=A4_LANDSCAPE" target="_blank" class="btn btn-outline-primary py-0 px-2" title="A4 Paysage">A4L</a>
                       <a href="{% url 'financial_documents:payslip_pdf' e.pk %}?format=A5_LANDSCAPE" target="_blank" class="btn btn-outline-secondary py-0 px-2" title="A5 Compact">A5L</a>
                     </div>
-                    {% if issued %}
+                    {% endif %}
+                    {% if issued and controls.export %}
                       <button type="button" class="btn btn-xs btn-info py-0 px-2 ml-1" data-toggle="modal" data-target="#payMail{{ issued.pk }}" title="Envoyer par email sécurisé">
                         <i class="fas fa-envelope"></i>
                       </button>

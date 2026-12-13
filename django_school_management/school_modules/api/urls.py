@@ -1,5 +1,6 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+from ..planning_api import TeacherUnavailabilityViewSet
 
 from .views import (
     AnnualAcademicResultViewSet,
@@ -43,6 +44,7 @@ from .views import (
 )
 
 router = DefaultRouter()
+router.register(r'teacher-unavailability', TeacherUnavailabilityViewSet, basename='teacher-unavailability')
 router.register(r'settings', SchoolModuleSettingsViewSet, basename='module-settings')
 router.register(r'fee-configs', FeeConfigViewSet, basename='fee-config')
 router.register(r'tuition-payments', TuitionPaymentViewSet, basename='tuition-payment')

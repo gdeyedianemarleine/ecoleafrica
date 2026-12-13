@@ -95,19 +95,21 @@
       <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
         <div>
           <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">
-            <i class="fas fa-user-lock text-blue-600 mr-1.5"></i>Attribution des Droits &amp; Privilèges (16 Modules)
+            <i class="fas fa-user-lock text-blue-600 mr-1.5"></i>Droits d’accès aux {{ module_choices|length }} modules
           </h3>
           <p class="text-xs text-slate-500 mb-0">Sélectionnez un utilisateur puis cochez les modules et actions autorisés (Saisie, Modification, Suppression, Impression, Export).</p>
         </div>
+        {% if editable_users %}
         <form method="GET" class="flex items-center gap-2">
-          <select name="edit_user" onchange="this.form.submit()" class="form-control form-control-sm w-auto font-bold" style="min-width:190px;">
-            {% for u in users %}
+          <select aria-label="Agent à modifier" name="edit_user" onchange="this.form.submit()" class="form-control form-control-sm w-auto font-bold" style="min-width:190px;">
+            {% for u in editable_users %}
               <option value="{{ u.pk }}" {% if selected_user and selected_user.pk == u.pk %}selected{% endif %}>
                 {{ u.username }} {% if u.get_full_name %}({{ u.get_full_name }}){% endif %}
               </option>
             {% endfor %}
           </select>
         </form>
+        {% else %}<p>Aucun agent à modifier.</p>{% endif %}
       </div>
 
       {% if selected_user %}
@@ -118,7 +120,7 @@
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
             <div>
-              <label>Type d'utilisateur (droit.php)</label>
+              <label>Profil d’accès</label>
               <select name="user_type">
                 {% for code, label in user_type_choices %}
                   <option value="{{ code }}" {% if selected_perm and selected_perm.user_type == code %}selected{% endif %}>{{ label }}</option>
@@ -212,17 +214,30 @@
             <label>Email</label>
             <input type="email" name="email" placeholder="agent@ecole.ci">
           </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label>Mot de passe *</label>
-              <input type="password" name="password" placeholder="6+ car." required>
+          <div>
+            <label for="agent-password">Mot de passe *</label>
+            <input id="agent-password" type="password" name="password" minlength="8" required
+                   autocomplete="new-password" aria-describedby="agent-password-help">
+            <div id="agent-password-help" class="text-xs text-slate-600 mt-1">
+              8 caractères minimum.
+              {% for hint in password_hints %}<div>{{ hint }}</div>{% endfor %}
             </div>
-            <div>
-              <label>Type</label>
-              <select name="user_type">
-                {% for code, label in user_type_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
-              </select>
-            </div>
+          </div>
+          <div>
+            <label for="agent-role">Rôle scolaire *</label>
+            <select id="agent-role" name="requested_role" required>
+              {% for code, label in role_choices %}
+                <option value="{{ code }}" {% if code == 'academic_officer' %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="agent-type">Profil d’accès *</label>
+            <select id="agent-type" name="user_type" required>
+              {% for code, label in user_type_choices %}
+                <option value="{{ code }}" {% if code == 'utilisateur' %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
           </div>
           <button type="submit" class="btn btn-success w-full">
             <i class="fas fa-check-circle mr-1.5"></i>Créer &amp; Activer le compte
@@ -230,6 +245,7 @@
         </form>
       </div>
 
+      {% if editable_users %}
       <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-soft">
         <h4 class="font-display font-bold text-ecole-navy text-base mb-3 pb-2 border-b border-slate-100">
           <i class="fas fa-archive text-purple-600 mr-1.5"></i>Ajouter un login aux archives
@@ -240,7 +256,7 @@
           <div>
             <label>Utilisateur *</label>
             <select name="user_id" required>
-              {% for u in users %}<option value="{{ u.pk }}">{{ u.username }}</option>{% endfor %}
+              {% for u in editable_users %}<option value="{{ u.pk }}">{{ u.username }}</option>{% endfor %}
             </select>
           </div>
           <div>
@@ -252,6 +268,7 @@
           </button>
         </form>
       </div>
+      {% endif %}
     </div>
   </div>
 
@@ -284,7 +301,7 @@
       <div class="md:col-span-3">
         <select id="roleFilterSelect" class="form-control form-control-sm w-full rounded-xl border-slate-200 bg-white text-sm font-semibold text-slate-700">
           <option value="">Tous les rôles</option>
-          {% for code, label in role_choices %}
+          {% for code, label in filter_roles %}
             <option value="{{ code }}">{{ label }}</option>
           {% endfor %}
         </select>
@@ -348,11 +365,12 @@
             </td>
             <td class="align-middle text-sm text-slate-600">{{ u.email|default:"—" }}</td>
             <td class="align-middle">
+              {% if u.pk in agent_ids %}
               <form method="POST" class="flex items-center gap-2">
                 {% csrf_token %}
                 <input type="hidden" name="user_id" value="{{ u.pk }}">
                 <input type="hidden" name="action" value="update_role">
-                <select name="requested_role" class="form-control form-control-sm rounded-xl text-xs font-semibold" style="max-width: 190px;">
+                <select aria-label="Rôle de {{ u.username }}" name="requested_role" class="form-control form-control-sm rounded-xl text-xs font-semibold" style="max-width: 190px;">
                   {% for code, label in role_choices %}
                     <option value="{{ code }}" {% if u.requested_role == code %}selected{% endif %}>{{ label }}</option>
                   {% endfor %}
@@ -361,6 +379,7 @@
                   <i class="fas fa-check"></i>
                 </button>
               </form>
+              {% else %}{{ u.get_requested_role_display }}{% endif %}
             </td>
             <td class="align-middle">
               {% if u.is_active %}
@@ -374,6 +393,7 @@
               {% endif %}
             </td>
             <td class="align-middle text-right">
+              {% if u.pk in agent_ids %}
               <form method="POST" class="inline-block toggle-active-form" data-username="{{ u.username }}" data-is-active="{% if u.is_active %}true{% else %}false{% endif %}">
                 {% csrf_token %}
                 <input type="hidden" name="user_id" value="{{ u.pk }}">
@@ -388,6 +408,7 @@
                   </button>
                 {% endif %}
               </form>
+              {% else %}Lecture seule{% endif %}
             </td>
           </tr>
           {% empty %}

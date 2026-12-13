@@ -88,7 +88,11 @@ class SpaceSeparationMiddleware:
                 if response is not None:
                     return response
 
-        return self.get_response(request)
+        response = self.get_response(request)
+        if request.path.startswith(('/api/', SUPERADMIN_PREFIX, *SCHOOL_PREFIXES, _django_admin_prefix())):
+            from django.utils.cache import add_never_cache_headers
+            add_never_cache_headers(response)
+        return response
 
     def _block_school_space_for_superuser(self, request, path):
         if path.startswith(SCHOOL_EXEMPT_PREFIXES):

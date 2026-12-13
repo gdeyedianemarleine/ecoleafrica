@@ -23,8 +23,8 @@ def health_view(request):
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
         checks["database"] = "ok"
-    except Exception as e:
-        checks["database"] = str(e)
+    except Exception:
+        checks["database"] = "unavailable"
         status = "degraded"
         code = 503
 
@@ -33,8 +33,8 @@ def health_view(request):
         if cache.get("health_check") != 1:
             raise Exception("cache read/write failed")
         checks["cache"] = "ok"
-    except Exception as e:
-        checks["cache"] = str(e)
+    except Exception:
+        checks["cache"] = "unavailable"
         status = "degraded"
         code = 503
 

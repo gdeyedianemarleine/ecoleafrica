@@ -9,6 +9,7 @@ from django.db.models import Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 
 from django_school_management.school_modules.models import TuitionPayment
 from django_school_management.school_modules.personnel_forms import employees
@@ -38,6 +39,7 @@ from .services import (
     render_collective_payslips_pdf,
     render_collective_receipts_pdf,
     render_issued_document_pdf,
+    payroll_controls,
     resolve_institute,
     send_document_by_email,
     template_to_style_dict,
@@ -51,6 +53,10 @@ def _parse_dec(val, default='0'):
         return Decimal(cleaned or default)
     except (InvalidOperation, ValueError):
         return Decimal(default)
+
+
+def _pdf_actions(request):
+    return ('print', 'export') if request.GET.get('download') == '1' else ('print',)
 
 
 def _documents(request, institute):
@@ -69,14 +75,14 @@ def _payments(institute):
 # =====================================================================
 
 @login_required
+@never_cache
 def hub_view(request):
     institute = resolve_institute(request)
-    if not institute:
-        messages.warning(request, "Aucun établissement actif n'est configuré.")
-        return redirect('index_view')
 
-    receipt_tpl = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_RECEIPT)
-    payslip_tpl = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP)
+    receipt_tpl = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_RECEIPT, persist=False)
+    payslip_tpl = None
+    if workspace(request).payroll:
+        payslip_tpl = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP, persist=False)
 
     docs_qs = _documents(request, institute)
     receipts_count = docs_qs.filter(doc_type=DOC_TYPE_RECEIPT).count()
@@ -112,9 +118,10 @@ def hub_view(request):
 # =====================================================================
 
 @login_required
+@never_cache
 def receipts_list_view(request):
     institute = resolve_institute(request)
-    template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_RECEIPT)
+    template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_RECEIPT, persist=False)
     query = (request.GET.get('q') or '').strip()
 
     payments_qs = (
@@ -151,8 +158,9 @@ def receipts_list_view(request):
 
 
 @login_required
+@never_cache
 def receipt_pdf_from_payment_view(request, payment_pk):
-    institute = resolve_institute(request)
+    institute = resolve_institute(request, actions=_pdf_actions(request))
     payment = get_object_or_404(_payments(institute), pk=payment_pk)
     issued = issue_receipt_document(payment, institute, request.user, request=request)
 
@@ -170,8 +178,9 @@ def receipt_pdf_from_payment_view(request, payment_pk):
 
 
 @login_required
+@never_cache
 def bulk_receipts_pdf_view(request):
-    institute = resolve_institute(request)
+    institute = resolve_institute(request, actions=_pdf_actions(request))
     payment_ids = request.POST.getlist('payment_ids') or request.GET.getlist('payment_ids')
     if not payment_ids:
         messages.warning(request, 'Veuillez sélectionner au moins un paiement pour la génération collective.')
@@ -202,10 +211,14 @@ def bulk_receipts_pdf_view(request):
 # =====================================================================
 
 @login_required
+@never_cache
 @transaction.atomic
 def payroll_list_view(request):
-    institute = resolve_institute(request, payroll=True)
-    template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP)
+    actions = ('create', 'edit') if request.POST.get('validate_immediately') == '1' else ('create',)
+    institute = resolve_institute(request, payroll=True, actions=actions if request.method == 'POST' else ())
+    template = FinancialDocumentTemplate.get_or_create_default(
+        institute, DOC_TYPE_PAYSLIP, persist=request.method == 'POST',
+    )
     now = timezone.localdate()
 
     if request.method == 'POST':
@@ -339,6 +352,7 @@ def payroll_list_view(request):
     total_cost = sum(e.employer_total_cost for e in entries)
 
     return render(request, 'financial_documents/payroll_list.html', {
+        'controls': payroll_controls(request),
         'institute': institute,
         'template': template,
         'rows': rows,
@@ -357,9 +371,11 @@ def payroll_list_view(request):
 
 
 @login_required
+@never_cache
 @transaction.atomic
 def payroll_validate_view(request, pk):
-    institute = resolve_institute(request, payroll=True)
+    actions = ('edit',)
+    institute = resolve_institute(request, payroll=True, actions=actions if request.method == 'POST' else ())
     entry = get_object_or_404(PayrollEntry.objects.select_for_update(), pk=pk, institute=institute)
     if entry.employee_user_id:
         slip = Payslip.objects.filter(institute=institute, user_id=entry.employee_user_id,
@@ -379,12 +395,13 @@ def payroll_validate_view(request, pk):
 
 
 @login_required
+@never_cache
 def payslip_pdf_view(request, pk):
-    institute = resolve_institute(request, payroll=True)
+    institute = resolve_institute(request, payroll=True, actions=_pdf_actions(request))
     entry = get_object_or_404(PayrollEntry, pk=pk, institute=institute)
     if not entry.is_locked:
         # Aperçu brouillon non officiel si pas encore validé
-        template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP)
+        template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP, persist=False)
         style = template_to_style_dict(template)
         from .services import build_payslip_snapshot
         snap = build_payslip_snapshot(entry, institute, template, f"BROUILLON-{entry.pk}")
@@ -410,8 +427,9 @@ def payslip_pdf_view(request, pk):
 
 
 @login_required
+@never_cache
 def bulk_payslips_pdf_view(request):
-    institute = resolve_institute(request, payroll=True)
+    institute = resolve_institute(request, payroll=True, actions=_pdf_actions(request))
     year = int(request.POST.get('year') or request.GET.get('year') or timezone.localdate().year)
     month = int(request.POST.get('month') or request.GET.get('month') or timezone.localdate().month)
     paper_format = request.POST.get('paper_format') or request.GET.get('format') or None
@@ -442,15 +460,17 @@ def bulk_payslips_pdf_view(request):
 # =====================================================================
 
 @login_required
+@never_cache
 def template_customizer_view(request):
-    institute = resolve_institute(request)
+    actions = ('edit',)
+    institute = resolve_institute(request, actions=actions if request.method == 'POST' else ())
     doc_type = request.GET.get('type') or request.POST.get('doc_type') or DOC_TYPE_RECEIPT
     if doc_type not in (DOC_TYPE_RECEIPT, DOC_TYPE_PAYSLIP):
         doc_type = DOC_TYPE_RECEIPT
 
     if doc_type == DOC_TYPE_PAYSLIP and not workspace(request).payroll:
         raise PermissionDenied
-    template = FinancialDocumentTemplate.get_or_create_default(institute, doc_type)
+    template = FinancialDocumentTemplate.get_or_create_default(institute, doc_type, persist=False)
     default_opts = (
         DEFAULT_RECEIPT_OPTIONAL_FIELDS if doc_type == DOC_TYPE_RECEIPT else DEFAULT_PAYSLIP_OPTIONAL_FIELDS
     )
@@ -537,14 +557,15 @@ def template_customizer_view(request):
 
 
 @login_required
+@never_cache
 def template_preview_pdf_view(request):
     """Prévisualisation PDF en direct avant impression (exemples ou modèles vierges)."""
-    institute = resolve_institute(request)
+    institute = resolve_institute(request, actions=_pdf_actions(request))
     doc_type = request.GET.get('type') or DOC_TYPE_RECEIPT
     is_blank = request.GET.get('blank') == '1'
     if doc_type == DOC_TYPE_PAYSLIP and not workspace(request).payroll:
         raise PermissionDenied
-    template = FinancialDocumentTemplate.get_or_create_default(institute, doc_type)
+    template = FinancialDocumentTemplate.get_or_create_default(institute, doc_type, persist=False)
     style = template_to_style_dict(template)
 
     # Surcharges temporaires de prévisualisation (sans modifier la BDD)
@@ -589,6 +610,7 @@ def template_preview_pdf_view(request):
 # =====================================================================
 
 @login_required
+@never_cache
 def issued_registry_view(request):
     institute = resolve_institute(request)
     doc_type = request.GET.get('type') or ''
@@ -612,8 +634,9 @@ def issued_registry_view(request):
 
 
 @login_required
+@never_cache
 def issued_document_pdf_view(request, pk):
-    institute = resolve_institute(request)
+    institute = resolve_institute(request, actions=_pdf_actions(request))
     doc = get_object_or_404(_documents(request, institute), pk=pk)
     paper_format = request.GET.get('format') or None
     two_up = request.GET.get('two_up') == '1'
@@ -629,8 +652,10 @@ def issued_document_pdf_view(request, pk):
 
 
 @login_required
+@never_cache
 def send_document_email_view(request, pk):
-    institute = resolve_institute(request)
+    actions = ('export',)
+    institute = resolve_institute(request, actions=actions if request.method == 'POST' else ())
     doc = get_object_or_404(_documents(request, institute), pk=pk)
     if request.method == 'POST':
         recipient_email = (request.POST.get('recipient_email') or doc.recipient_email or '').strip()
@@ -642,12 +667,13 @@ def send_document_email_view(request, pk):
                 messages.success(request, f"Document {doc.document_number} envoyé par email à {recipient_email}.")
             except Exception as exc:
                 messages.error(request, f"Échec de l'envoi email ({exc}). Vérifiez la configuration SMTP.")
-    return redirect(request.META.get('HTTP_REFERER') or 'financial_documents:registry')
+    return redirect('financial_documents:registry')
 
 
 @login_required
+@never_cache
 def share_document_whatsapp_view(request, pk):
-    institute = resolve_institute(request)
+    institute = resolve_institute(request, actions=('export',))
     doc = get_object_or_404(_documents(request, institute), pk=pk)
     if doc.doc_type == DOC_TYPE_PAYSLIP:
         messages.warning(request, 'Pour des raisons de confidentialité, les bulletins de paie sont envoyés par email sécurisé.')
@@ -657,8 +683,10 @@ def share_document_whatsapp_view(request, pk):
 
 
 @login_required
+@never_cache
 def cancel_issued_document_view(request, pk):
-    institute = resolve_institute(request)
+    actions = ('delete',)
+    institute = resolve_institute(request, actions=actions if request.method == 'POST' else ())
     doc = get_object_or_404(_documents(request, institute), pk=pk)
     if request.method == 'POST':
         reason = (request.POST.get('reason') or 'Annulation administrative').strip()
@@ -677,6 +705,7 @@ def cancel_issued_document_view(request, pk):
 
 
 @login_required
+@never_cache
 def audit_log_view(request):
     institute = resolve_institute(request)
     action_filter = request.GET.get('action') or ''
@@ -700,6 +729,7 @@ def audit_log_view(request):
 # 6. VÉRIFICATION CRYPTOGRAPHIQUE QR CODE (AVEC PROTECTION CONFIDENTIALITÉ)
 # =====================================================================
 
+@never_cache
 def verify_document_view(request, token):
     """
     Page publique de vérification d'authenticité via QR Code.

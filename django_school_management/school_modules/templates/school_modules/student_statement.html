@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relevé de compte · {{ student.admission_student.name }} · {{ school.name }}</title>
+  <style>
+    * {box-sizing:border-box}
+    body {margin:0; padding:20px; color:#162e4b; background:#f0f4f8; font:14px/1.45 system-ui,sans-serif}
+    main,nav {max-width:930px; margin:auto}
+    nav,header,.identity,footer {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem}
+    nav {margin-bottom:16px}
+    nav a {color:#17589e; font-weight:600}
+    button {cursor:pointer; background:#155bc2; border:0; border-radius:8px; color:white; padding:12px 18px; font:inherit; font-weight:650}
+    main {background:white; padding:40px; box-shadow:0 4px 28px #16365712; border-radius:12px}
+    header {border-bottom:3px solid #1854a0; padding-bottom:16px}
+    .identity {justify-content:flex-start; gap:12px}
+    .identity img {width:50px; height:50px; object-fit:contain}
+    h1,h2,p,dl {margin:0}
+    h1 {font-size:1.8em; letter-spacing:-.035em}
+    h2 {font-size:1.15em; margin:24px 0 8px; break-after:avoid}
+    p,small,dt {color:#526780}
+    .pupil {margin:20px 0}
+    .pupil strong {font-size:1.28em}
+    dl {display:grid; grid-template-columns:repeat(4,1fr); margin-bottom:12px; border:1px solid #cdd8e5; border-radius:8px; overflow:hidden}
+    dl div {padding:12px; border-right:1px solid #d6dfeb}
+    dl div:nth-child(3) {background:#eff5fd; color:#144d96}
+    dl div:last-child {border:0}
+    dt {font-size:.9em}
+    dd {font-size:1.3em; font-weight:750; margin:0}
+    .scroll {overflow-x:auto}
+    table {width:100%; border-collapse:collapse; font-size:.94em}
+    th,td {text-align:left; padding:9px 7px; border-bottom:1px solid #d5deeb; vertical-align:top}
+    th {background:#f3f6fa; color:#324b6a; font-size:.92em}
+    tr,footer,dl {break-inside:avoid}
+    .num,dd {font-variant-numeric:tabular-nums; white-space:nowrap}
+    .num {text-align:right}
+    .late {color:#943910}
+    .note {font-size:.91em; margin:6px 0 10px}
+    footer {border-top:1px solid #d5deeb; margin-top:34px; padding-top:12px; align-items:flex-start; min-height:75px}
+    @media screen and (max-width:680px) {
+      body {padding:12px}
+      main {padding:18px}
+      dl {grid-template-columns:repeat(2,1fr)}
+      dl div {border:none; padding:8px}
+      dd {font-size:1.1em}
+    }
+    @page {size:A4 portrait; margin:14mm}
+    @media print {
+      body,main {padding:0; background:white; box-shadow:none; font-size:10pt}
+      nav {display:none}
+      .scroll {overflow:visible}
+      table {font-size:9pt}
+      th,td {padding:6px 4px; overflow-wrap:anywhere}
+      dl div {padding:8px}
+      dd {font-size:11pt}
+      thead {display:table-header-group}
+      h2 {margin-top:14px}
+    }
+  </style>
+</head>
+<body>
+  <nav aria-label="Actions du relevé">
+    <a href="{% url 'school_modules:fee_invoice_list' %}">← Retour aux factures</a>
+    <button type="button" onclick="window.print()">Imprimer ou enregistrer en PDF</button>
+  </nav>
+  <main>
+    <header>
+      <div class="identity">
+        {% if school.logo %}<img src="{{ school.logo.url }}" alt="">{% endif %}
+        <strong>{{ school.name }}</strong>
+      </div>
+      <div>
+        <h1>Relevé de compte</h1>
+        <p>Situation au {{ today|date:"d/m/Y" }} · Toutes années</p>
+      </div>
+    </header>
+    <div class="pupil">
+      <strong>{{ student.admission_student.name }}</strong>
+      <p>Matricule {{ student.registration_number|default:student.temporary_id|default:"non renseigné" }} · {{ student.ac_session }} · {{ level }} {{ student.extended_profile.classe_indice }} · {{ assignment }}</p>
+    </div>
+    <dl>
+      <div><dt>Facturé</dt><dd>{{ billed|floatformat:"0g" }} F</dd></div>
+      <div><dt>Réglé</dt><dd>{{ paid|floatformat:"0g" }} F</dd></div>
+      <div><dt>Reste à payer</dt><dd>{{ balance|floatformat:"0g" }} F</dd></div>
+      <div><dt>Dont en retard</dt><dd {% if overdue %}class="late"{% endif %}>{{ overdue|floatformat:"0g" }} F</dd></div>
+    </dl>
+    <p class="note">Tous les montants sont en francs CFA.</p>
+
+    <h2>Factures émises</h2>
+    <div class="scroll">
+      <table aria-label="Factures émises">
+        <thead><tr><th>Facture</th><th>Poste</th><th>Échéance</th><th class="num">Facturé</th><th class="num">Réglé</th><th class="num">Reste</th></tr></thead>
+        <tbody>
+        {% for invoice in invoices %}
+          <tr>
+            <td>{{ invoice.invoice_number }}<br><small>{{ invoice.issue_date|date:"d/m/Y" }}</small></td>
+            <td>{{ invoice.get_invoice_type_display }}</td>
+            <td>{{ invoice.due_date|date:"d/m/Y" }}
+              {% if invoice.remaining_balance and invoice.due_date < today %}<br><small class="late">En retard</small>{% endif %}
+            </td>
+            <td class="num">{{ invoice.total_amount|floatformat:"0g" }}</td>
+            <td class="num">{{ invoice.paid_amount|floatformat:"0g" }}</td>
+            <td class="num"><strong>{{ invoice.remaining_balance|floatformat:"0g" }}</strong></td>
+          </tr>
+        {% empty %}<tr><td colspan="6">Aucune facture émise.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Règlements sur facture</h2>
+    <div class="scroll">
+      <table aria-label="Règlements sur facture">
+        <thead><tr><th>Date</th><th>Reçu</th><th>Facture</th><th>Mode</th><th class="num">Montant</th></tr></thead>
+        <tbody>
+        {% for payment, number, amount in entries %}
+          <tr>
+            <td>{{ payment.payment_date|date:"d/m/Y" }}</td><td>{{ payment.receipt_number }}</td>
+            <td>{{ number }}</td><td>{{ payment.get_payment_method_display }}</td>
+            <td class="num">
+              {% if payment.transaction_status == 'refunded' %}<s>{{ amount|floatformat:"0g" }}</s><br><small>Remboursé</small>
+              {% else %}{{ amount|floatformat:"0g" }}{% endif %}
+            </td>
+          </tr>
+        {% empty %}<tr><td colspan="5">Aucun règlement sur facture.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if direct %}
+      <h2>Versements historiques hors facture</h2>
+      <p class="note">Ces versements n’ont pas de facture associée. Ils ne sont pas déduits du solde ci-dessus.</p>
+      <div class="scroll">
+        <table aria-label="Versements hors facture">
+          <thead><tr><th>Date</th><th>Reçu</th><th>Poste</th><th>Mode</th><th class="num">Montant</th></tr></thead>
+          <tbody>
+          {% for receipt in direct %}
+            <tr>
+              <td>{{ receipt.payment_date|date:"d/m/Y" }}</td><td>{{ receipt.receipt_number }}</td>
+              <td>{{ receipt.get_payment_type_display }}</td><td>{{ receipt.get_payment_method_display }}</td>
+              <td class="num">{{ receipt.amount|floatformat:"0g" }}</td>
+            </tr>
+          {% endfor %}
+          <tr><th colspan="4">Total hors facture</th><th class="num">{{ direct_total|floatformat:"0g" }}</th></tr>
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+    <footer>
+      <small>Édité le {{ today|date:"d/m/Y" }} · {{ school.name }}</small>
+      <strong>Visa de la comptabilité</strong>
+    </footer>
+  </main>
+</body>
+</html>

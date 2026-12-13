@@ -12,12 +12,13 @@ from datetime import datetime
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db.models import Avg, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .workspace import workspace
-from django_school_management.academics.models import AcademicSession, Department, Subject
+from django_school_management.academics.models import Department, Subject
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.result.models import Result
 from django_school_management.students.models import Student
@@ -106,6 +107,15 @@ def _student_avg_20(student):
 # 13. CONTROLE LISTE ELEVES ET MOYENNES (DESPS / DECO)
 # =====================================================================
 
+def _management_space(request, module, *, exporting=False):
+    space = workspace(request)
+    if not space.school or not space.management or module in space.denied:
+        raise PermissionDenied
+    if exporting and ('exports_excel' in space.denied or (space.permissions and not space.permissions.can_export)):
+        raise PermissionDenied
+    return space
+
+
 @login_required
 def controle_desps_view(request):
     """
@@ -113,8 +123,10 @@ def controle_desps_view(request):
     et le fichier officiel de la DESPS ou DECO (choix_type_controle.php).
     """
     export_id = request.GET.get('export_run')
+    space = _management_space(request, 'controle_desps', exporting=bool(export_id))
+    runs = DespsCrossCheckRun.objects.filter(institute=space.school)
     if export_id:
-        run_obj = get_object_or_404(DespsCrossCheckRun, pk=export_id)
+        run_obj = get_object_or_404(runs, pk=export_id)
         response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
         response['Content-Disposition'] = f'attachment; filename="controle_desps_run_{run_obj.pk}.csv"'
         writer = csv.writer(response, delimiter=';')
@@ -127,7 +139,7 @@ def controle_desps_view(request):
             writer.writerow(['Écart détecté', item.get('matricule', ''), item.get('school_name', ''), item.get('external_name', ''), item.get('classe', ''), item.get('details', '')])
         return response
 
-    latest_run = DespsCrossCheckRun.objects.first()
+    latest_run = runs.first()
 
     if request.method == 'POST' and request.FILES.get('external_file'):
         check_type = request.POST.get('check_type') or 'complet'
@@ -232,6 +244,7 @@ def controle_desps_view(request):
                 missing_in_school.append(e_info)
 
         latest_run = DespsCrossCheckRun.objects.create(
+            institute=space.school,
             check_type=check_type,
             source_label=source_label,
             total_school=len(school_by_mat),
@@ -252,11 +265,11 @@ def controle_desps_view(request):
 
     run_id = request.GET.get('run')
     if run_id:
-        latest_run = DespsCrossCheckRun.objects.filter(pk=run_id).first() or latest_run
+        latest_run = get_object_or_404(runs, pk=run_id)
 
     return render(request, 'school_modules/controle_desps.html', {
         'latest_run': latest_run,
-        'recent_runs': DespsCrossCheckRun.objects.all()[:10],
+        'recent_runs': runs[:10],
         'departments': workspace(request).departments.order_by('name'),
         'check_types': DespsCrossCheckRun.CHECK_TYPE_CHOICES,
     })
@@ -499,6 +512,19 @@ def recherche_globale_view(request):
 # 16. FICHES POUR EXAMENS (BEPC / TESTOR / BAC — BORDEREAUX & ÉTIQUETTES)
 # =====================================================================
 
+def _exam_records(space):
+    # Never expose a historical candidate linked to another school's center or student.
+    centers = ExamCenter.objects.filter(institute=space.school)
+    # Keep nullable joins out of the SELECT FOR UPDATE used by update_or_create.
+    students = Student._base_manager.filter(admission_student__choosen_department__institute=space.school)
+    candidates = DecoExamCandidate.objects.filter(
+        Q(center=None) | Q(center__in=centers),
+        Q(student=None) | Q(student__in=students),
+        institute=space.school,
+    )
+    return centers, candidates
+
+
 @login_required
 def fiches_examens_view(request):
     """
@@ -507,8 +533,12 @@ def fiches_examens_view(request):
     - Importation du fichier officiel DECO (20 colonnes A-V) ou synchronisation 1-clic 3ème / Terminale
     - Génération & impression des Bordereaux et Étiquettes de table BEPC / TESTOR / BAC
     """
+    space = _management_space(request, 'fiches_examens')
+    centers, candidates = _exam_records(space)
     if request.method == 'POST':
         action = request.POST.get('action')
+        center_id = request.POST.get('center')
+        center_obj = get_object_or_404(centers, pk=center_id) if center_id else None
 
         if action == 'add_center':
             name = (request.POST.get('name') or '').strip().upper()
@@ -517,6 +547,7 @@ def fiches_examens_view(request):
             city = (request.POST.get('city') or '').strip().upper()
             if name:
                 ExamCenter.objects.get_or_create(
+                    institute=space.school,
                     name=name,
                     exam_type=exam_type,
                     defaults={'code': code, 'city': city},
@@ -525,17 +556,17 @@ def fiches_examens_view(request):
             return redirect('school_modules:fiches_examens')
 
         if action == 'delete_center':
-            ExamCenter.objects.filter(pk=request.POST.get('center_id')).delete()
+            get_object_or_404(centers, pk=request.POST.get('center_id')).delete()
             messages.info(request, 'Centre de composition supprimé.')
             return redirect('school_modules:fiches_examens')
 
         if action == 'add_candidate':
             exam_type = request.POST.get('exam_type') or 'BEPC'
-            center_obj = ExamCenter.objects.filter(pk=request.POST.get('center')).first()
             matricule = (request.POST.get('matricule') or '').strip().upper()
             full_name = (request.POST.get('full_name') or '').strip().upper()
             if matricule and full_name:
-                DecoExamCandidate.objects.update_or_create(
+                candidates.update_or_create(
+                    institute=space.school,
                     exam_type=exam_type,
                     matricule=matricule,
                     defaults={
@@ -550,22 +581,20 @@ def fiches_examens_view(request):
                         'nationality': (request.POST.get('nationality') or 'IVOIRIENNE').strip().upper(),
                         'lv2': (request.POST.get('lv2') or '').strip(),
                         'eps_apte': request.POST.get('eps_apte', 'on') == 'on',
-                        'ac_session': AcademicSession.objects.order_by('-year').first(),
+                        'ac_session': space.school.current_session,
                     },
                 )
                 messages.success(request, f"Candidat {full_name} ({matricule}) enregistré pour le {exam_type}.")
             return redirect('school_modules:fiches_examens')
 
         if action == 'delete_candidate':
-            DecoExamCandidate.objects.filter(pk=request.POST.get('candidate_id')).delete()
+            get_object_or_404(candidates, pk=request.POST.get('candidate_id')).delete()
             messages.info(request, 'Candidat retiré de la liste d’examen.')
             return redirect('school_modules:fiches_examens')
 
         if action == 'sync_from_enrolled':
             exam_type = request.POST.get('exam_type') or 'BEPC'
-            center_obj = ExamCenter.objects.filter(pk=request.POST.get('center')).first()
-            sess = AcademicSession.objects.order_by('-year').first()
-            students_qs = workspace(request).students.select_related(
+            students_qs = space.students.select_related(
                 'admission_student__choosen_department', 'extended_profile'
             )
             if exam_type in ('BEPC', 'TESTOR'):
@@ -597,7 +626,8 @@ def fiches_examens_view(request):
                 dob_str = adm.date_of_birth.strftime('%d/%m/%Y') if getattr(adm, 'date_of_birth', None) else ''
                 gender_str = 'F' if str(adm.gender).lower().startswith('f') else 'M'
                 table_num = f"{exam_type[:3]}-{idx:04d}"
-                DecoExamCandidate.objects.update_or_create(
+                candidates.update_or_create(
+                    institute=space.school,
                     exam_type=exam_type,
                     matricule=mat,
                     defaults={
@@ -613,7 +643,7 @@ def fiches_examens_view(request):
                         'nationality': ext.nationalite if ext else 'IVOIRIENNE',
                         'lv2': ext.lv2 if ext else '',
                         'eps_apte': (ext.handicap != 'OUI') if ext else True,
-                        'ac_session': sess,
+                        'ac_session': st.ac_session or space.school.current_session,
                     },
                 )
                 synced += 1
@@ -622,8 +652,7 @@ def fiches_examens_view(request):
 
         if action == 'import_deco_file' and request.FILES.get('deco_file'):
             exam_type = request.POST.get('exam_type') or 'BEPC'
-            center_obj = ExamCenter.objects.filter(pk=request.POST.get('center')).first()
-            sess = AcademicSession.objects.order_by('-year').first()
+            sess = space.school.current_session
             rows = _parse_tabular_upload(request.FILES['deco_file'])
             imported = 0
             for idx, row in enumerate(rows, start=1):
@@ -657,7 +686,8 @@ def fiches_examens_view(request):
                     or row.get('libellecentre')
                     or (center_obj.name if center_obj else '')
                 ).strip().upper()
-                DecoExamCandidate.objects.update_or_create(
+                candidates.update_or_create(
+                    institute=space.school,
                     exam_type=exam_type,
                     matricule=mat,
                     defaults={
@@ -679,9 +709,8 @@ def fiches_examens_view(request):
             messages.success(request, f"{imported} candidat(s) {exam_type} importé(s) depuis le fichier DECO.")
             return redirect('school_modules:fiches_examens')
 
-    centers = ExamCenter.objects.all()
-    bepc_candidates = DecoExamCandidate.objects.filter(exam_type__in=('BEPC', 'TESTOR')).select_related('center')
-    bac_candidates = DecoExamCandidate.objects.filter(exam_type='BAC').select_related('center')
+    bepc_candidates = candidates.filter(exam_type__in=('BEPC', 'TESTOR')).select_related('center')
+    bac_candidates = candidates.filter(exam_type='BAC').select_related('center')
 
     return render(request, 'school_modules/fiches_examens_hub.html', {
         'centers': centers,
@@ -712,16 +741,17 @@ def print_examen_doc_view(request, doc_kind, exam_type):
     des Étiquettes de table ('etiquettes') pour BEPC, TESTOR et BAC.
     """
     exam_upper = exam_type.upper()
-    institute = workspace(request).school
+    space = _management_space(request, 'fiches_examens')
+    institute = space.school
+    centers, exam_records = _exam_records(space)
     center_id = request.GET.get('center') or ''
     serie = (request.GET.get('serie') or '').strip().upper()
 
-    qs = DecoExamCandidate.objects.filter(exam_type=exam_upper).select_related('center')
+    qs = exam_records.filter(exam_type=exam_upper).select_related('center')
     selected_center = None
     if center_id:
-        selected_center = ExamCenter.objects.filter(pk=center_id).first()
-        if selected_center:
-            qs = qs.filter(Q(center=selected_center) | Q(center_name__iexact=selected_center.name))
+        selected_center = get_object_or_404(centers, pk=center_id)
+        qs = qs.filter(Q(center=selected_center) | Q(center=None, center_name__iexact=selected_center.name))
     if serie:
         qs = qs.filter(serie_exam__iexact=serie)
 
@@ -738,7 +768,7 @@ def print_examen_doc_view(request, doc_kind, exam_type):
         'selected_center': selected_center,
         'serie': serie,
         'candidates': candidates,
-        'session_year': AcademicSession.objects.order_by('-year').first(),
+        'session_year': institute.current_session,
     })
 
 
@@ -779,6 +809,7 @@ def remontee_moyennes_desps_view(request):
     from .models import SubjectCoefficient
     from .services import export_tabular_response
 
+    space = _management_space(request, 'controle_desps', exporting=request.POST.get('action') == 'export_desps')
     dept_id = request.GET.get('department') or request.POST.get('department') or ''
     sem_id = request.GET.get('semester') or request.POST.get('semester') or ''
     semesters = list(Semester.objects.all().order_by('number'))
@@ -787,7 +818,7 @@ def remontee_moyennes_desps_view(request):
 
     coeff_map = {
         (c.department_id, c.subject_id): float(c.coefficient)
-        for c in SubjectCoefficient.objects.all()
+        for c in SubjectCoefficient.objects.filter(department__institute=space.school)
     }
     qs = workspace(request).students.select_related(
         'admission_student__choosen_department', 'extended_profile', 'ac_session'
@@ -828,8 +859,7 @@ def remontee_moyennes_desps_view(request):
         action = request.POST.get('action')
         if action in ('export_desps', 'transmit_desps'):
             headers = ['CODE_ETAB', 'MATRICULE', 'NOM_PRENOMS', 'CLASSE', 'STATUT', 'NB_DISCIPLINES', 'MOYENNE_SUR_20']
-            inst = workspace(request).school
-            code_etab = getattr(inst, 'school_code', '') or 'EPA'
+            code_etab = space.policy.official_code
             rows = [
                 [code_etab, r['matricule'], r['name'], r['classe'], r['statut'], r['nb_notes'], r['average']]
                 for r in ready_rows

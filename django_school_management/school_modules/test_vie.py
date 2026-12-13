@@ -81,3 +81,30 @@ class SchoolLifeTests(SchoolModulesFixtureMixin, TestCase):
         self.assertIsNotNone(receipt.read_at)
         self.client.post(mark)
         self.assertEqual(AnnouncementReceipt.objects.get().read_at, receipt.read_at)
+
+    def test_report_counts_period_and_justification(self):
+        today = timezone.localdate()
+        path = url('attendance_report')
+        calls = [
+            DailyAttendance.objects.create(
+                institute=self.institute, student=self.student, department=self.department,
+                day=today - timedelta(days=i), status=status,
+            ) for i, status in enumerate(['absent', 'late', 'present', 'excused', 'absent'])
+        ]
+        filters = {'department': self.department.pk, 'start': (today - timedelta(days=3)).isoformat()}
+        response = self.client.get(path, filters)
+        self.assertContains(response, self.admission_student.name)
+        self.assertEqual(response.context['totals'], dict(total=4, absent=1, excused=1, present=1, late=1, rate=50))
+        self.assertContains(self.client.get(path, dict(filters, student=self.student.pk)), 'Justifier l’absence')
+        self.assertContains(self.client.get(path, dict(filters, end=calls[-1].day)), 'date de début')
+        justify = url('excuse_absence', calls[0].pk)
+        self.assertEqual(self.client.get(justify).status_code, 405)
+        self.client.post(justify, {'note': '  '})
+        calls[0].refresh_from_db()
+        self.assertEqual(calls[0].status, 'absent')
+        self.assertContains(self.client.post(justify, {'note': 'REF-123'}, follow=True), 'REF-123')
+        totals = self.client.get(path, filters).context['totals']
+        self.assertEqual((totals['absent'], totals['excused']), (0, 2))
+        self.client.force_login(self.other_user)
+        self.assertNotContains(self.client.get(path), self.admission_student.name)
+        self.assertEqual(self.client.post(url('excuse_absence', calls[-1].pk), {'note': 'REF'}).status_code, 404)

@@ -31,8 +31,8 @@ DJANGO_ADMIN_URL = settings.DJANGO_ADMIN_URL + '/'
 urlpatterns = [
     # Health check for load balancers / k8s
     path('health/', health_view),
-    # Prometheus metrics (no auth; protect in production via network/firewall)
-    path('', include('django_prometheus.urls')),
+    # Prometheus is available only on deployments with a private scrape endpoint.
+    *([path('', include('django_prometheus.urls'))] if getattr(settings, 'EXPOSE_METRICS', True) else []),
     # admin_honeypot doesn't support Django 4
     # path('admin/', include('admin_honeypot.urls', namespace='admin_honeypot')),
     path(DJANGO_ADMIN_URL, admin.site.urls),

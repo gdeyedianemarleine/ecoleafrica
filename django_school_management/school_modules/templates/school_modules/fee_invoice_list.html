@@ -4,8 +4,8 @@
 <div class="container-fluid py-4">
     <div class="row mb-4">
         <div class="col-md-6">
-            <h1 class="h3">Factures Frais Scolaires</h1>
-            <p class="text-muted">Gestion des factures et échéanciers</p>
+            <h1 class="h3">Factures{% if can_print_statement %} et relevés{% endif %}</h1>
+            <p class="text-muted">Recherchez une facture, un nom ou un matricule.</p>
         </div>
         <div class="col-md-6 text-end">
             <a href="{% url 'school_modules:fee_invoice_create' %}" class="btn btn-primary">
@@ -20,7 +20,7 @@
             <form method="GET" class="row g-3">
                 <div class="col-md-4">
                     <label class="form-label">Recherche</label>
-                    <input type="text" name="q" class="form-control" value="{{ query }}" placeholder="Numéro facture, élève...">
+                    <input type="text" name="q" class="form-control" value="{{ query }}" placeholder="N° de facture, élève, matricule…">
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Statut</label>
@@ -56,6 +56,19 @@
         </div>
     </div>
 
+    {% if statement_students %}
+    <section class="school-panel mb-4">
+        <h2>Relevés de compte</h2>
+        {% for pupil in statement_students %}
+          <a class="school-line" href="{% url 'school_modules:student_statement' pupil.pk %}">
+            <span><b>{{ pupil.admission_student.name }}</b><small>{{ pupil.registration_number|default:pupil.temporary_id|default:"—" }} · {{ pupil.admission_student.choosen_department.name }}</small></span>
+            <b>Voir le relevé</b>
+          </a>
+        {% endfor %}
+        {% if more_students %}<p>Les 15 premiers élèves sont affichés. Précisez la recherche pour retrouver les autres.</p>{% endif %}
+    </section>
+    {% endif %}
+
     <!-- Tableau des factures -->
     <div class="card">
         <div class="card-body">
@@ -81,7 +94,9 @@
                         <tr>
                             <td><code>{{ inv.invoice_number }}</code></td>
                             <td>
-                                {{ inv.student.admission_student.name }}
+                                {% if can_print_statement and not inv.student.is_dropped and not inv.student.is_alumni %}
+                                  <a href="{% url 'school_modules:student_statement' inv.student_id %}">{{ inv.student.admission_student.name }} · Relevé</a>
+                                {% else %}{{ inv.student.admission_student.name }}{% endif %}
                                 <br><small class="text-muted">{{ inv.student.registration_number|default:"—" }}</small>
                             </td>
                             <td>

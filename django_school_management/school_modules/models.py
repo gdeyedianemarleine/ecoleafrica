@@ -1182,8 +1182,9 @@ class StaffAttendance(TimeStampedModel):
 
 class SMSMessage(TimeStampedModel):
     """Gestion complète des SMS (envoi, réception, absence, devoir, moyenne, relance)."""
+    institute = models.ForeignKey('institute.InstituteProfile', on_delete=models.CASCADE, null=True, blank=True)
     DIRECTION_CHOICES = (
-        ('outbound', 'Envoyé'),
+        ('outbound', 'Sortant'),
         ('inbound', 'Reçu'),
     )
     CATEGORY_CHOICES = (
@@ -1202,7 +1203,7 @@ class SMSMessage(TimeStampedModel):
     )
     direction = models.CharField(max_length=15, choices=DIRECTION_CHOICES, default='outbound')
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='info')
-    status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='sent')
+    status = models.CharField(max_length=15, choices=STATUS_CHOICES, default='pending')
     recipient_phone = models.CharField(max_length=30)
     recipient_name = models.CharField(max_length=150, blank=True, default='')
     student = models.ForeignKey(Student, on_delete=models.SET_NULL, null=True, blank=True)
@@ -1330,6 +1331,7 @@ class PermissionAuditLog(TimeStampedModel):
     Journal d'audit des changements de permissions utilisateur.
     Trace complet de chaque modification avec l'utilisateur, l'action et le timestamp.
     """
+    institute = models.ForeignKey('institute.InstituteProfile', on_delete=models.CASCADE, null=True, blank=True)
     ACTION_CHOICES = [
         ('toggle', 'Changement simple'),
         ('bulk_grant', 'Attribution multiple'),
@@ -1784,6 +1786,9 @@ class ProfesseurPrincipal(TimeStampedModel):
 
 class ExamCenter(TimeStampedModel):
     """Centre de composition d'examen officiel (BEPC, TESTOR, BAC)."""
+    institute = models.ForeignKey(
+        'institute.InstituteProfile', on_delete=models.CASCADE, null=True, blank=True
+    )
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=50, blank=True)
     exam_type = models.CharField(max_length=15, choices=EXAM_TYPE_CHOICES, default='BEPC')
@@ -1798,6 +1803,9 @@ class ExamCenter(TimeStampedModel):
 
 class DecoExamCandidate(TimeStampedModel):
     """Candidat officiel BEPC / TESTOR / BAC (importé DECO ou synchronisé depuis 3ème/Tle)."""
+    institute = models.ForeignKey(
+        'institute.InstituteProfile', on_delete=models.CASCADE, null=True, blank=True
+    )
     student = models.ForeignKey(
         Student, on_delete=models.SET_NULL, null=True, blank=True, related_name='exam_candidacies'
     )
@@ -1829,6 +1837,9 @@ class DecoExamCandidate(TimeStampedModel):
 
 class DespsCrossCheckRun(TimeStampedModel):
     """Exécution d'un contrôle croisé Liste Élèves & Moyennes École vs DESPS/DECO."""
+    institute = models.ForeignKey(
+        'institute.InstituteProfile', on_delete=models.CASCADE, null=True, blank=True
+    )
     CHECK_TYPE_CHOICES = (
         ('eleves', 'Contrôle Liste des Élèves'),
         ('moyennes', 'Contrôle des Moyennes'),
@@ -2228,3 +2239,4 @@ class SchoolPolicy(models.Model):
 
 from .personnel_models import StaffDay, ZKTimeConfig, ClockBadge, Payslip
 from .vie_models import DailyAttendance, SchoolAnnouncement, AnnouncementReceipt
+from .planning_models import TeacherUnavailability

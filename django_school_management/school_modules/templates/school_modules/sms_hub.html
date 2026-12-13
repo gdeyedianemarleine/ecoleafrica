@@ -103,7 +103,7 @@
 
   <!-- Envoi SMS + Outils (Calculateur & Import CSV) -->
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-    <!-- Formulaire d'envoi SMS -->
+    <p class="alert alert-info">Les SMS sont mis en attente. L’envoi effectif nécessite un prestataire SMS configuré.</p>
     <div id="sms-compose-card" class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
       <div class="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
         <div class="flex items-center gap-3">
@@ -111,7 +111,7 @@
             <i class="fas fa-paper-plane"></i>
           </div>
           <div>
-            <h3 class="font-display font-extrabold text-ecole-navy text-lg m-0 leading-tight">Envoyer un SMS</h3>
+            <h3 class="font-display font-extrabold text-ecole-navy text-lg m-0 leading-tight">Préparer un SMS</h3>
             <p class="text-xs text-slate-500 m-0">Sélectionnez un élève ou saisissez manuellement le destinataire.</p>
           </div>
         </div>
@@ -219,7 +219,7 @@
         </div>
 
         <button type="submit" class="btn btn-primary w-full py-2.5 text-sm font-bold shadow-sm">
-          <i class="fas fa-paper-plane mr-1.5"></i> Envoyer le SMS
+          <i class="fas fa-paper-plane mr-1.5"></i> Mettre en attente
         </button>
       </form>
     </div>
@@ -251,7 +251,7 @@
             <input type="file" name="csv_file" id="sms-csv-file" accept=".csv" required class="w-full text-xs text-slate-600">
           </div>
           <button type="submit" class="btn btn-primary w-full py-2 text-sm font-bold">
-            <i class="fas fa-upload mr-1.5"></i> Lancer l'envoi groupé
+            <i class="fas fa-upload mr-1.5"></i> Préparer les SMS
           </button>
         </form>
       </div>

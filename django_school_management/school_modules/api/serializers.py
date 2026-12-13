@@ -155,6 +155,7 @@ class StaffAttendanceSerializer(serializers.ModelSerializer):
 class SMSMessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = SMSMessage
+        read_only_fields = ('institute', 'direction', 'sent_by', 'status', 'sms_count')
         fields = '__all__'
 
 

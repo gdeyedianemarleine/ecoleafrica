@@ -322,7 +322,7 @@ class StaffAttendanceViewSet(viewsets.ModelViewSet):
 
 class SMSMessageViewSet(SchoolResource, viewsets.ModelViewSet):
     module = 'sms'
-    school_path = 'sent_by__institute'
+    school_path = 'institute'
     queryset = SMSMessage.objects.all()
     serializer_class = SMSMessageSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -331,7 +331,14 @@ class SMSMessageViewSet(SchoolResource, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         body = serializer.validated_data.get('body', '')
         info = calculate_sms_segments(body)
-        serializer.save(sent_by=self.request.user, sms_count=max(1, info['segments']))
+        serializer.save(institute=workspace(self.request).school, sent_by=self.request.user,
+                        status='pending', direction='outbound', sms_count=max(1, info['segments']))
+
+    def perform_update(self, serializer):
+        if serializer.instance.status != 'pending':
+            raise PermissionDenied()
+        body = serializer.validated_data.get('body', serializer.instance.body)
+        serializer.save(sms_count=max(1, calculate_sms_segments(body)['segments']))
 
     @action(detail=False, methods=['post'])
     def calculate_size(self, request):
@@ -643,27 +650,60 @@ class ProfesseurPrincipalViewSet(SchoolResource, viewsets.ModelViewSet):
     filterset_fields = ['department', 'classe_indice', 'teacher', 'ac_session']
 
 
-class ExamCenterViewSet(SchoolResource, viewsets.ModelViewSet):
+class ExamResource(SchoolResource):
     module = 'fiches_examens'
-    school_path = ''
+    school_path = 'institute'
+    renderer_classes = [JSONRenderer]
+
+    def get_serializer(self, *args, **kwargs):
+        if isinstance(kwargs.get('data'), Mapping):
+            school = workspace(self.request).school
+            data = kwargs['data'].copy()
+            if str(data.get('institute', school.pk)) != str(school.pk):
+                raise serializers.ValidationError({'institute': 'Établissement incorrect.'})
+            data['institute'] = school.pk
+            kwargs['data'] = data
+        return super().get_serializer(*args, **kwargs)
+
+
+class ExamCenterViewSet(ExamResource, viewsets.ModelViewSet):
     queryset = ExamCenter.objects.all()
     serializer_class = ExamCenterSerializer
     permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ['exam_type']
 
 
-class DecoExamCandidateViewSet(SchoolResource, viewsets.ModelViewSet):
-    module = 'fiches_examens'
-    school_path = 'student__admission_student__choosen_department__institute'
+class ExamCandidateFilter(filters.FilterSet):
+    center = filters.NumberFilter(field_name='center_id')
+
+    class Meta:
+        model = DecoExamCandidate
+        fields = ['exam_type', 'serie_exam', 'center', 'matricule']
+
+
+class DecoExamCandidateViewSet(ExamResource, viewsets.ModelViewSet):
     queryset = DecoExamCandidate.objects.select_related('center', 'student').all()
     serializer_class = DecoExamCandidateSerializer
     permission_classes = [permissions.IsAuthenticated]
-    filterset_fields = ['exam_type', 'serie_exam', 'center', 'matricule']
+    filterset_class = ExamCandidateFilter
+
+    def get_queryset(self):
+        school = workspace(self.request).school
+        return super().get_queryset().filter(
+            Q(center=None) | Q(center__institute=school),
+            Q(student=None) | Q(student__admission_student__choosen_department__institute=school),
+        )
+
+    def get_serializer(self, *args, **kwargs):
+        serializer = super().get_serializer(*args, **kwargs)
+        if not kwargs.get('many'):
+            serializer.fields['center'].queryset = ExamCenter.objects.filter(institute=workspace(self.request).school)
+        return serializer
 
 
 class DespsCrossCheckRunViewSet(SchoolResource, viewsets.ReadOnlyModelViewSet):
     module = 'controle_desps'
-    school_path = 'created_by__institute'
+    school_path = 'institute'
     queryset = DespsCrossCheckRun.objects.all()
     serializer_class = DespsCrossCheckRunSerializer
     permission_classes = [permissions.IsAuthenticated]

@@ -1,6 +1,7 @@
 import uuid
 from functools import wraps
 from datetime import date
+from decimal import Decimal
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -17,6 +18,8 @@ from django.db import transaction
 from django.db.models import Q, Sum, Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_safe
 
 from django_school_management.academics.models import AcademicSession, Department, Batch
 from django_school_management.students.models import Student
@@ -243,7 +246,7 @@ def comptabilite_hub(request):
                 if phone:
                     body = f"{request.space.school.name} · {st.admission_student.name} · Solde restant de {amount:.0f} FCFA."
                     SMSMessage.objects.create(
-                        direction='outbound', category='relance', status='pending', recipient_phone=phone,
+                        institute=request.space.school, direction='outbound', category='relance', status='pending', recipient_phone=phone,
                         recipient_name=st.admission_student.name, student=st, body=body,
                         sms_count=max(1, calculate_sms_segments(body)['segments']), sent_by=request.user,
                     )
@@ -734,10 +737,19 @@ def fee_invoice_list(request):
         qs = qs.filter(status=status_filter)
     if type_filter and type_filter != 'all':
         qs = qs.filter(invoice_type__iexact=type_filter)
+    perms = request.space.permissions
+    can_print = not perms or perms.can_print
+    matches = []
     if query:
         qs = qs.filter(
             Q(invoice_number__icontains=query) | Q(student__admission_student__name__icontains=query)
+            | Q(student__registration_number__icontains=query) | Q(student__temporary_id__icontains=query)
         )
+        if can_print:
+            matches = list(request.space.students.filter(
+                Q(admission_student__name__icontains=query) | Q(registration_number__icontains=query)
+                | Q(temporary_id__icontains=query)
+            ).order_by('admission_student__name', 'pk')[:16])
 
     page = Paginator(qs, 40).get_page(request.GET.get('page'))
     return render(
@@ -745,6 +757,9 @@ def fee_invoice_list(request):
         'school_modules/fee_invoice_list.html',
         {
             'invoices': balances(page.object_list),
+            'statement_students': matches[:15],
+            'more_students': len(matches) > 15,
+            'can_print_statement': can_print,
             'receipts': PaymentAllocation.objects.filter(
                 student__admission_student__choosen_department__institute=request.space.school
             ).select_related('student__admission_student')[:10],
@@ -754,6 +769,54 @@ def fee_invoice_list(request):
             'type_filter': type_filter,
         },
     )
+
+
+@finance_required
+@require_safe
+@never_cache
+def student_statement(request, pk):
+    """Relevé toutes années, limité aux factures de l’établissement sélectionné."""
+    space = request.space
+    if space.permissions and not space.permissions.can_print:
+        raise PermissionDenied
+    student = get_object_or_404(
+        billing_students(space.students).select_related('ac_session'), pk=pk
+    )
+    today = timezone.localdate()
+    invoices = balances(space.invoices.filter(
+        student=student, status__in=(*PAYABLE, 'paid')
+    ).order_by('due_date', 'pk'))
+    numbers = {str(invoice.pk): invoice.invoice_number for invoice in invoices}
+    # Chaque ligne correspond à la part du reçu attribuée à une facture de ce relevé.
+    entries = []
+    payments = PaymentAllocation.objects.filter(
+        student=student, transaction_status__in=['completed', 'refunded']
+    ).order_by('payment_date', 'pk')
+    for payment in payments:
+        for line in payment.allocations_json:
+            number = numbers.get(str(line.get('invoice_id')))
+            if number:
+                entries.append((payment, number, Decimal(str(line['amount']))))
+
+    direct = list(TuitionPayment.objects.filter(
+        student=student, is_deleted=False
+    ).order_by('payment_date', 'pk'))
+    level, assignment = student_terms(student)
+    return render(request, 'school_modules/student_statement.html', {
+        'school': space.school,
+        'student': student,
+        'level': dict(FeeSchedule.LEVEL_CHOICES).get(level, student.admission_student.choosen_department.name),
+        'assignment': dict(FeeSchedule.ASSIGNMENT_STATUS_CHOICES)[assignment],
+        'today': today,
+        'invoices': invoices,
+        'entries': entries,
+        'billed': sum(invoice.total_amount for invoice in invoices),
+        'paid': sum(invoice.paid_amount for invoice in invoices),
+        'balance': sum(invoice.remaining_balance for invoice in invoices),
+        'overdue': sum(invoice.remaining_balance for invoice in invoices if invoice.due_date < today),
+        'direct': direct,
+        'direct_total': sum(payment.amount for payment in direct),
+    })
 
 
 @finance_required
@@ -1070,7 +1133,6 @@ def sms_bulk_send(request):
 def finance_reports(request):
     """Factures émises sur la période et règlements rapprochés à ce jour."""
     from collections import defaultdict
-    from decimal import Decimal
 
     space = request.space
     classes = Batch.objects.filter(department__institute=space.school).select_related('department', 'year')

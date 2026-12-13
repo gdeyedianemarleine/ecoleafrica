@@ -257,7 +257,7 @@ class FinancialDocumentTemplate(TimeStampedModel):
         return None
 
     @classmethod
-    def get_or_create_default(cls, institute, doc_type):
+    def get_or_create_default(cls, institute, doc_type, *, persist=True):
         tpl = cls.objects.filter(
             institute=institute, doc_type=doc_type, is_default=True
         ).first()
@@ -281,6 +281,8 @@ class FinancialDocumentTemplate(TimeStampedModel):
                 'header_subtitle': 'Frais scolaires | ÉCOLE PRO AFRICA',
                 'optional_fields': dict(DEFAULT_RECEIPT_OPTIONAL_FIELDS),
             }
+        if not persist:
+            return cls(institute=institute, doc_type=doc_type, is_default=True, **defaults)
         tpl, _ = cls.objects.get_or_create(
             institute=institute,
             doc_type=doc_type,

@@ -19,6 +19,7 @@ from django_school_management.accounts import views_school_auth
 app_name = 'school_modules'
 
 urlpatterns = [
+    path('frais/eleves/<int:pk>/releve/', views_finance.student_statement, name='student_statement'),
     path("desps/moyennes/", grade_exports.export_grades, name="export_grades"),
     path('personnel-gestion/', include('django_school_management.school_modules.personnel_urls')),
     path('vie/', include('django_school_management.school_modules.vie_urls')),

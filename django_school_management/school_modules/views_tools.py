@@ -1,17 +1,18 @@
-import base64
 import csv
 import io
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.files.base import ContentFile
+from django.core.exceptions import ValidationError
+from .photo_upload import portrait
+from .planning import school_subjects
+from .workspace import workspace
+from .services import csv_value
 from django.db.models import Avg, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 
-from django_school_management.academics.models import Department, Semester, Subject
+from django_school_management.academics.models import Semester
 from django_school_management.result.models import Result
-from django_school_management.students.models import Student
-from django_school_management.teachers.models import Teacher
 
 from .models import (
     CLASS_INDICES,
@@ -49,6 +50,7 @@ def _weighted_avg_for_student(student, coeff_map, trim_num=None):
 
 @login_required
 def exports_excel_hub(request):
+    space = workspace(request)
     if request.method == 'POST':
         export_type = request.POST.get('export_type', 'eleves_classe')
         dept_id = request.POST.get('department') or None
@@ -70,7 +72,7 @@ def exports_excel_hub(request):
                 writer = csv.writer(resp, delimiter=';')
                 writer.writerow(headers)
                 for row in rows:
-                    writer.writerow(['' if v is None else v for v in row])
+                    writer.writerow([csv_value(v) for v in row])
                 return resp
             return export_tabular_response(f'{base_name}.xlsx', headers, rows)
 
@@ -86,7 +88,7 @@ def exports_excel_hub(request):
                     str(getattr(t, 'designation', '') or ''),
                     t.created.strftime('%Y-%m-%d') if getattr(t, 'created', None) else '',
                 ]
-                for t in Teacher.objects.select_related('designation').all()
+                for t in space.teachers.select_related('designation').all()
             ]
             return _respond('export_personnels_enseignants', headers, rows)
 
@@ -101,11 +103,11 @@ def exports_excel_hub(request):
                     getattr(pp.teacher, 'email', ''),
                     str(pp.ac_session or ''),
                 ]
-                for pp in ProfesseurPrincipal.objects.select_related('department', 'teacher', 'ac_session').all()
+                for pp in ProfesseurPrincipal.objects.filter(teacher__institute=space.school, department__institute=space.school).select_related('department', 'teacher', 'ac_session').all()
             ]
             return _respond('export_professeurs_principaux', headers, rows)
 
-        students = Student.objects.select_related(
+        students = space.students.select_related(
             'admission_student__choosen_department', 'semester', 'batch', 'ac_session', 'extended_profile'
         ).order_by('admission_student__name')
         if dept_id:
@@ -121,7 +123,7 @@ def exports_excel_hub(request):
 
         coeff_map = {
             (c.department_id, c.subject_id): float(c.coefficient)
-            for c in SubjectCoefficient.objects.all()
+            for c in SubjectCoefficient.objects.filter(department__institute=space.school)
         }
 
         if export_type == 'contacts_whatsapp':
@@ -142,7 +144,7 @@ def exports_excel_hub(request):
             return _respond('contacts_whatsapp_eleves', headers, rows)
 
         if export_type == 'saisie_moyenne':
-            subj = Subject.objects.filter(pk=subject_id).first()
+            subj = school_subjects(space.school).filter(pk=subject_id).first()
             headers = ['matricule', 'nom_prenoms', 'classe', 'matiere', 'bareme', 'moyenne']
             rows = [
                 [
@@ -237,7 +239,7 @@ def exports_excel_hub(request):
                     a.conduct_score if a.conduct_score is not None else '',
                     a.get_trimestre_display(),
                 ]
-                for a in StudentConductAbsence.objects.select_related('student__admission_student__choosen_department').all()
+                for a in StudentConductAbsence.objects.filter(student__in=space.students).select_related('student__admission_student__choosen_department').all()
             ]
             return _respond('fichier_abs_pointeuse', headers, rows)
 
@@ -265,10 +267,10 @@ def exports_excel_hub(request):
         return _respond(export_type, headers, rows)
 
     return render(request, 'school_modules/exports_excel_hub.html', {
-        'departments': Department.objects.all().order_by('name'),
+        'departments': space.departments.order_by('name'),
         'indices': CLASS_INDICES,
         'semesters': Semester.objects.all().order_by('number'),
-        'subjects': Subject.objects.all().order_by('name'),
+        'subjects': school_subjects(space.school).all().order_by('name'),
         'trimestres': TRIMESTRE_CHOICES,
     })
 
@@ -279,6 +281,8 @@ def exports_excel_hub(request):
 
 @login_required
 def sms_hub(request):
+    space = workspace(request)
+    history = SMSMessage.objects.filter(institute=space.school)
     calc_result = None
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -290,9 +294,9 @@ def sms_hub(request):
             name = (request.POST.get('recipient_name') or '').strip()
             body = (request.POST.get('body') or '').strip()
             student_id = request.POST.get('student') or None
-            if student_id and not phone:
-                st = Student.objects.select_related('admission_student').filter(pk=student_id).first()
-                if st:
+            if student_id:
+                st = get_object_or_404(space.students, pk=student_id)
+                if not phone:
                     phone = st.guardian_mobile or st.admission_student.guardian_mobile_number or st.admission_student.mobile_number
                     name = st.admission_student.name
             if phone and body:
@@ -300,7 +304,7 @@ def sms_hub(request):
                 SMSMessage.objects.create(
                     direction='outbound',
                     category=category,
-                    status='sent',
+                    institute=space.school, status='pending',
                     recipient_phone=phone,
                     recipient_name=name,
                     student_id=student_id,
@@ -308,7 +312,7 @@ def sms_hub(request):
                     sms_count=max(1, seg['segments']),
                     sent_by=request.user,
                 )
-                messages.success(request, f"SMS enregistré et envoyé vers {phone} ({seg['segments']} segment(s)).")
+                messages.success(request, f"SMS préparé pour {phone} ({seg['segments']} segment(s)).")
             else:
                 messages.error(request, 'Veuillez renseigner un numéro de téléphone et un message.')
             return redirect('school_modules:sms_hub')
@@ -324,7 +328,7 @@ def sms_hub(request):
                     SMSMessage.objects.create(
                         direction='outbound',
                         category=request.POST.get('category', 'moyenne'),
-                        status='sent',
+                        institute=space.school, status='pending',
                         recipient_phone=phone,
                         recipient_name=row.get('nom', ''),
                         body=body,
@@ -332,22 +336,22 @@ def sms_hub(request):
                         sent_by=request.user,
                     )
                     sent_count += 1
-            messages.success(request, f"{sent_count} SMS groupé(s) envoyé(s).")
+            messages.success(request, f"{sent_count} SMS mis en attente.")
             return redirect('school_modules:sms_hub')
 
     period_start = request.GET.get('start')
     period_end = request.GET.get('end')
-    sent_qs = SMSMessage.objects.filter(direction='outbound', status='sent')
+    sent_qs = history.filter(direction='outbound', status='sent')
     if period_start:
         sent_qs = sent_qs.filter(created__date__gte=period_start)
     if period_end:
         sent_qs = sent_qs.filter(created__date__lte=period_end)
 
     return render(request, 'school_modules/sms_hub.html', {
-        'students': Student.objects.select_related('admission_student').all()[:100],
+        'students': space.students.select_related('admission_student').all()[:100],
         'sent_messages': sent_qs[:100],
-        'pending_messages': SMSMessage.objects.filter(status__in=['pending', 'failed'])[:50],
-        'inbox_messages': SMSMessage.objects.filter(direction='inbound')[:50],
+        'pending_messages': history.filter(status__in=['pending', 'failed'])[:50],
+        'inbox_messages': history.filter(direction='inbound')[:50],
         'total_sent_count': sent_qs.count(),
         'total_sent_segments': sent_qs.aggregate(s=Sum('sms_count'))['s'] or 0,
         'calc_result': calc_result,
@@ -362,36 +366,32 @@ def sms_hub(request):
 
 @login_required
 def photos_hub(request):
+    space = workspace(request)
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'upload_photo':
-            student = get_object_or_404(Student, pk=request.POST.get('student_id'))
-            if request.FILES.get('photo'):
-                student.admission_student.photo = request.FILES['photo']
-                student.admission_student.save(update_fields=['photo'])
+            student = get_object_or_404(space.students, pk=request.POST.get('student_id'))
+            try:
+                image = portrait(request.FILES.get('photo'), request.POST.get('webcam_data', ''))
+            except ValidationError as error:
+                messages.error(request, error.messages[0])
+            else:
+                student.admission_student.photo.save(f'student_{student.pk}.jpg', image, save=True)
                 messages.success(request, f"Photo enregistrée pour {student.admission_student.name}.")
-            elif request.POST.get('webcam_data'):
-                data_url = request.POST['webcam_data']
-                if ',' in data_url:
-                    _, b64 = data_url.split(',', 1)
-                    img_bytes = base64.b64decode(b64)
-                    filename = f"student_{student.pk}.jpg"
-                    student.admission_student.photo.save(filename, ContentFile(img_bytes), save=True)
-                    messages.success(request, f"Photo webcam enregistrée pour {student.admission_student.name}.")
             return redirect('school_modules:photos_hub')
 
         if action == 'delete_photo':
-            student = get_object_or_404(Student, pk=request.POST.get('student_id'))
+            student = get_object_or_404(space.students, pk=request.POST.get('student_id'))
             if student.admission_student.photo:
                 student.admission_student.photo.delete(save=True)
                 messages.warning(request, f"Photo supprimée pour {student.admission_student.name}.")
             return redirect('school_modules:photos_hub')
 
     if request.GET.get('export') == 'zip':
-        return export_photos_zip_response(Student.objects.select_related('admission_student').all())
+        return export_photos_zip_response(space.students.select_related('admission_student').all())
 
     q = (request.GET.get('q') or '').strip()
-    all_students = Student.objects.select_related('admission_student__choosen_department')
+    all_students = space.students.select_related('admission_student__choosen_department')
     if q:
         all_students = all_students.filter(
             Q(admission_student__name__icontains=q) | Q(registration_number__icontains=q)

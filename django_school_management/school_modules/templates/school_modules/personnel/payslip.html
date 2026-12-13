@@ -23,14 +23,18 @@
 <section>
   <p class="muted">Registre du mois · {{ present }} jour(s) de présence · {{ absent }} d’absence · {{ leave }} de congé</p>
   <div class="line">
-  {% if not slip.approved_at %}
+  {% if space.policy.finance_mode == 'closed' %}
+    <p class="muted">Exercice clôturé. Ce bulletin est en lecture seule.</p>
+  {% elif not slip.approved_at and controls.edit %}
     <form method="post">{% csrf_token %}<button class="btn btn-primary" name="action" value="approve">Valider et verrouiller</button></form>
-    <form method="post">{% csrf_token %}<button class="btn btn-outline-danger" name="action" value="discard">Supprimer le brouillon</button></form>
-  {% elif not slip.expense_id %}
+    {% if controls.delete %}<form method="post">{% csrf_token %}<button class="btn btn-outline-danger" name="action" value="discard">Supprimer le brouillon</button></form>{% endif %}
+  {% elif not slip.expense_id and controls.pay %}
     <form method="post">{% csrf_token %}<p><label for="method">Mode de règlement</label><select id="method" name="method">{% for key,label in methods %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></p><p><label for="reference">Référence du paiement effectué</label><input id="reference" name="reference" maxlength="80" required></p><button class="btn btn-primary" name="action" value="pay">Enregistrer la dépense</button></form>
   {% endif %}
+  {% if controls.print %}
   {% if archive %}<a href="{% url 'financial_documents:payslip_pdf' archive.pk %}" class="btn btn-primary">Bulletin PDF</a>{% endif %}
   <button type="button" class="btn btn-outline-primary" onclick="window.print()">Imprimer</button>
+  {% endif %}
   </div>
 </section>
 {% endblock %}

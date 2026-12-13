@@ -10,9 +10,11 @@
       <a href="{% url 'financial_documents:customizer' %}?type=receipt" class="btn btn-sm {% if doc_type == 'receipt' %}btn-primary{% else %}btn-outline-primary{% endif %}">
         <i class="fas fa-receipt mr-1"></i>Modèle Reçu de Paiement
       </a>
+      {% if space.payroll %}
       <a href="{% url 'financial_documents:customizer' %}?type=payslip" class="btn btn-sm {% if doc_type == 'payslip' %}btn-primary{% else %}btn-outline-primary{% endif %}">
         <i class="fas fa-money-check-alt mr-1"></i>Modèle Bulletin de Paie
       </a>
+      {% endif %}
     </div>
     <div class="small text-muted">
       <i class="fas fa-lock mr-1 text-success"></i>La personnalisation visuelle est isolée par établissement et ne modifie jamais les montants validés.

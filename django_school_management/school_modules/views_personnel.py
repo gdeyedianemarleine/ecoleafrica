@@ -11,6 +11,7 @@ from django.views.decorators.cache import never_cache
 
 from django_school_management.financial_documents.models import PayrollEntry
 from django_school_management.financial_documents.payroll_rules import compute_all_retentions
+from django_school_management.financial_documents.services import payroll_controls, resolve_institute
 from .models import SchoolExpense
 from .personnel_forms import NON_STAFF, BadgeForm, ClockForm, DayForm, ImportForm, PayrollForm, employees
 from .personnel_models import ClockBadge, Payslip, StaffDay, ZKTimeConfig
@@ -28,8 +29,7 @@ def archive_entries(slip):
 @never_cache
 def payroll(request):
     space = workspace(request)
-    if not space.school or not space.payroll:
-        raise PermissionDenied
+    resolve_institute(request, payroll=True, actions=('create',) if request.method == 'POST' else ())
     try:
         month = datetime.strptime(request.GET.get('month', ''), '%Y-%m').date()
     except ValueError:
@@ -53,6 +53,7 @@ def payroll(request):
             return redirect('school_modules:payslip', pk=slip.pk)
     slips = Payslip.objects.filter(institute=space.school, month=month).order_by('employee_name')
     return render(request, 'school_modules/personnel/payroll.html', {
+        'controls': payroll_controls(request),
         'space': space, 'form': form, 'month': month, 'slips': slips, 'net': sum(s.net for s in slips),
         'paid': sum(s.net for s in slips if s.expense_id),
     })
@@ -63,8 +64,10 @@ def payroll(request):
 @transaction.atomic
 def payslip(request, pk):
     space = workspace(request)
-    if not space.school or not space.payroll:
-        raise PermissionDenied
+    actions = ()
+    if request.method == 'POST':
+        actions = {'discard': ('delete',), 'pay': ('edit', 'create')}.get(request.POST.get('action'), ('edit',))
+    resolve_institute(request, payroll=True, actions=actions)
     slip = get_object_or_404(Payslip.objects.select_for_update(), institute=space.school, pk=pk)
     statutory = compute_all_retentions(slip.base, slip.bonus)
     additional = slip.deductions - sum(statutory.values())
@@ -113,6 +116,7 @@ def payslip(request, pk):
     days = StaffDay.objects.filter(institute=space.school, user=slip.user,
                                    date__year=slip.month.year, date__month=slip.month.month)
     return render(request, 'school_modules/personnel/payslip.html', {
+        'controls': payroll_controls(request),
         'statutory': statutory, 'additional': additional, 'methods': PayrollEntry.PAYMENT_METHOD_CHOICES,
         'archive': archive_entries(slip).first() if slip.expense_id else None,
         'space': space, 'slip': slip, 'present': days.filter(status='present').count(),

@@ -5,7 +5,7 @@ from django.urls import reverse
 
 from django_school_management.academics.models import Department
 from django_school_management.institute.models import InstituteProfile
-from .models import TeacherAssignment, TimetableSlot
+from .models import TeacherAssignment, TeacherUnavailability, TimetableSlot
 from .tests import SchoolModulesFixtureMixin
 
 
@@ -119,3 +119,69 @@ class WeeklyPlanningTests(SchoolModulesFixtureMixin, TestCase):
         response = self.client.patch(detail, {'department': self.second.pk}, content_type='application/json')
         self.assertEqual(response.status_code, 400)
         self.assertEqual(TeacherAssignment.objects.get().department, self.department)
+
+    def test_unavailability_updates_preview_and_manual_checks(self):
+        self.client.post(self.profs, dict(self.data, department=self.department.pk))
+        course = TeacherAssignment.objects.get()
+        digest = self.client.get(self.url, {'assignment': course.pk}).context['digest']
+        data = dict(action='add_unavailability', teacher=self.teacher.pk,
+                    day_of_week=1, start_time='08:00', end_time='10:00')
+        response = self.client.post(self.url, data, follow=True)
+        self.assertContains(response, 'Indisponibilité hebdomadaire enregistrée')
+        self.assertEqual(TeacherUnavailability.objects.get().created_by, self.user)
+        self.assertContains(self.client.post(self.url, data), 'Une indisponibilité existe déjà')
+        response = self.client.post(self.url, dict(action='publish', assignment=course.pk, digest=digest))
+        self.assertEqual(response.context['proposals'][0].start_time, time(10))
+        self.assertFalse(TimetableSlot.objects.exists())
+        manual = dict(action='add_slot', assignment=course.pk, day_of_week=1, start_time='09:30', end_time='11:00')
+        self.assertContains(self.client.post(self.url, manual), 'Le professeur est indisponible')
+        self.client.post(self.url, dict(manual, start_time='10:00'))
+        self.assertEqual(TimetableSlot.objects.count(), 1)
+        self.assertContains(self.client.post(self.url, dict(data, start_time='10:30', end_time='11:30')),
+                            'Un cours est déjà prévu')
+
+    def test_teacher_owns_only_personal_blocks_and_pupil_cannot_see_any(self):
+        data = dict(teacher=self.teacher.pk, day_of_week=2, start_time='08:00', end_time='10:00')
+        self.client.post(self.url, dict(data, action='add_unavailability'))
+        block = TeacherUnavailability.objects.get()
+        self.other_user.institute = self.institute
+        self.other_user.employee_or_student_id = self.teacher.employee_id
+        self.other_user.save()
+        self.client.force_login(self.other_user)
+        self.assertContains(self.client.get(self.url), 'Horaire bloqué par la direction')
+        self.assertEqual(self.client.post(self.url, dict(action='delete_unavailability', block_id=block.pk)).status_code, 403)
+        path = '/api/v1/modules/teacher-unavailability/'
+        self.assertEqual(self.client.delete(f'{path}{block.pk}/').status_code, 403)
+        response = self.client.post(path, dict(data, day_of_week=3))
+        self.assertEqual(response.status_code, 201, response.content)
+        own = response.json()['id']
+        self.assertEqual(self.client.post(self.url, dict(
+            data, action='edit_unavailability', day_of_week=4, block_id=own)).status_code, 302)
+        self.assertEqual(TeacherUnavailability.objects.get(pk=own).day_of_week, 4)
+        self.assertEqual(self.client.delete(f'{path}{own}/').status_code, 204)
+        self.other_user.requested_role = 'student'
+        self.other_user.employee_or_student_id = self.student.registration_number
+        self.other_user.save()
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.assertNotContains(self.client.get(self.url), 'Bloquer cet horaire')
+        self.assertEqual(self.client.post(self.url, dict(data, action='add_unavailability')).status_code, 403)
+
+    def test_api_unavailability_and_class_conflicts(self):
+        path = '/api/v1/modules/teacher-unavailability/'
+        self.client.post(self.profs, self.data)
+        data = dict(teacher=self.teacher.pk, day_of_week=1, start_time='08:00', end_time='10:00')
+        result = self.client.post(path, data)
+        self.assertEqual(result.status_code, 201, result.content)
+        detail = path + str(result.json()['id']) + '/'
+        lesson = dict(data, subject=self.subject.pk, department=self.department.pk)
+        self.assertEqual(self.client.post('/api/v1/modules/timetable/', lesson).status_code, 400)
+        result = self.client.patch(detail, {'day_of_week': 2}, content_type='application/json')
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertEqual(self.client.post('/api/v1/modules/timetable/', lesson).status_code, 201)
+        self.assertEqual(self.client.patch(detail, {'day_of_week': 1}, content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.post(path, dict(data, day_of_week=3, end_time='07:00')).status_code, 400)
+        self.teacher.institute = InstituteProfile.objects.create(name='Externe', school_code='1234')
+        self.teacher.save()
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.assertEqual(self.client.post(path, data).status_code, 400)
+        self.assertEqual(self.client.get(path).json()['count'], 0)

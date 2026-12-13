@@ -46,11 +46,35 @@ from .pdf_engine import (
 )
 
 
-def resolve_institute(request, *, payroll=False):
+def resolve_institute(request, *, payroll=False, actions=()):
+    """Check actual accounting operations, including PDF issuance via a GET request."""
+
     space = workspace(request)
     if not space.school or not space.finance or (payroll and not space.payroll):
         raise PermissionDenied
+    if {'create', 'edit', 'delete'}.intersection(actions) and space.policy.finance_mode != 'open':
+        raise PermissionDenied('Exercice clôturé')
+    if space.permissions and any(not getattr(space.permissions, f'can_{action}') for action in actions):
+        raise PermissionDenied
     return space.school
+
+
+def payroll_controls(request):
+    """The UI mirrors the same checks used by the financial views."""
+    space = workspace(request)
+    controls = {
+        name: not space.permissions or getattr(space.permissions, f'can_{name}')
+        for name in ('create', 'edit', 'delete', 'print', 'export')
+    }
+    if space.policy.finance_mode != 'open':
+        controls.update(create=False, edit=False, delete=False)
+    controls['pay'] = controls['create'] and controls['edit']
+    return controls
+
+
+def _check_issuance(request, institute, *, payroll):
+    if request is not None and resolve_institute(request, payroll=payroll, actions=('create',)) != institute:
+        raise PermissionDenied
 
 
 def extract_client_meta(request):
@@ -415,6 +439,7 @@ def issue_receipt_document(tuition_payment, institute, user, template=None, requ
     if existing:
         return existing
 
+    _check_issuance(request, institute, payroll=False)
     template = template or FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_RECEIPT)
     doc_number = DocumentSequence.next_document_number(
         institute=institute,
@@ -466,6 +491,12 @@ def validate_and_issue_payslip(payroll_entry, institute, user, template=None, re
     Valide et verrouille une fiche de paie, enregistre facultativement la dépense salaire
     en comptabilité (SchoolExpense), puis émet le bulletin de paie PDF officiel immuable.
     """
+    if payroll_entry.institute_id != institute.pk:
+        raise PermissionDenied
+    if request is not None and (not payroll_entry.is_locked or (record_expense and not payroll_entry.linked_expense_id)):
+        actions = ('edit', 'create') if record_expense else ('edit',)
+        if resolve_institute(request, payroll=True, actions=actions) != institute:
+            raise PermissionDenied
     if not payroll_entry.is_locked:
         payroll_entry.status = PayrollEntry.STATUS_VALIDATED
         payroll_entry.is_locked = True
@@ -507,6 +538,7 @@ def validate_and_issue_payslip(payroll_entry, institute, user, template=None, re
     if existing:
         return existing
 
+    _check_issuance(request, institute, payroll=True)
     template = template or FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP)
     doc_number = DocumentSequence.next_document_number(
         institute=institute,
@@ -558,7 +590,7 @@ def render_issued_document_pdf(issued_doc, request=None, paper_format=None, two_
     """
     institute = issued_doc.institute
     template = issued_doc.template or FinancialDocumentTemplate.get_or_create_default(
-        institute, issued_doc.doc_type
+        institute, issued_doc.doc_type, persist=False
     )
     style = template_to_style_dict(template)
     fmt = paper_format or template.paper_format
@@ -616,7 +648,7 @@ def render_issued_document_pdf(issued_doc, request=None, paper_format=None, two_
 
 def render_collective_receipts_pdf(issued_docs, institute, request=None, paper_format=None, two_up=False):
     """Génère un PDF collectif pour plusieurs reçus (standard ou 2 reçus A5 par page A4)."""
-    template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_RECEIPT)
+    template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_RECEIPT, persist=False)
     style = template_to_style_dict(template)
     fmt = paper_format or template.paper_format
 
@@ -649,7 +681,7 @@ def render_collective_receipts_pdf(issued_docs, institute, request=None, paper_f
 
 def render_collective_payslips_pdf(issued_docs, institute, request=None, paper_format=None):
     """Génère un PDF collectif pour un lot de bulletins de paie."""
-    template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP)
+    template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP, persist=False)
     fmt = paper_format or template.paper_format
     blobs = [
         render_issued_document_pdf(doc, request=request, paper_format=fmt, mark_print=True)

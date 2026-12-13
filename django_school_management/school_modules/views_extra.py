@@ -4,7 +4,10 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.db import transaction
 from .workspace import management_required
-from .planning import courses_for, school_assignments, school_subjects, selected, suggest, visible_slots
+from .planning import (
+    UnavailabilityForm, can_manage_unavailability, courses_for, school_assignments, school_subjects,
+    selected, suggest, teacher_blocks, visible_slots,
+)
 from django.shortcuts import get_object_or_404, redirect, render
 
 from django_school_management.academics.models import AcademicSession, Semester
@@ -388,7 +391,10 @@ def timetable_hub_view(request):
         raise PermissionDenied
     can_edit = space.management or space.role in ('academic_officer', 'directeur_etudes')
     personal = space.role in ('teacher', 'student')
-    if request.method == 'POST' and not can_edit:
+    action = request.POST.get('action')
+    managing_blocks = can_manage_unavailability(space)
+    block_actions = ('add_unavailability', 'edit_unavailability', 'delete_unavailability')
+    if request.method == 'POST' and not (managing_blocks if action in block_actions else can_edit):
         raise PermissionDenied
 
     departments = space.departments.order_by('name')
@@ -405,8 +411,47 @@ def timetable_hub_view(request):
         destination += '?' + urlencode(filters)
     visible = slots.filter(**filters).select_related('department', 'teacher', 'subject')
     context = {}
+    if managing_blocks:
+        blocked = teacher_blocks(space)
+        block_url = destination + ('&' if filters else '?') + 'availability=1'
+        editing = request.GET.get('edit_block')
+        initial = {'teacher': filters.get('teacher'), 'day_of_week': 1, 'start_time': '08:00', 'end_time': '09:00'}
+        if space.role == 'teacher':
+            initial['teacher'] = teachers.first()
+        with transaction.atomic():
+            if action in block_actions:
+                InstituteProfile.objects.select_for_update().get(pk=space.school.pk)
+            block = None
+            if action in ('edit_unavailability', 'delete_unavailability'):
+                block = selected(blocked, request.POST.get('block_id'))
+            elif editing and not action:
+                block = selected(blocked, editing)
+            if block and space.role == 'teacher' and block.created_by_id != request.user.pk:
+                raise PermissionDenied
+            if action == 'delete_unavailability':
+                block.delete()
+                messages.info(request, 'Indisponibilité retirée.')
+                return redirect(block_url)
+            form = UnavailabilityForm(
+                request.POST if action in block_actions else None, instance=block, space=space,
+                initial=None if block else initial,
+            )
+            if form.is_valid():
+                saved = form.save(commit=False)
+                if not saved.pk:
+                    saved.created_by = request.user
+                saved.save()
+                messages.success(request, 'Indisponibilité hebdomadaire enregistrée.')
+                return redirect(block_url)
+        if filters.get('teacher'):
+            blocked = blocked.filter(teacher_id=filters['teacher'])
+        context.update(
+            unavailable=blocked, block_form=form, editing_block=block, block_url=block_url,
+            show_blocks=bool(editing or request.GET.get('availability') or form.is_bound),
+            my_blocks=space.role == 'teacher',
+        )
+
     if can_edit:
-        action = request.POST.get('action')
         params = request.POST if request.method == 'POST' else request.GET
         with transaction.atomic():
             if request.method == 'POST':

@@ -15,6 +15,8 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.core.exceptions import PermissionDenied
 from .workspace import workspace
+from .planning import school_subjects
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -54,7 +56,7 @@ def cahier_de_texte_view(request):
         subj_id = request.POST.get('subject')
         if dept_id and subj_id:
             get_object_or_404(space.departments, pk=dept_id)
-            get_object_or_404(Subject, pk=subj_id)
+            get_object_or_404(school_subjects(space.school), pk=subj_id)
             if space.role == 'teacher' and not space.assignments.filter(
                 Q(department_id=dept_id) | Q(batch__department_id=dept_id), subject_id=subj_id
             ).exists():
@@ -91,7 +93,7 @@ def cahier_de_texte_view(request):
     return render(request, 'school_modules/cahier_de_texte.html', {
         'entries': entries[:80],
         'departments': space.departments.order_by('name'),
-        'subjects': Subject.objects.all().order_by('name'),
+        'subjects': school_subjects(space.school).order_by('name'),
         'teachers': space.teachers.order_by('name'),
         'dept_filter': dept_filter,
         'subj_filter': subj_filter,
@@ -100,6 +102,7 @@ def cahier_de_texte_view(request):
 
 
 @login_required
+@transaction.atomic
 def devoirs_notifications_view(request):
     """Gestion des devoirs programmés et notifications parents/élèves."""
     space = workspace(request)
@@ -116,7 +119,12 @@ def devoirs_notifications_view(request):
             return redirect('school_modules:devoirs_notifications')
 
         if action == 'notify':
-            devoir = get_object_or_404(records, pk=request.POST.get('devoir_id'))
+            if 'sms' in space.denied:
+                raise PermissionDenied
+            devoir = get_object_or_404(records.select_for_update(of=('self',)), pk=request.POST.get('devoir_id'))
+            if devoir.is_notified:
+                messages.warning(request, 'Notification déjà préparée.')
+                return redirect('school_modules:devoirs_notifications')
             students = space.students.filter(
                 admission_student__choosen_department=devoir.department
             ).select_related('admission_student', 'extended_profile')
@@ -126,19 +134,19 @@ def devoirs_notifications_view(request):
                 if phone:
                     SMSMessage.objects.create(
                         direction='outbound',
-                        category='general',
+                        category='devoir', student=st, institute=space.school,
                         recipient_phone=phone[:30],
                         recipient_name=st.admission_student.name[:120],
                         body=f"[DEVOIR {devoir.department.name}] {devoir.subject.name}: {devoir.title} (pour le {devoir.due_date.strftime('%d/%m/%Y')}).",
-                        status='sent',
+                        status='pending',
                         sent_by=request.user,
                     )
                     sent_count += 1
-            devoir.is_notified = True
+            devoir.is_notified = sent_count > 0
             devoir.save(update_fields=['is_notified'])
             messages.success(
                 request,
-                f"Notification du devoir « {devoir.title} » diffusée ({sent_count} parent(s)/élève(s)).",
+                f"Notification du devoir « {devoir.title} » mise en attente ({sent_count} parent(s)/élève(s)).",
             )
             return redirect('school_modules:devoirs_notifications')
 
@@ -146,7 +154,7 @@ def devoirs_notifications_view(request):
         subj_id = request.POST.get('subject')
         if dept_id and subj_id:
             get_object_or_404(space.departments, pk=dept_id)
-            get_object_or_404(Subject, pk=subj_id)
+            get_object_or_404(school_subjects(space.school), pk=subj_id)
             if space.role == 'teacher' and not space.assignments.filter(
                 Q(department_id=dept_id) | Q(batch__department_id=dept_id), subject_id=subj_id
             ).exists():
@@ -176,15 +184,19 @@ def devoirs_notifications_view(request):
     return render(request, 'school_modules/devoirs_notifications.html', {
         'devoirs': devoirs[:80],
         'departments': space.departments.order_by('name'),
-        'subjects': Subject.objects.all().order_by('name'),
+        'subjects': school_subjects(space.school).order_by('name'),
         'teachers': space.teachers.order_by('name'),
         'type_choices': DevoirMaison.TYPE_CHOICES,
     })
 
 
 @login_required
+@transaction.atomic
 def transferts_eleves_view(request):
     """Demandes de transfert d'élèves entre établissements (envoi / réception / validation)."""
+    space = workspace(request)
+    destinations = InstituteProfile.objects.filter(active=True).exclude(pk=space.school.pk)
+    transfers = StudentTransferRequest.objects.filter(Q(from_institute=space.school) | Q(to_institute=space.school))
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'create_transfer':
@@ -192,10 +204,17 @@ def transferts_eleves_view(request):
             from_id = request.POST.get('from_institute')
             to_id = request.POST.get('to_institute')
             reason = (request.POST.get('reason') or '').strip()
-            if student_id and from_id and to_id and from_id != to_id:
+            if from_id and from_id != str(space.school.pk):
+                raise PermissionDenied
+            if student_id and to_id:
+                student = get_object_or_404(space.students.select_for_update(of=('self',)), pk=student_id)
+                get_object_or_404(destinations, pk=to_id)
+                if transfers.filter(student=student, status='pending').exists():
+                    messages.warning(request, 'Une demande est déjà en attente pour cet élève.')
+                    return redirect('school_modules:transferts_eleves')
                 StudentTransferRequest.objects.create(
                     student_id=student_id,
-                    from_institute_id=from_id,
+                    from_institute=space.school,
                     to_institute_id=to_id,
                     reason=reason,
                     requested_by=request.user,
@@ -206,7 +225,10 @@ def transferts_eleves_view(request):
             return redirect('school_modules:transferts_eleves')
 
         if action in ('approve', 'reject'):
-            tr = get_object_or_404(StudentTransferRequest, pk=request.POST.get('transfer_id'))
+            tr = get_object_or_404(
+                transfers.select_for_update(), pk=request.POST.get('transfer_id'),
+                to_institute=space.school, status=StudentTransferRequest.STATUS_PENDING,
+            )
             tr.status = (
                 StudentTransferRequest.STATUS_APPROVED
                 if action == 'approve'
@@ -225,23 +247,25 @@ def transferts_eleves_view(request):
             return redirect('school_modules:transferts_eleves')
 
     return render(request, 'school_modules/transferts_eleves.html', {
-        'transfers': StudentTransferRequest.objects.select_related(
+        'school': space.school,
+        'transfers': transfers.select_related(
             'student__admission_student', 'from_institute', 'to_institute'
         ).all()[:60],
-        'students': Student.objects.select_related('admission_student').order_by('-id')[:100],
-        'institutes': InstituteProfile.objects.all().order_by('name'),
+        'students': workspace(request).students.select_related('admission_student').order_by('-id')[:100],
+        'institutes': destinations.order_by('name'),
     })
 
 
 @login_required
+@transaction.atomic
 def repartition_auto_view(request):
     """Répartition automatique et équilibrée des élèves en classes (indices 1..N ou A..Z)."""
-    departments = Department.objects.all().order_by('name')
+    departments = workspace(request).departments.order_by('name')
     selected_dept_id = request.POST.get('department') or request.GET.get('department') or ''
     summary = []
 
     if request.method == 'POST' and selected_dept_id:
-        dept = get_object_or_404(Department, pk=selected_dept_id)
+        dept = get_object_or_404(departments, pk=selected_dept_id)
         naming_style = request.POST.get('naming_style') or 'numeric'  # numeric (1..20) or alpha (A..M)
         pool = CLASS_INDICES_NUMERIC if naming_style == 'numeric' else CLASS_INDICES_ALPHA
         num_classes = max(1, min(len(pool), int(request.POST.get('num_classes') or 2)))
@@ -270,7 +294,7 @@ def repartition_auto_view(request):
 
     # Aperçu actuel par niveau / indice
     if selected_dept_id:
-        dept = Department.objects.filter(pk=selected_dept_id).first()
+        dept = departments.filter(pk=selected_dept_id).first()
         if dept:
             profiles = StudentExtendedProfile.objects.filter(
                 student__admission_student__choosen_department=dept
@@ -303,7 +327,7 @@ def actualisation_eleves_view(request):
     LV2 manquante à partir de la 4ème, WhatsApp correspondant manquant).
     """
     students = list(
-        Student.objects.select_related('admission_student', 'admission_student__choosen_department', 'extended_profile')
+        workspace(request).students.select_related('admission_student', 'admission_student__choosen_department', 'extended_profile')
         .order_by('admission_student__name')
     )
 

@@ -492,6 +492,64 @@
     </form>
   {% endif %}
 
+  {% if block_form %}
+  <details class="tt-add-panel tt-no-print" id="indisponibilites" {% if show_blocks %}open{% endif %}>
+    <summary class="font-bold cursor-pointer">
+      {% if my_blocks %}Mes indisponibilités{% else %}Indisponibilités des professeurs{% endif %}
+      <span class="tt-slot-time">{{ unavailable|length }}</span>
+    </summary>
+    <p class="text-sm text-slate-600 my-3">
+      Ces horaires se répètent chaque semaine. Aucun cours ne pourra y être proposé ou ajouté.
+      Un cours déjà publié doit être déplacé avant de bloquer son horaire.
+    </p>
+    <form method="post" class="tt-field">
+      {% csrf_token %}
+      {% if editing_block %}
+        <input type="hidden" name="block_id" value="{{ editing_block.pk }}">
+        <input type="hidden" name="action" value="edit_unavailability">
+      {% else %}
+        <input type="hidden" name="action" value="add_unavailability">
+      {% endif %}
+      {% if block_form.non_field_errors %}
+        <div role="alert" class="text-red-700">{{ block_form.non_field_errors }}</div>
+      {% endif %}
+      <div class="tt-fields">
+        {% for field in block_form %}
+          <div>
+            {{ field.label_tag }}{{ field }}
+            {% if field.errors %}<div role="alert" class="text-red-700">{{ field.errors }}</div>{% endif %}
+          </div>
+        {% endfor %}
+        <div class="flex flex-wrap gap-2">
+          <button class="tt-btn tt-btn-primary">{% if editing_block %}Enregistrer{% else %}Bloquer cet horaire{% endif %}</button>
+          {% if editing_block %}<a href="{{ block_url }}#indisponibilites" class="tt-btn tt-btn-ghost">Annuler</a>{% endif %}
+        </div>
+      </div>
+    </form>
+    {% if unavailable %}
+    <div class="tt-proposals">
+      {% for block in unavailable %}
+        <div class="tt-slot-card tt-color-3">
+          <strong>{{ block.get_day_of_week_display }} · {{ block.start_time|time:"H:i" }} – {{ block.end_time|time:"H:i" }}</strong>
+          <div class="tt-slot-subject">{{ block.teacher.name }}</div>
+          {% if not my_blocks or block.created_by_id == request.user.pk %}
+            <form method="post" class="flex flex-wrap gap-2 mt-2 mb-0">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="delete_unavailability">
+              <input type="hidden" name="block_id" value="{{ block.pk }}">
+              <a href="{{ block_url }}&amp;edit_block={{ block.pk }}#indisponibilites" class="tt-btn tt-btn-ghost">Modifier</a>
+              <button class="tt-btn tt-btn-ghost">Retirer</button>
+            </form>
+          {% else %}
+            <span class="text-sm">Horaire bloqué par la direction</span>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </details>
+  {% endif %}
+
   {% if can_edit_schedule %}
   <details class="tt-add-panel tt-no-print" id="planning" {% if preview or not slots_count %}open{% endif %}>
     <summary class="font-bold cursor-pointer">Planifier les cours</summary>

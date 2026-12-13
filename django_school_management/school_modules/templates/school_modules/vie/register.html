@@ -1,6 +1,6 @@
 {% extends "school_modules/vie/base.html" %}
 {% block heading %}Appel quotidien{% endblock %}
-{% block action %}<a class="btn" href="{% url 'school_modules:conduite_absences' %}">Bilans mensuels</a>{% endblock %}
+{% block action %}<a class="btn" href="{% url 'school_modules:attendance_report' %}{% if department %}?department={{ department.pk }}&amp;end={{ day|date:'Y-m-d' }}&amp;start={{ day|date:'Y-m' }}-01{% endif %}">Bilan d’assiduité</a><a class="btn" href="{% url 'school_modules:conduite_absences' %}">Bilans mensuels</a>{% endblock %}
 {% block body %}
 <section class="school-panel">
   <form class="row align-items-end g-3">
@@ -27,7 +27,7 @@
             {% for value,label in choices %}<option value="{{ value }}" {% if value == status %}selected{% endif %}>{{ label }}</option>{% endfor %}
           </select>
         </div>
-        <div class="col-md-4"><input class="form-control" name="note_{{ s.pk }}" value="{{ note }}" maxlength="200" aria-label="Observation pour {{ s.admission_student.name }}" placeholder="Observation facultative"></div>
+        <div class="col-md-4"><input class="form-control" name="note_{{ s.pk }}" value="{{ note }}" maxlength="200" aria-label="Observation pour {{ s.admission_student.name }}" placeholder="Observation ou référence"></div>
       </div>
     {% endfor %}
     <button class="btn btn-primary mt-3">Enregistrer l’appel</button>

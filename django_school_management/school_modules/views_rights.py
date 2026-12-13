@@ -1,129 +1,81 @@
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
+from .models import PermissionAuditLog, UserMenuPermission, UserSchoolMembership
 from .workspace import management_required
 
-from .models import PermissionAuditLog, UserMenuPermission, UserSchoolMembership
-
 User = get_user_model()
+PROTECTED = {'admin', 'director', 'directeur_general', 'fondateur'}
 
 
-def get_client_ip(request):
-    """Récupère l'adresse IP du client depuis le request."""
-    xff = request.META.get("HTTP_X_FORWARDED_FOR")
-    if xff:
-        return xff.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR", "unknown")
+def protected(actor, user, roles):
+    return (user.pk == actor.pk or user.is_staff or user.requested_role in PROTECTED
+            or roles.get(user.pk) in PROTECTED)
 
 
 @management_required
 def permission_matrix_view(request):
-    """Matrice de gestion des permissions utilisateur par menu."""
     institute = request.space.school
-    # Get all users from this institute with school membership
-    user_memberships = (
-        UserSchoolMembership.objects.select_related('user')
-        .filter(user__is_superuser=False, institute=institute, is_active=True)
-        .order_by('user__username')
-    )
-
-    # Get all users with their roles
-    users_data = []
-    roles = {membership.user_id: membership.role for membership in user_memberships}
-    users = User.objects.filter(Q(pk__in=roles.keys()) | Q(institute=institute), is_superuser=False)
-    for user in users.order_by('username'):
-        # Get all menu permissions for this user (institute-scoped)
-        user_perms = UserMenuPermission.objects.filter(user=user, institute=institute).select_related('user')
-
-        perms_dict = {pm.menu_item: pm.granted for pm in user_perms}
-        users_data.append(
-            {
-                'user': user,
-                'role': roles.get(user.pk, user.requested_role),
-                'permissions': perms_dict,
-            }
-        )
-
-    # Get all menu items
-    menu_items = [item[0] for item in UserMenuPermission.MENU_ITEMS]
-    menu_labels = dict(UserMenuPermission.MENU_ITEMS)
-
+    roles = dict(UserSchoolMembership.objects.filter(
+        institute=institute, is_active=True
+    ).values_list('user_id', 'role'))
+    users = User.objects.filter(
+        Q(pk__in=roles.keys()) | Q(institute=institute), is_superuser=False
+    ).order_by('username')
+    labels = dict(UserMenuPermission.MENU_ITEMS)
     if request.method == 'POST':
         action = request.POST.get('action')
-
-        if action == 'toggle_permission':
-            user_id = request.POST.get('user_id')
-            menu_item = request.POST.get('menu_item')
-            granted = request.POST.get('granted') == 'true'
-
-            if user_id and menu_item in menu_items:
-                target_user = get_object_or_404(users, pk=user_id)
-                perm, _ = UserMenuPermission.objects.update_or_create(
-                    user_id=user_id, menu_item=menu_item, institute=institute, defaults={'granted': granted}
+        raw_id = request.POST.get('user_id', '')
+        if not raw_id.isdecimal() or len(raw_id) > 18:
+            raise PermissionDenied
+        if action == 'toggle_permission' and request.POST.get('granted') in ('true', 'false'):
+            items = [request.POST.get('menu_item')]
+            grant = request.POST['granted'] == 'true'
+            event = 'toggle'
+        elif action == 'bulk_toggle' and request.POST.get('bulk_action') in ('grant', 'revoke'):
+            items = list(dict.fromkeys(request.POST.getlist('menu_items')))
+            grant = request.POST['bulk_action'] == 'grant'
+            event = 'bulk_grant' if grant else 'bulk_revoke'
+        else:
+            raise PermissionDenied
+        if not items or not all(key in labels for key in items):
+            raise PermissionDenied
+        with transaction.atomic():
+            target = get_object_or_404(users.select_for_update(), pk=int(raw_id))
+            if protected(request.user, target, roles):
+                raise PermissionDenied
+            for key in items:
+                UserMenuPermission.objects.update_or_create(
+                    user=target, menu_item=key, institute=institute, defaults={'granted': grant}
                 )
-                # Audit logging
                 PermissionAuditLog.objects.create(
-                    user=request.user,
-                    target_user=target_user,
-                    menu_item=menu_item,
-                    action='toggle',
-                    granted=granted,
-                    ip_address=get_client_ip(request),
-                    user_agent=request.META.get('HTTP_USER_AGENT', '')[:255],
+                    institute=institute, user=request.user, target_user=target, menu_item=key, action=event, granted=grant,
+                    ip_address=request.META.get('REMOTE_ADDR', '')[:45], user_agent=request.META.get('HTTP_USER_AGENT', '')[:255],
                 )
-                messages.success(
-                    request,
-                    f"Permission '{menu_labels.get(menu_item, menu_item)}' "
-                    f"{'activée' if granted else 'désactivée'} pour l'utilisateur.",
-                )
-        elif action == 'bulk_toggle':
-            # Handle bulk permission changes
-            user_id = request.POST.get('user_id')
-            menu_items_to_toggle = [k for k in request.POST.getlist('menu_items') if k in menu_items]
-            bulk_action = request.POST.get('bulk_action', 'grant')  # 'grant' or 'revoke'
+        messages.success(request, f"Droits mis à jour pour {target.username}.")
+        return redirect(request.get_full_path())
 
-            if user_id and menu_items_to_toggle:
-                target_user = get_object_or_404(users, pk=user_id)
-                granted = bulk_action == 'grant'
-                for menu_item in menu_items_to_toggle:
-                    UserMenuPermission.objects.update_or_create(
-                        user_id=user_id, menu_item=menu_item, institute=institute, defaults={'granted': granted}
-                    )
-                    # Audit logging
-                    PermissionAuditLog.objects.create(
-                        user=request.user,
-                        target_user=target_user,
-                        menu_item=menu_item,
-                        action='bulk_grant' if granted else 'bulk_revoke',
-                        granted=granted,
-                        ip_address=get_client_ip(request),
-                        user_agent=request.META.get('HTTP_USER_AGENT', '')[:255],
-                    )
-                action_fr = "accordées" if granted else "révoquées"
-                messages.success(request, f"Permissions {action_fr} à l'utilisateur.")
-            return redirect('school_modules:permission_matrix')
-
-        return redirect('school_modules:permission_matrix')
-
-    # Build permission matrix for the template
-    permission_matrix = []
-    for u_data in users_data:
-        row = {'user': u_data['user'], 'role': u_data['role'], 'permissions': {}}
-        for item_key in menu_items:
-            # Get permission state (default to True if no explicit permission)
-            row['permissions'][item_key] = u_data['permissions'].get(item_key, True)
-        permission_matrix.append(row)
-
-    return render(
-        request,
-        'school_modules/permission_matrix.html',
-        {
-            'permission_matrix': permission_matrix,
-            'menu_items': UserMenuPermission.MENU_ITEMS,
-            'menu_labels': menu_labels,
-            'institute': institute,
-            'role_choices': UserSchoolMembership.ROLE_CHOICES,
-        },
-    )
+    query = request.GET.get('q', '').strip()[:100]
+    if query:
+        users = users.filter(Q(username__icontains=query) | Q(first_name__icontains=query) | Q(last_name__icontains=query))
+    page = Paginator(users, 15).get_page(request.GET.get('page'))
+    denied = set(UserMenuPermission.objects.filter(
+        Q(institute=institute) | Q(institute=None), user__in=page.object_list, granted=False
+    ).values_list('user_id', 'menu_item'))
+    matrix = [{
+        'user': user, 'role': roles.get(user.pk, user.requested_role),
+        'protected': protected(request.user, user, roles),
+        'permissions': {key: (user.pk, key) not in denied for key in labels},
+    } for user in page]
+    return render(request, 'school_modules/permission_matrix.html', {
+        'audit': PermissionAuditLog.objects.filter(institute=institute).select_related(
+            'user', 'target_user'
+        ).order_by('-performed_at', '-pk')[:15],
+        'permission_matrix': matrix, 'menu_items': UserMenuPermission.MENU_ITEMS,
+        'institute': institute, 'page': page, 'q': query,
+    })

@@ -10,7 +10,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 
 from django_school_management.academics.models import Semester, Subject
-from .models import CYCLE_CHOICES, TeacherAssignment, TimetableSlot
+from .models import CYCLE_CHOICES, TeacherAssignment, TeacherUnavailability, TimetableSlot
 
 
 def school_subjects(school):
@@ -75,6 +75,36 @@ class BulkAssignmentForm(forms.Form):
         return created
 
 
+def can_manage_unavailability(space):
+    return (
+        space.academic and 'emploi_du_temps' not in space.denied
+        and (space.management or space.role in ('teacher', 'academic_officer', 'directeur_etudes'))
+    )
+
+
+def teacher_blocks(space):
+    if not can_manage_unavailability(space):
+        return TeacherUnavailability.objects.none()
+    return TeacherUnavailability.objects.filter(teacher__in=space.teachers).select_related('teacher')
+
+
+class UnavailabilityForm(forms.ModelForm):
+    class Meta:
+        model = TeacherUnavailability
+        fields = ['teacher', 'day_of_week', 'start_time', 'end_time']
+        labels = {'teacher': 'Professeur', 'day_of_week': 'Jour', 'start_time': 'Début', 'end_time': 'Fin'}
+        widgets = {
+            'start_time': forms.TimeInput(format='%H:%M', attrs={'type': 'time'}),
+            'end_time': forms.TimeInput(format='%H:%M', attrs={'type': 'time'}),
+        }
+
+    def __init__(self, *args, space, **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields['teacher']
+        field.queryset = space.teachers.order_by('name')
+        field.label_from_instance = lambda teacher: teacher.name
+
+
 def room_key(room):
     return ' '.join(room.split()).casefold()
 
@@ -127,6 +157,11 @@ def suggest(courses, slots, target, duration, room):
     for slot in slots:
         reserve(slot)
 
+    # Une indisponibilité ne compte ni comme cours ni comme charge pédagogique.
+    unavailable = defaultdict(list)
+    for block in TeacherUnavailability.objects.filter(teacher_id__in={a.teacher_id for a in courses}):
+        unavailable[block.day_of_week, block.teacher_id].append(block)
+
     def periods(day):
         windows = [(480, 720)] if day == 6 else [(480, 720), (840, 1020)]
         for opening, closing in windows:
@@ -154,6 +189,7 @@ def suggest(courses, slots, target, duration, room):
                 (day, start, end)
                 for day in sorted(range(1, 7), key=rank)
                 for start, end in periods(day)
+                if not any(b.start_time < end and b.end_time > start for b in unavailable[day, tid])
                 if not conflicts(chain(
                     occupied[day, 'class', dept.pk], occupied[day, 'teacher', tid],
                     occupied[day, 'room', room_id],

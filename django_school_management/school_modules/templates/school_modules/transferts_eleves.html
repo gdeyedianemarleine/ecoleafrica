@@ -38,11 +38,8 @@
         </div>
         <div>
           <label>Établissement d'origine *</label>
-          <select name="from_institute" required>
-            {% for inst in institutes %}
-              <option value="{{ inst.pk }}" {% if request_institute and request_institute.pk == inst.pk %}selected{% endif %}>{{ inst.name }}</option>
-            {% endfor %}
-          </select>
+          <input type="hidden" name="from_institute" value="{{ school.pk }}">
+          <strong>{{ school.name }}</strong>
         </div>
         <div>
           <label>Établissement de destination *</label>
@@ -91,7 +88,7 @@
                   {% endif %}
                 </td>
                 <td class="text-right whitespace-nowrap">
-                  {% if tr.status == 'pending' %}
+                  {% if tr.status == 'pending' and tr.to_institute_id == school.pk %}
                     <form method="POST" style="display:inline;">
                       {% csrf_token %}
                       <input type="hidden" name="action" value="approve">

@@ -5,7 +5,7 @@
         ÉCOLE PRO AFRICA &bull; {{ institute.name }}
       </div>
       <h2 class="text-xl font-extrabold mt-1 mb-0.5 text-white">
-        <i class="fas fa-file-invoice-dollar mr-2"></i>Documents Financiers (Reçus &amp; Bulletins de Paie)
+        <i class="fas fa-file-invoice-dollar mr-2"></i>Documents financiers
       </h2>
       <p class="text-xs mb-0" style="color: #D8E6F0;">
         Génération PDF multi-formats, personnalisation visuelle par établissement, QR de vérification, originaux/duplicatas &amp; audit.
@@ -18,9 +18,11 @@
       <a href="{% url 'financial_documents:receipts_list' %}" class="btn btn-sm {% if active_tab == 'receipts' %}btn-light font-weight-bold{% else %}btn-outline-light{% endif %}">
         <i class="fas fa-receipt mr-1"></i>Reçus de paiement
       </a>
+      {% if space.payroll %}
       <a href="{% url 'financial_documents:payroll_list' %}" class="btn btn-sm {% if active_tab == 'payroll' %}btn-light font-weight-bold{% else %}btn-outline-light{% endif %}">
         <i class="fas fa-money-check-alt mr-1"></i>Bulletins de paie
       </a>
+      {% endif %}
       <a href="{% url 'financial_documents:customizer' %}" class="btn btn-sm {% if active_tab == 'customizer' %}btn-light font-weight-bold{% else %}btn-outline-light{% endif %}">
         <i class="fas fa-palette mr-1"></i>Modèles &amp; Identité
       </a>
@@ -34,6 +36,9 @@
   </div>
 </div>
 
+{% if space.policy.finance_mode == 'closed' %}
+  <p class="alert alert-info">Exercice clôturé. Les documents déjà émis restent consultables.</p>
+{% endif %}
 {% if messages %}
   <div class="mb-4">
     {% for message in messages %}
