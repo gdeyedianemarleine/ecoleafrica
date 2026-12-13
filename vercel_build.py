@@ -5,6 +5,20 @@ from pathlib import Path
 
 def main():
     if os.environ.get("DATABASE_URL") or os.environ.get("DB_HOST"):
+        if (os.environ.get("VERCEL_ENV") == "production"
+                and os.environ.get("VERCEL_GIT_COMMIT_REF") == "main"
+                and os.environ.get("DB_SCHEMA") == "ecoleafrica"
+                and os.environ.get("DB_HOST", "").endswith(".pooler.supabase.com")
+                and os.environ.get("DB_PORT") == "5432"
+                and not os.environ.get("DATABASE_URL")):
+            os.environ.update(VERCEL="1", DJANGO_SETTINGS_MODULE="config.settings")
+            import django
+            django.setup()
+            from bootstrap_school import initialize_empty_schema
+            try:
+                print("Private schema:", initialize_empty_schema())
+            except Exception:
+                raise RuntimeError("Private schema setup failed. Transaction rolled back.") from None
         return
 
     os.environ.update(VERCEL="1", BUILD_DEMO="1", DJANGO_SETTINGS_MODULE="config.settings")
