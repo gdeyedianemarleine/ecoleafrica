@@ -6,13 +6,13 @@
     <div id="login-form-section--inner">
         <div class="container">
             <div class="row justify-content-center py-5">
-                <div class="col-6">
+                <div class="col-12 col-lg-7 school-panel">
                     <h1 class="text-center">Inscription</h1>
                     <form method="POST">
                         {% csrf_token %}
                         {{ user_form|crispy }}
                         <!-- <input type="hidden" name="next" value="{{ next }}"> -->
-                        <button type="submit" class="btn btn-outline-info float-right">S'inscrire</button>
+                        <button type="submit" class="btn btn-primary mb-3">S'inscrire</button>
                     </form>
                     <a class="d-block" href="{% url 'account_login'  %}">
                         Retour à la connexion

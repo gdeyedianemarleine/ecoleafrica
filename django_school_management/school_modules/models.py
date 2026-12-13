@@ -542,10 +542,16 @@ class FeeInvoice(TimeStampedModel):
         ]
 
     @property
+    def paid_amount(self):
+        if hasattr(self, '_allocated'):
+            return self._allocated
+        payments = PaymentAllocation.objects.filter(student_id=self.student_id, transaction_status='completed')
+        return sum((Decimal(str(line['amount'])) for payment in payments for line in payment.allocations_json
+                    if str(line.get('invoice_id')) == str(self.pk)), Decimal(0))
+
+    @property
     def remaining_balance(self):
-        """Solde restant à payer."""
-        paid = self.payments.filter(invoice=self).aggregate(s=Sum('amount'))['s'] or 0
-        return max(0, self.total_amount - paid)
+        return max(0, self.total_amount - self.paid_amount)
 
     @property
     def is_paid_in_full(self):
@@ -778,12 +784,12 @@ class CashRegisterSession(TimeStampedModel):
     @property
     def total_inflows(self):
         """Total des entrées dans cette session."""
-        return self.movements.filter(type='inflow').aggregate(s=Sum('amount'))['s'] or 0
+        return self.movements.filter(movement_type='inflow').aggregate(s=Sum('amount'))['s'] or 0
 
     @property
     def total_outflows(self):
         """Total des sorties de cette session."""
-        return self.movements.filter(type='outflow').aggregate(s=Sum('amount'))['s'] or 0
+        return self.movements.filter(movement_type='outflow').aggregate(s=Sum('amount'))['s'] or 0
 
     @property
     def current_balance(self):

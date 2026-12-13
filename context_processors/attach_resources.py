@@ -20,7 +20,13 @@ def attach_institute_data_ctx_processor(request):
     institute = get_selected_school_from_session(request)
     if not institute and hasattr(request, 'user') and request.user.is_authenticated:
         institute = getattr(request.user, 'institute', None)
-    if not institute:
+    space = None
+    if getattr(getattr(request, 'user', None), 'is_authenticated', False):
+        if not request.user.is_superuser:
+            from django_school_management.school_modules.workspace import workspace
+            space = workspace(request)
+            institute = space.school
+    elif not institute:
         institute = InstituteProfile.objects.filter(active=True).first()
 
     authorized_schools = []
@@ -29,6 +35,7 @@ def attach_institute_data_ctx_processor(request):
 
     ctx = {
         "request_institute": institute,
+        "space": space,
         "authorized_schools": authorized_schools,
         "active_academic_year": _get_academic_year_label(institute),
         "department_label": institute.department_label if institute else "Niveau",
@@ -37,7 +44,7 @@ def attach_institute_data_ctx_processor(request):
         "semester_label_plural": institute.semester_label_plural if institute else "Trimestres",
     }
 
-    if "articles" in request.resolver_match._func_path.split("."):
+    if request.resolver_match and "articles" in request.resolver_match._func_path.split("."):
         # If request is coming for articles app's views,
         # only then pass registered_navlinks in the context.
         # Registered navlinks are Category objects from the articles app.

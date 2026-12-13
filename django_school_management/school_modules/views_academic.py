@@ -5,8 +5,11 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
-from django.db.models import Avg, Count, Q, Sum
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
+from django.utils import timezone
+from .workspace import workspace, management_required
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 
 from django_school_management.academics.models import (
@@ -50,13 +53,13 @@ User = get_user_model()
 # 1. PARAMETRAGE
 # =====================================================================
 
-@login_required
+@management_required
 def parametrage_hub(request):
-    from .models import UserMenuPermission, UserSchoolMembership
+    from .models import UserMenuPermission
 
     settings_obj = SchoolModuleSettings.get_solo()
     # Use request_institute from context processor for proper institute scoping
-    institute = getattr(request, 'request_institute', None) or InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+    institute = request.space.school
 
     # Get permission stats for the tile (scoped to current institute)
     permissions_count = 0
@@ -81,15 +84,15 @@ def parametrage_hub(request):
     return render(request, 'school_modules/parametrage_hub.html', {
         'module_settings': settings_obj,
         'institute': institute,
-        'users_count': User.objects.count(),
-        'active_users_count': User.objects.filter(is_active=True).count(),
+        'users_count': User.objects.filter(institute=institute, is_superuser=False).count(),
+        'active_users_count': User.objects.filter(is_active=True, institute=institute, is_superuser=False).count(),
         'deadlines_count': GradeDeadline.objects.count(),
         'coefficients_count': SubjectCoefficient.objects.count(),
         'permissions_count': permissions_count,
     })
 
 
-@login_required
+@management_required
 def user_access_management(request):
     """
     Gestion complète des utilisateurs, droits d'accès et privilèges (droit.php / droit_chef_etab.php) :
@@ -101,7 +104,7 @@ def user_access_management(request):
     6. Suppression totale sécurisée d'un utilisateur
     7. Attribution d'accès aux années d'archives
     """
-    institute = getattr(request, 'request_institute', None) or InstituteProfile.objects.filter(active=True).first()
+    institute = request.space.school
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -142,7 +145,7 @@ def user_access_management(request):
             return redirect('school_modules:user_access')
 
         user_id = request.POST.get('user_id')
-        target = get_object_or_404(User, pk=user_id)
+        target = get_object_or_404(User, pk=user_id, institute=institute, is_superuser=False)
 
         if action == 'toggle_active':
             if target.pk == request.user.pk and target.is_active:
@@ -154,7 +157,8 @@ def user_access_management(request):
                 messages.success(request, f"Utilisateur {target.username} {state}.")
         elif action == 'update_role':
             role = request.POST.get('requested_role')
-            if role:
+            if role and role in dict(User.REQUESTED_ACCOUNT_TYPE_CHOICES):
+                UserSchoolMembership.objects.filter(user=target, institute=institute).update(role=role)
                 target.requested_role = role
                 target.save(update_fields=['requested_role'])
                 messages.success(request, f"Rôle de {target.username} mis à jour ({role}).")
@@ -211,17 +215,10 @@ def user_access_management(request):
                 messages.warning(request, f"Compte utilisateur « {uname} » supprimé définitivement.")
         return redirect('school_modules:user_access')
 
-    if institute and not request.user.is_superuser:
-        users_qs = User.objects.filter(
-            Q(school_memberships__institute=institute, school_memberships__is_active=True)
-            | Q(institute=institute)
-        ).distinct()
-    else:
-        users_qs = User.objects.all()
-
+    users_qs = User.objects.filter(institute=institute, is_superuser=False)
     users = list(users_qs.select_related('module_permission').order_by('-date_joined'))
     selected_uid = request.GET.get('edit_user')
-    selected_user = User.objects.filter(pk=selected_uid).first() if selected_uid else (users[0] if users else None)
+    selected_user = users_qs.filter(pk=selected_uid).first() if selected_uid else (users[0] if users else None)
     selected_perm = UserModulePermission.objects.get_or_create(user=selected_user)[0] if selected_user else None
 
     return render(request, 'school_modules/user_access.html', {
@@ -236,10 +233,10 @@ def user_access_management(request):
     })
 
 
-@login_required
+@management_required
 def user_privileges_matrix_view(request):
     """Tableau récapitulatif des privilèges attribués aux utilisateurs (voir_droits_privileges.php)."""
-    users = list(User.objects.select_related('module_permission').all().order_by('username'))
+    users = list(User.objects.filter(institute=request.space.school, is_superuser=False).select_related('module_permission').order_by('username'))
     mod_labels = dict(MON_ECOLE_MODULES)
     rows = []
     for u in users:
@@ -262,7 +259,7 @@ def user_privileges_matrix_view(request):
     })
 
 
-@login_required
+@management_required
 def grade_deadlines_view(request):
     ensure_default_trimestres()
     if request.method == 'POST':
@@ -304,7 +301,7 @@ MENA_HORAIRES_TABLE = {
 }
 
 
-@login_required
+@management_required
 def subject_coefficients_view(request):
     if request.method == 'POST':
         action = request.POST.get('action') or 'save_one'
@@ -350,10 +347,14 @@ def subject_coefficients_view(request):
 
 @login_required
 def inscription_hub(request):
+    space = workspace(request)
+    if not space.enrollment:
+        raise PermissionDenied
+    applicants = AdmissionStudent.objects.filter(choosen_department__institute=space.school)
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'update_matricule':
-            student = get_object_or_404(Student, pk=request.POST.get('student_id'))
+            student = get_object_or_404(space.students, pk=request.POST.get('student_id'))
             new_reg = request.POST.get('registration_number', '').strip()
             new_roll = request.POST.get('roll', '').strip()
             if new_reg:
@@ -367,7 +368,7 @@ def inscription_hub(request):
             decoded = request.FILES['csv_file'].read().decode('utf-8-sig', errors='ignore')
             reader = csv.DictReader(io.StringIO(decoded), delimiter=';')
             imported = 0
-            default_dept = Department.objects.first()
+            default_dept = space.departments.first()
             for row in reader:
                 name = (row.get('nom') or row.get('name') or '').strip()
                 if not name or not default_dept:
@@ -389,12 +390,12 @@ def inscription_hub(request):
             messages.success(request, f"{imported} élève(s) affecté(s)/orienté(s) importé(s).")
             return redirect('school_modules:inscription_hub')
 
-    students = Student.objects.select_related('admission_student', 'semester', 'batch').all()[:50]
+    students = space.students.select_related('admission_student', 'semester', 'batch').all()[:50]
     return render(request, 'school_modules/inscription_hub.html', {
         'students': students,
-        'total_applicants': AdmissionStudent.objects.count(),
-        'total_enrolled': Student.objects.count(),
-        'unpaid_count': AdmissionStudent.objects.filter(paid=False).count(),
+        'total_applicants': applicants.count(),
+        'total_enrolled': space.students.count(),
+        'unpaid_count': applicants.filter(paid=False).count(),
     })
 
 
@@ -402,10 +403,14 @@ def inscription_hub(request):
 # 3. GESTION DES PROFS
 # =====================================================================
 
-@login_required
+@management_required
 def profs_hub(request):
     if request.method == 'POST':
         action = request.POST.get('action')
+        if request.POST.get('teacher'):
+            get_object_or_404(request.space.teachers, pk=request.POST['teacher'])
+        if request.POST.get('department'):
+            get_object_or_404(request.space.departments, pk=request.POST['department'])
         if action == 'assign_bulk':
             teacher_id = request.POST.get('teacher')
             subject_ids = request.POST.getlist('subjects')
@@ -414,7 +419,7 @@ def profs_hub(request):
             cycle = request.POST.get('cycle', 'SECONDAIRE GENERAL')
             created = 0
             skipped = 0
-            teacher = Teacher.objects.get(pk=teacher_id)
+            teacher = get_object_or_404(request.space.teachers, pk=teacher_id)
             for sid in subject_ids:
                 # Limite : max 2 matières distinctes par enseignant.
                 already = set(
@@ -446,7 +451,7 @@ def profs_hub(request):
                 )
             return redirect('school_modules:profs_hub')
         if action == 'delete_assignment':
-            TeacherAssignment.objects.filter(pk=request.POST.get('assignment_id')).delete()
+            TeacherAssignment.objects.filter(teacher__institute=request.space.school).filter(pk=request.POST.get('assignment_id')).delete()
             messages.info(request, 'Attribution supprimée.')
             return redirect('school_modules:profs_hub')
         if action == 'assign_pp':
@@ -472,20 +477,20 @@ def profs_hub(request):
                 messages.error(request, 'Veuillez sélectionner un niveau et un professeur.')
             return redirect('school_modules:profs_hub')
         if action == 'delete_pp':
-            ProfesseurPrincipal.objects.filter(pk=request.POST.get('pp_id')).delete()
+            ProfesseurPrincipal.objects.filter(department__institute=request.space.school).filter(pk=request.POST.get('pp_id')).delete()
             messages.info(request, 'Désignation de Professeur Principal retirée.')
             return redirect('school_modules:profs_hub')
 
     return render(request, 'school_modules/profs_hub.html', {
-        'teachers': Teacher.objects.all(),
+        'teachers': request.space.teachers,
         'subjects': Subject.objects.all(),
-        'departments': Department.objects.all(),
+        'departments': request.space.departments,
         'semesters': Semester.objects.all(),
         'sessions': AcademicSession.objects.all().order_by('-year'),
         'indices': CLASS_INDICES,
         'cycles': CYCLE_CHOICES,
-        'assignments': TeacherAssignment.objects.select_related('teacher', 'subject', 'department', 'semester').all(),
-        'professeurs_principaux': ProfesseurPrincipal.objects.select_related('department', 'teacher', 'ac_session').all(),
+        'assignments': TeacherAssignment.objects.filter(teacher__institute=request.space.school).select_related('teacher', 'subject', 'department', 'semester').all(),
+        'professeurs_principaux': ProfesseurPrincipal.objects.filter(department__institute=request.space.school).select_related('department', 'teacher', 'ac_session').all(),
     })
 
 
@@ -551,6 +556,8 @@ def _parse_and_save_scaled_grade(student_id, semester_id, subject_id, raw_value,
     except (InvalidOperation, TypeError, ValueError):
         raise ValueError("Format de note invalide.")
 
+    if not raw_dec.is_finite() or not prac_dec.is_finite() or raw_dec < 0 or prac_dec < 0:
+        raise ValueError("Note invalide.")
     total_raw = raw_dec + prac_dec
     if total_raw < Decimal('0') or total_raw > Decimal(str(scale_int)):
         raise ValueError(f"La note ({total_raw}) doit être comprise entre 0 et {scale_int} (barème /{scale_int}).")
@@ -603,10 +610,32 @@ def _teacher_allowed_subject_ids(user):
 
 @login_required
 def notes_hub(request):
-    allowed_subject_ids = _teacher_allowed_subject_ids(request.user)
+    space = workspace(request)
+    if not space.academic:
+        raise PermissionDenied
+    allowed_subject_ids = None
+    students = space.students
+    if space.role == 'teacher':
+        allowed_subject_ids = set(space.assignments.values_list('subject_id', flat=True))
+        if request.method == 'POST':
+            subject_id = request.POST.get('subject')
+            if request.POST.get('action') == 'delete_grade':
+                subject_id = Result.objects.filter(pk=request.POST.get('result_id')).values_list('subject_id', flat=True).first()
+            if not str(subject_id).isdecimal() or int(subject_id) not in allowed_subject_ids:
+                raise PermissionDenied
+            students = space.for_assignments(space.assignments.filter(subject_id=subject_id))
+    results = Result.objects.filter(student__in=students)
 
     if request.method == 'POST':
         action = request.POST.get('action')
+        ids = {k[5:] for k, v in request.POST.items() if k.startswith('mark_') and v.strip()}
+        if request.POST.get('student'):
+            ids.add(request.POST['student'])
+        if ids and (any(not key.isdecimal() or len(key) > 18 for key in ids)
+                    or students.filter(pk__in=ids).count() != len(ids)):
+            raise PermissionDenied
+        if action == 'toggle_lock_trimestre' and not space.management:
+            raise PermissionDenied
         if action == 'save_single':
             student_id = request.POST.get('student')
             semester_id = request.POST.get('semester')
@@ -676,7 +705,7 @@ def notes_hub(request):
             return redirect('school_modules:notes_hub')
 
         if action == 'delete_grade':
-            grade = get_object_or_404(Result, pk=request.POST.get('result_id'))
+            grade = get_object_or_404(results, pk=request.POST.get('result_id'))
             if allowed_subject_ids is not None and grade.subject_id not in allowed_subject_ids:
                 messages.error(
                     request,
@@ -721,7 +750,7 @@ def notes_hub(request):
                 row_scale = (row.get('bareme') or row.get('scale') or default_scale).strip().replace('/', '')
                 if not reg or not mark:
                     continue
-                student = Student.objects.filter(
+                student = students.filter(
                     Q(registration_number=reg) | Q(temporary_id=reg)
                 ).first()
                 if student and sem_id and subj_id:
@@ -754,7 +783,7 @@ def notes_hub(request):
 
     selected_dept = request.GET.get('department') or ''
     selected_indice = request.GET.get('indice') or ''
-    class_students_qs = Student.objects.select_related('admission_student', 'semester', 'extended_profile')
+    class_students_qs = students.select_related('admission_student', 'semester', 'extended_profile')
     if selected_dept:
         class_students_qs = class_students_qs.filter(admission_student__choosen_department_id=selected_dept)
     if selected_indice:
@@ -826,19 +855,19 @@ def notes_hub(request):
     deadlines_rows = [(num, label, deadlines_map.get(num)) for num, label in TRIMESTRE_CHOICES]
 
     return render(request, 'school_modules/notes_hub.html', {
-        'students': Student.objects.select_related('admission_student').all()[:120],
+        'students': students.select_related('admission_student').all()[:120],
         'class_students': class_students,
-        'departments': Department.objects.all().order_by('name'),
+        'departments': Department.objects.filter(institute=space.school).order_by('name'),
         'indices': CLASS_INDICES,
         'semesters': semesters,
         'subjects': subjects,
         'grade_scales': GRADE_SCALE_CHOICES,
-        'results': (Result.objects.filter(subject_id__in=allowed_subject_ids)
-                    if allowed_subject_ids is not None else Result.objects.all()
+        'results': (results.filter(subject_id__in=allowed_subject_ids)
+                    if allowed_subject_ids is not None else results
                     ).select_related(
             'student__admission_student', 'semester', 'subject', 'scale_record'
         ).order_by('-created')[:100],
-        'deleted_logs': DeletedGradeLog.objects.select_related('deleted_by').all()[:40],
+        'deleted_logs': DeletedGradeLog.objects.filter(deleted_by__institute=space.school).select_related('deleted_by')[:40],
         'selected_dept': selected_dept,
         'selected_indice': selected_indice,
         'nc_sem_id': str(nc_sem_id),
@@ -852,42 +881,31 @@ def notes_hub(request):
 
 @login_required
 def conduite_absences_view(request):
-    if request.method == 'POST':
-        action = request.POST.get('action')
-        trimestre = int(request.POST.get('trimestre', 1))
-        month_label = request.POST.get('month_label', '')
-        if action == 'single':
-            StudentConductAbsence.objects.create(
-                student_id=request.POST.get('student'),
-                trimestre=trimestre,
-                month_label=month_label,
-                absence_hours=int(request.POST.get('absence_hours') or 0),
-                conduct_score=request.POST.get('conduct_score') or None,
-                appreciation=request.POST.get('appreciation', ''),
-                recorded_by=request.user,
-            )
-            messages.success(request, "Conduite / heures d'absence enregistrées.")
-        elif action == 'bulk_class':
-            saved = 0
-            for key, val in request.POST.items():
-                if key.startswith('abs_') and val.strip() != '':
-                    sid = key.replace('abs_', '')
-                    cond = request.POST.get(f'cond_{sid}') or None
-                    StudentConductAbsence.objects.create(
-                        student_id=sid,
-                        trimestre=trimestre,
-                        month_label=month_label,
-                        absence_hours=int(val or 0),
-                        conduct_score=cond,
-                        recorded_by=request.user,
-                    )
-                    saved += 1
-            messages.success(request, f"{saved} saisie(s) enregistrée(s) pour la classe.")
-        return redirect('school_modules:conduite_absences')
+    from .attendance import record_month
 
+    space = workspace(request)
+    if not space.academic:
+        raise PermissionDenied
+    students = space.students.order_by('admission_student__name', 'pk')
+    classes = Batch.objects.filter(pk__in=students.values('batch_id')).select_related('year', 'department')
+    selected = request.GET.get('classe', '')
+    if selected:
+        students = students.filter(batch_id=selected) if selected.isdecimal() and len(selected) < 19 else students.none()
+    page = Paginator(students, 100).get_page(request.GET.get('page'))
+    if request.method == 'POST':
+        try:
+            saved = record_month(request.POST, students, request.user)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+        else:
+            messages.success(request, f"{saved} fiche(s) mensuelle(s) enregistrée(s).")
+            return redirect(request.get_full_path())
     return render(request, 'school_modules/conduite_absences.html', {
-        'students': Student.objects.select_related('admission_student').all()[:80],
-        'records': StudentConductAbsence.objects.select_related('student__admission_student').all()[:60],
+        'students': page.object_list, 'page_obj': page, 'classes': classes,
+        'month': timezone.localdate().strftime('%Y-%m'),
+        'records': StudentConductAbsence.objects.filter(student__in=students).select_related(
+            'student__admission_student', 'recorded_by'
+        ).order_by('-modified')[:100],
         'trimestres': TRIMESTRE_CHOICES,
     })
 

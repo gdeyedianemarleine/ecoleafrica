@@ -1,0 +1,94 @@
+/* Cadre commun aux espaces de gestion et aux formulaires publics. */
+:root{--ink:#122c50;--muted:#536984;--line:#dae4ee;--accent:#1759ca;--paper:#fff}
+:focus-visible{outline:3px solid #e99718!important;outline-offset:3px}
+form :is(input,select,textarea){max-width:100%;font:inherit;accent-color:var(--accent)}
+.errorlist{padding:0;list-style:none;color:#b11d36;font-size:.9rem;font-weight:700;margin:.35rem 0}
+form [aria-invalid=true],form .is-invalid{border-color:#c83047!important;box-shadow:0 0 0 2px #c8304715}
+:is(main,.school-panel) label{overflow-wrap:anywhere;line-height:1.4}
+:is(main,.school-panel) :is(.form-control,.form-select):not([type=checkbox],[type=radio],[type=range],[type=file],textarea,[multiple]){
+  min-height:42px;height:auto;border:1px solid #bacadc;border-radius:9px;background-color:white;color:var(--ink);padding:.55rem .75rem
+}
+main .form-select{width:100%}
+main :is(.form-control,.form-select):focus{border-color:var(--accent);box-shadow:0 0 0 3px #155ce219}
+main .g-3{row-gap:16px}
+main .btn{border-radius:9px;font-weight:700;white-space:normal}
+main :is(.text-end,.text-right){text-align:right}
+main .fw-bold{font-weight:700}
+main .table:not(.table-dark) th{vertical-align:middle;line-height:1.4}
+main .table>tbody>tr:hover{background-color:#edf5ff}
+.table-scroll{overflow-x:auto;max-width:100%;overscroll-behavior-x:contain}
+body.app #mainContent,.saas-main,main,main :is(.card,.card-body,.saas-card,.saas-card-body){min-width:0;max-width:100%}
+body.app #mainContent{width:100%}
+body.app .role-links a{display:flex;align-items:center;gap:14px;color:#dfebff;padding:12px 21px;font-weight:700}
+body.app .role-links i{width:20px;text-align:center}
+body.app .role-links a:is(:hover,.active){background:#ffffff21;color:white}
+.school-home{display:grid;gap:20px;color:var(--ink);grid-template-columns:minmax(0,1fr)}
+.school-home .school-banner,.saas-content .saas-hero{
+  display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:clamp(22px,3vw,38px);
+  background:radial-gradient(ellipse at 100% 150%,#139989 0%,transparent 59%),linear-gradient(110deg,#0c244d,#1647a6);
+  color:white;border-radius:20px;overflow-wrap:anywhere
+}
+.school-home .school-banner p{font-size:.81rem;text-transform:uppercase;letter-spacing:.08em;font-weight:800;color:#b7dbff;margin:0}
+.school-home .school-banner h1,.saas-content .saas-hero h1{color:white;font-size:clamp(1.65rem,3vw,2.25rem);font-weight:800;margin:6px 0;line-height:1.25}
+.school-home .school-banner .btn{color:#133865;background:white;padding:12px 18px}
+.school-home .school-banner i{margin-right:7px;color:var(--accent)}
+.school-stats,.school-shortcuts,.school-feed{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr))}
+.school-feed{grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr))}
+.school-stats>*,.school-panel{border:1px solid var(--line);padding:20px;border-radius:16px;background:var(--paper);box-shadow:0 4px 12px #092a5506;min-width:0}
+.school-stats>*{font-size:.88rem;color:var(--muted);font-weight:700}
+.school-stats i{float:right;color:#1662ca;background:#e7f1ff;border-radius:12px;padding:11px;font-size:1rem}
+.school-stats>:nth-child(even) i{color:#007760;background:#dff8f1}
+.school-stats>:last-child i{color:#b65c00;background:#fff1d6}
+.school-stats strong{display:block;color:var(--ink);font-size:1.9rem;line-height:1.2;margin-bottom:.35rem}
+.school-panel h2{font-size:1.15rem;color:var(--ink);font-weight:800;margin:0 0 16px}
+.school-shortcuts{gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(154px,100%),1fr))}
+.school-shortcuts a,.finance-nav a,.saas-actions a{display:flex;align-items:center;gap:10px;border-radius:10px;padding:12px;background:#f1f6fc;color:#18385e;font-weight:700;line-height:1.4;font-size:.91rem}
+.school-shortcuts i{color:var(--accent);font-size:1rem;width:20px;text-align:center}
+.school-shortcuts a:hover,.finance-nav a:is(:hover,[aria-current]),.saas-actions a:hover{background:#deecff;color:#1444a1;text-decoration:none}
+.school-line{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--ink);border-top:1px solid var(--line);padding:13px 0;overflow-wrap:anywhere}
+.school-line>b{white-space:nowrap}
+.school-line small{display:block;color:var(--muted);margin-top:3px}
+.school-panel p{color:var(--muted)}
+.finance-nav,.saas-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.finance-nav a,.saas-actions a{background:white;border:1px solid var(--line)}
+.saas-content .saas-card-header,.saas-card-header form{flex-wrap:wrap;gap:12px}
+.saas-content .saas-kpi{height:100%;overflow-wrap:anywhere}
+.saas-card-header .form-control{flex:1 1 135px}
+.saas-card-header form{max-width:100%}
+main .school-pager{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin:16px;font-weight:bold}
+@media(max-width:767px){
+  .school-home,.school-stats,.school-feed{gap:12px}
+  .school-stats,.school-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .school-panel,.school-stats>*{padding:14px}
+  .school-shortcuts a{padding:12px 8px;gap:6px;font-size:.84rem;overflow-wrap:anywhere}
+  .school-stats i{padding:7px;font-size:.85rem}
+  .school-stats strong{font-size:1.55rem}
+  main :is(input,textarea,select):not([type=checkbox],[type=radio]){font-size:16px!important}
+  main .container-fluid{padding-inline:0}
+  main .card-body,.saas-content .saas-card-body{padding:14px}
+  .saas-main .saas-content{padding:14px}
+  .saas-topbar .saas-scope-pill{white-space:normal;font-size:.7rem}
+  .saas-topbar .saas-user-chip{padding:0}
+  main .table :is(td,th){padding:.65rem}
+  main :is(h1,h2,h3,h4,h5,.btn){overflow-wrap:anywhere}
+  .finance-nav a{flex:1 0 auto;justify-content:center;padding:8px}
+}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media print{.finance-nav,.saas-sidebar,.saas-topbar,.school-pager,.saas-actions{display:none!important}.table-scroll{overflow:visible}}
+.saas-content [id]{scroll-margin-top:90px}
+body.app .role-links a{white-space:nowrap}
+body.app .role-links i{flex:none}
+main .school-stats>div strong{font-size:clamp(1.25rem,2vw,1.8rem);overflow-wrap:anywhere}
+@media(min-width:1200px){
+ .school-shortcuts{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media(max-width:767px){
+ .school-stats>:last-child:nth-child(odd){grid-column:1/-1}
+ .saas-content>.row,.saas-content .saas-card-body>.row{margin-inline:-7px}
+ .saas-content .row>[class*=col-]{padding-inline:7px}
+ .saas-actions a{width:100%;justify-content:space-between}
+ .saas-topbar .saas-scope-pill{padding:8px}
+ .saas-topbar .saas-topbar-left{gap:6px}
+ .epa-topbar .epa-topbar-school-pill .epa-topbar-code{display:none}
+ .finance-nav{display:grid;grid-template-columns:1fr 1fr}
+}

@@ -14,8 +14,11 @@ from django_school_management.academics.models import (
 )
 from django_school_management.students.models import AdmissionStudent, Student
 
+from django.core.exceptions import PermissionDenied
+from .workspace import workspace
 from .models import (
     CLASS_INDICES,
+    ClassCapacity,
     Quartier,
     StudentConductAbsence,
     StudentExtendedProfile,
@@ -54,11 +57,14 @@ def statistiques_advanced_view(request):
     5. Par Langue Vivante 2 (Espagnol / Allemand / Total)
     6. Par Redoublant et Non-Redoublant
     """
+    space = workspace(request)
+    if not space.academic:
+        raise PermissionDenied
     selected_niveau = (request.GET.get('niveau') or request.POST.get('libelleniveau') or '').strip()
     active_tab = request.GET.get('tab') or ('classe_statut' if selected_niveau else 'niveau_statut')
 
     students = list(
-        Student.objects.select_related(
+        space.students.select_related(
             'admission_student__choosen_department',
             'semester',
             'batch',
@@ -155,8 +161,8 @@ def statistiques_advanced_view(request):
         for n, d in sorted(nat_stats.items())
     ]
 
-    total_abs_hours = StudentConductAbsence.objects.aggregate(s=Sum('absence_hours'))['s'] or 0
-    absences = StudentConductAbsence.objects.select_related('student__admission_student').order_by('-absence_hours')[:25]
+    total_abs_hours = StudentConductAbsence.objects.filter(student__in=space.students).aggregate(s=Sum('absence_hours'))['s'] or 0
+    absences = StudentConductAbsence.objects.filter(student__in=space.students).select_related('student__admission_student').order_by('-absence_hours')[:25]
 
     return render(request, 'school_modules/statistiques_hub.html', {
         'active_tab': active_tab,
@@ -189,7 +195,10 @@ def inscription_complete_view(request):
     from django.db import IntegrityError, transaction
     from django.utils import timezone
     from django.utils.text import slugify
-    from django_school_management.institute.models import InstituteProfile
+    space = workspace(request)
+    if not space.enrollment:
+        raise PermissionDenied
+    active_institute = space.school
 
     NIVEAUX_SCOLAIRES = [
         'CM2', '6ème', '5ème', '4ème', '3ème',
@@ -257,15 +266,15 @@ def inscription_complete_view(request):
                 moy_val = None
 
         # Résolution / création automatique de l'année scolaire, du semestre, du niveau (Department) et du Batch
-        active_institute = (
-            getattr(request, 'active_institute', None)
-            or getattr(request.user, 'institute', None)
-            or InstituteProfile.objects.filter(active=True).first()
-            or InstituteProfile.objects.first()
-        )
+        if (dob_raw and not dob_val) or (dob_val and dob_val > timezone.localdate()):
+            messages.error(request, "La date de naissance est invalide ou future.")
+            return redirect('school_modules:inscription_complete')
+        if moy_raw and (moy_val is None or moy_val > 20):
+            messages.error(request, "La moyenne doit être comprise entre 0 et 20.")
+            return redirect('school_modules:inscription_complete')
         try:
             with transaction.atomic():
-                sess = AcademicSession.objects.order_by('-year').first()
+                sess = active_institute.current_session or AcademicSession.objects.order_by('-year').first()
                 if not sess:
                     sess = AcademicSession.objects.create(
                         year=timezone.localdate().year,
@@ -277,18 +286,33 @@ def inscription_complete_view(request):
                     sem = Semester.objects.create(number=1, created_by=request.user)
 
                 # Le niveau actuel remplace le champ département (créé automatiquement si absent)
-                dept = Department.objects.filter(name__iexact=niveau_label).first()
+                # Le nom est unique dans le schéma historique, même entre écoles.
+                scoped_name = f"{niveau_label} · {active_institute.pk}"
+                dept = space.departments.filter(name__in=[niveau_label, scoped_name]).first()
+                if not dept and Department.objects.filter(name=niveau_label).exists():
+                    department_name = scoped_name
+                else:
+                    department_name = niveau_label
                 if not dept:
                     short_base = re.sub(r'[^A-Za-z0-9]', '', niveau_label).upper()[:5] or 'CL'
                     next_code = (Department.objects.order_by('-code').values_list('code', flat=True).first() or 100) + 1
                     dept = Department.objects.create(
-                        name=niveau_label,
+                        name=department_name,
                         short_name=short_base,
                         code=next_code,
                         institute=active_institute,
                         created_by=request.user,
                     )
 
+                # Éviter que deux inscriptions concurrentes prennent la dernière place.
+                dept = Department.objects.select_for_update().get(pk=dept.pk)
+                limits = ClassCapacity.objects.filter(department=dept)
+                capacity = limits.filter(ac_session=sess).first() or limits.filter(ac_session=None).first()
+                if capacity and space.students.filter(
+                    admission_student__choosen_department=dept, ac_session=sess
+                ).count() >= capacity.max_students:
+                    messages.error(request, "L’effectif maximum de cette classe est atteint.")
+                    return redirect('school_modules:inscription_complete')
                 batch, _ = Batch.objects.get_or_create(
                     department=dept,
                     year=sess,
@@ -381,11 +405,8 @@ def inscription_complete_view(request):
                     contact_tuteur=_clean_phone(request.POST.get('contact_tuteur'))[:20],
                     whatsapp_correspondant=whatsapp,
                 )
-        except IntegrityError as exc:
-            messages.error(request, f"Impossible d'enregistrer l'élève (doublon ou contrainte de base de données) : {exc}")
-            return redirect('school_modules:inscription_complete')
-        except Exception as exc:
-            messages.error(request, f"Erreur lors de l'inscription de l'élève : {exc}")
+        except (IntegrityError, ValueError):
+            messages.error(request, "Inscription impossible. Vérifiez le matricule et les champs obligatoires.")
             return redirect('school_modules:inscription_complete')
 
         messages.success(
@@ -407,6 +428,9 @@ def inscription_complete_view(request):
 
 @login_required
 def modif_inscription_view(request):
+    space = workspace(request)
+    if not space.enrollment:
+        raise PermissionDenied
     """Menu dédié aux modifications sur l'inscription (menu_modif_inscription.php)."""
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -418,7 +442,7 @@ def modif_inscription_view(request):
                 messages.success(request, f"Quartier {nom} ({commune}) ajouté.")
             return redirect('school_modules:modif_inscription')
 
-        student = get_object_or_404(Student, pk=request.POST.get('student_id'))
+        student = get_object_or_404(space.students, pk=request.POST.get('student_id'))
         ext, _ = StudentExtendedProfile.objects.get_or_create(student=student)
 
         if action == 'update_profile':
@@ -449,7 +473,7 @@ def modif_inscription_view(request):
         return redirect('school_modules:modif_inscription')
 
     q = (request.GET.get('q') or '').strip()
-    students = Student.objects.select_related('admission_student', 'extended_profile')
+    students = space.students.select_related('admission_student', 'extended_profile')
     if q:
         students = students.filter(
             Q(admission_student__name__icontains=q) | Q(registration_number__icontains=q)

@@ -1,8 +1,5 @@
-import os
 from datetime import date
-from django.conf import settings
 from django.core import mail
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 
@@ -20,19 +17,10 @@ class TestStudentsViews(TestCase):
             short_name='cmt',
             code=121,
         )
-        img_path = os.path.join(
-            settings.MEDIA_ROOT,
-            AdmissionStudent.photo.field.upload_to,
-            'test_image.png'
-        )
-        dept = Department.objects.get(id=1)
-        student = AdmissionStudent.objects.create(
+        dept = cmt
+        AdmissionStudent.objects.create(
             name='TestStudent',
-            photo=SimpleUploadedFile(
-                name='test_image.png',
-                content=open(img_path, 'rb').read(),
-                content_type='image/jpeg'
-            ),
+            photo='students/applicant/test_image.png',
             fathers_name='testfather',
             mothers_name='testmother',
             date_of_birth=date.today(),

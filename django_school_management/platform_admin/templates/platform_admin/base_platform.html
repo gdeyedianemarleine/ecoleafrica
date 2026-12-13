@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="{% static 'vendor/fa/css/all.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
   <style>
     :root {
       --saas-navy: #0a1628;
@@ -268,9 +268,10 @@
     }
   </style>
   {% block extra_css %}{% endblock %}
+{% include 'includes/interface.html' %}
 </head>
 <body>
-  <div class="saas-backdrop" id="saasBackdrop" onclick="toggleSaasSidebar()"></div>
+  <div class="saas-backdrop" id="saasBackdrop" aria-label="Menu de la plateforme" onclick="toggleSaasSidebar()"></div>
 
   <!-- SIDEBAR SUPER-ADMIN SAAS (STRICTEMENT INDÉPENDANTE DES ÉCOLES) -->
   <aside class="saas-sidebar" id="saasSidebar">
@@ -340,12 +341,12 @@
   <div class="saas-main">
     <header class="saas-topbar">
       <div class="saas-topbar-left">
-        <button type="button" class="btn btn-light btn-sm border saas-mobile-btn" onclick="toggleSaasSidebar()">
+        <button type="button" class="btn btn-light btn-sm border saas-mobile-btn" aria-label="Menu de la plateforme" onclick="toggleSaasSidebar()">
           <i class="fas fa-bars"></i>
         </button>
         <span class="saas-scope-pill">
           <i class="fas fa-globe-africa"></i>
-          CONSOLE SUPER-ADMIN SAAS • AUCUNE ÉCOLE RATTACHÉE
+          CONSOLE SUPER-ADMIN SAAS
         </span>
       </div>
       <div class="saas-topbar-right">
@@ -381,8 +382,7 @@
     </main>
   </div>
 
-  <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+  {% include 'includes/ui_scripts.html' %}
   <script>
     function toggleSaasSidebar() {
       document.getElementById('saasSidebar').classList.toggle('open');

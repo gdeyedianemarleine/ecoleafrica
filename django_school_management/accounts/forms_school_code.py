@@ -6,6 +6,7 @@ Compatible 100% avec `allauth.account.views.LoginView` et `allauth.account.forms
 
 from allauth.account.forms import LoginForm
 from django import forms
+from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 
 from .services.auth import SchoolCodeAuthService
@@ -69,6 +70,10 @@ class SchoolCodeAuthenticationForm(LoginForm):
         self.selected_school = get_selected_school_from_session(self.request)
         self.selected_access_code = None
         self.auth_step = 2 if self.selected_school else 1
+        self.temporary = getattr(settings, 'TEMPORARY_SCHOOL_DATABASE', False)
+        if self.temporary:
+            from django_school_management.institute.models import InstituteProfile
+            self.unconfigured = not InstituteProfile.objects.filter(active=True).exists()
 
         if self.selected_school:
             from django_school_management.school_modules.models import SchoolAccessCode

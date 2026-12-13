@@ -2,9 +2,11 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
+from django.db import transaction
+from .workspace import management_required
 from django.shortcuts import get_object_or_404, redirect, render
 
-from django_school_management.academics.models import AcademicSession, Department, Semester, Subject
+from django_school_management.academics.models import AcademicSession, Semester, Subject
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.students.models import Student
 from django_school_management.teachers.models import Designation, Teacher
@@ -20,10 +22,10 @@ from .models import (
 User = get_user_model()
 
 
-@login_required
+@management_required
 def institute_info_view(request):
     """Ajout ou modification des informations clés de l'établissement."""
-    institute = InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+    institute = request.space.school
     if request.method == 'POST' and institute:
         institute.name = request.POST.get('name', institute.name)
         if hasattr(institute, 'motto'):
@@ -39,11 +41,11 @@ def institute_info_view(request):
     return render(request, 'school_modules/institute_info.html', {'institute': institute})
 
 
-@login_required
+@management_required
 def login_history_view(request):
     """Historique des connexions utilisateurs."""
     q = (request.GET.get('q') or '').strip()
-    logs = LoginAuditLog.objects.select_related('user').all()
+    logs = LoginAuditLog.objects.filter(user__institute=request.space.school, user__is_superuser=False).select_related('user')
     if q:
         logs = logs.filter(Q(user__username__icontains=q) | Q(ip_address__icontains=q))
     return render(request, 'school_modules/login_history.html', {
@@ -52,11 +54,11 @@ def login_history_view(request):
     })
 
 
-@login_required
+@management_required
 def password_activation_view(request):
     """Activation / réinitialisation du mot de passe d'un utilisateur."""
     if request.method == 'POST':
-        target = get_object_or_404(User, pk=request.POST.get('user_id'))
+        target = get_object_or_404(User, is_superuser=False, institute=request.space.school, pk=request.POST.get('user_id'))
         new_pw = (request.POST.get('new_password') or '').strip()
         confirm_pw = (request.POST.get('confirm_password') or '').strip()
         if len(new_pw) < 6:
@@ -71,11 +73,12 @@ def password_activation_view(request):
         return redirect('school_modules:password_activation')
 
     return render(request, 'school_modules/password_activation.html', {
-        'users': User.objects.all().order_by('username'),
+        'users': User.objects.filter(institute=request.space.school, is_superuser=False).order_by('username'),
     })
 
 
-@login_required
+@management_required
+@transaction.atomic
 def create_teacher_account_view(request):
     """Création complète d'un compte professeur (cmpte_prof_nvo.php)."""
     if request.method == 'POST':
@@ -99,7 +102,10 @@ def create_teacher_account_view(request):
             messages.error(request, f"Le login '{login_name}' existe déjà.")
             return redirect('school_modules:create_teacher_account')
 
+        if subject_id:
+            get_object_or_404(Subject, pk=subject_id)
         user = User.objects.create_user(
+            institute=request.space.school,
             username=login_name,
             email=email or f"{login_name}@ecole.local",
             password=mp,
@@ -112,7 +118,10 @@ def create_teacher_account_view(request):
         designation, _ = Designation.objects.get_or_create(
             title=request.POST.get('idfonction') or 'Professeur'
         )
+        user.employee_or_student_id = f"PROF-{user.pk}"
+        user.save(update_fields=['employee_or_student_id'])
         teacher = Teacher.objects.create(
+            institute=request.space.school, created_by=request.user, employee_id=user.employee_or_student_id,
             name=full_name,
             designation=designation,
             mobile=telephone or '0000000000',
@@ -134,7 +143,7 @@ def create_teacher_account_view(request):
     })
 
 
-@login_required
+@management_required
 def class_capacity_view(request):
     """Fixation des effectifs des classes & Réinscription d'élèves (menu_inscription.php)."""
     if request.method == 'POST':
@@ -144,13 +153,13 @@ def class_capacity_view(request):
             sess_id = request.POST.get('ac_session') or None
             max_st = int(request.POST.get('max_students') or 50)
             ClassCapacity.objects.update_or_create(
-                department_id=dept_id,
+                department=get_object_or_404(request.space.departments, pk=dept_id),
                 ac_session_id=sess_id,
                 defaults={'max_students': max_st, 'note': request.POST.get('note', '')},
             )
             messages.success(request, 'Effectif maximum de la classe enregistré.')
         elif action == 'reinscrire':
-            st = get_object_or_404(Student, pk=request.POST.get('student_id'))
+            st = get_object_or_404(request.space.students, pk=request.POST.get('student_id'))
             new_session_id = request.POST.get('ac_session') or None
             new_sem_id = request.POST.get('semester') or None
             if new_session_id:
@@ -163,15 +172,15 @@ def class_capacity_view(request):
         return redirect('school_modules:class_capacity')
 
     q = (request.GET.get('q') or '').strip()
-    students = Student.objects.select_related('admission_student', 'semester', 'ac_session')
+    students = request.space.students.select_related('admission_student', 'semester', 'ac_session')
     if q:
         students = students.filter(
             Q(admission_student__name__icontains=q) | Q(registration_number__icontains=q)
         )
 
     return render(request, 'school_modules/class_capacity.html', {
-        'capacities': ClassCapacity.objects.select_related('department', 'ac_session').all(),
-        'departments': Department.objects.all(),
+        'capacities': ClassCapacity.objects.filter(department__institute=request.space.school).select_related('department', 'ac_session').all(),
+        'departments': request.space.departments,
         'sessions': AcademicSession.objects.all().order_by('-year'),
         'semesters': Semester.objects.all(),
         'students': students[:60],
@@ -179,7 +188,7 @@ def class_capacity_view(request):
     })
 
 
-@login_required
+@management_required
 def teacher_deadlines_view(request):
     """Saisie individuelle et groupée des dates d'expiration de moyennes par prof."""
     if request.method == 'POST':
@@ -192,14 +201,14 @@ def teacher_deadlines_view(request):
 
         if action == 'single':
             TeacherGradeDeadline.objects.update_or_create(
-                teacher_id=request.POST.get('teacher'),
+                teacher=get_object_or_404(request.space.teachers, pk=request.POST.get('teacher')),
                 trimestre=trimestre,
                 defaults={'deadline_date': deadline_date, 'is_locked': False},
             )
             messages.success(request, "Date d'expiration individuelle enregistrée.")
         elif action == 'bulk_all':
             count = 0
-            for t in Teacher.objects.all():
+            for t in request.space.teachers:
                 TeacherGradeDeadline.objects.update_or_create(
                     teacher=t,
                     trimestre=trimestre,
@@ -210,9 +219,9 @@ def teacher_deadlines_view(request):
         return redirect('school_modules:teacher_deadlines')
 
     return render(request, 'school_modules/teacher_deadlines.html', {
-        'teachers': Teacher.objects.all(),
+        'teachers': request.space.teachers,
         'trimestres': TRIMESTRE_CHOICES,
-        'deadlines': TeacherGradeDeadline.objects.select_related('teacher').all(),
+        'deadlines': TeacherGradeDeadline.objects.filter(teacher__institute=request.space.school).select_related('teacher').all(),
     })
 
 
@@ -366,29 +375,38 @@ def super_admin_hub_view(request):
 @login_required
 def timetable_hub_view(request):
     """Gestion de l'emploi du temps hebdomadaire (Lundi - Samedi)."""
+    from django.core.exceptions import PermissionDenied
+    from django.db import transaction
+    from .forms import TimetableForm
     from .models import TimetableSlot
+    from .workspace import workspace
 
+    space = workspace(request)
+    if not (space.academic or space.role == 'student') or 'emploi_du_temps' in space.denied:
+        raise PermissionDenied
+    can_edit = space.management or space.role in ('academic_officer', 'directeur_etudes')
+    slots = TimetableSlot.objects.filter(department__in=space.departments).select_related(
+        'department', 'subject', 'teacher'
+    )
     if request.method == 'POST':
-        action = request.POST.get('action')
-        if action == 'add_slot':
-            TimetableSlot.objects.create(
-                day_of_week=int(request.POST.get('day_of_week', 1)),
-                start_time=request.POST.get('start_time'),
-                end_time=request.POST.get('end_time'),
-                department_id=request.POST.get('department'),
-                subject_id=request.POST.get('subject'),
-                teacher_id=request.POST.get('teacher') or None,
-                room=(request.POST.get('room') or '').strip(),
-            )
-            messages.success(request, "Créneau d'emploi du temps ajouté.")
-        elif action == 'delete_slot':
-            TimetableSlot.objects.filter(pk=request.POST.get('slot_id')).delete()
-            messages.info(request, 'Créneau supprimé.')
+        if not can_edit:
+            raise PermissionDenied
+        with transaction.atomic():
+            InstituteProfile.objects.select_for_update().get(pk=space.school.pk)
+            if request.POST.get('action') == 'add_slot':
+                form = TimetableForm(request.POST, school=space.school)
+                if form.is_valid():
+                    form.save()
+                    messages.success(request, "Créneau ajouté.")
+                else:
+                    messages.error(request, form.non_field_errors().as_text() or "Vérifiez les champs du créneau.")
+            elif request.POST.get('action') == 'delete_slot':
+                get_object_or_404(slots, pk=request.POST.get('slot_id')).delete()
+                messages.info(request, 'Créneau supprimé.')
         return redirect('school_modules:timetable_hub')
 
     selected_dept = request.GET.get('department') or ''
-    slots = TimetableSlot.objects.select_related('department', 'subject', 'teacher').all()
-    if selected_dept:
+    if selected_dept.isdecimal() and len(selected_dept) < 19:
         slots = slots.filter(department_id=selected_dept)
 
     days_grouped = [
@@ -399,8 +417,8 @@ def timetable_hub_view(request):
     return render(request, 'school_modules/timetable_hub.html', {
         'days_grouped': days_grouped,
         'day_choices': TimetableSlot.DAY_CHOICES,
-        'departments': Department.objects.all(),
+        'departments': space.departments, 'can_edit_schedule': can_edit,
         'subjects': Subject.objects.all(),
-        'teachers': Teacher.objects.all(),
+        'teachers': space.teachers,
         'selected_dept': selected_dept,
     })

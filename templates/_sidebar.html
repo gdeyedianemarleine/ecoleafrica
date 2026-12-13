@@ -49,10 +49,10 @@
       <!-- Statut utilisateur En ligne (masqué proprement en rail 70px) -->
       <li class="epa-sidebar-user-box" style="padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 6px;">
         <div style="color:#fff; font-weight:700; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">
-          Agent : <span style="color:#FBBF24;">{{ user.username|title }}</span>
+          {{ space.label }} · <span style="color:#FBBF24;">{{ user.username|title }}</span>
         </div>
         <div style="font-size:11px; color:#CBD5E1; margin-top:2px; display:flex; align-items:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">
-          <span class="epa-online-dot"></span> Connecté &bull; En ligne
+          <span class="epa-online-dot"></span> Connecté
         </div>
       </li>
 
@@ -68,6 +68,9 @@
         </a>
       </li>
 
+      {% if not space.management %}
+        <li class="role-links">{% include "includes/school_links.html" %}</li>
+      {% else %}
       <li class="nav-item">
         <a class="sidebar-link" href="{% url 'school_modules:teacher_dashboard_ecolemedia' %}">
           <span class="icon-holder"><i class="fas fa-chalkboard-teacher"></i></span>
@@ -203,6 +206,8 @@
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
+          <li><a class="sidebar-link" href="{% url 'school_modules:fee_invoice_list' %}"><i class="fas fa-file-invoice fa-fw mr-2"></i>Factures et règlements</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:finance_reports' %}"><i class="fas fa-chart-pie fa-fw mr-2"></i>Suivi du recouvrement</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-paiements"><i class="fas fa-money-bill-wave fa-fw mr-2"></i>Paiements &amp; Reçus</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-reductions"><i class="fas fa-percentage fa-fw mr-2"></i>Réductions &amp; Bénéficiaires</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:comptabilite_hub' %}#tab-depenses"><i class="fas fa-file-invoice-dollar fa-fw mr-2"></i>Dépenses &amp; Salaires</a></li>
@@ -298,6 +303,7 @@
         </ul>
       </li>
 
+      {% endif %}
     </ul>
   </div>
 </div>

@@ -8,7 +8,7 @@
             <p class="text-muted">Ouvrir une nouvelle session de caisse</p>
         </div>
         <div class="col-md-6 text-end">
-            <a href="{% url 'school_modules:cash_session_list' %}" class="btn btn-outline-secondary">
+            <a href="{% url 'school_modules:cash_register_session_list' %}" class="btn btn-outline-secondary">
                 <i class="bi bi-arrow-left me-1"></i> Retour
             </a>
         </div>
@@ -23,6 +23,7 @@
                 <div class="card-body">
                     <form method="POST" novalidate>
                         {% csrf_token %}
+                        <div class="mb-3"><label for="id_session_date">Date d’ouverture</label>{{ form.session_date }}{{ form.session_date.errors }}</div>
 
                         <div class="alert alert-info">
                             <i class="bi bi-info-circle me-2"></i>
@@ -30,11 +31,11 @@
                         </div>
 
                         <div class="mb-3">
-                            <label for="{{ form.initial_amount.id_for_label }}" class="form-label">{{ form.initial_amount.label }} <span class="text-danger">*</span></label>
-                            {{ form.initial_amount }}
+                            <label for="{{ form.starting_balance.id_for_label }}" class="form-label">{{ form.starting_balance.label }} <span class="text-danger">*</span></label>
+                            {{ form.starting_balance }}
                             <div class="form-text">Montant initial du fonds de caisse (espèces disponibles au démarrage)</div>
-                            {% if form.initial_amount.errors %}
-                            <div class="text-danger small">{{ form.initial_amount.errors }}</div>
+                            {% if form.starting_balance.errors %}
+                            <div class="text-danger small">{{ form.starting_balance.errors }}</div>
                             {% endif %}
                         </div>
 
@@ -51,7 +52,7 @@
                             <button type="submit" class="btn btn-success btn-lg">
                                 <i class="bi bi-unlock me-1"></i> Ouvrir la session
                             </button>
-                            <a href="{% url 'school_modules:cash_session_list' %}" class="btn btn-outline-secondary">Annuler</a>
+                            <a href="{% url 'school_modules:cash_register_session_list' %}" class="btn btn-outline-secondary">Annuler</a>
                         </div>
                     </form>
                 </div>
@@ -80,12 +81,12 @@
                             <tbody>
                                 {% for session in active_sessions %}
                                 <tr>
-                                    <td><code>{{ session.session_number }}</code></td>
-                                    <td>{{ session.operator.get_full_name }}</td>
+                                    <td><code>{{ session.pk }}</code></td>
+                                    <td>{{ session.opened_by.username }}</td>
                                     <td>{{ session.opened_at|date:"d/m/Y H:i" }}</td>
-                                    <td>{{ session.initial_amount|floatformat:0 }} FCFA</td>
-                                    <td class="text-success">{{ session.total_in|floatformat:0 }} FCFA</td>
-                                    <td class="text-danger">{{ session.total_out|floatformat:0 }} FCFA</td>
+                                    <td>{{ session.starting_balance|floatformat:0 }} FCFA</td>
+                                    <td class="text-success">{{ session.total_inflows|floatformat:0 }} FCFA</td>
+                                    <td class="text-danger">{{ session.total_outflows|floatformat:0 }} FCFA</td>
                                     <td class="fw-bold">{{ session.theoretical_balance|floatformat:0 }} FCFA</td>
                                 </tr>
                                 {% endfor %}

@@ -13,13 +13,14 @@ from collections import Counter
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
+from django.core.exceptions import PermissionDenied
+from .workspace import workspace
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from django_school_management.academics.models import Department, Subject
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.students.models import Student
-from django_school_management.teachers.models import Teacher
 
 from .models import (
     CLASS_INDICES_ALPHA,
@@ -36,15 +37,30 @@ from .models import (
 @login_required
 def cahier_de_texte_view(request):
     """Cahier de texte numérique par classe, matière et séance."""
+    space = workspace(request)
+    if not space.academic:
+        raise PermissionDenied
+    records = CahierDeTexteEntry.objects.filter(department__in=space.departments)
+    if space.role == 'teacher':
+        records = records.filter(created_by=request.user)
     if request.method == 'POST':
         action = request.POST.get('action') or 'add'
         if action == 'delete':
-            CahierDeTexteEntry.objects.filter(pk=request.POST.get('entry_id')).delete()
+            records.filter(pk=request.POST.get('entry_id')).delete()
             messages.info(request, 'Séance supprimée du cahier de texte.')
             return redirect('school_modules:cahier_de_texte')
 
         dept_id = request.POST.get('department')
         subj_id = request.POST.get('subject')
+        if dept_id and subj_id:
+            get_object_or_404(space.departments, pk=dept_id)
+            get_object_or_404(Subject, pk=subj_id)
+            if space.role == 'teacher' and not space.assignments.filter(
+                Q(department_id=dept_id) | Q(batch__department_id=dept_id), subject_id=subj_id
+            ).exists():
+                raise PermissionDenied
+        if request.POST.get('teacher'):
+            get_object_or_404(space.teachers, pk=request.POST['teacher'])
         title = (request.POST.get('title') or '').strip()
         content = (request.POST.get('lesson_content') or '').strip()
         if dept_id and subj_id and title and content:
@@ -66,7 +82,7 @@ def cahier_de_texte_view(request):
 
     dept_filter = request.GET.get('department') or ''
     subj_filter = request.GET.get('subject') or ''
-    entries = CahierDeTexteEntry.objects.select_related('department', 'subject', 'teacher').all()
+    entries = records.select_related('department', 'subject', 'teacher').all()
     if dept_filter:
         entries = entries.filter(department_id=dept_filter)
     if subj_filter:
@@ -74,9 +90,9 @@ def cahier_de_texte_view(request):
 
     return render(request, 'school_modules/cahier_de_texte.html', {
         'entries': entries[:80],
-        'departments': Department.objects.all().order_by('name'),
+        'departments': space.departments.order_by('name'),
         'subjects': Subject.objects.all().order_by('name'),
-        'teachers': Teacher.objects.all().order_by('name'),
+        'teachers': space.teachers.order_by('name'),
         'dept_filter': dept_filter,
         'subj_filter': subj_filter,
         'today': timezone.localdate(),
@@ -86,16 +102,22 @@ def cahier_de_texte_view(request):
 @login_required
 def devoirs_notifications_view(request):
     """Gestion des devoirs programmés et notifications parents/élèves."""
+    space = workspace(request)
+    if not space.academic:
+        raise PermissionDenied
+    records = DevoirMaison.objects.filter(department__in=space.departments)
+    if space.role == 'teacher':
+        records = records.filter(created_by=request.user)
     if request.method == 'POST':
         action = request.POST.get('action') or 'add'
         if action == 'delete':
-            DevoirMaison.objects.filter(pk=request.POST.get('devoir_id')).delete()
+            records.filter(pk=request.POST.get('devoir_id')).delete()
             messages.info(request, 'Devoir supprimé.')
             return redirect('school_modules:devoirs_notifications')
 
         if action == 'notify':
-            devoir = get_object_or_404(DevoirMaison, pk=request.POST.get('devoir_id'))
-            students = Student.objects.filter(
+            devoir = get_object_or_404(records, pk=request.POST.get('devoir_id'))
+            students = space.students.filter(
                 admission_student__choosen_department=devoir.department
             ).select_related('admission_student', 'extended_profile')
             sent_count = 0
@@ -122,6 +144,15 @@ def devoirs_notifications_view(request):
 
         dept_id = request.POST.get('department')
         subj_id = request.POST.get('subject')
+        if dept_id and subj_id:
+            get_object_or_404(space.departments, pk=dept_id)
+            get_object_or_404(Subject, pk=subj_id)
+            if space.role == 'teacher' and not space.assignments.filter(
+                Q(department_id=dept_id) | Q(batch__department_id=dept_id), subject_id=subj_id
+            ).exists():
+                raise PermissionDenied
+        if request.POST.get('teacher'):
+            get_object_or_404(space.teachers, pk=request.POST['teacher'])
         title = (request.POST.get('title') or '').strip()
         due_date = request.POST.get('due_date')
         if dept_id and subj_id and title and due_date:
@@ -141,12 +172,12 @@ def devoirs_notifications_view(request):
             messages.error(request, 'Veuillez renseigner tous les champs obligatoires du devoir.')
         return redirect('school_modules:devoirs_notifications')
 
-    devoirs = DevoirMaison.objects.select_related('department', 'subject', 'teacher').all()
+    devoirs = records.select_related('department', 'subject', 'teacher').all()
     return render(request, 'school_modules/devoirs_notifications.html', {
         'devoirs': devoirs[:80],
-        'departments': Department.objects.all().order_by('name'),
+        'departments': space.departments.order_by('name'),
         'subjects': Subject.objects.all().order_by('name'),
-        'teachers': Teacher.objects.all().order_by('name'),
+        'teachers': space.teachers.order_by('name'),
         'type_choices': DevoirMaison.TYPE_CHOICES,
     })
 
@@ -357,17 +388,15 @@ def toggle_conduite_moyenne_view(request):
 
 @login_required
 def teacher_dashboard_ecolemedia_view(request):
-    """
-    Tableau de bord Enseignant clonant le design UX/UI, la navigation et les
-    fonctionnalités de membres.ecolemedia.net/adminacl/do_accueil avec droits Enseignant.
-    """
-    settings_obj, _ = SchoolModuleSettings.objects.get_or_create(pk=1)
-    my_entries_count = CahierDeTexteEntry.objects.filter(created_by=request.user).count()
-    my_devoirs_count = DevoirMaison.objects.filter(created_by=request.user).count()
+    space = workspace(request)
+    if not space.school and request.user.requested_role == 'teacher' and request.user.approval_status == 'a':
+        return render(request, 'school_modules/teacher_dashboard_ecolemedia.html')
+    if not space.academic:
+        raise PermissionDenied
+    entries = CahierDeTexteEntry.objects.filter(department__in=space.departments, created_by=request.user)
+    homework = DevoirMaison.objects.filter(department__in=space.departments, created_by=request.user)
     return render(request, 'school_modules/teacher_dashboard_ecolemedia.html', {
-        'settings_obj': settings_obj,
-        'my_entries_count': my_entries_count,
-        'my_devoirs_count': my_devoirs_count,
-        'total_classes': Department.objects.count(),
+        'my_entries_count': entries.count(), 'my_devoirs_count': homework.count(),
+        'classes': space.departments, 'entries': entries.select_related('subject', 'department')[:6],
+        'upcoming': homework.filter(due_date__gte=timezone.localdate()).order_by('due_date')[:6],
     })
-

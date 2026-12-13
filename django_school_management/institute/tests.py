@@ -199,16 +199,13 @@ class SuperAdminSchoolCodeOperationsTest(TestCase):
         with self.assertRaises(ValueError):
             self.institute.save()
 
-    def test_super_admin_can_regenerate_via_hub(self):
-        """L'action regenerate_code du hub Super-Admin fonctionne toujours."""
-        self.client.login(username="super_admin", password=self.password)
+    def test_super_admin_can_regenerate_via_console(self):
+        """La rotation passe par la console dédiée, séparée des espaces école."""
+        self.client.force_login(self.superuser)
         original_code = self.institute.school_code
         response = self.client.post(
-            reverse("school_modules:super_admin_hub"),
-            {
-                "action": "regenerate_code",
-                "school_id": self.institute.pk,
-            },
+            reverse("platform_admin:console_section", args=["codes"]),
+            {"action": "rotate_code", "institute_id": self.institute.pk},
             follow=True,
         )
         self.assertEqual(response.status_code, 200)

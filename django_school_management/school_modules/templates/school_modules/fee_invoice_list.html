@@ -26,6 +26,7 @@
                     <label class="form-label">Statut</label>
                     <select name="status" class="form-select">
                         <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Tous</option>
+                        <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>En retard</option>
                         <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Brouillon</option>
                         <option value="issued" {% if status_filter == 'issued' %}selected{% endif %}>Émise</option>
                         <option value="partially_paid" {% if status_filter == 'partially_paid' %}selected{% endif %}>Partiellement payée</option>
@@ -78,7 +79,7 @@
                             <td><code>{{ inv.invoice_number }}</code></td>
                             <td>
                                 {{ inv.student.admission_student.name }}
-                                <br><small class="text-muted">{{ inv.student.admission_student.matricule|default:"—" }}</small>
+                                <br><small class="text-muted">{{ inv.student.registration_number|default:"—" }}</small>
                             </td>
                             <td>
                                 <span class="badge bg-info">{{ inv.get_invoice_type_display }}</span>
@@ -87,7 +88,7 @@
                             <td>{{ inv.due_date|date:"d/m/Y" }}</td>
                             <td class="text-end fw-bold">{{ inv.total_amount|floatformat:0 }} FCFA</td>
                             <td class="text-end text-success">
-                                {{ inv.total_amount|sub:inv.remaining_balance|floatformat:0 }} FCFA
+                                {{ inv.paid_amount|floatformat:0 }} FCFA
                             </td>
                             <td class="text-end text-danger fw-bold">
                                 {{ inv.remaining_balance|floatformat:0 }} FCFA
@@ -98,14 +99,9 @@
                                 </span>
                             </td>
                             <td>
-                                <div class="btn-group btn-group-sm">
-                                    <a href="#" class="btn btn-outline-primary" title="Voir échéances">
-                                        <i class="bi bi-list-ol"></i>
-                                    </a>
-                                    <a href="#" class="btn btn-outline-success" title="Encaisser">
-                                        <i class="bi bi-cash-stack"></i>
-                                    </a>
-                                </div>
+                                {% if inv.status == 'issued' or inv.status == 'partially_paid' %}
+                                  <a class="btn btn-sm btn-outline-primary" href="{% url 'school_modules:record_payment' %}?invoice={{ inv.pk }}">Encaisser</a>
+                                {% else %}—{% endif %}
                             </td>
                         </tr>
                         {% endfor %}
@@ -122,4 +118,14 @@
         </div>
     </div>
 </div>
+{% include 'includes/pager.html' %}
+<section class="school-panel">
+  <h2>Derniers reçus de l’établissement</h2>
+  {% for payment in receipts %}
+    <a class="school-line" href="{% url 'school_modules:payment_audit_trail' payment.pk %}">
+      <span><b>{{ payment.receipt_number }}</b><small>{{ payment.student.admission_student.name }} · {{ payment.get_transaction_status_display }}</small></span>
+      <b>{{ payment.amount|floatformat:"0g" }} F</b>
+    </a>
+  {% empty %}<p>Aucun règlement enregistré.</p>{% endfor %}
+</section>
 {% endblock %}

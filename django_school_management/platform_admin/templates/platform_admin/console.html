@@ -6,18 +6,12 @@
   <!-- HERO SAAS -->
   <div class="saas-hero">
     <div>
-      <div class="small font-weight-bold text-uppercase" style="color:#bfdbfe;letter-spacing:0.06em;">
-        <i class="fas fa-crown mr-1"></i> Gouvernance Plateforme SaaS • {{ permissions_count }} Permissions • 24 Modules
-      </div>
-      <h2 class="mb-1 mt-1" style="font-weight:800;font-size:1.65rem;">
-        Console Super-Admin SaaS — ÉCOLE PRO AFRICA
-      </h2>
-      <p class="mb-0" style="color:#dbeafe;font-size:0.9rem;">
-        Gestion globale indépendante des espaces écoles : établissements, codes d'accès, comptes, abonnements, paiements SaaS, API &amp; passerelles SMS.
-      </p>
+      <div class="small font-weight-bold text-uppercase" style="color:#bfdbfe;letter-spacing:.08em">École Pro Africa · Administration de la plateforme</div>
+      <h1>{{ section_title }}</h1>
+      <p class="mb-0">{{ metrics.population_aggregate.students_count }} élève{{ metrics.population_aggregate.students_count|pluralize }} · {{ metrics.population_aggregate.teachers_count }} enseignant{{ metrics.population_aggregate.teachers_count|pluralize }} · {{ metrics.tenants.total }} établissement{{ metrics.tenants.total|pluralize }}</p>
     </div>
     <div class="d-flex flex-wrap" style="gap:8px;">
-      <a href="{% url 'platform_admin:console_section' 'tenants' %}" class="btn btn-light btn-sm font-weight-bold text-primary">
+      <a href="{% url 'platform_admin:console_section' 'tenants' %}#nouvelle-ecole" class="btn btn-light btn-sm font-weight-bold text-primary">
         <i class="fas fa-plus-circle mr-1"></i> Nouvelle école
       </a>
       <a href="{% url 'platform_admin:console_section' 'codes' %}" class="btn btn-outline-light btn-sm font-weight-bold">
@@ -31,6 +25,11 @@
 
   <!-- ══════════ 1. TABLEAU DE BORD SAAS ══════════ -->
   {% if section == 'dashboard' %}
+    <nav class="saas-actions" aria-label="Suivi de la plateforme">
+      <a href="{% url 'platform_admin:console_section' 'accounts' %}?state=pending#comptes">{{ pending_accounts_count }} en attente d’approbation →</a>
+      <a href="{% url 'platform_admin:console_section' 'accounts' %}?state=disabled#comptes">{{ disabled_count }} compte{{ disabled_count|pluralize }} désactivé{{ disabled_count|pluralize }} →</a>
+      <a href="{% url 'platform_admin:console_section' 'tenants' %}?state=suspended#ecoles">{{ metrics.tenants.suspended }} école{{ metrics.tenants.suspended|pluralize }} suspendue{{ metrics.tenants.suspended|pluralize }} →</a>
+    </nav>
     <div class="row mb-3">
       <div class="col-6 col-lg-2 mb-3">
         <div class="saas-kpi" style="border-left:4px solid #2563eb;">
@@ -107,8 +106,8 @@
     <!-- Catalogue des 24 modules Super-Admin -->
     <div class="saas-card">
       <div class="saas-card-header">
-        <h5 class="mb-0 font-weight-bold"><i class="fas fa-th-large text-primary mr-2"></i>Catalogue des 24 modules Super-Admin SaaS</h5>
-        <span class="badge badge-light border">Agrégat population : {{ metrics.population_aggregate.students_count }} élèves • {{ metrics.population_aggregate.teachers_count }} enseignants</span>
+        <h5 class="mb-0 font-weight-bold"><i class="fas fa-th-large text-primary mr-2"></i>Catalogue des modules</h5>
+        <span class="badge badge-light border">Effectifs globaux · {{ metrics.population_aggregate.students_count }} élève{{ metrics.population_aggregate.students_count|pluralize }} • {{ metrics.population_aggregate.teachers_count }} enseignant{{ metrics.population_aggregate.teachers_count|pluralize }}</span>
       </div>
       <div class="saas-card-body">
         <div class="row">
@@ -246,7 +245,7 @@
       <div class="col-lg-5 mb-4">
         <div class="saas-card">
           <div class="saas-card-header">
-            <h5 class="mb-0 font-weight-bold"><i class="fas fa-plus-circle text-primary mr-2"></i>Créer un établissement</h5>
+            <h5 id="nouvelle-ecole" class="mb-0 font-weight-bold"><i class="fas fa-plus-circle text-primary mr-2"></i>Créer un établissement</h5>
           </div>
           <div class="saas-card-body">
             <form method="POST">
@@ -311,10 +310,15 @@
 
       <div class="col-lg-7">
         <div class="saas-card">
-          <div class="saas-card-header">
+          <div id="ecoles" class="saas-card-header">
             <h5 class="mb-0 font-weight-bold"><i class="fas fa-list text-primary mr-2"></i>Établissements inscrits ({{ institutes_total_count }})</h5>
-            <form method="GET" class="d-flex" style="gap:6px;">
-              <input type="text" name="sq" value="{{ school_query }}" class="form-control form-control-sm" placeholder="Nom, code, DRENA...">
+            <form method="GET" action="#ecoles" class="d-flex" style="gap:6px;">
+              <select aria-label="Statut" name="state" class="form-control form-control-sm">
+                <option value="">Tous les statuts</option>
+                <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Actives</option>
+                <option value="suspended" {% if status_filter == 'suspended' %}selected{% endif %}>Suspendues</option>
+              </select>
+              <input type="search" aria-label="Recherche" name="sq" value="{{ school_query }}" class="form-control form-control-sm" placeholder="Nom, code, DRENA...">
               <button type="submit" class="btn btn-sm btn-primary">Rechercher</button>
               {% if school_query %}<a href="{% url 'platform_admin:console_section' 'tenants' %}" class="btn btn-sm btn-light border">&times;</a>{% endif %}
             </form>
@@ -383,10 +387,10 @@
             <span class="text-muted">Page {{ institutes_page.number }} / {{ institutes_page.paginator.num_pages }} ({{ institutes_page.paginator.count }} résultats)</span>
             <div>
               {% if institutes_page.has_previous %}
-                <a href="?sq={{ school_query }}&page={{ institutes_page.previous_page_number }}" class="btn btn-sm btn-outline-primary">&laquo; Précédent</a>
+                <a href="?sq={{ school_query|urlencode }}&amp;state={{ status_filter|urlencode }}&amp;page={{ institutes_page.previous_page_number }}" class="btn btn-sm btn-outline-primary">&laquo; Précédent</a>
               {% endif %}
               {% if institutes_page.has_next %}
-                <a href="?sq={{ school_query }}&page={{ institutes_page.next_page_number }}" class="btn btn-sm btn-outline-primary">Suivant &raquo;</a>
+                <a href="?sq={{ school_query|urlencode }}&amp;state={{ status_filter|urlencode }}&amp;page={{ institutes_page.next_page_number }}" class="btn btn-sm btn-outline-primary">Suivant &raquo;</a>
               {% endif %}
             </div>
           </div>
@@ -532,10 +536,16 @@
 
       <div class="col-lg-8">
         <div class="saas-card">
-          <div class="saas-card-header">
+          <div id="comptes" class="saas-card-header">
             <h5 class="mb-0 font-weight-bold"><i class="fas fa-users-cog text-primary mr-2"></i>Activation &amp; Désactivation des comptes</h5>
-            <form method="GET" class="d-flex" style="gap:6px;">
-              <input type="text" name="q" value="{{ account_query }}" class="form-control form-control-sm" placeholder="Nom, email ou école...">
+            <form method="GET" action="#comptes" class="d-flex" style="gap:6px;">
+              <select aria-label="Statut" name="state" class="form-control form-control-sm">
+                <option value="">Tous les statuts</option>
+                <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Actifs</option>
+                <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>En attente</option>
+                <option value="disabled" {% if status_filter == 'disabled' %}selected{% endif %}>Désactivés</option>
+              </select>
+              <input type="search" aria-label="Recherche" name="q" value="{{ account_query }}" class="form-control form-control-sm" placeholder="Nom, email ou école...">
               <button type="submit" class="btn btn-sm btn-primary">Filtrer</button>
             </form>
           </div>
@@ -582,7 +592,8 @@
                     {% endif %}
                   </td>
                   <td class="text-right">
-                    {% if not u.is_active or u.approval_status == 'p' %}
+                    {% if u == request.user %}<span class="text-muted">Votre compte</span>
+                    {% elif not u.is_active or u.approval_status == 'p' %}
                       <form method="POST" class="d-inline">
                         {% csrf_token %}<input type="hidden" name="action" value="activate_account">
                         <input type="hidden" name="user_id" value="{{ u.pk }}">
@@ -603,6 +614,7 @@
               </tbody>
             </table>
           </div>
+          {% include "includes/pager.html" with page_obj=accounts_list %}
         </div>
       </div>
     </div>

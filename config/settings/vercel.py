@@ -50,6 +50,7 @@ if os.environ.get("DATABASE_URL") or os.environ.get("DB_HOST"):
     SECURE_SSL_REDIRECT = True
     SECURE_HSTS_SECONDS = 3600
 else:
+    TEMPORARY_SCHOOL_DATABASE = True
     # A fresh writable copy per serverless instance. Never load user data here.
     SECRET_KEY = secrets.token_urlsafe(64)
     demo = BASE_DIR / "config" / "demo.sqlite3"

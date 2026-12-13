@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="{% static 'vendor/fa/css/all.min.css' %}">
   <style>
     :root {
       --navy-deep: #061B44;
@@ -196,11 +196,21 @@
     }
 
     @media (max-width: 960px) {
-      .auth-shell { grid-template-columns: 1fr; }
-      .auth-left { padding: 28px 24px; }
+      .auth-shell { grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr; }
+      .auth-left { padding: 20px; }
+      .auth-left .hero-block, .auth-left .left-footer { display:none; }
+      .brand-emblem { flex:0 0 44px; height:44px; font-size:20px; }
+      .brand-title { font-size:20px; }
+      .brand-sub { font-size:12px; }
+      .auth-right { padding:18px 12px; align-items:flex-start; }
+      .auth-card { padding:24px 16px; }
+      .auth-card .otp-box { width:min(15vw,54px); height:56px; }
+      .stepper { flex-wrap:wrap; }
+      .form-input { font-size:16px; }
       .feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
   </style>
+{% include 'includes/interface.html' %}
 </head>
 <body>
   <div class="auth-shell">
@@ -210,16 +220,16 @@
         <div class="brand-emblem"><i class="fas fa-graduation-cap"></i></div>
         <div>
           <div class="brand-title">ÉCOLE PRO AFRICA</div>
-          <div class="brand-sub">Gestion Scolaire Intégrée — Plateforme Multi-Établissements</div>
+          <div class="brand-sub">Portail de gestion scolaire</div>
         </div>
       </div>
 
       <div class="hero-block">
-        <h1>La solution complète pour une gestion moderne et efficace de votre établissement scolaire en Afrique francophone.</h1>
+        <h1>Retrouvez vos classes, vos élèves et vos outils de gestion.</h1>
         <div class="hero-accent"></div>
         <div class="feature-grid">
           <div class="feature-pill"><i class="fas fa-user-graduate"></i><span>Élèves & inscriptions</span></div>
-          <div class="feature-pill"><i class="fas fa-chalkboard-teacher"></i><span>Enseignants & emplois</span></div>
+          <div class="feature-pill"><i class="fas fa-chalkboard-teacher"></i><span>Emplois du temps</span></div>
           <div class="feature-pill"><i class="fas fa-chart-bar"></i><span>Notes & évaluations</span></div>
           <div class="feature-pill"><i class="fas fa-coins"></i><span>Finances & paiements</span></div>
           <div class="feature-pill"><i class="fas fa-sliders-h"></i><span>Pilotage & rapports</span></div>
@@ -271,11 +281,16 @@
             <div>{% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}</div>
           </div>
         {% endif %}
-        <div class="alert-err hidden" id="jsErrorBox">
+        <div class="alert-err hidden" role="alert" id="jsErrorBox">
           <i class="fas fa-exclamation-triangle"></i>
           <span id="jsErrorText"></span>
         </div>
 
+        {% if form.unconfigured %}
+          <div class="alert-err" role="status">Aucune école configurée. L’administrateur doit connecter la base scolaire ou activer la démonstration avant la première connexion.</div>
+        {% elif form.temporary %}
+          <div class="alert-err" role="status">Démonstration temporaire. Utilisez uniquement des données fictives.</div>
+        {% endif %}
         <!-- ÉCRAN 1 : Saisie du code unique 4 chiffres -->
         <section id="step1Section" class="{% if form.auth_step == 2 %}hidden{% endif %}">
           <h2 class="card-heading">Identification de l'établissement</h2>

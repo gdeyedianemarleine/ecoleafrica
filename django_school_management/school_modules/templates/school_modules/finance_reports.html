@@ -1,190 +1,47 @@
 {% extends "school_modules/base.html" %}
-
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="row mb-4">
-        <div class="col-md-6">
-            <h1 class="h3">{{ title }}</h1>
-            <p class="text-muted">Rapports financiers et tableaux de bord</p>
-        </div>
-        <div class="col-md-6 text-end">
-            <div class="btn-group">
-                <button type="button" class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown">
-                    <i class="bi bi-download me-1"></i> Exporter
-                </button>
-                <ul class="dropdown-menu">
-                    <li><a class="dropdown-item" href="?export=excel">Excel (.xlsx)</a></li>
-                    <li><a class="dropdown-item" href="?export=csv">CSV</a></li>
-                    <li><a class="dropdown-item" href="?export=pdf">PDF</a></li>
-                </ul>
-            </div>
-        </div>
+<section class="school-panel">
+  <h1 class="h3">Suivi du recouvrement</h1>
+  <form method="get" class="row g-3 mb-4">
+    <div class="col-lg-3"><label>Rapport</label><select name="report_type" class="form-select">
+      {% for key,label in choices.items %}<option value="{{ key }}" {% if mode == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></div>
+    {% if mode != 'cash_flow' %}
+    <div class="col-lg-2"><label>Année</label><select name="session" class="form-select"><option value="">Toutes</option>
+      {% for s in sessions %}<option value="{{ s.pk }}" {% if request.GET.session == s.pk|stringformat:"s" %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select></div>
+    <div class="col-lg-3"><label>Classe</label><select name="class" class="form-select"><option value="">Toutes</option>
+      {% for c in classes %}<option value="{{ c.pk }}" {% if request.GET.class == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select></div>
+    {% endif %}
+    <div class="col-lg-2"><label>Du</label><input type="date" class="form-control" name="date_from" value="{{ request.GET.date_from }}"></div>
+    <div class="col-lg-2"><label>Au</label><input type="date" class="form-control" name="date_to" value="{{ request.GET.date_to }}"></div>
+    <div class="col-12"><button class="btn btn-primary">Afficher</button> <a class="btn btn-light" href="{% url 'school_modules:finance_reports' %}">Réinitialiser</a> <button type="button" onclick="window.print()" class="btn btn-outline-primary">Imprimer</button></div>
+  </form>
+  {% if mode == 'by_payment_method' %}
+    <h2>Versements confirmés sur la période</h2>
+    <table class="table"><thead><tr><th>Mode</th><th>Nombre</th><th>Montant (FCFA)</th></tr></thead><tbody>
+      {% for method,n,total in methods %}<tr><td>{{ method }}</td><td>{{ n }}</td><td>{{ total|floatformat:"0g" }}</td></tr>
+      {% empty %}<tr><td colspan="3">Aucun versement.</td></tr>{% endfor %}
+    </tbody></table>
+  {% elif mode == 'cash_flow' %}
+    <h2>Mouvements de toutes les caisses de l’école</h2>
+    <table class="table"><thead><tr><th>Date</th><th>Libellé</th><th>Opération</th><th>Montant (FCFA)</th></tr></thead><tbody>
+      {% for m in movements %}<tr><td>{{ m.recorded_at|date:"d/m/Y H:i" }}</td><td>{{ m.description }}</td><td>{{ m.get_movement_type_display }}</td><td>{{ m.amount|floatformat:"0g" }}</td></tr>
+      {% empty %}<tr><td colspan="4">Aucun mouvement.</td></tr>{% endfor %}
+    </tbody></table>
+  {% else %}
+    <p>Factures émises sur la période{% if mode == 'aging' %} et en retard{% endif %}, avec les règlements associés à ce jour. Montants en FCFA.</p>
+    <div class="school-stats mb-4">
+      <div>Facturé<strong>{{ billed|floatformat:"0g" }}</strong></div>
+      <div>Encaissé<strong>{{ received|floatformat:"0g" }}</strong></div>
+      <div>Solde dû<strong>{{ outstanding|floatformat:"0g" }}</strong></div>
+      <div>Recouvré<strong>{{ rate|floatformat:1 }} %</strong></div>
     </div>
-
-    <!-- KPIs -->
-    <div class="row mb-4">
-        <div class="col-md-3">
-            <div class="card bg-primary text-white">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <p class="mb-1 small text-white-50">Total facturé</p>
-                            <h3 class="mb-0">{{ kpis.total_invoiced|floatformat:0 }} FCFA</h3>
-                        </div>
-                        <i class="bi bi-cash-stack fs-1 opacity-50"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-success text-white">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <p class="mb-1 small text-white-50">Total encaissé</p>
-                            <h3 class="mb-0">{{ kpis.total_collected|floatformat:0 }} FCFA</h3>
-                        </div>
-                        <i class="bi bi-check-circle fs-1 opacity-50"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-warning text-white">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <p class="mb-1 small text-white-50">Solde impayé</p>
-                            <h3 class="mb-0">{{ kpis.total_outstanding|floatformat:0 }} FCFA</h3>
-                        </div>
-                        <i class="bi bi-exclamation-triangle fs-1 opacity-50"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-info text-white">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between">
-                        <div>
-                            <p class="mb-1 small text-white-50">Taux de recouvrement</p>
-                            <h3 class="mb-0">{{ kpis.collection_rate|floatformat:1 }}%</h3>
-                        </div>
-                        <i class="bi bi-graph-up fs-1 opacity-50"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Filtres -->
-    <div class="card mb-4">
-        <div class="card-body">
-            <form method="GET" class="row g-3" id="filterForm">
-                <div class="col-md-3">
-                    <label for="id_report_type" class="form-label">Type de rapport</label>
-                    <select name="report_type" id="id_report_type" class="form-select" onchange="this.form.submit()">
-                        <option value="overview" {% if request.GET.report_type == 'overview' or not request.GET.report_type %}selected{% endif %}>Vue d'ensemble</option>
-                        <option value="by_class" {% if request.GET.report_type == 'by_class' %}selected{% endif %}>Par classe</option>
-                        <div class="dropdown-divider"></div>
-                        <option value="by_student" {% if request.GET.report_type == 'by_student' %}selected{% endif %}>Par élève</option>
-                        <option value="by_invoice_type" {% if request.GET.report_type == 'by_invoice_type' %}selected{% endif %}>Par type facture</option>
-                        <option value="by_payment_method" {% if request.GET.report_type == 'by_payment_method' %}selected{% endif %}>Par mode paiement</option>
-                        <option value="aging" {% if request.GET.report_type == 'aging' %}selected{% endif %}>Balance âgée</option>
-                        <option value="cash_flow" {% if request.GET.report_type == 'cash_flow' %}selected{% endif %}>Flux de trésorerie</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label for="id_session" class="form-label">Session académique</label>
-                    <select name="session" id="id_session" class="form-select" onchange="this.form.submit()">
-                        <option value="">Toutes</option>
-                        {% for s in sessions %}
-                        <option value="{{ s.id }}" {% if request.GET.session == s.id|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label for="id_class" class="form-label">Classe</label>
-                    <select name="class" id="id_class" class="form-select" onchange="this.form.submit()">
-                        <option value="">Toutes</option>
-                        {% for c in classes %}
-                        <option value="{{ c.id }}" {% if request.GET.class == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label for="id_date_from" class="form-label">Date début</label>
-                    <input type="date" name="date_from" id="id_date_from" class="form-control" value="{{ request.GET.date_from }}" onchange="this.form.submit()">
-                </div>
-                <div class="col-md-2">
-                    <label for="id_date_to" class="form-label">Date fin</label>
-                    <input type="date" name="date_to" id="id_date_to" class="form-control" value="{{ request.GET.date_to }}" onchange="this.form.submit()">
-                </div>
-                <div class="col-md-1 d-flex align-items-end">
-                    <a href="{% url 'school_modules:finance_reports' %}" class="btn btn-outline-secondary w-100">Reset</a>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Onglets de rapport -->
-    <div class="card">
-        <div class="card-header">
-            <ul class="nav nav-tabs card-header-tabs" id="reportTabs" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link {% if request.GET.report_type == 'overview' or not request.GET.report_type %}active{% endif %}"
-                        onclick="window.location.href='?report_type=overview{% if request.GET.session %}&session={{ request.GET.session }}{% endif %}{% if request.GET.class %}&class={{ request.GET.class }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}'">
-                        Vue d'ensemble
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link {% if request.GET.report_type == 'by_class' %}active{% endif %}"
-                        onclick="window.location.href='?report_type=by_class{% if request.GET.session %}&session={{ request.GET.session }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}'">
-                        Par classe
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link {% if request.GET.report_type == 'by_invoice_type' %}active{% endif %}"
-                        onclick="window.location.href='?report_type=by_invoice_type{% if request.GET.session %}&session={{ request.GET.session }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}'">
-                        Par type facture
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link {% if request.GET.report_type == 'by_payment_method' %}active{% endif %}"
-                        onclick="window.location.href='?report_type=by_payment_method{% if request.GET.session %}&session={{ request.GET.session }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}'">
-                        Par mode paiement
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link {% if request.GET.report_type == 'aging' %}active{% endif %}"
-                        onclick="window.location.href='?report_type=aging{% if request.GET.session %}&session={{ request.GET.session }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}'">
-                        Balance âgée
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link {% if request.GET.report_type == 'cash_flow' %}active{% endif %}"
-                        onclick="window.location.href='?report_type=cash_flow{% if request.GET.session %}&session={{ request.GET.session }}{% endif %}{% if request.GET.date_from %}&date_from={{ request.GET.date_from }}{% endif %}{% if request.GET.date_to %}&date_to={{ request.GET.date_to }}{% endif %}'">
-                        Flux trésorerie
-                    </button>
-                </li>
-            </ul>
-        </div>
-        <div class="card-body">
-            <!-- Contenu selon le type de rapport -->
-            {% if request.GET.report_type == 'overview' or not request.GET.report_type %}
-            {% include "school_modules/reports/_overview.html" %}
-            {% elif request.GET.report_type == 'by_class' %}
-            {% include "school_modules/reports/_by_class.html" %}
-            {% elif request.GET.report_type == 'by_invoice_type' %}
-            {% include "school_modules/reports/_by_invoice_type.html" %}
-            {% elif request.GET.report_type == 'by_payment_method' %}
-            {% include "school_modules/reports/_by_payment_method.html" %}
-            {% elif request.GET.report_type == 'aging' %}
-            {% include "school_modules/reports/_aging.html" %}
-            {% elif request.GET.report_type == 'cash_flow' %}
-            {% include "school_modules/reports/_cash_flow.html" %}
-            {% endif %}
-        </div>
-    </div>
-</div>
+    <table class="table"><thead><tr><th>Détail</th><th>Factures</th><th>Facturé</th><th>Payé</th><th>Solde dû</th></tr></thead><tbody>
+      {% for key,n,total,paid,balance in details %}<tr><td>{{ key }}</td><td>{{ n }}</td><td>{{ total|floatformat:"0g" }}</td><td>{{ paid|floatformat:"0g" }}</td><td>{{ balance|floatformat:"0g" }}</td></tr>
+      {% empty %}<tr><td colspan="5">Aucune facture pour cette sélection.</td></tr>{% endfor %}
+    </tbody></table>
+  {% endif %}
+</section>
 {% endblock %}

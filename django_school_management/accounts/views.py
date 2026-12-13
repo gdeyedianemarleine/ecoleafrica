@@ -9,10 +9,6 @@ from django.views.generic import ListView
 from django.views.generic.edit import UpdateView
 from django.urls import reverse
 
-from django_school_management.academics.models import Department
-from django_school_management.institute.models import InstituteProfile
-from django_school_management.students.models import Student
-from django_school_management.teachers.models import Teacher
 from .constants import ProfileApprovalStatusEnum, AccountURLConstants
 from .forms import (
     ProfileCompleteForm,
@@ -74,23 +70,13 @@ def profile_complete(request):
     login_url=AccountURLConstants.profile_complete
 )
 def dashboard(request):
-    # Séparation stricte : le Super-Admin SaaS n'est rattaché à aucune école
-    # et est redirigé vers sa console dédiée (/platform/).
-    if request.user.is_superuser and not request.session.get('selected_school_id'):
-        if getattr(request.user, 'institute_id', None) is not None:
-            request.user.institute = None
-            request.user.save(update_fields=['institute'])
+    from django_school_management.school_modules.workspace import workspace
+
+    if request.user.is_superuser:
         return redirect('platform_admin:console')
-
-    institute = getattr(request.user, 'institute', None)
-    if not institute and not request.user.is_superuser:
-        active = InstituteProfile.objects.filter(active=True).first()
-        if active:
-            request.user.institute = active
-            request.user.save(update_fields=['institute'])
-            institute = active
-
-    is_admin = request.user.is_superuser or request.user.requested_role == 'admin'
+    space = workspace(request)
+    institute = space.school
+    is_admin = space.management or (not request.user.institute_id and request.user.requested_role == 'admin')
 
     if request.GET.get('skip_onboarding'):
         request.session['skip_onboarding'] = True
@@ -107,22 +93,7 @@ def dashboard(request):
             elif next_step == 3:
                 return redirect('institute:onboarding_step3')
 
-    if institute:
-        total_students = Student.objects.filter(
-            admission_student__choosen_department__institute=institute
-        ).count()
-        total_teachers = Teacher.objects.filter(institute=institute).count()
-        total_departments = Department.objects.filter(institute=institute).count()
-    else:
-        total_students = Student.objects.count()
-        total_teachers = Teacher.objects.count()
-        total_departments = Department.objects.count()
-    context = {
-        'total_students': total_students,
-        'total_teachers': total_teachers,
-        'total_departments': total_departments,
-    }
-    return render(request, 'dashboard.html', context)
+    return render(request, 'dashboard.html', space.dashboard())
 
 
 @login_required(login_url=AccountURLConstants.permission_error)

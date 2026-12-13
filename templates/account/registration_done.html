@@ -1,67 +1,11 @@
-{% extends 'layout.html' %}
-
+{% extends "layout.html" %}
+{% block title %}Inscription enregistrée | École Pro Africa{% endblock %}
 {% block content %}
-<section id="admin-body">
-  <div id="admin-body--inner">
-    <div class="container-fluid px-0">
-      <div class="row mr-0">
-        <div class="col-2 pr-0 bg-sidebarbg">
-          <div class="sidenav">
-            <div class="sidenav-header text-center text-light mt-4 mb-5">
-              <h3>SMS LIO</h3>
-            </div>
-            <div class="sidenav sidelink">
-              <a href="{% url 'students:add_student' %}">Admission</a>
-            </div>
-            <div class="sidenav sidelink">
-              <a href="{% url 'students:all_student' %}">Tableau des étudiants</a>
-            </div>
-            <div class="sidenav sidelink">
-              <a href="{% url 'teachers:add_teacher' %}">Nouvel enseignant</a>
-            </div>
-            <div class="sidenav sidelink">
-              <a href="{% url 'teachers:all_teacher' %}">Tableau des enseignants</a>
-            </div>
-            <div class="sidenav sidelink">
-              <a href="">Départements</a>
-            </div>
-            <div class="sidenav sidelink">
-              <a href="{% url 'students:all_semester' %}">Semestres</a>
-            </div>
-            <div class="sidenav sidelink">
-              <a href="{% url 'students:add_semester' %}">Nouveau semestre</a>
-            </div>
-          </div>
-        </div>
-        <div class="col-10">
-          <div class="dashboard-body py-5">
-            <!-- top cards -->
-            <div class="top-cards">
-              <div class="info-card">
-                <h4>Étudiants</h4>
-                <h2>2000</h2>
-              </div>
-              <div class="info-card">
-                <h4>Enseignants</h4>
-                <h2>20</h2>
-              </div>
-              <div class="info-card">
-                <h4>Départements</h4>
-                <h2>10</h2>
-              </div>
-              <div class="info-card">
-                <h4>Non payés</h4>
-                <h2>400</h2>
-              </div>
-            </div>
-            <hr>
-            <!--/top cards -->
-
-
-          </div>
-        </div>
-      </div>
-    </div>
+<section class="container py-5">
+  <div class="school-panel mx-auto" style="max-width:540px">
+    <h1 class="h3">Inscription enregistrée</h1>
+    <p>La direction de votre établissement doit valider votre accès.</p>
+    <a class="btn btn-primary" href="{% url 'account_login' %}">Retour à la connexion</a>
   </div>
 </section>
 {% endblock %}

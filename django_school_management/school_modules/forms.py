@@ -1,15 +1,23 @@
 """
 Formulaires pour le module de gestion des frais scolaires ECOLE PRO AFRICA.
 """
+
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from .models import (
-    FeeSchedule, FeeInvoice, FeeInstallment, PaymentAllocation,
-    CashRegisterSession, CashMovement, CashCount,
-    SMSTransactionNotification, AutoSMSReminderPolicy,
-    FeeTransactionStatus, PaymentRefund
+    FeeSchedule,
+    FeeInvoice,
+    FeeInstallment,
+    PaymentAllocation,
+    TimetableSlot,
+    CashRegisterSession,
+    CashMovement,
+    CashCount,
+    SMSTransactionNotification,
+    AutoSMSReminderPolicy,
+    PaymentRefund,
 )
 
 
@@ -18,11 +26,37 @@ class FeeScheduleForm(forms.ModelForm):
 
     class Meta:
         model = FeeSchedule
+        labels = {
+            'academic_session': 'Année scolaire',
+            'level': 'Niveau',
+            'batch': 'Classe',
+            'assignment_status': 'Affectation',
+            'registration_fee': 'Inscription',
+            'tuition_fee': 'Scolarité',
+            'canteen_fee': 'Cantine',
+            'transport_fee': 'Transport',
+            'uniform_fee': 'Tenue',
+            'other_fees': 'Autres frais',
+            'status': 'Statut',
+            'valid_from': 'Valide du',
+            'valid_to': 'Au',
+            'effective_reason': 'Motif',
+        }
         fields = [
-            'academic_session', 'level', 'batch', 'assignment_status',
-            'registration_fee', 'tuition_fee', 'canteen_fee',
-            'transport_fee', 'uniform_fee', 'other_fees',
-            'status', 'valid_from', 'valid_to', 'effective_reason'
+            'academic_session',
+            'level',
+            'batch',
+            'assignment_status',
+            'registration_fee',
+            'tuition_fee',
+            'canteen_fee',
+            'transport_fee',
+            'uniform_fee',
+            'other_fees',
+            'status',
+            'valid_from',
+            'valid_to',
+            'effective_reason',
         ]
         widgets = {
             'academic_session': forms.Select(attrs={'class': 'form-control'}),
@@ -36,10 +70,16 @@ class FeeScheduleForm(forms.ModelForm):
             'uniform_fee': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'other_fees': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'status': forms.Select(attrs={'class': 'form-control'}),
-            'valid_from': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
-            'valid_to': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'valid_from': forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+            'valid_to': forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
             'effective_reason': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
         }
+
+    def __init__(self, *args, institute=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['batch'].queryset = self.fields['batch'].queryset.filter(department__institute=institute)
+        for key in ('valid_from', 'valid_to'):
+            self.fields[key].widget.format = '%Y-%m-%d'
 
     def clean_valid_to(self):
         """Valide que la date de fin est postérieure à la date de début."""
@@ -58,21 +98,75 @@ class FeeInvoiceForm(forms.ModelForm):
     class Meta:
         model = FeeInvoice
         fields = [
-            'student', 'enrollment', 'invoice_type',
-            'issue_date', 'due_date', 'total_amount',
-            'status', 'fee_schedule', 'notes'
+            'student',
+            'enrollment',
+            'invoice_type',
+            'issue_date',
+            'due_date',
+            'total_amount',
+            'status',
+            'fee_schedule',
+            'notes',
         ]
         widgets = {
             'student': forms.Select(attrs={'class': 'form-control'}),
             'enrollment': forms.Select(attrs={'class': 'form-control'}),
             'invoice_type': forms.Select(attrs={'class': 'form-control'}),
-            'issue_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
-            'due_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'issue_date': forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
+            'due_date': forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
             'total_amount': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'status': forms.Select(attrs={'class': 'form-control'}),
             'fee_schedule': forms.Select(attrs={'class': 'form-control'}),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
+
+    def __init__(self, *args, space, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['student'].queryset = space.students
+        self.fields['student'].label_from_instance = (
+            lambda st: st.admission_student.name + ' · ' + (st.registration_number or str(st.pk))
+        )
+        self.fields['enrollment'].queryset = self.fields['enrollment'].queryset.filter(institute=space.school)
+        self.fields['fee_schedule'].queryset = FeeSchedule.objects.filter(
+            institute=space.school, status='active'
+        )
+        self.fields['status'].choices = FeeInvoice.INVOICE_STATUS_CHOICES[:2]
+        for key in ('issue_date', 'due_date'):
+            self.fields[key].widget.format = '%Y-%m-%d'
+        for key, label in zip(
+            self.Meta.fields,
+            (
+                'Élève',
+                'Inscription',
+                'Type de frais',
+                'Émission',
+                'Échéance',
+                'Montant (FCFA)',
+                'Statut',
+                'Tarif',
+                'Observations',
+            ),
+        ):
+            self.fields[key].label = label
+
+    def clean(self):
+        data = super().clean()
+        student, enrollment, schedule = (data.get(k) for k in ('student', 'enrollment', 'fee_schedule'))
+        if student and enrollment and enrollment.student_id != student.pk:
+            self.add_error('enrollment', "Cette inscription ne correspond pas à l’élève.")
+        if (
+            student
+            and schedule
+            and (
+                (schedule.batch_id and schedule.batch_id != student.batch_id)
+                or schedule.academic_session_id != student.ac_session_id
+            )
+        ):
+            self.add_error('fee_schedule', "Ce tarif ne correspond pas à la classe ou à l’année de l’élève.")
+        amount = data.get('total_amount')
+        if amount is not None and (amount < 1 or amount % 1):
+            self.add_error('total_amount', "Indiquez un montant entier et positif en FCFA.")
+        return data
 
     def clean_due_date(self):
         """Valide que la date d'échéance est postérieure à la date d'émission."""
@@ -90,13 +184,10 @@ class FeeInstallmentForm(forms.ModelForm):
 
     class Meta:
         model = FeeInstallment
-        fields = [
-            'installment_number', 'due_date', 'amount',
-            'status', 'payment_reference'
-        ]
+        fields = ['installment_number', 'due_date', 'amount', 'status', 'payment_reference']
         widgets = {
             'installment_number': forms.NumberInput(attrs={'class': 'form-control'}),
-            'due_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'due_date': forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
             'amount': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'status': forms.Select(attrs={'class': 'form-control'}),
             'payment_reference': forms.TextInput(attrs={'class': 'form-control'}),
@@ -109,7 +200,9 @@ class FeeInstallmentForm(forms.ModelForm):
         if due_date and due_date < timezone.now().date():
             # Permettre les dates passées pour les échéances annulées
             if self.initial.get('status') != 'cancelled':
-                raise ValidationError('La date d\'échéance ne peut pas être antérieure à aujour\'hui, sauf si l\'échéance est annulée.')
+                raise ValidationError(
+                    'La date d\'échéance ne peut pas être antérieure à aujour\'hui, sauf si l\'échéance est annulée.'
+                )
 
         return due_date
 
@@ -120,9 +213,14 @@ class PaymentAllocationForm(forms.ModelForm):
     class Meta:
         model = PaymentAllocation
         fields = [
-            'student', 'payment_method', 'amount',
-            'transaction_reference', 'receipt_number',
-            'payment_date', 'allocations_json', 'notes'
+            'student',
+            'payment_method',
+            'amount',
+            'transaction_reference',
+            'receipt_number',
+            'payment_date',
+            'allocations_json',
+            'notes',
         ]
         widgets = {
             'student': forms.Select(attrs={'class': 'form-control'}),
@@ -131,7 +229,13 @@ class PaymentAllocationForm(forms.ModelForm):
             'transaction_reference': forms.TextInput(attrs={'class': 'form-control'}),
             'receipt_number': forms.TextInput(attrs={'class': 'form-control'}),
             'payment_date': forms.DateTimeInput(attrs={'class': 'form-control', 'type': 'datetime-local'}),
-            'allocations_json': forms.Textarea(attrs={'class': 'form-control', 'rows': 4, 'placeholder': 'Ex: [{"invoice_id": 1, "amount": 50000}]'}),
+            'allocations_json': forms.Textarea(
+                attrs={
+                    'class': 'form-control',
+                    'rows': 4,
+                    'placeholder': 'Ex: [{"invoice_id": 1, "amount": 50000}]',
+                }
+            ),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
         }
 
@@ -146,14 +250,22 @@ class PaymentAllocationForm(forms.ModelForm):
 
 class BulkPaymentForm(forms.Form):
     """Formulaire pour paiement groupé."""
+
     payment_method = forms.ChoiceField(
-        choices=PaymentAllocation.PAYMENT_METHOD_CHOICES,
-        widget=forms.Select(attrs={'class': 'form-control'})
+        choices=PaymentAllocation.PAYMENT_METHOD_CHOICES, widget=forms.Select(attrs={'class': 'form-control'})
     )
-    transaction_reference = forms.CharField(max_length=50, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    transaction_reference = forms.CharField(
+        max_length=50, widget=forms.TextInput(attrs={'class': 'form-control'})
+    )
     allocations = forms.JSONField(
-        widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 6, 'placeholder': '[{"student_id": 1, "invoice_id": 1, "amount": 50000, "installment_id": 1}]'}),
-        help_text="Liste des allocations: [{'student_id': X, 'invoice_id': Y, 'amount': Z}]"
+        widget=forms.Textarea(
+            attrs={
+                'class': 'form-control',
+                'rows': 6,
+                'placeholder': '[{"student_id": 1, "invoice_id": 1, "amount": 50000, "installment_id": 1}]',
+            }
+        ),
+        help_text="Liste des allocations: [{'student_id': X, 'invoice_id': Y, 'amount': Z}]",
     )
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2}))
 
@@ -163,11 +275,10 @@ class CashRegisterSessionForm(forms.ModelForm):
 
     class Meta:
         model = CashRegisterSession
-        fields = [
-            'session_date', 'starting_balance', 'notes'
-        ]
+        labels = {'starting_balance': 'Solde initial (FCFA)', 'notes': 'Observations'}
+        fields = ['session_date', 'starting_balance', 'notes']
         widgets = {
-            'session_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'session_date': forms.DateInput(format='%Y-%m-%d', attrs={'class': 'form-control', 'type': 'date'}),
             'starting_balance': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
         }
@@ -185,10 +296,14 @@ class CashMovementForm(forms.ModelForm):
 
     class Meta:
         model = CashMovement
-        fields = [
-            'movement_type', 'amount', 'description',
-            'related_payment', 'related_expense'
-        ]
+        labels = {
+            'movement_type': 'Mouvement',
+            'amount': 'Montant (FCFA)',
+            'description': 'Libellé',
+            'related_payment': 'Versement associé',
+            'related_expense': 'Dépense associée',
+        }
+        fields = ['movement_type', 'amount', 'description', 'related_payment', 'related_expense']
         widgets = {
             'movement_type': forms.Select(attrs={'class': 'form-control'}),
             'amount': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
@@ -210,9 +325,7 @@ class CashCountForm(forms.ModelForm):
 
     class Meta:
         model = CashCount
-        fields = [
-            'count_type', 'expected_amount', 'actual_amount', 'notes'
-        ]
+        fields = ['count_type', 'expected_amount', 'actual_amount', 'notes']
         widgets = {
             'count_type': forms.Select(attrs={'class': 'form-control'}),
             'expected_amount': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
@@ -223,18 +336,22 @@ class CashCountForm(forms.ModelForm):
 
 class BulkSMSForm(forms.Form):
     """Formulaire pour envoi de SMS groupé."""
+
     message = forms.CharField(
-        widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 4, 'placeholder': 'Message personnalisé avec {student_name} etc...'}),
-        help_text="Utilisez {student_name} pour personnaliser le message"
+        widget=forms.Textarea(
+            attrs={
+                'class': 'form-control',
+                'rows': 4,
+                'placeholder': 'Message personnalisé avec {student_name} etc...',
+            }
+        ),
+        help_text="Utilisez {student_name} pour personnaliser le message",
     )
-    recipients = forms.ModelMultipleChoiceField(
-        queryset=None,
-        widget=forms.CheckboxSelectMultiple
-    )
+    recipients = forms.ModelMultipleChoiceField(queryset=None, widget=forms.CheckboxSelectMultiple)
     scheduled_at = forms.DateTimeField(
         required=False,
         widget=forms.DateTimeInput(attrs={'class': 'form-control', 'type': 'datetime-local'}),
-        help_text="Laisser vide pour envoi immédiat"
+        help_text="Laisser vide pour envoi immédiat",
     )
     payment_status_filter = forms.ChoiceField(
         required=False,
@@ -244,7 +361,7 @@ class BulkSMSForm(forms.Form):
             ('overdue', 'En retard'),
             ('pending', 'En attente'),
         ],
-        widget=forms.Select(attrs={'class': 'form-control'})
+        widget=forms.Select(attrs={'class': 'form-control'}),
     )
 
     def __init__(self, *args, **kwargs):
@@ -257,13 +374,19 @@ class RefundForm(forms.ModelForm):
 
     class Meta:
         model = PaymentRefund
-        fields = [
-            'reason', 'amount', 'reference', 'notes'
-        ]
+        labels = {
+            'reason': 'Motif',
+            'amount': 'Montant (FCFA)',
+            'reference': 'Référence',
+            'notes': 'Observations',
+        }
+        fields = ['reason', 'amount', 'reference', 'notes']
         widgets = {
             'reason': forms.Select(attrs={'class': 'form-control'}),
             'amount': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
-            'reference': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Référence du remboursement (optionnel)'}),
+            'reference': forms.TextInput(
+                attrs={'class': 'form-control', 'placeholder': 'Référence du remboursement (optionnel)'}
+            ),
             'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 2}),
         }
 
@@ -281,10 +404,7 @@ class SMSNotificationForm(forms.ModelForm):
 
     class Meta:
         model = SMSTransactionNotification
-        fields = [
-            'notification_type', 'recipient_phone', 'recipient_name',
-            'body', 'scheduled_at'
-        ]
+        fields = ['notification_type', 'recipient_phone', 'recipient_name', 'body', 'scheduled_at']
         widgets = {
             'notification_type': forms.Select(attrs={'class': 'form-control'}),
             'recipient_phone': forms.TextInput(attrs={'class': 'form-control'}),
@@ -299,10 +419,7 @@ class AutoSMSReminderPolicyForm(forms.ModelForm):
 
     class Meta:
         model = AutoSMSReminderPolicy
-        fields = [
-            'policy_name', 'reminder_days', 'message_template',
-            'is_active', 'max_reminders'
-        ]
+        fields = ['policy_name', 'reminder_days', 'message_template', 'is_active', 'max_reminders']
         widgets = {
             'policy_name': forms.Select(attrs={'class': 'form-control'}),
             'reminder_days': forms.NumberInput(attrs={'class': 'form-control'}),
@@ -310,3 +427,66 @@ class AutoSMSReminderPolicyForm(forms.ModelForm):
             'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'max_reminders': forms.NumberInput(attrs={'class': 'form-control'}),
         }
+
+
+class ReceiptForm(forms.Form):
+    method = forms.ChoiceField(label="Mode de paiement", choices=PaymentAllocation.PAYMENT_METHOD_CHOICES)
+    reference = forms.CharField(
+        label="Référence du versement",
+        max_length=50,
+        help_text="Référence unique de la transaction ou du bordereau.",
+    )
+    notes = forms.CharField(label="Observations", required=False, widget=forms.Textarea(attrs={'rows': 2}))
+
+
+class InvoiceLine(forms.Form):
+    invoice = forms.ModelChoiceField(label="Facture à régler", queryset=FeeInvoice.objects.none())
+    amount = forms.DecimalField(label="Montant (FCFA)", min_value=1, decimal_places=0, max_digits=10)
+
+    def __init__(self, *args, invoices, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['invoice'].queryset = invoices
+
+
+class ClosingForm(forms.Form):
+    ending_balance = forms.DecimalField(
+        label="Solde compté (FCFA)", min_value=0, decimal_places=2, max_digits=12
+    )
+    notes = forms.CharField(
+        label="Motif de l’écart éventuel", required=False, widget=forms.Textarea(attrs={'rows': 2})
+    )
+
+
+class TimetableForm(forms.ModelForm):
+    class Meta:
+        model = TimetableSlot
+        fields = ['day_of_week', 'start_time', 'end_time', 'department', 'teacher', 'subject', 'room']
+
+    def __init__(self, *args, school, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.school = school
+        for key in ('department', 'teacher'):
+            self.fields[key].queryset = self.fields[key].queryset.filter(institute=school)
+
+    def clean(self):
+        from django.db.models import Q
+
+        data = super().clean()
+        if self.errors:
+            return data
+        if data['end_time'] <= data['start_time']:
+            raise ValidationError("La fin du cours doit suivre l’heure de début.")
+        occupied = Q(department=data['department'])
+        if data['teacher']:
+            occupied |= Q(teacher=data['teacher'])
+        if data['room']:
+            occupied |= Q(room__iexact=data['room'])
+        if self.Meta.model.objects.filter(
+            occupied,
+            department__institute=self.school,
+            day_of_week=data['day_of_week'],
+            start_time__lt=data['end_time'],
+            end_time__gt=data['start_time'],
+        ).exists():
+            raise ValidationError("Cette classe, cette salle ou cet enseignant est déjà occupé sur ce créneau.")
+        return data

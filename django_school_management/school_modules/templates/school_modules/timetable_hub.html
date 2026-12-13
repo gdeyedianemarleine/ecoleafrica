@@ -423,10 +423,10 @@
       </p>
     </div>
     <div class="relative z-10 flex flex-wrap items-center gap-2.5 tt-no-print">
-      <button type="button" id="tt-toggle-add-hero" onclick="ttToggleAddPanel()" class="tt-btn tt-btn-amber">
+      {% if can_edit_schedule %}<button type="button" id="tt-toggle-add-hero" onclick="ttToggleAddPanel()" class="tt-btn tt-btn-amber">
         <i class="fas fa-plus-circle"></i>
         <span>Nouveau créneau</span>
-      </button>
+      </button>{% endif %}
       <button type="button" onclick="window.print()" class="tt-btn" style="background: rgba(255,255,255,0.14); color: #FFFFFF; border-color: rgba(255,255,255,0.24);">
         <i class="fas fa-print"></i>
         <span>Imprimer</span>
@@ -493,10 +493,10 @@
         <i class="fas fa-print text-slate-600"></i>
         <span>Imprimer</span>
       </button>
-      <button type="button" id="tt-toggle-add-btn" onclick="ttToggleAddPanel()" class="tt-btn tt-btn-primary" aria-expanded="false" aria-controls="tt-add-panel">
+      {% if can_edit_schedule %}<button type="button" id="tt-toggle-add-btn" onclick="ttToggleAddPanel()" class="tt-btn tt-btn-primary" aria-expanded="false" aria-controls="tt-add-panel">
         <i class="fas fa-plus" id="tt-toggle-add-icon"></i>
         <span id="tt-toggle-add-label">Ajouter un créneau</span>
-      </button>
+      </button>{% endif %}
     </div>
   </div>
 
@@ -612,14 +612,14 @@
                     {{ slot.start_time|time:"H:i" }} &ndash; {{ slot.end_time|time:"H:i" }}
                   </span>
 
-                  <form method="POST" class="tt-delete-form mb-0">
+                  {% if can_edit_schedule %}<form method="POST" class="tt-delete-form mb-0">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="delete_slot">
                     <input type="hidden" name="slot_id" value="{{ slot.pk }}">
                     <button type="submit" class="tt-delete-btn" title="Supprimer ce créneau" aria-label="Supprimer ce créneau">
                       <i class="fas fa-times"></i>
                     </button>
-                  </form>
+                  </form>{% endif %}
                 </div>
 
                 <div class="tt-slot-subject">{{ slot.subject.name }}</div>

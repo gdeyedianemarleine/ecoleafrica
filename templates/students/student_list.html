@@ -141,17 +141,19 @@
   {% if is_paginated %}
   <div class="mt-4 d-flex justify-content-center gap-2">
     {% if page_obj.has_previous %}
-      <a href="?page=1{% for key in request.GET %}{% if key != 'page' %}&{{ key }}={{ request.GET|urlencode }}{% endif %}{% endfor %}" class="btn btn-outline" style="padding:6px 12px;">«</a>
-      <a href="?page={{ page_obj.previous_page_number }}{% for key in request.GET %}{% if key != 'page' %}&{{ key }}={{ request.GET|urlencode }}{% endif %}{% endfor %}" class="btn btn-outline" style="padding:6px 12px;">{{ page_obj.previous_page_number }}</a>
+      <a href="?page=1{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value|urlencode }}{% endif %}{% endfor %}" class="btn btn-outline" style="padding:6px 12px;">«</a>
+      <a href="?page={{ page_obj.previous_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value|urlencode }}{% endif %}{% endfor %}" class="btn btn-outline" style="padding:6px 12px;">{{ page_obj.previous_page_number }}</a>
     {% endif %}
     <span class="btn" style="background:#f8fafc;color:#475569;border:1px solid #e2e8f0;padding:6px 12px;">{{ page_obj.number }}</span>
     {% if page_obj.has_next %}
-      <a href="?page={{ page_obj.next_page_number }}{% for key in request.GET %}{% if key != 'page' %}&{{ key }}={{ request.GET|urlencode }}{% endif %}{% endfor %}" class="btn btn-outline" style="padding:6px 12px;">{{ page_obj.next_page_number }}</a>
-      <a href="?page={{ page_obj.paginator.num_pages }}{% for key in request.GET %}{% if key != 'page' %}&{{ key }}={{ request.GET|urlencode }}{% endif %}{% endfor %}" class="btn btn-outline" style="padding:6px 12px;">»</a>
+      <a href="?page={{ page_obj.next_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value|urlencode }}{% endif %}{% endfor %}" class="btn btn-outline" style="padding:6px 12px;">{{ page_obj.next_page_number }}</a>
+      <a href="?page={{ page_obj.paginator.num_pages }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value|urlencode }}{% endif %}{% endfor %}" class="btn btn-outline" style="padding:6px 12px;">»</a>
     {% endif %}
   </div>
   {% endif %}
 </div>
+
+{% endblock content %}
 
 {% block extrajs %}
 <script>

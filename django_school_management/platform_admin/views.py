@@ -293,6 +293,8 @@ def platform_console_view(request, section='dashboard'):
             # ── 3. GESTION ET ACTIVATION / DÉSACTIVATION DES COMPTES ──
             elif action == 'activate_account':
                 target = get_object_or_404(User, pk=request.POST.get('user_id'))
+                if target.is_superuser and not request.user.is_superuser:
+                    raise PermissionDenied("Accès réservé au super-administrateur.")
                 target.is_active = True
                 if hasattr(target, 'approval_status'):
                     target.approval_status = 'a'
@@ -306,6 +308,8 @@ def platform_console_view(request, section='dashboard'):
 
             elif action == 'deactivate_account':
                 target = get_object_or_404(User, pk=request.POST.get('user_id'))
+                if target == request.user or (target.is_superuser and not request.user.is_superuser):
+                    raise PermissionDenied("Vous ne pouvez pas désactiver ce compte.")
                 disable_platform_operator(request.user, target, reason='Désactivation par Super-Admin SaaS')
                 messages.warning(request, f"Compte « {target.username} » désactivé.")
 
@@ -537,6 +541,9 @@ def platform_console_view(request, section='dashboard'):
     school_query = (request.GET.get('sq') or '').strip()
     institutes_qs = InstituteProfile.objects.select_related('access_code_entry').all().order_by('name')
     institutes_total_count = institutes_qs.count()
+    school_status = request.GET.get('state', '')
+    if school_status in ('active', 'suspended'):
+        institutes_qs = institutes_qs.filter(active=school_status == 'active')
     if school_query:
         institutes_qs = institutes_qs.filter(
             Q(name__icontains=school_query)
@@ -551,16 +558,24 @@ def platform_console_view(request, section='dashboard'):
 
     account_query = (request.GET.get('q') or '').strip()
     accounts_qs = User.objects.select_related('institute').order_by('-date_joined')
+    account_status = request.GET.get('state', '')
+    if account_status == 'pending':
+        accounts_qs = accounts_qs.filter(approval_status='p')
+    elif account_status == 'disabled':
+        accounts_qs = accounts_qs.filter(is_active=False)
+    elif account_status == 'active':
+        accounts_qs = accounts_qs.filter(is_active=True).exclude(approval_status='p')
     if account_query:
         accounts_qs = accounts_qs.filter(
-            Q(username__icontains=account_query)
+            Q(first_name__icontains=account_query)
+            | Q(last_name__icontains=account_query)
+            | Q(username__icontains=account_query)
             | Q(email__icontains=account_query)
             | Q(institute__name__icontains=account_query)
         )
 
-    pending_accounts_count = User.objects.filter(
-        Q(is_active=False) | Q(approval_status='p')
-    ).count()
+    pending_accounts_count = User.objects.filter(approval_status='p').count()
+    accounts_page = Paginator(accounts_qs, 40).get_page(request.GET.get('page')) if section == 'accounts' else None
     active_integrations_count = IntegrationConfig.objects.filter(is_configured=True).count()
     active_subs_count = SchoolSubscription.objects.filter(status=SchoolSubscription.STATUS_ACTIVE).count()
 
@@ -581,7 +596,10 @@ def platform_console_view(request, section='dashboard'):
         'sheet_import_report': sheet_import_report,
         'groups': SchoolGroup.objects.all(),
         'campuses': Campus.objects.select_related('institute').all(),
-        'accounts_list': accounts_qs[:80] if section == 'accounts' else [],
+        'accounts_list': accounts_page,
+        'section_title': next(title for key, title, icon in SECTIONS if key == section),
+        'disabled_count': User.objects.filter(is_active=False).count(),
+        'status_filter': request.GET.get('state', ''),
         'account_query': account_query,
         'permissions_count': PlatformPermission.objects.count(),
         'permissions_list': PlatformPermission.objects.all()[:60] if section == 'rbac' else [],

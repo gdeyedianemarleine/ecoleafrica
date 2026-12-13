@@ -19,7 +19,7 @@
             <h5 class="card-title mb-0">Détails de la facture</h5>
         </div>
         <div class="card-body">
-            <form method="POST" novalidate>
+            <form method="POST">
                 {% csrf_token %}
 
                 <div class="row g-3">
@@ -118,21 +118,5 @@
         </div>
     </div>
 
-    <!-- Script pour charger les inscriptions selon l'élève -->
-    <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const studentSelect = document.querySelector('[name="student"]');
-        const enrollmentSelect = document.querySelector('[name="enrollment"]');
-
-        if (studentSelect && enrollmentSelect) {
-            studentSelect.addEventListener('change', function() {
-                const studentId = this.value;
-                if (studentId) {
-                    // Ici on ferait un appel AJAX pour charger les inscriptions
-                    // Pour l'instant, on laisse le select tel quel
-                }
-            });
-        }
-    });
-    </script>
+</div>
 {% endblock %}

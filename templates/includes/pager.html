@@ -1,0 +1,7 @@
+{% if page_obj.has_other_pages %}
+<nav class="school-pager" aria-label="Pagination">
+  {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}{% for key,val in request.GET.items %}{% if key != 'page' %}&amp;{{ key|urlencode }}={{ val|urlencode }}{% endif %}{% endfor %}">← Précédent</a>{% endif %}
+  <span>Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}{% for key,val in request.GET.items %}{% if key != 'page' %}&amp;{{ key|urlencode }}={{ val|urlencode }}{% endif %}{% endfor %}">Suivant →</a>{% endif %}
+</nav>
+{% endif %}

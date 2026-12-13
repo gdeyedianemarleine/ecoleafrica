@@ -82,7 +82,7 @@
                     <input type="hidden" name="user_id" value="{{ row.user.pk }}">
                     <input type="hidden" name="menu_item" value="{{ item_key }}">
                     {% with row.permissions|get_item:item_key as granted %}
-                    <input type="hidden" name="granted" value="{% if granted %}true{% else %}false{% endif %}">
+                    <input type="hidden" name="granted" value="{% if granted %}false{% else %}true{% endif %}">
                     <button type="submit"
                             class="w-7 h-7 rounded-full transition-all duration-200 flex items-center justify-center {% if granted %}bg-emerald-100 text-emerald-600 hover:bg-emerald-200{% else %}bg-rose-100 text-rose-600 hover:bg-rose-200{% endif %}"
                             title="{% if granted %}Accès autorisé{% else %}Accès refusé{% endif %}">

@@ -4,7 +4,7 @@ for basic level actions in the project. (view few data, modify some of their dat
 UserTypes: Student, Teacher
 """
 
-from django.http import HttpResponse
+from django.shortcuts import render
 from django.contrib.auth.decorators import login_required
 
 from django_school_management.accounts.constants import (
@@ -16,7 +16,7 @@ from django_school_management.accounts.models import User
 
 @login_required
 def permission_error(request):
-    return HttpResponse("You don't have right permission to access this page.")
+    return render(request, "403.html", status=403)
 
 
 def user_is_verified(user):

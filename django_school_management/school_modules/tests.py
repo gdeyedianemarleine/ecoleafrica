@@ -88,6 +88,8 @@ class SchoolModulesFixtureMixin:
             motto='Travail - Discipline - Succès',
             active=True,
         )
+        self.user.institute = self.institute
+        self.user.save(update_fields=['institute'])
         self.session = AcademicSession.objects.create(
             year=2025,
             created_by=self.user,
@@ -426,11 +428,10 @@ class SchoolModulesModelTests(SchoolModulesFixtureMixin, TestCase):
         )
         self.assertTrue(inkind.delivered)
 
-        gd = GradeDeadline.objects.create(
+        gd, _ = GradeDeadline.objects.update_or_create(
             trimestre=1,
-            start_date=date(2025, 9, 15),
-            end_date=date(2025, 12, 18),
-            entry_deadline=date(2025, 12, 20),
+            defaults=dict(start_date=date(2025, 9, 15), end_date=date(2025, 12, 18),
+                          entry_deadline=date(2025, 12, 20)),
         )
         self.assertIn('1er Trimestre', str(gd))
 
@@ -949,9 +950,9 @@ class MonEcoleNumeriqueAndScaleTests(SchoolModulesFixtureMixin, APITestCase):
 
         from django_school_management.school_modules.models import GradeDeadline
 
-        GradeDeadline.objects.create(
+        GradeDeadline.objects.update_or_create(
             trimestre=self.semester.number,
-            entry_deadline=date(2026, 12, 20),
+            defaults={'entry_deadline': date(2026, 12, 20)},
         )
         resp = self.client.get(reverse('school_modules:notes_hub'))
         self.assertEqual(resp.status_code, 200)

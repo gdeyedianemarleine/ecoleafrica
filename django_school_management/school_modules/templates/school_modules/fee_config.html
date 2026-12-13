@@ -210,8 +210,8 @@
       {% if departments %}
       <div>
         <label>Classe / Département lié (optionnel)</label>
-        <select name="department" class="w-full">
-          <option value="">Tous / Non spécifié</option>
+        <select name="department" class="w-full" required>
+          <option value="">Sélectionnez une classe</option>
           {% for dept in departments %}
             <option value="{{ dept.pk }}">{{ dept.name }}</option>
           {% endfor %}

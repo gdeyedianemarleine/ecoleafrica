@@ -25,7 +25,7 @@
             </select>
           </form>
         {% else %}
-          <a href="{% url 'school_modules:institute_info' %}" class="epa-topbar-school-pill" title="{{ request_institute.name|default:'ÉCOLE PRO AFRICA' }}">
+          <a href="{% url account_urls.dashboard %}" class="epa-topbar-school-pill" title="{{ request_institute.name|default:'ÉCOLE PRO AFRICA' }}">
             <i class="fas fa-school text-blue-600 mr-1.5"></i>
             <span class="epa-truncate">{{ request_institute.name|default:"ÉCOLE PRO AFRICA" }}</span>
             {% if request_institute.school_code %}
@@ -38,7 +38,7 @@
       <!-- Année scolaire sur une seule ligne garantie -->
       <div class="epa-topbar-year d-none d-md-inline-flex" title="Année scolaire active">
         <i class="fas fa-calendar-alt text-amber-300"></i>
-        <span>{{ active_academic_year|default:"2025 - 2026" }}</span>
+        <span>{{ active_academic_year|default:"Année à définir" }}</span>
         <span class="epa-topbar-status-dot">En cours</span>
       </div>
     </div>
@@ -59,9 +59,9 @@
         <kbd class="d-none d-sm-inline-block">Ctrl+K</kbd>
       </button>
 
-      <a href="{% url 'school_modules:parametrage_hub' %}" class="epa-topbar-icon-btn" title="Paramétrage de l'applicatif">
+      {% if space.management %}<a href="{% url 'school_modules:parametrage_hub' %}" class="epa-topbar-icon-btn" title="Paramétrage de l'applicatif">
         <i class="fas fa-sliders-h"></i>
-      </a>
+      </a>{% endif %}
 
       <div class="notifications dropdown" style="position:relative;">
         <a href="javascript:void(0);" class="dropdown-toggle no-after epa-topbar-icon-btn" data-toggle="dropdown" title="Notifications">
@@ -96,7 +96,7 @@
           <span class="epa-topbar-user-meta d-none d-sm-flex" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;">
             <span class="epa-topbar-user-name">{{ user.username|title }}</span>
             <span class="epa-topbar-user-role">
-              {% if user.is_superuser %}Super-Admin{% else %}{{ user.get_requested_role_display|default:"Agent" }}{% endif %}
+              {% if user.is_superuser %}Super-Admin{% else %}{{ space.label|default:"Agent" }}{% endif %}
             </span>
           </span>
           <i class="fas fa-chevron-down text-[10px] text-blue-200"></i>
@@ -116,12 +116,12 @@
             </li>
           {% endif %}
           <li>
-            <a href="{% url 'school_modules:parametrage_hub' %}" class="d-b td-n px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-700 font-semibold">
+            {% if space.management %}<a href="{% url 'school_modules:parametrage_hub' %}" class="d-b td-n px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-700 font-semibold">
               <i class="fas fa-sliders-h mr-2 text-slate-500"></i>Paramétrage &amp; Droits
-            </a>
+            </a>{% endif %}
           </li>
           <li>
-            <a href="{% url 'account:profile_complete' %}" class="d-b td-n px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-700 font-semibold">
+            <a href="{% url 'school_modules:espace_personnel' %}" class="d-b td-n px-3 py-2 rounded-lg hover:bg-slate-100 text-slate-700 font-semibold">
               <i class="fas fa-user-circle mr-2 text-slate-500"></i>Mon profil ({{ request.user }})
             </a>
           </li>

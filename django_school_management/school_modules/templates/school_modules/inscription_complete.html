@@ -100,7 +100,7 @@
             Nouvelle inscription d'un élève
           </h1>
           <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" style="background-color:#EFF6FF; color:#1D63ED;">
-            {{ active_academic_year|default:"2025 - 2026" }}
+            {{ active_academic_year|default:"Année à définir" }}
           </span>
         </div>
         <p class="text-sm text-slate-500 mt-1 mb-0">
@@ -167,7 +167,7 @@
         <span class="epa-step-num w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0">3</span>
         <div class="min-w-0">
           <div class="text-[11px] uppercase tracking-wider font-bold opacity-70">Étape 3</div>
-          <div class="font-display font-bold text-sm truncate">Parents &amp; Correspondant</div>
+          <div class="font-display font-bold text-sm">Parents et tuteur</div>
         </div>
       </button>
 
@@ -616,7 +616,7 @@
           <div class="p-5 space-y-3.5 text-sm">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100">
               <span class="text-slate-500 font-semibold text-xs uppercase tracking-wide">Année scolaire</span>
-              <span class="font-extrabold text-ecole-navy">{{ active_academic_year|default:"2025 - 2026" }}</span>
+              <span class="font-extrabold text-ecole-navy">{{ active_academic_year|default:"Année à définir" }}</span>
             </div>
             <div class="flex items-center justify-between gap-2">
               <span class="text-slate-500 font-semibold">Élève</span>

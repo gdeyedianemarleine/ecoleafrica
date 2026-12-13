@@ -5,6 +5,7 @@ from django.urls import reverse
 from django_school_management.academics.models import AcademicSession, Batch, Department, Semester
 from django_school_management.students.models import Student
 
+from django_school_management.institute.models import InstituteProfile
 from .models import StudentExtendedProfile
 
 User = get_user_model()
@@ -14,6 +15,7 @@ class InscriptionCompleteTests(TestCase):
     def setUp(self):
         # Administrateur d'école NON-superuser (espaces cloisonnés)
         self.admin = User.objects.create_user(
+            institute=InstituteProfile.objects.create(name='École de test', active=True),
             username='admin_insc',
             email='admin@ecole.ci',
             password='Password123!',

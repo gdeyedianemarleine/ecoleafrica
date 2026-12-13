@@ -17,6 +17,7 @@
     </div>
   {% endif %}
 
+  {% if space.management %}
   <!-- Bannière institutionnelle -->
   <div class="welcome-banner fade-in-up">
     <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -260,6 +261,7 @@
     </div>
   </div>
 
+  {% endif %}
   <!-- Voir / Modifier mes infos personnelles -->
   <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
     <div class="grid grid-cols-1 lg:grid-cols-3">
@@ -303,7 +305,7 @@
           </div>
           <div>
             <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Voir et/ou modifier mes infos personnelles</h3>
-            <p class="text-xs text-slate-500 mb-0">Mettez à jour votre nom complet et votre adresse email professionnelle.</p>
+            <p class="text-xs text-slate-500 mb-0">Mettez à jour votre nom complet et votre adresse e-mail.</p>
           </div>
         </div>
         <form method="POST" data-no-double-submit class="ecole-form grid grid-cols-1 sm:grid-cols-2 gap-4">
