@@ -10,7 +10,6 @@ from random import choice
 
 from django.conf import settings
 from django.db import models
-from django.urls import reverse
 
 from .utils import model_help_texts
 
@@ -58,9 +57,6 @@ class Article(ExportModelOperationsMixin('article'), TimeStampedModel):
 
     def __str__(self):
         return self.title
-
-    def get_absolute_url(self):
-        return reverse('articles:detail', kwargs={'slug': self.slug})
 
     def short_description(self):
         choices = [10, 15, 18]
@@ -126,11 +122,6 @@ class Category(ExportModelOperationsMixin('category'), MPTTModel):
 
     def __str__(self):
         return self.name
-
-    def get_absolute_url(self):
-        return reverse(
-            'articles:category_articles', kwargs={'slug': self.slug}
-        )
 
     @classmethod
     def get_article_for_category(self):

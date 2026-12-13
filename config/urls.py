@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.http import HttpResponseGone
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
@@ -28,6 +29,11 @@ def _super_admin_only_has_permission(request):
 admin.site.has_permission = _super_admin_only_has_permission
 
 DJANGO_ADMIN_URL = settings.DJANGO_ADMIN_URL + '/'
+
+def retired_page(request):
+    return HttpResponseGone("Cette page a été retirée.", content_type="text/plain; charset=utf-8")
+
+
 urlpatterns = [
     # Health check for load balancers / k8s
     path('health/', health_view),
@@ -41,32 +47,18 @@ urlpatterns = [
     path('api-auth/', include('rest_framework.urls')),
     path('api/', include('django_school_management.api.urls')),
     path('dashboard/', dashboard, name='index_view'),
+    # Seule la demande liée à un établissement est ouverte au public.
+    path('accounts/signup/', retired_page),
+    path('accounts/password/reset/', retired_page),
     path('accounts/', include('allauth.urls')),
     path('ckeditor/', include('ckeditor_uploader.urls')),
     path('account/', include('django_school_management.accounts.urls')),
-    path('articles/', include('django_school_management.articles.urls')),
     path('academics/', include('django_school_management.academics.urls')),
-    path('notices/', include('django_school_management.notices.site_urls')),
-    path('notices/dashboard/', include('django_school_management.notices.dashboard_urls')),
     path('students/', include('django_school_management.students.urls')),
     path('tinymce/', include('tinymce.urls')),
     path('teachers/', include('django_school_management.teachers.urls')),
     path('result/', include('django_school_management.result.urls')),
     path('institute/', include('django_school_management.institute.urls')),
-    path(
-        'password-reset/',
-        auth_views.PasswordResetView.as_view(
-            template_name='account/password/password_reset.html'
-        ),
-        name="password_reset",
-    ),
-    path(
-        'password_reset/done/',
-        auth_views.PasswordResetDoneView.as_view(
-            template_name='account/password/password_reset_done.html'
-        ),
-        name="password_reset_done",
-    ),
     path(
         'password-reset-confirm/<uidb64>/<token>/',
         auth_views.PasswordResetConfirmView.as_view(

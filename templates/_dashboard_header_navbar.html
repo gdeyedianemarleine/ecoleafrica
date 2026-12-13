@@ -48,9 +48,17 @@
         <kbd class="d-none d-lg-inline-block">Ctrl+K</kbd>
       </button>
 
-      <a class="epa-topbar-icon-btn" href="{% url 'notices:notices' %}" aria-label="Annonces" title="Annonces">
-        <i class="far fa-bell" aria-hidden="true"></i>
-      </a>
+      {% if 'communication' not in space.denied %}
+        {% if space.role == 'student' %}
+          <a class="epa-topbar-icon-btn" href="{% url 'school_modules:student_inbox' %}" aria-label="Mes messages" title="Mes messages">
+            <i class="far fa-bell" aria-hidden="true"></i>
+          </a>
+        {% elif space.academic %}
+          <a class="epa-topbar-icon-btn" href="{% url 'school_modules:announcements' %}" aria-label="Messages aux classes" title="Messages aux classes">
+            <i class="far fa-envelope" aria-hidden="true"></i>
+          </a>
+        {% endif %}
+      {% endif %}
 
       <div class="dropdown" style="position:relative;">
         <button type="button" aria-label="Menu de {{ user.username }}" class="dropdown-toggle no-after epa-topbar-user-btn" style="flex-shrink:1; min-width:0;" data-toggle="dropdown" aria-expanded="false">

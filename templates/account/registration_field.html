@@ -1,0 +1,11 @@
+<div class="field{% if wide %} wide{% endif %}" data-name="{{ field.name }}">
+  <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required and field.name != 'matiere' %} <small>(facultatif)</small>{% endif %}</label>
+  <div class="control">
+    {{ field }}
+    {% if field.field.widget.input_type == 'password' %}
+      <button hidden class="reveal" type="button" aria-label="Afficher le mot de passe" aria-pressed="false" aria-controls="{{ field.id_for_label }}"><i class="fas fa-eye" aria-hidden="true"></i></button>
+    {% endif %}
+  </div>
+  <div class="hint" id="hint_{{ field.name }}">{{ field.help_text }}</div>
+  <div class="error" id="error_{{ field.name }}" aria-live="polite">{{ field.errors|join:" " }}</div>
+</div>

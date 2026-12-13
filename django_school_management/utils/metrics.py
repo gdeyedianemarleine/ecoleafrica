@@ -12,7 +12,6 @@ API_APP_PREFIXES = (
     ("api/v1/teachers", "teachers"),
     ("api/v1/academics", "academics"),
     ("api/v1/payments", "payments"),
-    ("api/v1/articles", "articles"),
     ("account/", "accounts"),
     ("dashboard/", "dashboard"),
     ("students/", "students_site"),
@@ -20,8 +19,6 @@ API_APP_PREFIXES = (
     ("academics/", "academics_site"),
     ("result/", "result"),
     ("institute/", "institute"),
-    ("notices/", "notices"),
-    ("blog/", "articles_site"),
 )
 
 # Per-app request count (method, status, app) - for SLO error rate by app

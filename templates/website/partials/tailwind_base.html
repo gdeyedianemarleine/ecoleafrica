@@ -6,7 +6,7 @@
     <meta charset="UTF-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{% block title %}Annonces | {{ request_institute.name|default:"ECOLE PRO AFRICA" }}{% endblock %}</title>
+    <title>{% block title %}{{ request_institute.name|default:"ECOLE PRO AFRICA" }}{% endblock %}</title>
     {% if request_institute and request_institute.favicon %}
       <link rel="shortcut icon" href="{{ request_institute.favicon.url }}" type="image/png" />
     {% endif %}

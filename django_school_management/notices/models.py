@@ -4,7 +4,6 @@ from django_prometheus.models import ExportModelOperationsMixin
 from ckeditor_uploader.fields import RichTextUploadingField
 from django.conf import settings
 from django.db import models
-from django.urls import reverse
 
 from .utils import model_help_texts
 
@@ -63,9 +62,6 @@ class Notice(ExportModelOperationsMixin('notice'), TimeStampedModel):
             if file_type == 'pdf':
                 return 'pdf'
         return None
-    
-    def get_absolute_url(self):
-        return reverse('notices:notice_detail', kwargs={'pk': self.pk})
 
 
 class NoticeDocument(ExportModelOperationsMixin('notice_document'), TimeStampedModel):

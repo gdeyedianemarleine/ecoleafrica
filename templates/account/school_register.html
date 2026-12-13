@@ -1,40 +1,99 @@
-{% extends 'layout.html' %}
-{% load crispy_forms_tags %}
-
-{% block content %}
-<section id="register-section">
-  <div class="container">
-    <div class="row justify-content-center py-5">
-      <div class="col-12 col-md-8 col-lg-7">
-        <h1 class="text-center">Inscription utilisateur</h1>
-        <p class="text-center">
-          Établissement : <strong>{{ selected_school.name }}</strong>
-          (code {{ selected_school.school_code }})
-        </p>
-        <p class="text-center text-muted">
-          Veuillez renseigner les champs ci-dessous pour créer votre compte
-          personnel. Votre compte sera activé après validation par
-          l'administration de votre établissement.
-        </p>
-
-        {% if form.non_field_errors %}
-          <div class="alert alert-danger">
-            {% for error in form.non_field_errors %}{{ error }}<br>{% endfor %}
-          </div>
-        {% endif %}
-
-        <form method="post" action="" autocomplete="off">
-            {% csrf_token %}
-            {{ form|crispy }}
-            <button type="reset" class="btn btn-outline-secondary">Réinitialiser</button>
-            <button type="submit" class="btn btn-primary">Valider l'inscription</button>
-        </form>
-
-        <a class="d-block mt-3" href="{% url 'account_login' %}">
-            Retour à la connexion
-        </a>
+{% load static %}
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Inscription utilisateur · {{ selected_school.name }} | École Pro Africa</title>
+  <link rel="stylesheet" href="{% static 'vendor/fa/css/all.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/school-register.css' %}">
+  <script defer src="{% static 'js/school-register.js' %}"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="{% url 'account_login' %}"><i class="fas fa-graduation-cap" aria-hidden="true"></i>École Pro Africa</a>
+    <a class="login" href="{% url 'account_login' %}"><span>Déjà inscrit ? </span>Se connecter <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+  </header>
+  <main>
+    <aside>
+      <div class="eyebrow">Espace personnel</div>
+      <h1>Inscription école</h1>
+      <ol aria-label="Étapes de l’inscription">
+        <li><b>1</b>Identité</li>
+        <li><b>2</b>État civil</li>
+        <li><b>3</b>Fonction</li>
+        <li><b>4</b>Contact</li>
+        <li><b>5</b>Accès</li>
+      </ol>
+      <img class="campus" src="{% static 'images/school-register.svg' %}" alt="">
+    </aside>
+    <div class="body">
+      <div class="school">
+        <i class="fas fa-school" aria-hidden="true"></i>
+        <div><small>Votre établissement</small><strong>{{ selected_school.name }}</strong></div>
+        <a href="{% url 'account:school_auth_reset' %}">Modifier</a>
       </div>
+      <form method="post" id="registration">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div role="alert" class="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+        <section aria-labelledby="identity">
+          <h2 tabindex="-1" id="identity">Votre identité</h2>
+          <p>Recopiez les noms et prénoms de votre pièce d’identité.</p>
+          <div class="fields">
+            {% include 'account/registration_field.html' with field=form.nom %}
+            {% include 'account/registration_field.html' with field=form.prenoms %}
+            {% include 'account/registration_field.html' with field=form.civilite %}
+            {% include 'account/registration_field.html' with field=form.sexe %}
+          </div>
+        </section>
+        <section aria-labelledby="birth">
+          <h2 tabindex="-1" id="birth">État civil et résidence</h2>
+          <div class="fields">
+            {% include 'account/registration_field.html' with field=form.date_naissance %}
+            {% include 'account/registration_field.html' with field=form.lieu_naissance %}
+            {% include 'account/registration_field.html' with field=form.nationalite %}
+            {% include 'account/registration_field.html' with field=form.quartier %}
+          </div>
+        </section>
+        <section aria-labelledby="work">
+          <h2 tabindex="-1" id="work">Votre fonction</h2>
+          <p>Choisissez le poste que vous occupez dans cet établissement.</p>
+          <div class="fields">
+            {% include 'account/registration_field.html' with field=form.fonction wide=True %}
+            {% include 'account/registration_field.html' with field=form.matiere wide=True %}
+            {% include 'account/registration_field.html' with field=form.type_personnel %}
+            {% include 'account/registration_field.html' with field=form.fonctionnaire %}
+            {% include 'account/registration_field.html' with field=form.matricule wide=True %}
+          </div>
+        </section>
+        <section aria-labelledby="contact">
+          <h2 tabindex="-1" id="contact">Vos coordonnées</h2>
+          <p>Utilisez un numéro et une adresse e-mail auxquels vous avez accès.</p>
+          <div class="fields">
+            {% include 'account/registration_field.html' with field=form.telephone %}
+            {% include 'account/registration_field.html' with field=form.telephone_confirmation %}
+            {% include 'account/registration_field.html' with field=form.email %}
+            {% include 'account/registration_field.html' with field=form.email_confirmation %}
+          </div>
+        </section>
+        <section aria-labelledby="security">
+          <h2 tabindex="-1" id="security">Vos accès</h2>
+          <p>Choisissez les identifiants que vous utiliserez pour vous connecter.</p>
+          <div class="fields">
+            {% include 'account/registration_field.html' with field=form.login wide=True %}
+            {% include 'account/registration_field.html' with field=form.password wide=True %}
+            {% include 'account/registration_field.html' with field=form.password_confirmation wide=True %}
+          </div>
+          <div class="notice"><i class="fas fa-info-circle" aria-hidden="true"></i>Votre établissement devra valider votre demande.</div>
+        </section>
+        <footer>
+          <button id="previous" class="back" type="button" hidden><i class="fas fa-arrow-left" aria-hidden="true"></i> Retour</button>
+          <span id="progress" aria-live="polite"></span>
+          <button class="primary" id="next" type="button" hidden>Continuer <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+          <button class="primary" id="send" type="submit">Demander mon accès</button>
+        </footer>
+      </form>
     </div>
-  </div>
-</section>
-{% endblock %}
+  </main>
+</body>
+</html>

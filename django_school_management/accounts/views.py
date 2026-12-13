@@ -1,3 +1,4 @@
+from django.views.decorators.cache import never_cache
 from rolepermissions.roles import assign_role
 from django.http import JsonResponse
 from django.shortcuts import render, redirect
@@ -14,6 +15,7 @@ from .forms import (
     ProfileCompleteForm,
     ApprovalProfileUpdateForm,
     StaffAccountCreationForm,
+    SchoolRegistrationForm,
     UserChangeFormDashboard, UserCreateFormDashboard
 )
 from django_school_management.mixins.no_permission import LoginRequiredNoPermissionMixin
@@ -211,6 +213,7 @@ def create_staff_account_view(request):
     )
 
 
+@never_cache
 def register_view(request):
     """
     Inscription utilisateur publique (espace école), basée sur les champs
@@ -231,7 +234,7 @@ def register_view(request):
         return redirect('account_login')
 
     if request.method == 'POST':
-        form = StaffAccountCreationForm(request.POST)
+        form = SchoolRegistrationForm(request.POST)
         if form.is_valid():
             try:
                 create_staff_account(
@@ -261,7 +264,7 @@ def register_view(request):
                 )
                 return redirect('account_login')
     else:
-        form = StaffAccountCreationForm()
+        form = SchoolRegistrationForm()
     return render(
         request,
         'account/school_register.html',
@@ -321,12 +324,18 @@ def profile_picture_upload(request):
     return JsonResponse({'status': 'ok', 'imgUrl': request.user.profile.profile_picture.url})
 
 
-class UserUpdateView(UpdateView):
+class UserUpdateView(LoginRequiredNoPermissionMixin, UserPassesTestMixin, UpdateView):
     form_class = UserChangeFormDashboard
-    queryset = User.objects.all()
     template_name = 'account/dashboard/update_user.html'
 
+    def test_func(self):
+        from django_school_management.school_modules.workspace import workspace
+
+        self.space = workspace(self.request)
+        return self.space.management and 'droits' not in self.space.denied
+
+    def get_queryset(self):
+        return User.objects.filter(institute=self.space.school, is_superuser=False)
+
     def get_success_url(self):
-        return reverse(
-            'articles:author_profile',
-            args=[self.object.username,])
+        return reverse('school_modules:user_access')

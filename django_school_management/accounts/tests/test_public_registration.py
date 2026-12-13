@@ -75,3 +75,33 @@ class PublicRegistrationTests(TestCase):
         self.assertNotContains(response, 'Changer d')
         self.assertNotContains(response, 'Espace Super-Admin')
         self.assertContains(response, self.url)
+
+    def test_demande_sans_matiere_pour_comptable(self):
+        self._select_school(self.client)
+        data = payload(fonction='comptable', date_naissance='1995-03-12', quartier='Bouaké, Air France')
+        for key in ('jour', 'mois', 'annee', 'matiere'):
+            data.pop(key)
+        response = self.client.post(self.url, data)
+        self.assertRedirects(response, reverse('account_login'), fetch_redirect_response=False)
+        user = User.objects.get(username='mkouadio')
+        self.assertEqual(user.approval_status, 'p')
+        self.assertFalse(user.matiere)
+
+    def test_formulaire_limite_aux_fonctions_autorisees(self):
+        self._select_school(self.client)
+        response = self.client.get(self.url)
+        self.assertContains(response, 'type="date"')
+        self.assertNotContains(response, 'value="fondateur"')
+        self.assertNotContains(response, 'value="directeur_general"')
+        data = payload(date_naissance='1995-02-31', password='Court7', matiere='')
+        response = self.client.post(self.url, data)
+        for key in ('date_naissance', 'password', 'matiere'):
+            self.assertIn(key, response.context['form'].errors)
+        self.assertNotContains(response, 'Court7')
+        self.assertFalse(User.objects.filter(username='mkouadio').exists())
+
+    def test_pages_publiques_retirees(self):
+        for path in ('/accounts/signup/', '/accounts/password/reset/', '/password-reset/',
+                     '/articles/', '/blog/', '/admission/', '/notices/'):
+            with self.subTest(path=path):
+                self.assertIn(self.client.get(path).status_code, (404, 410))

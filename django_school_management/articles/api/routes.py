@@ -1,11 +1,3 @@
-from rest_framework import routers
-from django.urls import path, include
-from .views import ArticleViewSet
+"""Anciennes routes retirées. Les données historiques restent conservées."""
 
-
-router = routers.DefaultRouter()
-router.register(r'articles', ArticleViewSet)
-
-urlpatterns = [
-    path('', include(router.urls)),
-]
+urlpatterns = []

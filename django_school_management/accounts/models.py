@@ -109,9 +109,8 @@ class User(ExportModelOperationsMixin('user'), AbstractUser):
     )
 
     def get_author_url(self):
-        return reverse(
-            'articles:author_profile',
-            args=[self.username,])
+        """Conserve les appels historiques sans exposer de profil public."""
+        return reverse('school_modules:espace_personnel')
 
 
 class CustomGroup(ExportModelOperationsMixin('custom_group'), Group):

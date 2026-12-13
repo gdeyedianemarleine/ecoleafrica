@@ -188,3 +188,93 @@ class StaffAccountCreationForm(djform.Form):
             (valeur, valeur) for valeur in QUARTIERS
         ],
     )
+
+class SchoolRegistrationForm(StaffAccountCreationForm):
+    """Saisie publique du personnel, indépendante du formulaire de gestion."""
+
+    jour = mois = annee = None
+    date_naissance = djform.DateField(
+        label='Date de naissance', input_formats=['%Y-%m-%d', '%d/%m/%Y'],
+        widget=djform.DateInput(format='%Y-%m-%d', attrs={'type': 'date', 'autocomplete': 'bday'}),
+        error_messages={'invalid': 'Saisissez une date de naissance valide.'},
+    )
+    quartier = djform.CharField(label='Quartier ou localité de résidence', max_length=80)
+
+    def __init__(self, data=None, **kwargs):
+        from django.utils.timezone import localdate
+        from .services.user_creation import FONCTIONS_PRIVILEGIEES
+
+        if data is not None and 'date_naissance' not in data:
+            # Les anciens onglets ouverts envoient trois champs séparés.
+            data = data.copy()
+            data['date_naissance'] = '/'.join(data.get(k, '') for k in ('jour', 'mois', 'annee'))
+        super().__init__(data, **kwargs)
+        fields = self.fields
+        fields['date_naissance'].widget.attrs['max'] = localdate().isoformat()
+        fields['fonction'].choices = [('', 'Choisissez votre fonction')] + [
+            (key, {'caissiere': 'Caissière', 'directeur_etudes': 'Directeur des études',
+                   'econome': 'Économe', 'educateur': 'Éducateur', 'secretaire': 'Secrétaire'}
+             .get(key, label.capitalize()))
+            for key, label in FONCTIONS if key not in FONCTIONS_PRIVILEGIEES
+        ]
+        for name in ('civilite', 'sexe'):
+            fields[name].choices = [('', 'Choisir'), *list(fields[name].choices)[1:]]
+        fields['fonction'].error_messages['invalid_choice'] = 'Choisissez une fonction ouverte à l’inscription.'
+        fields['matiere'].required = False
+        fields['matiere'].choices = [('', 'Choisissez la matière enseignée')] + [
+            (m, m) for m in MATIERES if m != 'NEANT'
+        ]
+        fields['nationalite'].choices = [('', 'Choisissez une nationalité')] + [
+            (n, n.capitalize()) for n in NATIONALITES
+        ]
+        for name, label, example, autocomplete in [
+            ('nom', 'Nom de famille', 'Kouadio', 'family-name'),
+            ('prenoms', 'Prénoms', 'Marie Aya', 'given-name'),
+            ('lieu_naissance', 'Lieu de naissance', 'Bouaké', 'off'),
+            ('quartier', 'Quartier ou localité de résidence', 'Cocody, Angré', 'address-level3'),
+            ('matricule', 'Matricule professionnel', 'Votre numéro de personnel', 'off'),
+            ('telephone', 'Numéro WhatsApp', '07 01 02 03 04', 'tel'),
+            ('telephone_confirmation', 'Confirmez votre numéro', 'Répétez le numéro WhatsApp', 'off'),
+            ('email', 'Adresse e-mail personnelle', 'marie@exemple.ci', 'email'),
+            ('email_confirmation', 'Confirmez votre e-mail', 'Répétez votre adresse e-mail', 'off'),
+            ('login', 'Identifiant de connexion', 'marie.kouadio', 'username'),
+            ('password', 'Mot de passe', '8 caractères minimum', 'new-password'),
+            ('password_confirmation', 'Confirmez votre mot de passe', 'Répétez le mot de passe', 'new-password'),
+        ]:
+            fields[name].label = label
+            fields[name].widget.attrs.update(placeholder=example, autocomplete=autocomplete)
+        fields['fonction'].label = 'Fonction dans l’établissement'
+        fields['matiere'].label = 'Matière principale'
+        fields['fonctionnaire'].label = 'Statut dans la fonction publique'
+        for name in ('telephone', 'telephone_confirmation'):
+            fields[name].widget.input_type = 'tel'
+            fields[name].widget.attrs['inputmode'] = 'tel'
+        for name in ('password', 'password_confirmation'):
+            fields[name].widget.attrs['minlength'] = 8
+        fields['login'].widget.attrs.update(autocapitalize='none', spellcheck='false')
+        fields['login'].help_text = 'Lettres sans accent, chiffres et caractères @ . + - _ uniquement.'
+        fields['password'].help_text = '8 à 50 caractères, avec au moins un caractère autre qu’un chiffre.'
+        for name, field in fields.items():
+            field.widget.attrs['aria-describedby'] = 'hint_' + name + ' error_' + name
+            field.error_messages['required'] = 'Ce champ est obligatoire.'
+
+    def clean_matiere(self):
+        subject = self.cleaned_data['matiere']
+        if self.cleaned_data.get('fonction') != 'professeur':
+            return 'NEANT'
+        if not subject:
+            raise ValidationError('Choisissez votre matière principale.')
+        return subject
+
+    def clean_password(self):
+        value = self.cleaned_data['password']
+        if len(value) < 8:
+            raise ValidationError('Utilisez au moins 8 caractères.')
+        return value
+
+    def clean(self):
+        data = super().clean()
+        for name in ('telephone', 'telephone_confirmation'):
+            if name in data and not all(c in '+-(). ' or c.isdecimal() for c in data[name]):
+                self.add_error(name, 'Vérifiez le numéro de téléphone.')
+        return data

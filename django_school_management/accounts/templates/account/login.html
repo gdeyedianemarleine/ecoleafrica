@@ -24,11 +24,11 @@
     * { box-sizing: border-box; font-family: 'Nunito', ui-sans-serif, system-ui, -apple-system, sans-serif; }
     h1, h2, h3, .brand-title, .card-heading { font-family: 'Baloo 2', 'Nunito', ui-sans-serif, sans-serif; }
     body {
-      margin: 0; min-height: 100vh; background: var(--navy-deep);
+      margin: 0; min-height: 100vh; background: #eff5ff;
       display: flex; flex-direction: column; overflow-x: hidden;
     }
     .auth-shell {
-      flex: 1; display: grid; grid-template-columns: 1.15fr 1fr; min-height: 100vh; max-width: 100vw; overflow-x: hidden;
+      display:grid; grid-template-columns:1fr 1.1fr; width:min(1100px,96%); margin:auto; border-radius:22px; overflow:hidden; box-shadow:0 16px 60px #193a711c;
     }
     .auth-left {
       position:relative; color:white; display:flex; flex-direction:column; justify-content:space-between;
@@ -152,6 +152,7 @@
       border-radius: 11px; padding: 11px 14px; font-size: 13px; font-weight: 500;
       margin-bottom: 16px; display: flex; align-items: flex-start; gap: 8px;
     }
+    .alert-ok { background:#ecfdf5; border-color:#a7f3d0; color:#065f46; }
     .helper-row {
       display: flex; align-items: center; justify-content: space-between; font-size: 13px; margin: 12px 0 18px;
     }
@@ -191,7 +192,9 @@
       .form-input { font-size:16px; }
 
     }
-    .auth-shell { min-height:100dvh; }
+    body { padding:20px 0; }
+    .auth-card { padding-block:8px; }
+    @media(max-width:960px){.auth-shell{max-width:530px}.auth-card{padding:0 6px}body{padding:10px 0}}
     .auth-right { background:white; }
     .auth-card { box-shadow:none; border:none; }
     .auth-card .card-heading { font-size:clamp(25px,2.2vw,34px); line-height:1.2; letter-spacing:-.025em; }
@@ -272,7 +275,11 @@
         <!-- Messages serveur -->
         {% if messages %}
           {% for message in messages %}
-            <div class="alert-err"><i class="fas fa-exclamation-circle"></i><span>{{ message }}</span></div>
+            {% if message.level == DEFAULT_MESSAGE_LEVELS.SUCCESS %}
+              <div class="alert-err alert-ok" role="status"><i class="fas fa-check-circle"></i><span>{{ message }}</span></div>
+            {% else %}
+              <div class="alert-err" role="alert"><i class="fas fa-exclamation-circle"></i><span>{{ message }}</span></div>
+            {% endif %}
           {% endfor %}
         {% endif %}
         {% if form.non_field_errors %}
@@ -330,7 +337,7 @@
 
           <div style="text-align:center; margin-top:10px; font-size:12.5px; color:#475569;">
             Pas encore de compte ?
-            <a href="{% url 'account:register' %}" style="color:#1D63ED;font-weight:700;text-decoration:none;">Inscrivez-vous</a>
+            <button type="submit" form="step1Form" id="registerSchool" style="background:none;border:0;min-height:44px;color:#1D63ED;font-weight:700;cursor:pointer;">Demander un accès école</button>
           </div>
         </section>
 
@@ -389,7 +396,7 @@
               <label style="display:flex;align-items:center;gap:6px;color:#334155;cursor:pointer;">
                 <input type="checkbox" name="remember" checked /> Se souvenir de moi
               </label>
-              <a href="{% url 'account_reset_password' %}">Mot de passe oublié ?</a>
+
             </div>
 
             <button type="submit" class="btn-primary">
@@ -401,7 +408,7 @@
           <div style="margin-top:14px;padding:10px 12px;border-radius:10px;background:#F8FAFC;border:1px dashed #CBD5E1;font-size:12px;color:#475569;text-align:center;">
             <i class="fas fa-envelope-open-text" style="color:#1D63ED;"></i>
             Pas encore de compte ?
-            <a href="{% url 'account:register' %}" style="color:#1D63ED;font-weight:700;text-decoration:none;">Créez votre compte personnel</a>
+            <a href="{% url 'account:register' %}" style="color:#1D63ED;font-weight:700;text-decoration:none;">Demandez votre accès école</a>
             — activation après validation par l'administration de votre établissement.
           </div>
         </section>
@@ -534,6 +541,7 @@
       if (step1Form) {
         step1Form.addEventListener('submit', async (e) => {
           e.preventDefault();
+          const registering = e.submitter?.id === 'registerSchool';
           const code = getCurrentCode();
           syncHiddenCode();
           if (!code || (!useAltMode && code.length < 4)) {
@@ -562,6 +570,10 @@
             if (!resp.ok || !data.valid) {
               showError(data.error || 'Code établissement invalide.');
             } else {
+              if (registering) {
+                window.location.assign("{% url 'account:register' %}");
+                return;
+              }
               schoolNameLabel.textContent = data.name;
               schoolCodeLabel.textContent = 'Code : ' + data.school_code;
               if (data.academic_year) {

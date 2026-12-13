@@ -82,19 +82,3 @@ class AuthenticatedStaffUser(HttpUser):
         }
         path = f"/students/admission-confirm/?{urlencode(params)}"
         self.client.get(path, name="admission_confirmation_get")
-
-
-class PublicApplicantUser(HttpUser):
-    """
-    Simulates unauthenticated applicants browsing the online admission page.
-    """
-
-    wait_time = between(1, 5)
-
-    def on_start(self):
-        self.client.base_url = DJANGO_HOST
-
-    @task(5)
-    def online_admission_page(self):
-        self.client.get("/admission/", name="online_admission")
-
