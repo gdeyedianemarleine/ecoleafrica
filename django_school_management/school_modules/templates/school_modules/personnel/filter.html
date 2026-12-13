@@ -1,0 +1,6 @@
+{% if records|length > 5 %}
+  <div class="mt-3">
+    <label for="staff-search">Rechercher dans le tableau</label>
+    <input type="search" id="staff-search" data-table-filter="#staff-table" aria-controls="staff-table" placeholder="{{ hint }}" autocomplete="off">
+  </div>
+{% endif %}

@@ -2,6 +2,7 @@
 {% block heading %}Pointeuse ZKTime{% endblock %}
 {% block content_personnel %}
 <section>
+  {% if config.enabled %}<a class="jump mb-3" href="#journal">Aller à l’import du journal</a>{% endif %}
   <h3>1. Configurer l’export ZKTime</h3>
   <p class="muted">Dans ZKTime, exportez le journal de la pointeuse avec uniquement le matricule et l’horodatage local, en conservant les en-têtes. Aucun gabarit biométrique ne doit être transféré.</p>
   <form method="post">{% csrf_token %}{{ setup.as_p }}<button class="btn btn-primary" name="action" value="setup">Enregistrer</button></form>
@@ -9,12 +10,13 @@
 <section>
   <h3>2. Associer les matricules</h3>
   <form method="post">{% csrf_token %}{{ badge.as_p }}<button class="btn btn-primary" name="action" value="badge">Associer ou remplacer</button></form>
-  <div class="table-responsive mt-4"><table class="table"><thead><tr><th>Salarié</th><th>Matricule ZKTime</th></tr></thead><tbody>
+  {% include 'school_modules/personnel/filter.html' with records=badges hint="Nom ou matricule" %}
+  <div class="table-responsive mt-4"><table id="staff-table" class="table badges"><thead><tr><th>Salarié</th><th>Matricule ZKTime</th></tr></thead><tbody>
     {% for link in badges %}<tr><td>{{ link.user.get_full_name|default:link.user.username }}</td><td>{{ link.badge }}</td></tr>
     {% empty %}<tr><td colspan="2">Aucune association.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
-<section>
+<section id="journal">
   <h3>3. Importer le journal {% if config %}· {{ config.name }}{% endif %}</h3>
   <p class="muted">Heures au format HH:MM ou HH:MM:SS. Le premier et le dernier pointage distinct de chaque jour donnent l’arrivée et la sortie. Un seul pointage indique une arrivée. Tout matricule inconnu ou horaire invalide annule l’import entier.</p>
   {% if config.enabled %}<form method="post" enctype="multipart/form-data">{% csrf_token %}{{ upload.as_p }}<button class="btn btn-primary" name="action" value="upload">Importer</button></form>

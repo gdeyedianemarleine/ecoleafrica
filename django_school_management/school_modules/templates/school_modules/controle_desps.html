@@ -2,7 +2,8 @@
 {% block title %}Contrôle Liste Élèves &amp; Moyennes DESPS / DECO | ECOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
-<div class="space-y-6">
+{% include "school_modules/_desps_exam_layout.html" %}
+<div class="exam-page space-y-6">
   {% if messages %}
     <div class="space-y-2">
       {% for message in messages %}
@@ -77,7 +78,7 @@
       <div>
         <div class="stat-label">Écarts &amp; Absents</div>
         <div class="stat-value font-display">
-          {% if latest_run %}{{ latest_run.discrepancies|length|add:latest_run.missing_in_external|length|add:latest_run.missing_in_school|length }}{% else %}0{% endif %}
+          {% if latest_run %}{% with a=latest_run.missing_in_external|length b=latest_run.missing_in_school|length %}{{ latest_run.discrepancies|length|add:a|add:b }}{% endwith %}{% else %}0{% endif %}
         </div>
         <div class="text-xs font-semibold text-amber-700/80 mt-1">Anomalies à régulariser</div>
       </div>
@@ -149,17 +150,17 @@
           <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800">{{ latest_run.missing_in_external|length }}</span>
         </div>
         <div class="table-responsive">
-          <table class="table table-hover mb-0">
+          <table class="table exam-list table-hover mb-0">
             <thead class="bg-slate-50">
               <tr><th>Matricule</th><th>Élève (École)</th><th>Classe</th><th>Moy.</th></tr>
             </thead>
             <tbody>
               {% for item in latest_run.missing_in_external %}
                 <tr>
-                  <td class="font-mono text-xs font-bold">{{ item.matricule }}</td>
-                  <td class="font-semibold text-ecole-navy">{{ item.name }}</td>
-                  <td class="text-xs">{{ item.classe }}</td>
-                  <td class="text-xs font-bold">{{ item.moyenne|default:"—" }}</td>
+                  <td data-label="Matricule" class="font-mono text-xs font-bold">{{ item.matricule }}</td>
+                  <td data-label="Élève (École)" class="font-semibold text-ecole-navy">{{ item.name }}</td>
+                  <td data-label="Classe" class="text-xs">{{ item.classe }}</td>
+                  <td data-label="Moy." class="text-xs font-bold">{{ item.moyenne|default:"—" }}</td>
                 </tr>
               {% empty %}
                 <tr><td colspan="4" class="text-center text-emerald-700 py-5 text-xs font-semibold">Aucun élève manquant dans {{ latest_run.source_label }}.</td></tr>
@@ -178,17 +179,17 @@
           <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-800">{{ latest_run.missing_in_school|length }}</span>
         </div>
         <div class="table-responsive">
-          <table class="table table-hover mb-0">
+          <table class="table exam-list table-hover mb-0">
             <thead class="bg-slate-50">
               <tr><th>Matricule</th><th>Nom ({{ latest_run.source_label }})</th><th>Classe</th><th>Moy.</th></tr>
             </thead>
             <tbody>
               {% for item in latest_run.missing_in_school %}
                 <tr>
-                  <td class="font-mono text-xs font-bold">{{ item.matricule }}</td>
-                  <td class="font-semibold text-rose-800">{{ item.name }}</td>
-                  <td class="text-xs">{{ item.classe }}</td>
-                  <td class="text-xs font-bold">{{ item.moyenne|default:"—" }}</td>
+                  <td data-label="Matricule" class="font-mono text-xs font-bold">{{ item.matricule }}</td>
+                  <td data-label="Nom ({{ latest_run.source_label }})" class="font-semibold text-rose-800">{{ item.name }}</td>
+                  <td data-label="Classe" class="text-xs">{{ item.classe }}</td>
+                  <td data-label="Moy." class="text-xs font-bold">{{ item.moyenne|default:"—" }}</td>
                 </tr>
               {% empty %}
                 <tr><td colspan="4" class="text-center text-emerald-700 py-5 text-xs font-semibold">Aucun élève inconnu détecté.</td></tr>
@@ -208,7 +209,7 @@
         <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 text-blue-800">{{ latest_run.discrepancies|length }}</span>
       </div>
       <div class="table-responsive">
-        <table class="table table-hover mb-0">
+        <table class="table exam-list table-hover mb-0">
           <thead class="bg-slate-50">
             <tr>
               <th>Matricule</th>
@@ -220,10 +221,10 @@
           <tbody>
             {% for d in latest_run.discrepancies %}
               <tr>
-                <td class="font-mono text-xs font-bold">{{ d.matricule }}</td>
-                <td class="font-semibold text-ecole-navy">{{ d.school_name }}</td>
-                <td class="text-xs">{{ d.classe }}</td>
-                <td class="text-xs text-rose-700 font-semibold">{{ d.details }}</td>
+                <td data-label="Matricule" class="font-mono text-xs font-bold">{{ d.matricule }}</td>
+                <td data-label="Élève (École)" class="font-semibold text-ecole-navy">{{ d.school_name }}</td>
+                <td data-label="Classe" class="text-xs">{{ d.classe }}</td>
+                <td data-label="Détail de l'écart constaté" class="text-xs text-rose-700 font-semibold">{{ d.details }}</td>
               </tr>
             {% empty %}
               <tr><td colspan="4" class="text-center text-emerald-700 py-6 text-xs font-semibold">Aucune discordance de nom, statut ou moyenne détectée.</td></tr>

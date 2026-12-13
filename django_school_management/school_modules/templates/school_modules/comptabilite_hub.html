@@ -89,6 +89,7 @@
 {% endblock %}
 
 {% block dashboard-body %}
+{% include 'school_modules/finance_mobile.html' %}
 <nav class="finance-nav">
   <a href="{% url 'school_modules:fee_schedule_list' %}">Tarifs annuels et facturation par niveau</a>
   <a href="{% url 'school_modules:fee_invoice_list' %}">Factures et reçus</a>
@@ -332,7 +333,7 @@
               {% endfor %}
             </select>
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label>Type de frais</label>
               <select name="payment_type">

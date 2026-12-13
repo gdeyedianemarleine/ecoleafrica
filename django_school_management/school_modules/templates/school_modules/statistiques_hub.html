@@ -3,6 +3,12 @@
 
 {% block extra_header %}
 <style>
+  @media screen and (max-width:480px) {
+    #mainContent .report-tools {display:grid!important; grid-template-columns:minmax(0,1fr); width:100%}
+    #mainContent .report-tools > * {width:100%}
+    #mainContent .grid:has(>.stat-card) .shrink-0 {display:none!important}
+    .report-tools > * {flex:1 0 auto; justify-content:center; min-height:44px}
+  }
   /* Styles dédiés Rapports DRENA / DESPS — ÉCOLE PRO AFRICA */
   .drena-tab-bar {
     background: #FFFFFF;
@@ -233,7 +239,7 @@
           <p class="text-xs text-slate-500 m-0">Répartition officielle Affectés / Non Affectés selon le genre (M / F / T)</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 no-print">
+      <div class="report-tools flex items-center gap-2 no-print">
         <a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
         </a>
@@ -374,7 +380,7 @@
           <p class="text-xs text-slate-500 m-0">Pyramide des âges par genre (Garçons / Filles / Total)</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 no-print">
+      <div class="report-tools flex items-center gap-2 no-print">
         <a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
         </a>
@@ -430,7 +436,7 @@
           <p class="text-xs text-slate-500 m-0">Ventilation des élèves inscrits selon la nationalité déclarée</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 no-print">
+      <div class="report-tools flex items-center gap-2 no-print">
         <a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
         </a>
@@ -486,7 +492,7 @@
           <p class="text-xs text-slate-500 m-0">Répartition Espagnol / Allemand par niveau d'enseignement</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 no-print">
+      <div class="report-tools flex items-center gap-2 no-print">
         <a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
         </a>
@@ -553,7 +559,7 @@
           <p class="text-xs text-slate-500 m-0">Suivi officiel du taux de redoublement par niveau et par genre</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 no-print">
+      <div class="report-tools flex items-center gap-2 no-print">
         <a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
         </a>

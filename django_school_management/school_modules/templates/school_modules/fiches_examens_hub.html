@@ -2,7 +2,8 @@
 {% block title %}Fiches pour Examens (Bordereaux &amp; Étiquettes BEPC / BAC) | ECOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
-<div class="space-y-6">
+{% include "school_modules/_desps_exam_layout.html" %}
+<div class="exam-page space-y-6">
   {% if messages %}
     <div class="space-y-2">
       {% for message in messages %}
@@ -21,13 +22,13 @@
           <i class="fas fa-award"></i> Examens Nationaux DECO / MENA
         </span>
         <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
-          Fiches pour Examens — BEPC, TESTOR &amp; BACCALAURÉAT
+          Examens · BEPC, TESTOR et BAC
         </h2>
         <p class="text-blue-100/90 text-sm mb-0">
-          Centres de composition, importation DECO / synchronisation 3ème &amp; Terminale, impression A4 des Bordereaux et Étiquettes de table.
+          Préparez les listes de candidats et imprimez les documents de chaque centre.
         </p>
       </div>
-      <div class="flex flex-wrap gap-2 shrink-0">
+      <div class="exam-print-links flex flex-wrap gap-2 shrink-0">
         <a href="{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}" target="_blank"
            class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs no-underline transition">
           <i class="fas fa-print mr-1.5"></i>Bordereau BEPC
@@ -48,6 +49,12 @@
     </div>
   </div>
 
+  <nav aria-label="Accès rapide aux examens" class="exam-shortcuts">
+    <a href="#centres">Centres</a>
+    <a href="#import-deco">Import DECO</a>
+    <a href="#impression">Impression</a>
+    <a href="#candidats">Candidats</a>
+  </nav>
   <!-- KPIs -->
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
     <div class="stat-card kpi-blue flex items-center justify-between gap-3">
@@ -87,8 +94,8 @@
     <!-- Centres de composition -->
     <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-4">
       <div class="pb-3 border-b border-slate-100">
-        <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">
-          <i class="fas fa-map-marker-alt text-blue-600 mr-1.5"></i>1. Saisie des Centres d'examen (BEPC / BAC)
+        <h3 id="centres" class="font-display font-bold text-ecole-navy text-lg mb-0.5">
+          <i class="fas fa-map-marker-alt text-blue-600 mr-1.5"></i>Centres de composition
         </h3>
         <p class="text-xs text-slate-500 mb-0">Enregistrez les centres officiels de composition affectés à votre établissement.</p>
       </div>
@@ -118,22 +125,22 @@
       </form>
 
       <div class="table-responsive rounded-xl border border-slate-200">
-        <table class="table table-hover mb-0">
+        <table class="table exam-list table-hover mb-0">
           <thead class="bg-slate-50">
             <tr><th>Centre</th><th>Examen</th><th>Ville</th><th class="text-right">Action</th></tr>
           </thead>
           <tbody>
             {% for c in centers %}
               <tr>
-                <td class="font-bold text-ecole-navy text-xs">{{ c.name }}</td>
-                <td><span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-bold">{{ c.exam_type }}</span></td>
-                <td class="text-xs text-slate-500">{{ c.city|default:"—" }}</td>
-                <td class="text-right">
+                <td data-label="Centre" class="font-bold text-ecole-navy text-xs">{{ c.name }}</td>
+                <td data-label="Examen"><span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-bold">{{ c.exam_type }}</span></td>
+                <td data-label="Ville" class="text-xs text-slate-500">{{ c.city|default:"—" }}</td>
+                <td data-label="Action" class="text-right">
                   <form method="POST" style="display:inline;">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="delete_center">
                     <input type="hidden" name="center_id" value="{{ c.pk }}">
-                    <button type="submit" class="text-xs text-rose-600 font-bold bg-transparent border-0 cursor-pointer"><i class="fas fa-trash"></i></button>
+                    <button type="submit" class="exam-remove" aria-label="Supprimer le centre {{ c.name }}"><i class="fas fa-trash"></i></button>
                   </form>
                 </td>
               </tr>
@@ -148,8 +155,8 @@
     <!-- Importation DECO ou Synchronisation 1-clic 3ème / Terminale -->
     <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-5">
       <div class="pb-3 border-b border-slate-100">
-        <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">
-          <i class="fas fa-file-import text-emerald-600 mr-1.5"></i>2. Importation Fichier DECO ou Génération 1-clic
+        <h3 id="import-deco" class="font-display font-bold text-ecole-navy text-lg mb-0.5">
+          <i class="fas fa-file-import text-emerald-600 mr-1.5"></i>Ajouter des candidats
         </h3>
         <p class="text-xs text-slate-500 mb-0">Importez le fichier officiel DECO (Excel <code>.xlsx</code> ou CSV) ou synchronisez vos élèves inscrits en 3ème / Terminale.</p>
       </div>
@@ -207,7 +214,7 @@
           </div>
         </div>
         <div>
-          <label>Fichier DECO (.xlsx ou .csv : matricule;nom;numero_table;date_naissance;lieu_naissance;sexe;serie) *</label>
+          <label>Fichier DECO (.xlsx ou .csv) *</label>
           <input type="file" name="deco_file" accept=".csv,.xlsx" required>
         </div>
         <div class="flex justify-end">
@@ -221,8 +228,8 @@
 
   <!-- 3. Panneau d'impression filtrée (Bordereaux & Étiquettes BEPC / TESTOR / BAC) -->
   <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
-    <h3 class="font-display font-bold text-ecole-navy text-lg mb-4">
-      <i class="fas fa-print text-amber-600 mr-1.5"></i>3. Impression officielle des Bordereaux &amp; Étiquettes de table
+    <h3 id="impression" class="font-display font-bold text-ecole-navy text-lg mb-4">
+      <i class="fas fa-print text-amber-600 mr-1.5"></i>Impression par centre
     </h3>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
       <!-- Impression BEPC / TESTOR -->
@@ -230,19 +237,21 @@
         <div class="font-display font-bold text-amber-900 text-base"><i class="fas fa-graduation-cap mr-1.5"></i>Zone BEPC &amp; TESTOR</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label>Centre BEPC</label>
+            <label>Centre BEPC ou TESTOR</label>
             <select name="center">
               <option value="">Tous les centres ({{ bepc_count }})</option>
               {% for c in bepc_centers %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
             </select>
           </div>
-          <div class="flex items-end gap-2">
-            <button type="submit" onclick="document.getElementById('bepcPrintForm').action='{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}'" class="btn btn-primary btn-sm flex-1">
+          <div class="exam-print-actions">
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}" class="btn btn-primary btn-sm flex-1">
               <i class="fas fa-file-alt mr-1"></i>Bordereau BEPC
             </button>
-            <button type="submit" onclick="document.getElementById('bepcPrintForm').action='{% url 'school_modules:print_examen_doc' 'etiquettes' 'BEPC' %}'" class="btn btn-warning btn-sm flex-1">
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'etiquettes' 'BEPC' %}" class="btn btn-warning btn-sm flex-1">
               <i class="fas fa-tags mr-1"></i>Étiquettes BEPC
             </button>
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'bordereau' 'TESTOR' %}" class="btn btn-primary btn-sm">Bordereau TESTOR</button>
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'etiquettes' 'TESTOR' %}" class="btn btn-warning btn-sm">Étiquettes TESTOR</button>
           </div>
         </div>
       </form>
@@ -265,11 +274,11 @@
               {% for code, label in series_choices %}{% if code %}<option value="{{ code }}">{{ code }}</option>{% endif %}{% endfor %}
             </select>
           </div>
-          <div class="flex items-end gap-2">
-            <button type="submit" onclick="document.getElementById('bacPrintForm').action='{% url 'school_modules:print_examen_doc' 'bordereau' 'BAC' %}'" class="btn btn-primary btn-sm flex-1">
+          <div class="exam-print-actions">
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'bordereau' 'BAC' %}" class="btn btn-primary btn-sm flex-1">
               <i class="fas fa-file-alt"></i> Bordereau
             </button>
-            <button type="submit" onclick="document.getElementById('bacPrintForm').action='{% url 'school_modules:print_examen_doc' 'etiquettes' 'BAC' %}'" class="btn btn-success btn-sm flex-1">
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'etiquettes' 'BAC' %}" class="btn btn-success btn-sm flex-1">
               <i class="fas fa-tags"></i> Étiquettes
             </button>
           </div>
@@ -280,7 +289,7 @@
 
   <!-- 4. Ajout individuel + Liste des candidats enregistrés -->
   <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-4">
-    <h3 class="font-display font-bold text-ecole-navy text-lg mb-1">Saisie rapide d'un candidat &amp; Répertoire DECO</h3>
+    <h3 id="candidats" class="font-display font-bold text-ecole-navy text-lg mb-1">Répertoire des candidats</h3>
     <form method="POST" class="ecole-form grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end pb-4 border-b border-slate-100">
       {% csrf_token %}
       <input type="hidden" name="action" value="add_candidate">
@@ -312,8 +321,12 @@
       <button type="submit" class="btn btn-primary"><i class="fas fa-plus mr-1"></i>Ajouter</button>
     </form>
 
+    <div class="ecole-form">
+      <label for="exam-search">Rechercher parmi les candidats affichés</label>
+      <input type="search" id="exam-search" data-table-filter="#exam-candidates" placeholder="Nom, matricule ou numéro de table">
+    </div>
     <div class="table-responsive">
-      <table class="table table-hover mb-0">
+      <table id="exam-candidates" class="table exam-list table-hover mb-0">
         <thead class="bg-slate-50">
           <tr>
             <th>Examen</th>
@@ -329,38 +342,38 @@
         <tbody>
           {% for cand in bepc_candidates %}
             <tr>
-              <td><span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-bold">{{ cand.exam_type }}</span></td>
-              <td class="font-mono text-xs font-bold">{{ cand.table_number|default:"—" }}</td>
-              <td class="font-mono text-xs">{{ cand.matricule }}</td>
-              <td class="font-bold text-ecole-navy">{{ cand.full_name }}</td>
-              <td class="text-xs text-slate-500">{{ cand.birth_date }} {{ cand.birth_place }}</td>
-              <td class="text-xs font-bold">{{ cand.serie_exam|default:"—" }}</td>
-              <td class="text-xs">{{ cand.center.name|default:cand.center_name|default:"—" }}</td>
-              <td class="text-right">
+              <td data-label="Examen"><span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-bold">{{ cand.exam_type }}</span></td>
+              <td data-label="N° Table" class="font-mono text-xs font-bold">{{ cand.table_number|default:"—" }}</td>
+              <td data-label="Matricule" class="font-mono text-xs">{{ cand.matricule }}</td>
+              <td data-label="Nom &amp; Prénoms" class="font-bold text-ecole-navy">{{ cand.full_name }}</td>
+              <td data-label="Naissance" class="text-xs text-slate-500">{{ cand.birth_date }} {{ cand.birth_place }}</td>
+              <td data-label="Série" class="text-xs font-bold">{{ cand.serie_exam|default:"—" }}</td>
+              <td data-label="Centre" class="text-xs">{{ cand.center.name|default:cand.center_name|default:"—" }}</td>
+              <td data-label="Action" class="text-right">
                 <form method="POST" style="display:inline;">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="delete_candidate">
                   <input type="hidden" name="candidate_id" value="{{ cand.pk }}">
-                  <button type="submit" class="text-xs text-rose-600 font-bold bg-transparent border-0 cursor-pointer"><i class="fas fa-trash"></i></button>
+                  <button type="submit" class="exam-remove" aria-label="Retirer {{ cand.full_name }} des candidats"><i class="fas fa-trash"></i></button>
                 </form>
               </td>
             </tr>
           {% endfor %}
           {% for cand in bac_candidates %}
             <tr>
-              <td><span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-bold">{{ cand.exam_type }}</span></td>
-              <td class="font-mono text-xs font-bold">{{ cand.table_number|default:"—" }}</td>
-              <td class="font-mono text-xs">{{ cand.matricule }}</td>
-              <td class="font-bold text-ecole-navy">{{ cand.full_name }}</td>
-              <td class="text-xs text-slate-500">{{ cand.birth_date }} {{ cand.birth_place }}</td>
-              <td class="text-xs font-bold">{{ cand.serie_exam|default:"—" }}</td>
-              <td class="text-xs">{{ cand.center.name|default:cand.center_name|default:"—" }}</td>
-              <td class="text-right">
+              <td data-label="Examen"><span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-bold">{{ cand.exam_type }}</span></td>
+              <td data-label="N° Table" class="font-mono text-xs font-bold">{{ cand.table_number|default:"—" }}</td>
+              <td data-label="Matricule" class="font-mono text-xs">{{ cand.matricule }}</td>
+              <td data-label="Nom &amp; Prénoms" class="font-bold text-ecole-navy">{{ cand.full_name }}</td>
+              <td data-label="Naissance" class="text-xs text-slate-500">{{ cand.birth_date }} {{ cand.birth_place }}</td>
+              <td data-label="Série" class="text-xs font-bold">{{ cand.serie_exam|default:"—" }}</td>
+              <td data-label="Centre" class="text-xs">{{ cand.center.name|default:cand.center_name|default:"—" }}</td>
+              <td data-label="Action" class="text-right">
                 <form method="POST" style="display:inline;">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="delete_candidate">
                   <input type="hidden" name="candidate_id" value="{{ cand.pk }}">
-                  <button type="submit" class="text-xs text-rose-600 font-bold bg-transparent border-0 cursor-pointer"><i class="fas fa-trash"></i></button>
+                  <button type="submit" class="exam-remove" aria-label="Retirer {{ cand.full_name }} des candidats"><i class="fas fa-trash"></i></button>
                 </form>
               </td>
             </tr>

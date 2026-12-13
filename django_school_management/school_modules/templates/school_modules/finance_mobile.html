@@ -1,0 +1,112 @@
+{# Styles locaux aux écrans financiers. En l’absence de JS, les tableaux restent défilables. #}
+<style>
+  .finance-menu-toggle {display:none}
+  @media screen and (max-width:767px) {
+    #mainContent .finance-nav {grid-template-columns:repeat(2,minmax(0,1fr))}
+    #mainContent .finance-nav a {min-width:0; min-height:44px; overflow-wrap:anywhere; text-align:center}
+    #mainContent .finance-menu-toggle {
+      display:flex; align-items:center; justify-content:space-between; width:100%; min-height:44px;
+      margin:0 0 12px; border:1px solid #cddbed; border-radius:10px; padding:9px 14px;
+      font:inherit; font-weight:700; color:#1c4d94; background:white; text-align:left;
+    }
+    #mainContent .finance-menu-toggle::after {content:'⌄'; font-size:1.1em}
+    #mainContent .finance-menu-toggle[aria-expanded=true]::after {transform:rotate(180deg)}
+    #mainContent .finance-menu-toggle[aria-expanded=false] + .finance-nav {display:none}
+    #mainContent .container-fluid.py-4 {padding-top:0!important}
+    #mainContent :is(.grid,.flex,.school-line,.row) > * {min-width:0}
+    #mainContent :is(.school-panel,.school-line,.stat-value,h1,h2,.welcome-banner) {overflow-wrap:anywhere}
+    #mainContent .school-line > b {white-space:normal; text-align:right}
+    #mainContent .school-panel {padding:14px}
+    #mainContent .row {row-gap:12px}
+    #mainContent .row.mb-4 {margin:0 0 14px!important; row-gap:0}
+    #mainContent .row.mb-4 > div {padding-inline:0}
+    #mainContent canvas {max-width:100%}
+    #mainContent .compta-panel :is(input,button,select) {max-width:100%}
+    #mainContent .compta-tabs {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
+    #mainContent .compta-tabs > button {padding:9px; font-size:.8rem}
+    #mainContent .compta-tabs > button:last-child:nth-child(odd) {grid-column:1/-1}
+    #mainContent .compta-tabs > button > i {display:none}
+    #mainContent .compta-tabs > button > span {overflow-wrap:anywhere}
+    #mainContent form.row[method=get i] {
+      display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;
+      margin-inline:0; margin-top:0;
+    }
+    #mainContent form.row[method=get i] > div {margin:0; padding:0; max-width:100%; width:100%}
+    #mainContent form.row[method=get i] > :is(:first-child,.col-12,:has(input[type=text]),:has(select[name=class]),:has(select[name=session])) {grid-column:1/-1}
+    #mainContent form.row[method=get i] > .col-12 {display:flex; flex-wrap:wrap; gap:6px}
+    #mainContent form.row[method=get i] > .col-12 .btn {flex:1 1 auto}
+    #mainContent .fee-filters > :last-child {grid-column:1/-1}
+    #mainContent form :is(select,textarea,input:not([type=radio],[type=checkbox],[type=hidden])) {
+      min-width:0!important; max-width:100%!important; width:100%; font-size:16px!important; min-height:44px;
+    }
+    #mainContent .btn {min-height:44px!important; max-width:100%; white-space:normal; overflow-wrap:anywhere}
+    #mainContent :is(.d-flex,.btn-group,.compta-tabs,.fee-filter-pill) {flex-wrap:wrap}
+    #mainContent .compta-tab-btn {flex:1 1 125px; white-space:normal; min-height:44px; justify-content:center}
+    #mainContent .d-print-none > .btn {margin:4px 0}
+  }
+  @media screen and (max-width:991px) {
+    #mainContent .table-responsive {overflow-x:auto; max-width:100%}
+    #mainContent .table-responsive > .finance-rows {margin:0}
+    .finance-rows, .finance-rows :is(tbody,tfoot,tr) {display:block; min-width:0!important; width:100%}
+    .finance-rows thead {
+      position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+    }
+    .finance-rows tr {border:1px solid #dbe4f1; border-radius:10px; overflow:hidden; margin-bottom:12px}
+    .finance-rows tr:last-child {margin-bottom:0}
+    #mainContent .finance-rows :is(tbody,tfoot) :is(td,th) {
+      display:flow-root; padding:7px 10px!important; text-align:right!important; width:auto!important;
+      white-space:normal!important; overflow-wrap:anywhere; line-height:1.5; font-variant-numeric:tabular-nums;
+    }
+    .finance-rows :is(td,th)[data-heading]::before {
+      content:attr(data-heading); float:left; margin-right:6px; text-align:left;
+      color:#54647a; font-size:13px; font-weight:600;
+    }
+    .finance-rows tbody td:first-child {border-top:none; background:#eef5ff; color:#143f74; font-weight:700}
+    .finance-rows :is(.badge,code,.whitespace-nowrap) {white-space:normal!important; overflow-wrap:anywhere}
+    #mainContent .finance-rows code {color:#164c84; font-size:.85rem; font-weight:700}
+    #mainContent .finance-rows .text-success {color:#067457!important}
+    #mainContent .finance-rows .text-danger {color:#b02a37!important}
+    .finance-rows td > .btn {margin:3px 0}
+    .finance-rows td > small {font-size:.83rem}
+    #mainContent .finance-rows td > .btn-primary {display:block; clear:both}
+    .finance-rows tfoot tr {margin-top:8px}
+    #mainContent .finance-rows tfoot th {display:inline-block; width:50%!important}
+    #mainContent .finance-rows tfoot th:first-child {text-align:left!important}
+    #mainContent .finance-rows td[colspan] {text-align:center!important}
+  }
+  @media screen and (min-width:768px) and (max-width:991px) {
+    .finance-rows tbody {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start}
+    .finance-rows tbody tr {margin:0}
+    .finance-rows tbody tr:only-child, .finance-rows tbody tr:has(td[colspan]) {grid-column:1/-1}
+  }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const menu = document.querySelector('#mainContent .finance-nav');
+  if (menu) {
+    menu.id = 'finance-links';
+    const current = menu.querySelector('[aria-current]') || Array.from(menu.children).find(link => link.pathname === location.pathname);
+    const toggle = document.createElement('button');
+    toggle.className = 'finance-menu-toggle';
+    toggle.type = 'button';
+    toggle.textContent = current ? 'Finances · ' + current.textContent.trim() : 'Menu des finances';
+    toggle.setAttribute('aria-controls', menu.id);
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.addEventListener('click', () => {
+      toggle.setAttribute('aria-expanded', toggle.getAttribute('aria-expanded') !== 'true');
+    });
+    menu.before(toggle);
+  }
+  document.querySelectorAll('#mainContent table.table, main .scroll table').forEach(table => {
+    if (!table.tHead || table.tHead.rows.length !== 1) return;
+    const headings = Array.from(table.tHead.rows[0].cells, cell => cell.textContent.trim());
+    for (const body of table.tBodies) {
+      for (const row of body.rows) {
+        if (row.cells.length !== headings.length) continue;
+        Array.from(row.cells).forEach((cell, i) => { cell.dataset.heading = headings[i]; });
+      }
+    }
+    table.classList.add('finance-rows');
+  });
+});
+</script>

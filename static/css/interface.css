@@ -207,3 +207,90 @@ body.app .school-banner {
 .school-shortcut-heading button { background:none; color:var(--accent); border:0; padding:8px 0; font-size:.85rem; font-weight:700 }
 .school-shortcut-heading button:hover { text-decoration:underline }
 .school-shortcuts [hidden] { display:none!important }
+
+/* Navigation et formulaires de l’espace école. */
+.school-shell .sidebar-logo :is(.peer-greed,.epa-brand-text) { min-width:0; overflow:hidden }
+.school-shell .sidebar-logo .sidebar-link { max-width:100%; vertical-align:middle }
+.school-shell .sidebar-logo .epa-brand-text { line-height:1.4 }
+.school-shell .page-container footer { overflow-wrap:anywhere; line-height:1.55 }
+.school-shell #schoolNavigation .sidebar-menu { overscroll-behavior:contain }
+@media (max-width:991px) {
+  body.school-shell.is-collapsed { overflow:hidden }
+  .school-shell:not(.is-collapsed) #schoolNavigation { visibility:hidden }
+  .school-shell #schoolNavigation {
+    width:min(340px,calc(100vw - 44px)); height:100dvh;
+    transition:transform .2s ease; left:0; transform:translateX(-100%);
+  }
+  .school-shell.is-collapsed #schoolNavigation { transform:translateX(0) }
+  #schoolNavigation .sidebar-logo .sidebar-link>.peers { display:flex; width:100%; align-items:center }
+  #schoolNavigation .sidebar-logo .epa-brand-text { flex:1 1 0; }
+  #schoolNavigation .sidebar-logo .epa-brand-text>span:first-child {
+    display:-webkit-box!important; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+    white-space:normal!important; overflow-wrap:anywhere; font-size:.82rem!important;
+  }
+  #schoolNavigation .sidebar-inner { display:flex; flex-direction:column }
+  #schoolNavigation .sidebar-logo { flex:none; padding:10px 12px!important }
+  #schoolNavigation .sidebar-logo .mobile-toggle {
+    display:grid; place-items:center; width:44px; height:44px; border:0; border-radius:12px;
+    background:#ffffff16; color:white; line-height:1; margin-left:8px;
+  }
+  #schoolNavigation .sidebar-menu {
+    height:auto; flex:1; min-height:0; padding:4px 10px calc(24px + env(safe-area-inset-bottom))!important;
+  }
+  #schoolNavigation .sidebar-menu li>a {
+    display:flex!important; align-items:center; gap:12px; padding:10px 12px!important;
+    font-size:.9rem!important; white-space:normal!important; overflow-wrap:anywhere;
+    line-height:1.4!important; min-height:46px!important; border-radius:9px; text-decoration:none;
+  }
+  #schoolNavigation .sidebar-menu .role-links i { width:30px; margin:0 }
+  #schoolNavigation .sidebar-menu .icon-holder { margin-right:0!important; flex:none }
+  #schoolNavigation .sidebar-menu .arrow { position:static; line-height:1; flex:none }
+  #schoolNavigation .sidebar-menu .dropdown-menu a.sidebar-link {
+    padding:10px 8px 10px 26px!important; font-size:.86rem!important; gap:9px;
+  }
+  #schoolNavigation .sidebar-menu .dropdown-menu a::before { display:none }
+  #schoolNavigation .sidebar-menu .dropdown-menu a i { margin:0!important; flex:none }
+  #schoolNavigation .sidebar-menu :focus-visible { outline-offset:-3px }
+  .school-shell .header.epa-topbar :is(.epa-topbar-icon-btn,.epa-topbar-search-btn,.epa-topbar-user-btn) {
+    min-width:44px!important; min-height:44px!important; justify-content:center!important;
+  }
+  .school-shell .epa-topbar .epa-topbar-school-form { max-width:100%!important }
+  .school-shell .epa-topbar .epa-topbar-school-form .epa-topbar-school-select {
+    min-height:44px!important; font-size:16px!important; text-overflow:ellipsis;
+  }
+  .school-shell .header.epa-topbar .dropdown-menu a { display:flex; align-items:center; min-height:44px }
+  .school-shell #epaScrollTopBtn { display:none!important }
+  .school-shell #mainContent form :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=range],[type=color]),select,textarea) {
+    font-size:16px!important; min-height:44px!important;
+  }
+  .school-shell #mainContent form :is(input,textarea,select):focus { scroll-margin-bottom:22vh }
+  .school-shell #mainContent :is(.btn,button[type=submit],.school-shortcut-heading button) { min-height:44px!important }
+  .school-shell #mainContent form label:has(input:is([type=checkbox],[type=radio])) { min-height:40px }
+  .school-shell #mainContent form :is(fieldset,.form-group,.input-group) { min-width:0; max-width:100% }
+  .school-shell #mainContent .table-responsive { overscroll-behavior-x:contain }
+  .school-shell #mainContent .table-responsive :is(select,input[type=text],input[type=number]) { min-width:100px!important }
+}
+@media (max-width:575px) {
+  .school-shell #mainContent .welcome-banner { padding:16px!important }
+  .school-shell #mainContent .welcome-banner a.inline-flex { min-height:44px; padding:8px 10px!important; justify-content:center; flex-grow:1 }
+  .school-shell #mainContent .grid:has(>.stat-card) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+  .school-shell #mainContent .stat-card { padding:12px!important; gap:4px; justify-content:center; overflow-wrap:anywhere }
+  .school-shell #mainContent .stat-card>.shrink-0 { display:none }
+  .school-shell #mainContent .stat-card:last-child:nth-child(odd) { grid-column:1/-1 }
+  .school-shell #mainContent .stat-card .stat-value { font-size:1.1rem!important; line-height:1.3; white-space:normal }
+  .school-shell #mainContent .stat-card .stat-label { font-size:.72rem!important; letter-spacing:.02em; line-height:1.4 }
+  .school-shell #mainContent .rounded-2xl.bg-white:is(.p-5,.p-6,.px-6) { padding-inline:14px!important }
+  .school-shell #mainContent .epa-insc-wrap>div:first-child { padding-block:16px!important }
+  .school-shell #mainContent .epa-insc-wrap>div:first-child>div:first-child>.shrink-0 { display:none }
+  .school-shell #mainContent .epa-insc-card-header { flex-wrap:wrap; gap:8px; padding:14px!important }
+  .school-shell #mainContent .epa-insc-card-header>div { min-width:0; max-width:100% }
+  .school-shell #mainContent .epa-insc-wrap form .rounded-2xl.bg-white { padding-inline:0!important }
+  .school-shell #mainContent .epa-insc-wrap form .px-6 { padding-inline:14px!important }
+  .school-shell #mainContent .epa-step-pill { padding:9px 6px!important; gap:6px; min-height:62px }
+  .school-shell #mainContent .epa-step-pill .epa-step-num { width:25px; height:25px }
+  .school-shell #mainContent .epa-step-pill .truncate { white-space:normal; line-height:1.25; font-size:.8rem }
+  .school-shell #mainContent .ecole-form :is(.grid,.flex)>* { min-width:0; max-width:100% }
+  .school-shell #mainContent .ecole-form label .truncate { white-space:normal; overflow-wrap:anywhere }
+  .school-shell #mainContent form .btn-group:not(.btn-group-toggle) { flex-wrap:wrap }
+  .school-shell #mainContent form .btn { max-width:100%; white-space:normal!important }
+}

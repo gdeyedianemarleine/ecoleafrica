@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Étiquettes de Table {{ exam_type }} | {{ institute.name|default:"ECOLE PRO AFRICA" }}</title>
   {% include "includes/_tailwind_head.html" %}
   <style>
@@ -14,6 +15,17 @@
       background: #ffffff;
       page-break-inside: avoid;
       break-inside: avoid;
+    }
+    .sticker-card,.sheet { overflow-wrap:anywhere }
+    .no-print button { min-height:44px }
+    @media screen and (max-width:767px) {
+      body { margin:0; padding:.75rem!important }
+      .no-print, .sheet>.flex { display:flex; flex-direction:column; align-items:stretch; gap:.75rem }
+      .sheet { padding:.85rem!important }
+      .sheet .text-right { text-align:left }
+      .preview-table { overflow-x:auto }
+      .preview-table table { min-width:44rem }
+      .sticker-card .flex { flex-wrap:wrap; gap:.5rem }
     }
     @media print {
       .no-print { display: none !important; }

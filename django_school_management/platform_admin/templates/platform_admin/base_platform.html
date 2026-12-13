@@ -269,9 +269,10 @@
   </style>
   {% block extra_css %}{% endblock %}
 {% include 'includes/interface.html' %}
+  <link rel="stylesheet" href="{% static 'css/platform-mobile.css' %}">
 </head>
 <body>
-  <div class="saas-backdrop" id="saasBackdrop" aria-label="Menu de la plateforme" onclick="toggleSaasSidebar()"></div>
+  <div class="saas-backdrop" id="saasBackdrop" aria-hidden="true" onclick="toggleSaasSidebar()"></div>
 
   <!-- SIDEBAR SUPER-ADMIN SAAS (STRICTEMENT INDÉPENDANTE DES ÉCOLES) -->
   <aside class="saas-sidebar" id="saasSidebar">
@@ -341,12 +342,12 @@
   <div class="saas-main">
     <header class="saas-topbar">
       <div class="saas-topbar-left">
-        <button type="button" class="btn btn-light btn-sm border saas-mobile-btn" aria-label="Menu de la plateforme" onclick="toggleSaasSidebar()">
+        <button type="button" class="btn btn-light btn-sm border saas-mobile-btn" aria-label="Menu de la plateforme" aria-controls="saasSidebar" aria-expanded="false" onclick="toggleSaasSidebar()">
           <i class="fas fa-bars"></i>
         </button>
         <span class="saas-scope-pill">
           <i class="fas fa-globe-africa"></i>
-          CONSOLE SUPER-ADMIN SAAS
+          <span class="d-none d-sm-inline">CONSOLE SUPER-ADMIN SAAS</span><span class="d-sm-none">Super-Admin</span>
         </span>
       </div>
       <div class="saas-topbar-right">
@@ -360,7 +361,7 @@
             <div style="font-size:0.68rem;color:#64748b;">Super-Administrateur</div>
           </div>
         </div>
-        <a href="{% url 'account_logout' %}" class="btn btn-outline-danger btn-sm" title="Déconnexion">
+        <a href="{% url 'account_logout' %}" class="btn btn-outline-danger btn-sm" title="Déconnexion" aria-label="Déconnexion">
           <i class="fas fa-sign-out-alt"></i>
           <span class="d-none d-md-inline ml-1">Quitter</span>
         </a>
@@ -385,9 +386,16 @@
   {% include 'includes/ui_scripts.html' %}
   <script>
     function toggleSaasSidebar() {
-      document.getElementById('saasSidebar').classList.toggle('open');
+      const open = document.getElementById('saasSidebar').classList.toggle('open');
+      document.querySelector('.saas-mobile-btn').setAttribute('aria-expanded', String(open));
       document.getElementById('saasBackdrop').classList.toggle('open');
     }
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && document.querySelector('.saas-sidebar.open')) {
+        toggleSaasSidebar();
+        document.querySelector('.saas-mobile-btn').focus();
+      }
+    });
   </script>
   {% block extra_js %}{% endblock %}
 </body>

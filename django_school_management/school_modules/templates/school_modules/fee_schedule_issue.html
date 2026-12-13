@@ -1,5 +1,6 @@
 {% extends "school_modules/base.html" %}
 {% block content %}
+{% include 'school_modules/finance_mobile.html' %}
 <section class="school-panel">
   <h1>Vérifier la facturation</h1>
   <p>{{ schedule }} · Émission le {{ today|date:"d/m/Y" }}</p>

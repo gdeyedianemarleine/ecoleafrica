@@ -1,5 +1,6 @@
 {% extends "school_modules/base.html" %}
 {% block content %}
+{% include 'school_modules/finance_mobile.html' %}
 <section class="school-panel">
   <h1 class="h3">{% if bulk %}Paiement groupé{% else %}Encaisser un versement{% endif %}</h1>
   {% if available %}

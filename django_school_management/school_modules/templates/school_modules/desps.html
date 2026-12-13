@@ -1,6 +1,7 @@
 {% extends 'dashboard.html' %}
 {% block title %}Élèves et contrôles DESPS | ECOLE PRO AFRICA{% endblock %}
 {% block dashboard-body %}
+{% include "school_modules/_desps_exam_layout.html" %}
 <style>
 .desps-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:1rem}
 .desps-panel{min-width:0;background:white;border:1px solid #dae2ee;border-radius:1rem;padding:1.25rem}
@@ -14,7 +15,7 @@
 .desps-issue{font-weight:bold;color:#a13e11}
 .desps-summary{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;color:#193953;font-size:.95rem}
 </style>
-<div class="space-y-4">
+<div class="exam-page space-y-4">
   <header class="welcome-banner">
     <div class="relative z-10">
       <p class="text-sm text-blue-100">{{ school.name }}</p>
@@ -41,15 +42,15 @@
       <option value="id">Matricules manquants ou introuvables</option>
     </select>
     <div class="table-responsive mt-3">
-      <table class="table table-hover">
+      <table class="table exam-list table-hover">
         <thead><tr><th>Élève</th><th>Classe</th><th>Matricule</th><th>Dans l’extrait</th><th>Classe de l’extrait</th><th>Code de l’extrait</th><th>Photo DESPS</th><th>Photo locale</th></tr></thead>
         <tbody id="desps-rows">
         {% for row in rows %}
           <tr data-issues="{% if row.photo_check == 'Absente' %}photo {% endif %}{% if row.code_check == 'Différent' or row.code_check == 'À vérifier' %}code {% endif %}{% if row.status != 'Trouvé' %}id{% endif %}">
-            <td>{{ row.NOM_PRENOMS }}</td><td>{{ row.CLASSE }}</td><td>{{ row.MATRICULE|default:"—" }}</td>
-            <td {% if row.status != 'Trouvé' %}class="desps-issue"{% endif %}>{{ row.status }}</td><td>{{ row.external_class|default:"—" }}</td>
-            <td {% if row.code_check == 'Différent' %}class="desps-issue"{% endif %}>{{ row.external_code }} {{ row.code_check }}</td>
-            <td {% if row.photo_check == 'Absente' %}class="desps-issue"{% endif %}>{{ row.photo_check }}</td><td>{{ row.PHOTO }}</td>
+            <td data-label="Élève">{{ row.NOM_PRENOMS }}</td><td data-label="Classe">{{ row.CLASSE }}</td><td data-label="Matricule">{{ row.MATRICULE|default:"—" }}</td>
+            <td data-label="Dans l’extrait" {% if row.status != 'Trouvé' %}class="desps-issue"{% endif %}>{{ row.status }}</td><td data-label="Classe de l’extrait">{{ row.external_class|default:"—" }}</td>
+            <td data-label="Code de l’extrait" {% if row.code_check == 'Différent' %}class="desps-issue"{% endif %}>{{ row.external_code }} {{ row.code_check }}</td>
+            <td data-label="Photo DESPS" {% if row.photo_check == 'Absente' %}class="desps-issue"{% endif %}>{{ row.photo_check }}</td><td data-label="Photo locale">{{ row.PHOTO }}</td>
           </tr>
         {% endfor %}
         </tbody>

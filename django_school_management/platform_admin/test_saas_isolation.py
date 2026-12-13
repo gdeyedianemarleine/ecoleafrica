@@ -89,6 +89,15 @@ class SuperAdminSaaSIsolationTests(TestCase):
                 self.assertContains(resp, 'CONSOLE SUPER-ADMIN SAAS')
                 self.assertNotContains(resp, 'Saisie des Notes')
 
+    def test_mobile_school_list_preserves_labels_and_actions(self):
+        self.client.force_login(self.superadmin)
+        response = self.client.get(reverse('platform_admin:console_section', args=['tenants']))
+        self.assertContains(response, 'platform-mobile.css')
+        for label in ('Établissement', 'Code Étab. (MENA)', "Code d'accès (4 ch.)", 'Statut'):
+            self.assertContains(response, f'data-label="{label}"')
+        self.assertContains(response, 'value="suspend_tenant"')
+        self.assertContains(response, 'aria-controls="saasSidebar"')
+
     def test_full_saas_workflows_school_code_account_payment_sms_api(self):
         self.client.force_login(self.superadmin)
 

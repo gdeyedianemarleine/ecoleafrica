@@ -1,0 +1,46 @@
+<style>
+.exam-page{overflow-wrap:anywhere}
+.exam-page :is(.flex,.grid,.desps-grid)>*{min-width:0}
+.exam-page .welcome-banner>div{flex-wrap:wrap}
+.exam-page .welcome-banner>div>div:first-child{flex:1 1 22rem}
+.exam-page .welcome-banner :is(.shrink-0,form){max-width:100%;flex-wrap:wrap}
+.exam-page .welcome-banner :is(button,a){display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:44px;white-space:normal;text-align:center;line-height:1.4}
+.exam-page .welcome-banner .bg-amber-500{background:#ffca58;color:#322507!important}
+.exam-page .welcome-banner .bg-emerald-500{background:#056448}
+.exam-page .welcome-banner::after{pointer-events:none}
+.exam-page .exam-shortcuts{display:flex;flex-wrap:wrap;gap:.5rem}
+.exam-page .exam-shortcuts a{padding:.65rem .9rem;background:white;border:1px solid #ccd9eb;border-radius:.75rem;font-weight:700;color:#164c93;text-decoration:none}
+.exam-page [id]{scroll-margin-top:6rem}
+.exam-page .exam-print-actions{display:flex;flex-wrap:wrap;gap:.5rem;grid-column:1/-1}
+.exam-page .exam-print-actions button{flex:1 1 8.5rem}
+.exam-page .exam-remove{min-width:44px;min-height:44px;color:#a11629;background:#fff4f4;border:0;border-radius:.5rem}
+.exam-page .exam-remove:hover{background:#ffe1e1}
+.exam-page select{max-width:100%;text-overflow:ellipsis}
+.exam-page :is(.ecole-form,.desps-panel) button{white-space:normal;line-height:1.4}
+@media screen and (max-width:767px){
+  .exam-page .welcome-banner{padding:1.15rem!important;margin-bottom:1rem}
+  .exam-page .welcome-banner>div>div:first-child{flex:auto}
+  .exam-page .welcome-banner :is(.shrink-0,form){width:100%;display:grid;grid-template-columns:minmax(0,1fr)}
+  .exam-page .welcome-banner .exam-print-links{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .exam-page .welcome-banner .exam-print-links a{padding:.55rem .25rem;border:1px solid #ffffff60}
+  .exam-page .welcome-banner form button{font-size:.9rem}
+  .exam-page :is(.bg-white.p-6,.bg-white.p-5,.desps-panel){padding:1rem!important}
+  .exam-page :is(.grid,.desps-grid){gap:.875rem!important}
+  .exam-page :is(.ecole-form,.desps-panel) :is(input,select){font-size:1rem!important;min-height:44px}
+  .exam-page :is(.ecole-form,.desps-panel) input[type=file]{font-size:.875rem!important;padding:.55rem!important}
+  .exam-page :is(.ecole-form,.desps-panel) button,.exam-page .btn{min-height:44px;width:100%;font-size:.92rem}
+  .exam-page :is(.p-4,.pb-3).flex{flex-wrap:wrap;gap:.65rem}
+  .exam-page .exam-shortcuts a{flex:1 1 auto;text-align:center}
+  .exam-page .stat-card{padding:.85rem 1rem!important}
+  .exam-page .stat-card .stat-value{font-size:1.35rem!important}
+  .exam-page .exam-list,.exam-page .exam-list tbody{display:block;white-space:normal}
+  .exam-page .exam-list thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .exam-page .exam-list tr:not([hidden]){display:block;border:1px solid #d9e3ef;border-radius:.7rem;margin-bottom:.8rem;overflow:hidden}
+  .exam-page .exam-list tr[hidden]{display:none!important}
+  body.app #mainContent .exam-page .exam-list td{display:block;padding:.5rem .7rem!important;white-space:normal;text-align:left!important;line-height:1.45;font-size:.875rem;border:0;overflow-wrap:anywhere}
+  body.app #mainContent .exam-page .exam-list td[data-label]{display:grid;grid-template-columns:38% minmax(0,1fr);gap:.65rem;align-items:center}
+  .exam-page .exam-list td[data-label]::before{content:attr(data-label);font:600 .8rem/1.4 system-ui;color:#506580}
+  .exam-page .exam-list td:nth-child(odd){background:#f3f7fc}
+  .exam-page .exam-list td:first-child{font-weight:bold}
+}
+</style>

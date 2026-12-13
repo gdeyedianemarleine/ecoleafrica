@@ -1,0 +1,27 @@
+<style>
+.student-list .stats-row {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.student-list .stat-card {min-width:0;padding:14px;background:white;border:1px solid #dae4ee;border-radius:14px}
+.student-list .value {font-weight:800;font-size:1.4rem;line-height:1.3}
+.student-list .label {font-size:.85rem;color:#465873}
+.student-list summary {font-weight:700;cursor:pointer;color:#154c9e}
+.student-list .filter-row {margin-top:16px}
+@media(max-width:800px) {
+  .student-list {overflow-wrap:anywhere}
+  .student-list .d-flex {flex-wrap:wrap}
+  .student-list .stats-row {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .student-list .filter-section {padding:14px;margin-bottom:14px}
+  .student-list .filter-row {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+  .student-list .filter-row>* {min-width:0;margin-bottom:0}
+  .student-list :is(select,input):not([type=checkbox]) {min-height:44px;font-size:16px;width:100%;max-width:100%}
+  .student-list .btn {display:inline-flex;align-items:center;justify-content:center;min-height:44px;white-space:normal}
+  .student-list :is(table,tbody,tr) {display:block;width:100%}
+  .student-list thead {white-space:nowrap;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .student-list tr {border:1px solid #dbe4f1;border-radius:14px;background:white;margin-bottom:14px;padding:0 14px}
+  .student-list td {display:block;border:0;border-bottom:1px solid #e8edf4;text-align:right;padding:10px 0}
+  .student-list td[data-label]::before {content:attr(data-label);float:left;color:#526780;font-weight:600;margin-right:8px}
+  .student-list td:first-child {color:#143f77;font-weight:700}
+  .student-list td.actions {display:flex;flex-wrap:wrap;gap:8px;border-bottom:0}
+  .student-list .actions .btn {flex:1 1 100px;margin:0}
+  .student-list td.empty {text-align:center;padding:24px 0;border:0}
+}
+</style>

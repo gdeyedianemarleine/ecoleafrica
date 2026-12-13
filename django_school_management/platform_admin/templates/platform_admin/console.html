@@ -130,19 +130,8 @@
   <!-- ══════════ 2. ÉCOLES & CONFIGURATION ══════════ -->
   {% elif section == 'tenants' %}
     <!-- CARTE D'IMPORTATION EN MASSE VIA GOOGLE SHEETS CSV -->
-    <div class="saas-card" style="border-left:4px solid #10b981;">
-      <div class="saas-card-header">
-        <div>
-          <h5 class="mb-0 font-weight-bold text-dark">
-            <i class="fas fa-file-csv text-success mr-2"></i>
-            Importer la liste complète des établissements (Google Sheets CSV)
-          </h5>
-          <small class="text-muted">
-            Importation rapide par lots, 100 % idempotente (sans doublons) — Colonnes reconnues : <code>DRENA</code>, <code>COMMUNE</code>, <code>CODE ETAB.</code>, <code>ETABLISSEMENT</code>, <code>TYPE ETAB.</code>.
-          </small>
-        </div>
-        <span class="badge badge-success px-2 py-1">Import par lots • Anti-SSRF</span>
-      </div>
+    <details class="saas-card saas-import" {% if sheet_preview or sheet_import_report or request.POST.sheet_url %}open{% endif %}>
+      <summary>Importer des établissements depuis Google Sheets</summary>
       <div class="saas-card-body">
         <form method="POST">
           {% csrf_token %}
@@ -225,12 +214,12 @@
               <tbody>
                 {% for r in sheet_preview.preview_rows %}
                 <tr>
-                  <td>{{ r.line }}</td>
-                  <td>{{ r.drena }}</td>
-                  <td>{{ r.commune|default:"—" }}</td>
-                  <td><code>{{ r.code_etab }}</code></td>
-                  <td class="font-weight-bold">{{ r.name }}</td>
-                  <td><span class="badge badge-light border">{{ r.type_etab }}</span></td>
+                  <td data-label="#">{{ r.line }}</td>
+                  <td data-label="DRENA">{{ r.drena }}</td>
+                  <td data-label="Commune">{{ r.commune|default:"—" }}</td>
+                  <td data-label="Code Étab."><code>{{ r.code_etab }}</code></td>
+                  <td data-label="Établissement" class="font-weight-bold">{{ r.name }}</td>
+                  <td data-label="Type"><span class="badge badge-light border">{{ r.type_etab }}</span></td>
                 </tr>
                 {% endfor %}
               </tbody>
@@ -239,10 +228,10 @@
         </div>
         {% endif %}
       </div>
-    </div>
+    </details>
 
     <div class="row">
-      <div class="col-lg-5 mb-4">
+      <div class="col-lg-5 mb-4 order-2 order-lg-1">
         <div class="saas-card">
           <div class="saas-card-header">
             <h5 id="nouvelle-ecole" class="mb-0 font-weight-bold"><i class="fas fa-plus-circle text-primary mr-2"></i>Créer un établissement</h5>
@@ -308,7 +297,7 @@
         </div>
       </div>
 
-      <div class="col-lg-7">
+      <div class="col-lg-7 order-1 order-lg-2">
         <div class="saas-card">
           <div id="ecoles" class="saas-card-header">
             <h5 class="mb-0 font-weight-bold"><i class="fas fa-list text-primary mr-2"></i>Établissements inscrits ({{ institutes_total_count }})</h5>
@@ -320,7 +309,7 @@
               </select>
               <input type="search" aria-label="Recherche" name="sq" value="{{ school_query }}" class="form-control form-control-sm" placeholder="Nom, code, DRENA...">
               <button type="submit" class="btn btn-sm btn-primary">Rechercher</button>
-              {% if school_query %}<a href="{% url 'platform_admin:console_section' 'tenants' %}" class="btn btn-sm btn-light border">&times;</a>{% endif %}
+              {% if school_query %}<a href="{% url 'platform_admin:console_section' 'tenants' %}" aria-label="Effacer la recherche" class="btn btn-sm btn-light border">&times;</a>{% endif %}
             </form>
           </div>
           <div class="table-responsive">
@@ -337,26 +326,26 @@
               <tbody>
                 {% for inst in institutes_page %}
                 <tr>
-                  <td>
+                  <td data-label="Établissement">
                     <div class="font-weight-bold text-dark">{{ inst.name }}</div>
                     <small class="text-muted">{{ inst.motto|default:"—" }} • {{ inst.country|default:"CI" }}</small>
                   </td>
-                  <td>
+                  <td data-label="Code Étab. (MENA)">
                     <code class="text-secondary">{{ inst.mena_code|default:"—" }}</code>
                   </td>
-                  <td>
+                  <td data-label="Code d'accès (4 ch.)">
                     <span class="badge badge-primary px-2 py-1" style="font-family:monospace;font-size:0.85rem;">
                       {% if inst.access_code_entry %}{{ inst.access_code_entry.access_code }}{% else %}{{ inst.school_code|default:"—" }}{% endif %}
                     </span>
                   </td>
-                  <td>
+                  <td data-label="Statut">
                     {% if inst.active %}
                       <span class="badge badge-success">Actif</span>
                     {% else %}
                       <span class="badge badge-danger">Suspendu</span>
                     {% endif %}
                   </td>
-                  <td class="text-right">
+                  <td data-label="Actions SaaS" class="text-right">
                     {% if inst.active %}
                       <form method="POST" class="d-inline">
                         {% csrf_token %}<input type="hidden" name="action" value="suspend_tenant">
@@ -377,7 +366,7 @@
                   </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="4" class="text-center text-muted py-4">Aucun établissement enregistré.</td></tr>
+                <tr><td colspan="5" class="text-center text-muted py-4">Aucun établissement enregistré.</td></tr>
                 {% endfor %}
               </tbody>
             </table>
@@ -387,10 +376,10 @@
             <span class="text-muted">Page {{ institutes_page.number }} / {{ institutes_page.paginator.num_pages }} ({{ institutes_page.paginator.count }} résultats)</span>
             <div>
               {% if institutes_page.has_previous %}
-                <a href="?sq={{ school_query|urlencode }}&amp;state={{ status_filter|urlencode }}&amp;page={{ institutes_page.previous_page_number }}" class="btn btn-sm btn-outline-primary">&laquo; Précédent</a>
+                <a href="?sq={{ school_query|urlencode }}&amp;state={{ status_filter|urlencode }}&amp;page={{ institutes_page.previous_page_number }}#ecoles" class="btn btn-sm btn-outline-primary">&laquo; Précédent</a>
               {% endif %}
               {% if institutes_page.has_next %}
-                <a href="?sq={{ school_query|urlencode }}&amp;state={{ status_filter|urlencode }}&amp;page={{ institutes_page.next_page_number }}" class="btn btn-sm btn-outline-primary">Suivant &raquo;</a>
+                <a href="?sq={{ school_query|urlencode }}&amp;state={{ status_filter|urlencode }}&amp;page={{ institutes_page.next_page_number }}#ecoles" class="btn btn-sm btn-outline-primary">Suivant &raquo;</a>
               {% endif %}
             </div>
           </div>
@@ -435,19 +424,19 @@
           <tbody>
             {% for inst in institutes_page %}
             <tr>
-              <td>
+              <td data-label="Établissement">
                 <div class="font-weight-bold">{{ inst.name }}</div>
                 <small class="text-muted" style="font-family:monospace;font-size:0.7rem;">
                   UUID : {% if inst.access_code_entry %}{{ inst.access_code_entry.internal_uuid }}{% else %}—{% endif %}
                 </small>
               </td>
-              <td><code class="text-secondary">{{ inst.mena_code|default:"—" }}</code></td>
-              <td>
+              <td data-label="Code Étab. (MENA)"><code class="text-secondary">{{ inst.mena_code|default:"—" }}</code></td>
+              <td data-label="Code d'accès (4 chiffres)">
                 <span class="badge badge-dark px-3 py-1" style="font-family:monospace;font-size:0.95rem;letter-spacing:0.1em;">
                   {% if inst.access_code_entry %}{{ inst.access_code_entry.access_code }}{% else %}{{ inst.school_code|default:"Aucun" }}{% endif %}
                 </span>
               </td>
-              <td>
+              <td data-label="Statut code">
                 {% if inst.access_code_entry %}
                   {% if inst.access_code_entry.status == 'active' %}
                     <span class="badge badge-success">Actif</span>
@@ -460,7 +449,7 @@
                   <span class="badge badge-secondary">À initialiser</span>
                 {% endif %}
               </td>
-              <td class="text-right">
+              <td data-label="Actions sur le code" class="text-right">
                 <form method="POST" class="d-inline">
                   {% csrf_token %}<input type="hidden" name="action" value="rotate_code">
                   <input type="hidden" name="institute_id" value="{{ inst.pk }}">
@@ -563,25 +552,25 @@
               <tbody>
                 {% for u in accounts_list %}
                 <tr>
-                  <td>
+                  <td data-label="Utilisateur">
                     <div class="font-weight-bold">{{ u.username }}</div>
                     <small class="text-muted">{{ u.email }}</small>
                   </td>
-                  <td>
+                  <td data-label="Rôle / Périmètre">
                     {% if u.is_superuser %}
                       <span class="badge badge-dark"><i class="fas fa-crown mr-1"></i>Super-Admin SaaS</span>
                     {% else %}
                       <span class="badge badge-light border">{{ u.requested_role|default:"utilisateur" }}</span>
                     {% endif %}
                   </td>
-                  <td>
+                  <td data-label="Établissement">
                     {% if u.is_superuser %}
                       <span class="text-muted font-italic">Plateforme globale (aucune école)</span>
                     {% else %}
                       {{ u.institute.name|default:"—" }}
                     {% endif %}
                   </td>
-                  <td>
+                  <td data-label="Statut">
                     {% if u.is_active %}
                       <span class="badge badge-success">Actif</span>
                     {% else %}
@@ -591,7 +580,7 @@
                       <span class="badge badge-warning text-dark">En attente</span>
                     {% endif %}
                   </td>
-                  <td class="text-right">
+                  <td data-label="Activation" class="text-right">
                     {% if u == request.user %}<span class="text-muted">Votre compte</span>
                     {% elif not u.is_active or u.approval_status == 'p' %}
                       <form method="POST" class="d-inline">
@@ -679,14 +668,14 @@
               <tbody>
                 {% for s in subscriptions %}
                 <tr>
-                  <td class="font-weight-bold">{{ s.institute.name }}</td>
-                  <td>{{ s.plan_version }} ({{ s.plan_version.price_xof }} F)</td>
-                  <td>
+                  <td data-label="Établissement" class="font-weight-bold">{{ s.institute.name }}</td>
+                  <td data-label="Offre">{{ s.plan_version }} ({{ s.plan_version.price_xof }} F)</td>
+                  <td data-label="Statut">
                     <span class="badge {% if s.status == 'active' %}badge-success{% elif s.status == 'trial' %}badge-info{% else %}badge-danger{% endif %}">
                       {{ s.get_status_display }}
                     </span>
                   </td>
-                  <td class="text-right">
+                  <td data-label="Action" class="text-right">
                     <form method="POST" class="d-inline">
                       {% csrf_token %}<input type="hidden" name="action" value="toggle_subscription_status">
                       <input type="hidden" name="subscription_id" value="{{ s.pk }}">
@@ -787,15 +776,15 @@
               <tbody>
                 {% for inv in invoices %}
                 <tr>
-                  <td class="font-weight-bold" style="font-family:monospace;">{{ inv.invoice_number }}</td>
-                  <td>{{ inv.institute.name }}</td>
-                  <td class="font-weight-bold">{{ inv.amount_xof }} FCFA</td>
-                  <td>
+                  <td data-label="N° Facture" class="font-weight-bold" style="font-family:monospace;">{{ inv.invoice_number }}</td>
+                  <td data-label="Établissement">{{ inv.institute.name }}</td>
+                  <td data-label="Montant" class="font-weight-bold">{{ inv.amount_xof }} FCFA</td>
+                  <td data-label="Statut">
                     <span class="badge {% if inv.status == 'paid' %}badge-success{% elif inv.status == 'issued' %}badge-warning text-dark{% else %}badge-secondary{% endif %}">
                       {{ inv.get_status_display }}
                     </span>
                   </td>
-                  <td>{{ inv.created|date:"d/m/Y H:i" }}</td>
+                  <td data-label="Date">{{ inv.created|date:"d/m/Y H:i" }}</td>
                 </tr>
                 {% empty %}
                 <tr><td colspan="5" class="text-center text-muted py-3">Aucune facture SaaS émise.</td></tr>
@@ -813,11 +802,11 @@
               <tbody>
                 {% for p in payments %}
                 <tr>
-                  <td style="font-family:monospace;">{{ p.provider_reference }}</td>
-                  <td>{{ p.institute.name }}</td>
-                  <td><span class="badge badge-light border">{{ p.provider }}</span></td>
-                  <td class="font-weight-bold text-success">{{ p.amount_xof }} FCFA</td>
-                  <td>{{ p.created|date:"d/m/Y H:i" }}</td>
+                  <td data-label="Référence" style="font-family:monospace;">{{ p.provider_reference }}</td>
+                  <td data-label="Établissement">{{ p.institute.name }}</td>
+                  <td data-label="Canal"><span class="badge badge-light border">{{ p.provider }}</span></td>
+                  <td data-label="Montant" class="font-weight-bold text-success">{{ p.amount_xof }} FCFA</td>
+                  <td data-label="Date">{{ p.created|date:"d/m/Y H:i" }}</td>
                 </tr>
                 {% empty %}
                 <tr><td colspan="5" class="text-center text-muted py-3">Aucun paiement enregistré.</td></tr>
@@ -887,18 +876,18 @@
               <tbody>
                 {% for cfg in integrations %}
                 <tr>
-                  <td>
+                  <td data-label="Connecteur">
                     <div class="font-weight-bold">{{ cfg.name }}</div>
                     <small class="text-muted">{{ cfg.endpoint_url|default:"Endpoint par défaut" }}</small>
                   </td>
-                  <td><span class="badge badge-info">{{ cfg.get_category_display }}</span></td>
-                  <td><span class="badge badge-light border">{{ cfg.environment }}</span></td>
-                  <td>
+                  <td data-label="Catégorie"><span class="badge badge-info">{{ cfg.get_category_display }}</span></td>
+                  <td data-label="Env."><span class="badge badge-light border">{{ cfg.environment }}</span></td>
+                  <td data-label="Santé">
                     <span class="badge {% if cfg.is_configured %}badge-success{% else %}badge-secondary{% endif %}">
                       {{ cfg.last_health_status }}
                     </span>
                   </td>
-                  <td class="text-right">
+                  <td data-label="Actions" class="text-right">
                     <form method="POST" class="d-inline">
                       {% csrf_token %}<input type="hidden" name="action" value="test_integration">
                       <input type="hidden" name="integration_id" value="{{ cfg.pk }}">
@@ -929,10 +918,10 @@
               <tbody>
                 {% for dom, ep, meth, desc in saas_api_endpoints %}
                 <tr>
-                  <td><span class="badge badge-light border">{{ dom }}</span></td>
-                  <td style="font-family:monospace;"><code>{{ ep }}</code></td>
-                  <td><span class="badge badge-primary">{{ meth }}</span></td>
-                  <td class="text-muted">{{ desc }}</td>
+                  <td data-label="Domaine"><span class="badge badge-light border">{{ dom }}</span></td>
+                  <td data-label="Endpoint" style="font-family:monospace;"><code>{{ ep }}</code></td>
+                  <td data-label="Méthodes"><span class="badge badge-primary">{{ meth }}</span></td>
+                  <td data-label="Description" class="text-muted">{{ desc }}</td>
                 </tr>
                 {% endfor %}
               </tbody>
@@ -952,10 +941,10 @@
           <tbody>
             {% for p in permissions_list %}
             <tr>
-              <td><code>{{ p.key }}</code></td>
-              <td>{{ p.module_code }}</td>
-              <td>{{ p.label }}</td>
-              <td><span class="badge badge-primary">{{ p.scope }}</span></td>
+              <td data-label="Clé permission"><code>{{ p.key }}</code></td>
+              <td data-label="Module">{{ p.module_code }}</td>
+              <td data-label="Libellé">{{ p.label }}</td>
+              <td data-label="Scope"><span class="badge badge-primary">{{ p.scope }}</span></td>
             </tr>
             {% empty %}
             <tr><td colspan="4" class="text-center text-muted py-3">Exécutez <code>python manage.py seed_platform_rbac</code> pour initialiser les 240 permissions.</td></tr>
@@ -990,7 +979,7 @@
               <thead class="bg-light"><tr><th>Établissement</th><th>Objet</th><th>Priorité</th><th>Statut</th></tr></thead>
               <tbody>
                 {% for t in tickets %}
-                <tr><td class="font-weight-bold">{{ t.institute.name }}</td><td>{{ t.subject }}</td><td>{{ t.priority }}</td><td><span class="badge badge-info">{{ t.status }}</span></td></tr>
+                <tr><td data-label="Établissement" class="font-weight-bold">{{ t.institute.name }}</td><td data-label="Objet">{{ t.subject }}</td><td data-label="Priorité">{{ t.priority }}</td><td data-label="Statut"><span class="badge badge-info">{{ t.status }}</span></td></tr>
                 {% empty %}
                 <tr><td colspan="4" class="text-center text-muted py-3">Aucun ticket ouvert.</td></tr>
                 {% endfor %}
@@ -1011,11 +1000,11 @@
           <tbody>
             {% for a in approvals %}
             <tr>
-              <td>#{{ a.pk }}</td>
-              <td><code>{{ a.action_type }}</code></td>
-              <td>{{ a.requested_by }}</td>
-              <td><span class="badge badge-warning text-dark">{{ a.status }}</span></td>
-              <td class="text-right">
+              <td data-label="#">#{{ a.pk }}</td>
+              <td data-label="Action"><code>{{ a.action_type }}</code></td>
+              <td data-label="Demandeur">{{ a.requested_by }}</td>
+              <td data-label="Statut"><span class="badge badge-warning text-dark">{{ a.status }}</span></td>
+              <td data-label="Décision" class="text-right">
                 {% if a.status == 'pending' %}
                 <form method="POST" class="d-inline">{% csrf_token %}<input type="hidden" name="action" value="approve_approval"><input type="hidden" name="approval_id" value="{{ a.pk }}"><button class="btn btn-sm btn-success">Approuver</button></form>
                 {% elif a.status == 'approved' %}
@@ -1041,12 +1030,12 @@
           <tbody>
             {% for ev in audit_events %}
             <tr>
-              <td>{{ ev.created|date:"d/m/Y H:i" }}</td>
-              <td class="font-weight-bold">{{ ev.actor|default:"Système" }}</td>
-              <td><code>{{ ev.action }}</code></td>
-              <td><span class="badge badge-light border">{{ ev.scope }}</span></td>
-              <td>{{ ev.institute.name|default:"Plateforme globale" }}</td>
-              <td><span class="badge {% if ev.result == 'allowed' %}badge-success{% else %}badge-danger{% endif %}">{{ ev.result }}</span></td>
+              <td data-label="Date">{{ ev.created|date:"d/m/Y H:i" }}</td>
+              <td data-label="Acteur" class="font-weight-bold">{{ ev.actor|default:"Système" }}</td>
+              <td data-label="Action"><code>{{ ev.action }}</code></td>
+              <td data-label="Scope"><span class="badge badge-light border">{{ ev.scope }}</span></td>
+              <td data-label="Établissement">{{ ev.institute.name|default:"Plateforme globale" }}</td>
+              <td data-label="Résultat"><span class="badge {% if ev.result == 'allowed' %}badge-success{% else %}badge-danger{% endif %}">{{ ev.result }}</span></td>
             </tr>
             {% empty %}
             <tr><td colspan="6" class="text-center text-muted py-3">Aucun événement d'audit.</td></tr>
@@ -1070,7 +1059,7 @@
               <thead class="bg-light"><tr><th>Date</th><th>Périmètre</th><th>Checksum</th><th>Statut</th></tr></thead>
               <tbody>
                 {% for b in backups %}
-                <tr><td>{{ b.created|date:"d/m/Y H:i" }}</td><td>{{ b.scope }}</td><td><code>{{ b.checksum_sha256|slice:":16" }}...</code></td><td><span class="badge badge-success">{{ b.status }}</span></td></tr>
+                <tr><td data-label="Date">{{ b.created|date:"d/m/Y H:i" }}</td><td data-label="Périmètre">{{ b.scope }}</td><td data-label="Checksum"><code>{{ b.checksum_sha256|slice:":16" }}...</code></td><td data-label="Statut"><span class="badge badge-success">{{ b.status }}</span></td></tr>
                 {% empty %}
                 <tr><td colspan="4" class="text-center text-muted py-3">Aucune sauvegarde enregistrée.</td></tr>
                 {% endfor %}

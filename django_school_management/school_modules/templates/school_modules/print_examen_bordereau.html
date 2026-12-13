@@ -2,11 +2,23 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bordereau Officiel {{ exam_type }} | {{ institute.name|default:"ECOLE PRO AFRICA" }}</title>
   {% include "includes/_tailwind_head.html" %}
   <style>
     @page { size: A4 portrait; margin: 10mm 12mm; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    .sticker-card,.sheet { overflow-wrap:anywhere }
+    .no-print button { min-height:44px }
+    @media screen and (max-width:767px) {
+      body { margin:0; padding:.75rem!important }
+      .no-print, .sheet>.flex { display:flex; flex-direction:column; align-items:stretch; gap:.75rem }
+      .sheet { padding:.85rem!important }
+      .sheet .text-right { text-align:left }
+      .preview-table { overflow-x:auto }
+      .preview-table table { min-width:44rem }
+      .sticker-card .flex { flex-wrap:wrap; gap:.5rem }
+    }
     @media print {
       .no-print { display: none !important; }
       body { background: #fff !important; padding: 0 !important; }
@@ -42,6 +54,7 @@
       </div>
     </div>
 
+    <div class="preview-table" role="region" aria-label="Bordereau des candidats" tabindex="0">
     <table class="w-full text-xs border-collapse border border-slate-400">
       <thead>
         <tr class="bg-slate-900 text-white">
@@ -74,6 +87,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
 
     <div class="mt-6 flex justify-between text-xs text-slate-700 pt-4">
       <div>Arrêté le présent bordereau à <strong>{{ candidates|length }}</strong> candidat(s).</div>

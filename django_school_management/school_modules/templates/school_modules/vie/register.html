@@ -13,25 +13,43 @@
 <section class="school-panel">
   <h2>{{ department }} · {{ day|date:"d/m/Y" }}</h2>
   <p>{{ recorded }} / {{ rows|length }} statuts enregistrés. Les heures d’absence du bilan mensuel sont saisies séparément.</p>
-  <form method="post">
+  <form method="post" id="daily-register">
     {% csrf_token %}
     <input type="hidden" name="department" value="{{ department.pk }}">
     <input type="hidden" name="day" value="{{ day|date:'Y-m-d' }}">
-    <button type="button" class="btn btn-outline-primary mb-3" onclick="this.form.querySelectorAll('select').forEach(s => { if (!s.value) s.value='present' })">Marquer présents les élèves sans statut</button>
+    <button type="button" class="btn btn-outline-primary mb-3" id="fill-present">Marquer présents les élèves sans statut</button>
     {% for s,status,note in rows %}
-      <div class="school-line row g-3 mx-0">
-        <label class="col-md-4" for="status_{{ s.pk }}"><strong>{{ s.admission_student.name }}</strong><small>{{ s.registration_number|default:"—" }}</small></label>
-        <div class="col-md-3">
+      <div class="school-line register-row">
+        <label for="status_{{ s.pk }}"><strong>{{ s.admission_student.name }}</strong><small>{{ s.registration_number|default:"—" }}</small></label>
+        <div>
           <select class="form-control" name="status_{{ s.pk }}" id="status_{{ s.pk }}" required>
             <option value="">Statut…</option>
             {% for value,label in choices %}<option value="{{ value }}" {% if value == status %}selected{% endif %}>{{ label }}</option>{% endfor %}
           </select>
         </div>
-        <div class="col-md-4"><input class="form-control" name="note_{{ s.pk }}" value="{{ note }}" maxlength="200" aria-label="Observation pour {{ s.admission_student.name }}" placeholder="Observation ou référence"></div>
+        <div><input class="form-control" name="note_{{ s.pk }}" value="{{ note }}" maxlength="200" aria-label="Observation pour {{ s.admission_student.name }}" placeholder="Observation ou référence"></div>
       </div>
     {% endfor %}
-    <button class="btn btn-primary mt-3">Enregistrer l’appel</button>
+    <div class="register-save">
+      <output aria-label="Statuts renseignés" aria-live="polite"></output>
+      <button class="btn btn-primary">Enregistrer l’appel</button>
+    </div>
   </form>
 </section>
+<script>
+(() => {
+  const form = document.getElementById('daily-register');
+  const statuses = Array.from(form.querySelectorAll('select'));
+  function countStatuses() {
+    form.querySelector('output').value = statuses.filter(item => item.value).length + ' / ' + statuses.length;
+  }
+  form.addEventListener('change', countStatuses);
+  document.getElementById('fill-present').addEventListener('click', () => {
+    statuses.forEach(item => { if (!item.value) item.value = 'present'; });
+    countStatuses();
+  });
+  countStatuses();
+})();
+</script>
 {% endif %}
 {% endblock %}

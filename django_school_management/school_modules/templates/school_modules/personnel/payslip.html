@@ -2,27 +2,27 @@
 {% block heading %}Bulletin de paie{% endblock %}
 {% block content_personnel %}
 <section id="slip">
-  <div class="line"><h3>{{ slip.institute.name }}</h3><strong>{{ slip.status }}</strong></div>
+  <div class="line"><h3>{{ slip.institute.name }}</h3><strong class="status {% if slip.expense_id %}paid{% elif slip.approved_at %}approved{% endif %}">{{ slip.status }}</strong></div>
   <p>Bulletin n° {{ slip.pk }} · {{ slip.month|date:"F Y" }}</p>
   <h3>{{ slip.employee_name }}</h3>
   <table class="table">
-    <tr><th>Salaire de base</th><td>{{ slip.base }} FCFA</td></tr>
-    <tr><th>Primes</th><td>{{ slip.bonus }} FCFA</td></tr>
-    <tr><th>Salaire brut</th><td>{{ slip.gross }} FCFA</td></tr>
-    <tr><th>CNPS salarié</th><td>{{ statutory.cnps_employee }} FCFA</td></tr>
-    <tr><th>ITS</th><td>{{ statutory.its_tax }} FCFA</td></tr>
-    <tr><th>CMU</th><td>{{ statutory.cmu_employee }} FCFA</td></tr>
-    <tr><th>Retenues supplémentaires</th><td>{{ additional }} FCFA</td></tr>
-    <tr><th>Total des retenues</th><td>{{ slip.deductions }} FCFA</td></tr>
-    <tr class="total"><th>Net à payer</th><td>{{ slip.net }} FCFA</td></tr>
+    <tr><th>Salaire de base</th><td>{{ slip.base|floatformat:"0g" }} FCFA</td></tr>
+    <tr><th>Primes</th><td>{{ slip.bonus|floatformat:"0g" }} FCFA</td></tr>
+    <tr><th>Salaire brut</th><td>{{ slip.gross|floatformat:"0g" }} FCFA</td></tr>
+    <tr><th>CNPS salarié</th><td>{{ statutory.cnps_employee|floatformat:"0g" }} FCFA</td></tr>
+    <tr><th>ITS</th><td>{{ statutory.its_tax|floatformat:"0g" }} FCFA</td></tr>
+    <tr><th>CMU</th><td>{{ statutory.cmu_employee|floatformat:"0g" }} FCFA</td></tr>
+    <tr><th>Retenues supplémentaires</th><td>{{ additional|floatformat:"0g" }} FCFA</td></tr>
+    <tr><th>Total des retenues</th><td>{{ slip.deductions|floatformat:"0g" }} FCFA</td></tr>
+    <tr class="total"><th>Net à payer</th><td>{{ slip.net|floatformat:"0g" }} FCFA</td></tr>
   </table>
   {% if slip.note %}<p>{{ slip.note }}</p>{% endif %}
   {% if slip.approved_at %}<p>Validé le {{ slip.approved_at|date:"d/m/Y" }} par {{ slip.approved_by|default:"—" }}</p>{% endif %}
   {% if slip.expense_id %}<p>Réglé le {{ slip.expense.expense_date|date:"d/m/Y" }} · Réf. {{ slip.reference }} · Dépense n° {{ slip.expense_id }}</p>{% endif %}
 </section>
 <section>
-  <p class="muted">Registre du mois · {{ present }} jour(s) de présence · {{ absent }} d’absence · {{ leave }} de congé</p>
-  <div class="line">
+  <p class="muted">Registre du mois · {{ present }} jour{{ present|pluralize }} de présence · {{ absent }} d’absence · {{ leave }} de congé</p>
+  <div class="line actions">
   {% if space.policy.finance_mode == 'closed' %}
     <p class="muted">Exercice clôturé. Ce bulletin est en lecture seule.</p>
   {% elif not slip.approved_at and controls.edit %}

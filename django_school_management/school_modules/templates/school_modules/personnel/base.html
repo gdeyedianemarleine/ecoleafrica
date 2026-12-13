@@ -2,7 +2,7 @@
 {% block title %}Personnel · {{ request_institute.name }}{% endblock %}
 {% block dashboard-body %}
 <style>
-.personnel {display:grid;gap:1.1rem;min-width:0;color:#14294b}
+.personnel {display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;min-width:0;color:var(--ink);overflow-wrap:anywhere}
 .personnel section {padding:1.25rem;background:white;border:1px solid #dce4ee;border-radius:16px;min-width:0}
 .personnel h2 {font-size:1.6rem;font-weight:800;color:white;margin:0}
 .personnel h3 {font-size:1.13rem;font-weight:700;margin-bottom:.7rem}
@@ -15,6 +15,81 @@
 .personnel .muted {font-size:.9rem;color:#53627c}
 .personnel .total {color:#05735e;font-size:1.2rem;font-weight:700}
 .personnel .info {padding:.8rem;background:#eaf3ff;border-radius:10px}
+/* Keep the section navigation above the banner decoration. */
+.personnel .welcome-banner {margin-bottom:0!important;padding:clamp(16px,2.5vw,26px)!important}
+.personnel .welcome-banner::after {pointer-events:none}
+.personnel nav {position:relative;z-index:1;display:flex;gap:4px;border-radius:12px;background:#00133145;padding:4px}
+.personnel nav a {display:grid;place-items:center;flex:1 0 auto;min-height:44px;padding:0 .85rem;border-radius:8px;font-size:.9rem;font-weight:700;color:white;text-decoration:none}
+.personnel nav a:hover {background:#ffffff20}
+.personnel nav a[aria-current] {background:white;color:#143976}
+.personnel :is(form,.line)>* {min-width:0}
+.personnel input:not([type=checkbox]),.personnel select {min-height:44px;min-width:0;font-size:1rem}
+.personnel input[type=checkbox] {width:21px;height:21px;vertical-align:middle}
+.personnel .table {margin:0;font-variant-numeric:tabular-nums}
+.personnel .table td:first-child {font-weight:700}
+.personnel .status {display:inline-block;border-radius:8px;padding:4px 8px;font-size:.8rem;font-weight:700;background:#edf2f7;color:#3d536b}
+.personnel .status.present,.personnel .status.paid {background:#dcf7ed;color:#07624e}
+.personnel .status.leave,.personnel .status.approved {background:#e7f0ff;color:#1648a4}
+.personnel .status.absent {background:#ffe6e8;color:#98283a}
+.personnel .period {display:flex;gap:10px;align-items:end}
+.personnel .stats {display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px 24px;font-size:.88rem;color:#516685}
+.personnel .stats>div {font-weight:600;min-width:0}
+.personnel .jump {display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-weight:700;color:#174eac}
+.personnel .table .amount {text-align:right}
+.personnel #slip td {text-align:right}
+.personnel #slip .total>* {background:#effaf6;color:#066248;font-size:1.05rem;font-weight:800}
+.personnel section:target {border-color:#92b6ec}
+@media screen and (max-width:767px) {
+  .personnel {gap:12px}
+  .personnel section {padding:14px}
+  .personnel h2 {font-size:1.25rem!important}
+  .personnel nav {width:100%;max-width:390px}
+  .personnel nav a {font-size:.84rem;padding:0 .25rem}
+  body.app #mainContent .personnel .btn:not(.btn-sm) {min-height:44px}
+  .personnel .line {gap:10px}
+  .personnel .period {width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .personnel .period .btn {padding:8px 12px!important}
+  .personnel input:is([type=date],[type=month]) {padding-inline:7px}
+  .personnel .stats {width:100%;padding:10px 12px;border-radius:10px;background:#f1f6fc;gap:10px}
+  .personnel .total {font-size:1.05rem}
+  .personnel .jump {width:100%;background:#eff5ff;border-radius:9px}
+  .personnel form[method=post] {width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  .personnel form[method=post] .btn,.personnel .actions>.btn {width:100%}
+  .personnel form p:has(input[type=checkbox]) {display:flex;gap:12px;align-items:center;min-height:44px}
+  .personnel form p:has(input[type=checkbox]) label {margin:0}
+  .personnel input[type=file] {font-size:.85rem!important}
+  .personnel .table-responsive {border:0;box-shadow:none;margin-top:14px!important}
+  .personnel .register,.personnel .register tbody {display:block}
+  .personnel .register thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .personnel .register tr {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;border:1px solid #dce5ef;border-radius:12px;padding:10px;gap:8px 6px}
+  .personnel .register tr+tr {margin-top:10px}
+  body.app #mainContent .personnel .register tbody td {border:0;padding:0!important;white-space:normal;min-width:0;color:#173255;font-size:.88rem}
+  .personnel .register td:first-child {grid-column:span 2}
+  .personnel .register td:first-child[colspan] {grid-column:1/-1}
+  .personnel .register td.state {grid-column:3;grid-row:1;text-align:right}
+  .personnel .register td[data-label]::before {content:attr(data-label);display:block;font-size:.76rem;color:#546b86;font-weight:600;margin-bottom:2px}
+  .personnel .register td[data-label] {font-weight:700}
+  .personnel .register td.net {color:#066248!important}
+  .personnel .register td:is(.detail,.open,[colspan]) {grid-column:1/-1}
+  .personnel .register .open a {display:grid;place-items:center;min-height:44px;background:#ecf3ff;color:#164b9f;border-radius:8px;font-weight:700}
+  .personnel form[method=post]:last-child:not(:first-child) {margin-top:12px}
+  .personnel .register td.detail:empty {display:none}
+  body.app #mainContent .personnel .register td.detail {font-size:.8rem;font-weight:400;color:#536984}
+  .personnel .register td.detail::before {display:inline;margin-right:6px}
+  .personnel .register .amount {text-align:left}
+  .personnel .register .status {font-size:.74rem;text-align:center;padding:3px 6px}
+  .personnel #slip :is(th,td) {font-size:.89rem;white-space:normal}
+  .personnel #slip th {width:54%}
+  .personnel #slip h3 {margin:0}
+  .personnel #slip p {margin-block:6px 10px}
+  .personnel .badges {table-layout:fixed}
+  .personnel .badges :is(th,td) {white-space:normal}
+}
+@media screen and (max-width:359px) {
+  .personnel .period {grid-template-columns:minmax(0,1fr)}
+  .personnel .stats {padding:8px}
+  .personnel section {padding:12px}
+}
 @media print {
 body * {visibility:hidden}
 #slip,#slip * {visibility:visible}
@@ -23,11 +98,15 @@ body * {visibility:hidden}
 </style>
 <div class="personnel">
   <div class="welcome-banner line"><h2>{% block heading %}{% endblock %}</h2>
-    <div class="line">
-      <a class="btn btn-light" href="{% url 'school_modules:staff_attendance' %}">Présences</a>
-      {% if space.staff_time %}<a class="btn btn-light" href="{% url 'school_modules:zktime' %}">ZKTime</a>{% endif %}
-      {% if space.payroll %}<a class="btn btn-light" href="{% url 'school_modules:payroll' %}">Paie</a>{% endif %}
-    </div>
+    {% with page=request.resolver_match.url_name %}
+    {% if space.staff_time or space.payroll %}
+    <nav aria-label="Gestion du personnel">
+      {% if 'personnel' not in space.denied %}<a href="{% url 'school_modules:staff_attendance' %}" {% if page == 'staff_attendance' %}aria-current="page"{% endif %}>Présences</a>{% endif %}
+      {% if space.staff_time %}<a href="{% url 'school_modules:zktime' %}" {% if page == 'zktime' %}aria-current="page"{% endif %}>ZKTime</a>{% endif %}
+      {% if space.payroll %}<a href="{% url 'school_modules:payroll' %}" {% if page == 'payroll' or page == 'payslip' %}aria-current="page"{% endif %}>Paie</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% endwith %}
   </div>
   {% for message in messages %}<div class="info" role="status">{{ message }}</div>{% endfor %}
   {% block content_personnel %}{% endblock %}

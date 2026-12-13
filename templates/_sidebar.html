@@ -1,7 +1,7 @@
 {% load static %}
 {% load permission_tags %}
 
-<div class="sidebar">
+<nav class="sidebar" id="schoolNavigation" aria-label="Navigation de l’établissement">
   <div class="sidebar-inner">
     <div class="sidebar-logo">
       <div class="peers ai-c fxw-nw">
@@ -37,9 +37,9 @@
           </a>
         </div>
         <div class="peer">
-          <div class="mobile-toggle sidebar-toggle">
-            <a href="" class="td-n"><i class="ti-arrow-circle-left"></i></a>
-          </div>
+          <button type="button" class="mobile-toggle sidebar-toggle" aria-label="Fermer le menu">
+            <i class="fas fa-times" aria-hidden="true"></i>
+          </button>
         </div>
       </div>
     </div>
@@ -93,7 +93,7 @@
 
       <!-- Élèves & Inscriptions -->
       <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
+        <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-user-graduate"></i></span>
           <span class="title">Élèves &amp; Inscriptions</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
@@ -117,7 +117,7 @@
 
       <!-- Enseignants & Personnel -->
       <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
+        <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-user-tie"></i></span>
           <span class="title">Enseignants &amp; Personnel</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
@@ -137,7 +137,7 @@
 
       <!-- Pédagogie & Cours -->
       <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
+        <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-book-open"></i></span>
           <span class="title">Pédagogie &amp; Cours</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
@@ -154,7 +154,7 @@
 
       <!-- Notes & Évaluations -->
       <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
+        <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-pen-alt"></i></span>
           <span class="title">Notes &amp; Évaluations</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
@@ -174,7 +174,7 @@
 
       <!-- Bulletins & Impressions -->
       <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
+        <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-print"></i></span>
           <span class="title">Bulletins &amp; Impressions</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
@@ -201,7 +201,7 @@
 
       <!-- Comptabilité & Caisse -->
       <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
+        <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-coins"></i></span>
           <span class="title">Comptabilité &amp; Caisse</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
@@ -221,7 +221,7 @@
 
       <!-- Documents Financiers (Reçus & Bulletins de Paie) -->
       <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
+        <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-file-invoice-dollar"></i></span>
           <span class="title">Documents Financiers</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
@@ -238,7 +238,7 @@
 
       <!-- Statistiques & Exports -->
       <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
+        <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-chart-pie"></i></span>
           <span class="title">Statistiques &amp; Exports</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
@@ -260,7 +260,7 @@
       <li class="nav-label"><i class="fas fa-bullhorn mr-1"></i> Communication &amp; Médias</li>
 
       <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
+        <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-comments"></i></span>
           <span class="title">Messages &amp; Photos</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
@@ -285,7 +285,7 @@
       <li class="nav-label"><i class="fas fa-cogs mr-1"></i> Administration</li>
 
       <li class="nav-item dropdown">
-        <a class="dropdown-toggle" href="javascript:void(0);">
+        <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-sliders-h"></i></span>
           <span class="title">Paramétrage &amp; Actions</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>
@@ -307,4 +307,4 @@
       {% endif %}
     </ul>
   </div>
-</div>
+</nav>

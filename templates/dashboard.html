@@ -30,7 +30,7 @@
   <link rel="stylesheet" href="{% static 'vendor/bi/bootstrap-icons.min.css' %}">
 </head>
 
-<body class="app">
+<body class="app school-shell">
   <div>
     <!-- SIDEBAR -->
     {% include "_sidebar.html" %}
@@ -40,11 +40,11 @@
       {% include "_dashboard_header_navbar.html" %}
 
       <main class="main-content bgc-grey-100">
-        <div id="mainContent">
+        <div id="mainContent" tabindex="-1">
           {% block dashboard-body %}{% include "includes/workspace_home.html" %}{% endblock dashboard-body %}
         </div>
       </main>
-      <footer class="bdT ta-c p-30 lh-0 fsz-sm c-grey-600">
+      <footer class="bdT ta-c p-30 fsz-sm c-grey-600">
         <span>&copy; {% now "Y" %} {{ request_institute.name|default:"ECOLE PRO AFRICA" }} &mdash; Tous droits réservés.</span>
       </footer>
     </div>
@@ -65,7 +65,7 @@
           btn.style.display = window.scrollY > 260 ? 'flex' : 'none';
         });
         btn.addEventListener('click', function () {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
         });
       }
     })();

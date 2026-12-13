@@ -1,6 +1,7 @@
 {% extends "school_modules/base.html" %}
 
 {% block content %}
+{% include 'school_modules/finance_mobile.html' %}
 <div class="container-fluid py-4">
     <div class="row mb-4">
         <div class="col-md-6">
@@ -17,14 +18,14 @@
     <!-- Filtres -->
     <div class="card mb-4">
         <div class="card-body">
-            <form method="GET" class="row g-3">
+            <form method="GET" class="row g-3 fee-filters">
                 <div class="col-md-4">
-                    <label class="form-label">Recherche</label>
-                    <input type="text" name="q" class="form-control" value="{{ query }}" placeholder="N° de facture, élève, matricule…">
+                    <label for="invoice-q" class="form-label">Recherche</label>
+                    <input type="text" id="invoice-q" name="q" class="form-control" value="{{ query }}" placeholder="N° de facture, élève, matricule…">
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Statut</label>
-                    <select name="status" class="form-select">
+                    <label for="invoice-status" class="form-label">Statut</label>
+                    <select id="invoice-status" name="status" class="form-select">
                         <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Tous</option>
                         <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>En retard</option>
                         <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Brouillon</option>
@@ -35,8 +36,8 @@
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Type</label>
-                    <select name="type" class="form-select">
+                    <label for="invoice-type" class="form-label">Type</label>
+                    <select id="invoice-type" name="type" class="form-select">
                         <option value="all" {% if type_filter == 'all' %}selected{% endif %}>Tous</option>
                         <option value="registration" {% if type_filter == 'registration' %}selected{% endif %}>Inscription</option>
                         <option value="annex" {% if type_filter == 'annex' %}selected{% endif %}>Frais annexes</option>
@@ -80,8 +81,8 @@
                             <th>Numéro</th>
                             <th>Élève</th>
                             <th>Type</th>
-                            <th>Date émission</th>
-                            <th>Date échéance</th>
+                            <th>Émission</th>
+                            <th>Échéance</th>
                             <th>Montant</th>
                             <th>Payé</th>
                             <th>Reste</th>
@@ -104,12 +105,12 @@
                             </td>
                             <td>{{ inv.issue_date|date:"d/m/Y" }}</td>
                             <td>{{ inv.due_date|date:"d/m/Y" }}</td>
-                            <td class="text-end fw-bold">{{ inv.total_amount|floatformat:0 }} FCFA</td>
+                            <td class="text-end fw-bold">{{ inv.total_amount|floatformat:"0g" }} FCFA</td>
                             <td class="text-end text-success">
-                                {{ inv.paid_amount|floatformat:0 }} FCFA
+                                {{ inv.paid_amount|floatformat:"0g" }} FCFA
                             </td>
                             <td class="text-end text-danger fw-bold">
-                                {{ inv.remaining_balance|floatformat:0 }} FCFA
+                                {{ inv.remaining_balance|floatformat:"0g" }} FCFA
                             </td>
                             <td>
                                 <span class="badge bg-{% if inv.status == 'paid' %}success{% elif inv.status == 'partially_paid' %}warning{% elif inv.status == 'cancelled' %}danger{% elif inv.status == 'draft' %}secondary{% else %}primary{% endif %}">

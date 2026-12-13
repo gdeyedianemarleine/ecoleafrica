@@ -1,7 +1,19 @@
 {% extends 'dashboard.html' %}
 {% load static %}
 
+{% block extra_header %}
+<style>
+@media(max-width:767px) {
+  #student-profile {overflow-wrap:anywhere}
+  #student-profile .row {margin-inline:0;gap:12px}
+  #student-profile .row>* {padding-inline:0;max-width:100%}
+  #student-profile .col {flex-basis:100%}
+  #student-profile .btn {display:inline-flex;align-items:center;gap:6px;min-height:44px}
+}
+</style>
+{% endblock %}
 {% block dashboard-body %}
+<div id="student-profile">
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
     <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
@@ -166,4 +178,5 @@
   </div>
 </div>
 {% endif %}
+</div>
 {% endblock %}

@@ -397,6 +397,76 @@
   .tt-hub .tt-select, .tt-hub .tt-field select {max-width:100%; min-width:0}
   .tt-slot-card {overflow-wrap:anywhere}
   @media print { #tt-week-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))} }
+  .tt-mobile-total, .tt-day-nav, .tt-mobile-title {display:none}
+  .tt-hub .tt-fields > *, .tt-hub .tt-slot-meta span {min-width:0}
+  .tt-hub .tt-btn {padding:.55rem 1rem; justify-content:center}
+  .tt-hub details {scroll-margin-top:80px}
+  .tt-hub .tt-slot-card, .tt-hub .tt-legend-chip, .tt-hub .tt-hero {overflow-wrap:anywhere}
+  .tt-hub .tt-legend-chip {max-width:100%; text-align:left}
+  @media (min-width:768px) { .tt-filter-panel > summary {display:none} }
+  @media screen and (max-width:767px) {
+    #mainContent .tt-hub > * + * {margin-top:12px!important}
+    .tt-hub .tt-hero {padding:15px 16px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; border-radius:16px}
+    .tt-hub .tt-hero h2 {font-size:1.2rem; margin-bottom:4px}
+    .tt-hub .tt-hero p {font-size:.82rem; color:#d6e5fa}
+    .tt-hub .tt-hero .tt-print {padding:0; width:44px; height:44px}
+    .tt-hub .tt-mobile-total {display:inline}
+    .tt-hub .tt-hero .tt-desktop, .tt-hub .tt-kpis, .tt-hub #tt-toggle-add-hero,
+    .tt-hub .tt-print span, .tt-hub #tt-filter-hint {display:none}
+    .tt-hub .tt-filter-panel, .tt-hub .tt-add-panel, .tt-hub .tt-legend-card {
+      border:1px solid #d9e4f0; padding:0 13px; background:white; border-radius:13px
+    }
+    .tt-hub details[open].tt-add-panel {padding-bottom:14px}
+    .tt-hub .tt-legend-card {padding-block:14px}
+    .tt-hub details > summary {
+      display:list-item; cursor:pointer; color:#15345a; font-size:.91rem; line-height:1.35;
+      font-weight:700; padding:13px 0; min-height:46px; overflow-wrap:anywhere
+    }
+    .tt-hub details > summary::marker {color:#1d63ed}
+    .tt-hub .tt-toolbar {border:none; padding:0 0 12px; box-shadow:none; gap:8px}
+    .tt-hub .tt-toolbar select, .tt-hub .tt-toolbar .tt-btn {flex:1 1 140px}
+    .tt-hub .tt-field input, .tt-hub .tt-field select, .tt-hub .tt-select {
+      box-sizing:border-box; min-height:44px; padding-block:8px; min-width:0; max-width:100%; text-overflow:ellipsis
+    }
+    .tt-hub .tt-fields {gap:12px; grid-template-columns:repeat(2,minmax(0,1fr))}
+    .tt-hub .tt-fields > * {grid-column:1/-1}
+    .tt-hub .tt-fields > .tt-time {grid-column:auto}
+    .tt-hub .tt-fields .tt-btn {flex:1}
+    .tt-hub .tt-btn, .tt-hub .tt-legend-chip {min-height:44px}
+    .tt-hub .tt-delete-btn {width:44px; height:44px; color:#9f2436; opacity:1; font-size:.95rem}
+    .tt-hub .tt-delete-form {margin:-5px -6px -8px 0}
+    .tt-hub .tt-proposals {max-height:50vh; gap:10px}
+    #tt-legend-list .tt-legend-chip {padding:8px 10px}
+    .tt-hub .tt-day-card {border-radius:15px}
+    .tt-hub .tt-day-header {background:#102e5c; padding:11px 14px}
+    .tt-hub .tt-day-body {padding:10px; gap:10px}
+    .tt-hub .tt-slot-time {font-size:.81rem}
+    .tt-hub .tt-slot-subject {font-size:1.05rem; margin-block:8px 5px}
+    .tt-hub .tt-slot-meta {font-size:.85rem}
+    .tt-hub .tt-slot-meta i {font-size:.82rem}
+    .tt-hub .tt-slot-meta span {max-width:100%}
+    .tt-hub .tt-day-ready .tt-grid-heading {display:none}
+    .tt-hub .tt-day-ready .tt-mobile-title {display:flex; align-items:center; justify-content:space-between}
+    .tt-hub .tt-day-ready .tt-day-nav {display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px; margin-bottom:10px}
+    .tt-hub .tt-day-ready .tt-day-card.tt-inactive {display:none}
+    .tt-hub .tt-day-nav button, .tt-hub .tt-mobile-title button {
+      padding:5px 0; min-height:44px; font-weight:800; font-size:.82rem;
+      color:#1d4375; border-radius:12px; border:1px solid #d1dfef; background:#fff
+    }
+    .tt-hub .tt-mobile-title button {background:transparent; color:#1858bd; padding-inline:8px; border:0}
+    .tt-hub .tt-day-nav button span {display:block; font-size:.75rem; font-weight:600; margin-top:2px; color:#516780}
+    .tt-hub .tt-day-nav button[aria-pressed=true], .tt-hub .tt-day-nav button[aria-pressed=true] span {
+      color:#fff; background:#1658c3; border-color:#1658c3
+    }
+    .tt-hub .tt-mobile-title button[aria-pressed=true] {text-decoration:underline; text-underline-offset:5px}
+    .tt-hub .tt-day-nav [aria-current=date] {box-shadow:inset 0 -3px #e9a02c}
+    .tt-hub .tt-day-card.tt-today .tt-day-name::after {content:" · Aujourd’hui"; color:#fce398; font-size:.79rem}
+  }
+  @media screen and (max-width:350px) {
+    .tt-hub .tt-fields {grid-template-columns:minmax(0,1fr)}
+    .tt-hub .tt-hero h2 {font-size:1.07rem}
+    .tt-hub .tt-hero {padding-inline:12px}
+  }
 </style>
 {% endblock %}
 
@@ -416,7 +486,7 @@
   <!-- 1. Bandeau titre -->
   <div class="tt-hero flex flex-wrap items-center justify-between gap-4">
     <div class="relative z-10">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-amber-200 text-xs font-bold mb-2">
+      <div class="tt-desktop inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-amber-200 text-xs font-bold mb-2">
         <i class="fas fa-calendar-alt"></i>
         <span>Planning Scolaire Hebdomadaire</span>
       </div>
@@ -424,7 +494,8 @@
         <i class="fas fa-calendar-week text-amber-400 mr-2"></i>Emploi du Temps
       </h2>
       <p class="text-slate-200 text-sm mb-0">
-        {% if personal %}Mes cours de la semaine{% else %}Semaine du lundi au samedi{% endif %}
+        <span class="tt-desktop">{% if personal %}Mes cours de la semaine{% else %}Semaine du lundi au samedi{% endif %}</span>
+        <span class="tt-mobile-total">{{ slots_count }} cours · {{ weekly_hours }} par semaine</span>
         {% for d in departments %}{% if d.pk == selected_dept %} · {{ d.name }}{% endif %}{% endfor %}
         {% for t in teachers %}{% if t.pk == selected_teacher %} · {{ t.name }}{% endif %}{% endfor %}
       </p>
@@ -434,7 +505,7 @@
         <i class="fas fa-plus-circle"></i>
         <span>Planifier les cours</span>
       </button>{% endif %}
-      <button type="button" onclick="window.print()" class="tt-btn" style="background: rgba(255,255,255,0.14); color: #FFFFFF; border-color: rgba(255,255,255,0.24);">
+      <button type="button" onclick="window.print()" aria-label="Imprimer la semaine" class="tt-btn tt-print" style="background: rgba(255,255,255,0.14); color: #FFFFFF; border-color: rgba(255,255,255,0.24);">
         <i class="fas fa-print"></i>
         <span>Imprimer</span>
       </button>
@@ -442,7 +513,7 @@
   </div>
 
   <!-- 4 cartes KPI pastel -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+  <div class="tt-kpis grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
     <div class="tt-kpi-card tt-kpi-blue">
       <div class="tt-kpi-icon"><i class="fas fa-clock"></i></div>
       <div>
@@ -474,6 +545,8 @@
   </div>
 
   {% if departments or teachers %}
+    <details class="tt-filter-panel tt-no-print" open>
+    <summary>Filtrer les cours{% if selected_dept or selected_teacher %} · Filtre actif{% endif %}</summary>
     <form method="get" class="tt-toolbar flex flex-wrap items-center gap-3 tt-no-print">
       {% if departments %}
       <select class="tt-select" name="department" aria-label="Classe">
@@ -490,6 +563,7 @@
       <button class="tt-btn tt-btn-primary">Afficher la semaine</button>
       {% if selected_dept or selected_teacher %}<a class="tt-btn tt-btn-ghost" href="{% url 'school_modules:timetable_hub' %}">Réinitialiser</a>{% endif %}
     </form>
+    </details>
   {% endif %}
 
   {% if block_form %}
@@ -515,7 +589,7 @@
       {% endif %}
       <div class="tt-fields">
         {% for field in block_form %}
-          <div>
+          <div {% if field.name == 'start_time' or field.name == 'end_time' %}class="tt-time"{% endif %}>
             {{ field.label_tag }}{{ field }}
             {% if field.errors %}<div role="alert" class="text-red-700">{{ field.errors }}</div>{% endif %}
           </div>
@@ -639,8 +713,8 @@
             {% endfor %}
             </select>
           </div>
-          <div><label for="start">Début</label><input type="time" id="start" name="start_time" value="{{ proposals.0.start_time|time:'H:i'|default:'08:00' }}" required></div>
-          <div><label for="end">Fin</label><input type="time" id="end" name="end_time" value="{{ proposals.0.end_time|time:'H:i'|default:'09:00' }}" required></div>
+          <div class="tt-time"><label for="start">Début</label><input type="time" id="start" name="start_time" value="{{ proposals.0.start_time|time:'H:i'|default:'08:00' }}" required></div>
+          <div class="tt-time"><label for="end">Fin</label><input type="time" id="end" name="end_time" value="{{ proposals.0.end_time|time:'H:i'|default:'09:00' }}" required></div>
           <div><label for="manual-room">Salle</label><input id="manual-room" name="room" value="{{ room }}" maxlength="50"></div>
           <button name="action" value="add_slot" class="tt-btn tt-btn-primary">Ajouter le cours</button>
         </div>
@@ -653,8 +727,20 @@
   </details>
   {% endif %}
   <!-- 3. Grille hebdomadaire Lundi -> Samedi -->
-  <div>
-    <div class="flex items-center justify-between mb-3">
+  <section id="tt-schedule" aria-label="Cours de la semaine">
+    <div class="tt-mobile-title">
+      <strong>Cours par jour</strong>
+      <button type="button" data-tt-day="0" aria-controls="tt-week-grid" aria-pressed="false">Toute la semaine</button>
+    </div>
+    <div class="tt-day-nav" role="group" aria-label="Choisir un jour">
+      {% for n, label, lessons in days_grouped %}
+        <button type="button" data-tt-day="{{ n }}" aria-pressed="false" aria-controls="tt-week-grid"
+                aria-label="{{ label }}, {{ lessons|length }} cours">
+          {{ label|slice:":3" }}<span>{{ lessons|length }}</span>
+        </button>
+      {% endfor %}
+    </div>
+    <div class="tt-grid-heading flex items-center justify-between mb-3">
       <h3 class="tt-font-display font-extrabold text-ecole-navy text-lg mb-0 flex items-center gap-2">
         <i class="fas fa-th-large text-blue-600 text-base"></i>
         <span>Grille hebdomadaire (Lundi &rarr; Samedi)</span>
@@ -666,9 +752,9 @@
 
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4" id="tt-week-grid">
       {% for day_num, day_label, day_slots in days_grouped %}
-        <div class="tt-day-card">
+        <div class="tt-day-card" data-tt-card="{{ day_num }}">
           <div class="tt-day-header">
-            <span class="tt-font-display font-extrabold text-base tracking-wide">{{ day_label }}</span>
+            <span class="tt-day-name tt-font-display font-extrabold text-base tracking-wide">{{ day_label }}</span>
             <span class="tt-day-count">{{ day_slots|length }} cours</span>
           </div>
 
@@ -713,14 +799,14 @@
         </div>
       {% endfor %}
     </div>
-  </div>
+  </section>
 
   <!-- 4. Légende des matières -->
   <div class="tt-legend-card">
     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
       <div class="flex items-center gap-2">
         <i class="fas fa-palette text-violet-600"></i>
-        <h4 class="tt-font-display font-extrabold text-ecole-navy text-base mb-0">Légende des matières</h4>
+        <h4 class="tt-font-display font-extrabold text-ecole-navy text-base mb-0">Matières de la semaine</h4>
       </div>
       <button type="button" id="tt-clear-highlight" onclick="ttHighlightSubject(null)" class="text-xs font-bold text-blue-600 hover:underline bg-transparent border-0 cursor-pointer hidden tt-no-print">
         Afficher toutes les matières
@@ -730,7 +816,7 @@
     {% if subjects %}
       <div class="flex flex-wrap gap-2" id="tt-legend-list">
         {% for s in subjects %}
-          <button type="button"
+          <button type="button" aria-pressed="false"
                   class="tt-legend-chip tt-color-0"
                   data-subject-id="{{ s.pk }}"
                   onclick="ttHighlightSubject('{{ s.pk }}')">
@@ -794,6 +880,7 @@
       legendChips.forEach(function (chip) {
         var isActive = activeSubjectId && chip.getAttribute('data-subject-id') === activeSubjectId;
         chip.classList.toggle('tt-active', !!isActive);
+        chip.setAttribute('aria-pressed', String(!!isActive));
       });
       var clearBtn = document.getElementById('tt-clear-highlight');
       if (clearBtn) {
@@ -801,6 +888,33 @@
       }
     };
 
+    // Sur téléphone, afficher le jour courant ou le prochain jour avec cours.
+    const schedule = document.getElementById('tt-schedule');
+    const dayButtons = schedule.querySelectorAll('[data-tt-day]');
+    const dayCards = schedule.querySelectorAll('[data-tt-card]');
+    const today = new Date().getDay();
+    function selectDay(day) {
+      dayButtons.forEach(button => button.setAttribute('aria-pressed', button.dataset.ttDay === day));
+      dayCards.forEach(card => card.classList.toggle('tt-inactive', day !== '0' && card.dataset.ttCard !== day));
+    }
+    dayButtons.forEach(button => {
+      button.addEventListener('click', () => selectDay(button.dataset.ttDay));
+      if (today && Number(button.dataset.ttDay) === today) button.setAttribute('aria-current', 'date');
+    });
+    if (today) dayCards[today - 1].classList.add('tt-today');
+    const teachingDays = [...dayCards].filter(card => card.querySelector('.tt-slot-card'));
+    const initial = teachingDays.find(card => Number(card.dataset.ttCard) >= today) || teachingDays[0];
+    selectDay(initial ? initial.dataset.ttCard : String(today || 1));
+    schedule.classList.add('tt-day-ready');
+
+    const filters = document.querySelector('.tt-filter-panel');
+    if (filters) {
+      const mobile = window.matchMedia('(max-width: 767px)');
+      function fitFilters() { filters.open = !mobile.matches; }
+      fitFilters();
+      if (mobile.addEventListener) mobile.addEventListener('change', fitFilters);
+      else mobile.addListener(fitFilters);
+    }
   })();
 </script>
 {% endblock %}

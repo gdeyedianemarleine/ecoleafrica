@@ -89,6 +89,7 @@
 {% endblock %}
 
 {% block dashboard-body %}
+{% include 'school_modules/finance_mobile.html' %}
 <nav class="finance-nav">
   <a href="{% url 'school_modules:fee_schedule_list' %}">Tarifs annuels et facturation par niveau</a>
   <a href="{% url 'school_modules:fee_invoice_list' %}">Factures et reçus</a>

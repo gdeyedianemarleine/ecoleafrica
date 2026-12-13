@@ -39,10 +39,11 @@
     .filter-section h3 { margin-bottom: 16px; color: #0f172a; font-size: 1rem; font-weight: 600; }
     .filter-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
   </style>
+  {% include 'students/_mobile_list.html' %}
 {% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto py-6 px-4">
+<div class="student-list max-w-7xl mx-auto py-6 px-4">
   <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-3">
     <div>
       <h1 class="text-2xl font-bold text-slate-900">Dossiers d'inscription</h1>
@@ -75,8 +76,8 @@
   </div>
 
   <!-- Formulaire de filtres avancés -->
-  <div class="filter-section">
-    <h3>Filtres de recherche</h3>
+  <details class="filter-section" {% if request.GET or filter.errors %}open{% endif %}>
+    <summary>Rechercher et filtrer</summary>
     <form method="GET" class="filter-row">
       {{ search_form.q|as_crispy_field }}
       {{ search_form.status|as_crispy_field }}
@@ -97,7 +98,7 @@
       <button type="submit" class="btn btn-primary">Filtrer</button>
       <a href="{% url 'students:enrollment_list' %}" class="btn btn-outline" style="background:#e2e8f0;color:#475569;">Réinitialiser</a>
     </form>
-  </div>
+  </details>
 
   <!-- Liste -->
   <div class="table-container">
@@ -122,8 +123,8 @@
       <tbody>
         {% for e in enrollments %}
         <tr>
-          <td><strong>{{ e.matricule|default:"—" }}</strong></td>
-          <td>
+          <td data-label="Matricule"><strong>{{ e.matricule|default:"—" }}</strong></td>
+          <td data-label="Nom de l'élève">
             {% if e.student %}
               {{ e.student.admission_student.name }}
             {% elif e.admission_student %}
@@ -132,35 +133,35 @@
               —
             {% endif %}
           </td>
-          <td>
-            {% if e.gender == 'M' %}<span class="badge badge-info">Mâle</span>
-            {% elif e.gender == 'F' %}<span class="badge badge-info">Femme</span>
+          <td data-label="Genre">
+            {% if e.gender == 'M' %}<span class="badge badge-info">Masculin</span>
+            {% elif e.gender == 'F' %}<span class="badge badge-info">Féminin</span>
             {% else %}—{% endif %}
           </td>
-          <td>{{ e.get_level_display }}</td>
-          <td>{{ e.department.name }}</td>
-          <td>{{ e.academic_session }}</td>
-          <td>
+          <td data-label="Niveau">{{ e.get_level_display }}</td>
+          <td data-label="Département">{{ e.department.name }}</td>
+          <td data-label="Année">{{ e.academic_session }}</td>
+          <td data-label="Boursier">
             {% if e.is_scholarship == 'full' %}<span class="badge badge-success">Plein</span>
             {% elif e.is_scholarship == 'partial' %}<span class="badge badge-warning">Partiel</span>
             {% else %}<span class="badge badge-secondary">Non</span>{% endif %}
           </td>
-          <td>
+          <td data-label="Affecté">
             {% if e.assigned_status == 'Y' %}<span class="badge badge-success">Oui</span>
             {% else %}<span class="badge badge-danger">Non</span>{% endif %}
           </td>
-          <td>
+          <td data-label="Transport">
             {% if e.transport_needed %}<span class="badge badge-primary">Oui</span>
             {% else %}<span class="badge badge-secondary">Non</span>{% endif %}
           </td>
-          <td>
+          <td data-label="Cantine">
             {% if e.canteen_needed %}<span class="badge badge-success">Oui</span>
             {% else %}<span class="badge badge-secondary">Non</span>{% endif %}
           </td>
-          <td>
+          <td data-label="Statut">
             <span class="badge badge-{{ e.status }}">{{ e.get_status_display }}</span>
           </td>
-          <td>{{ e.created|date:"d/m/Y H:i" }}</td>
+          <td data-label="Créé le">{{ e.created|date:"d/m/Y H:i" }}</td>
           <td class="actions">
             <a href="{% url 'students:enrollment_detail' pk=e.pk %}" class="btn btn-outline" style="padding:4px 10px;font-size:0.85rem;">Détail</a>
             {% if e.status == 'draft' %}

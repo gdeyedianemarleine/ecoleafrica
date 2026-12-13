@@ -1,10 +1,11 @@
 {% extends "school_modules/base.html" %}
 
 {% block content %}
+{% include 'school_modules/finance_mobile.html' %}
 <div class="container-fluid py-4">
     <div class="row mb-4">
         <div class="col-md-6">
-            <h1 class="h3">Calendriers Tarifaires</h1>
+            <h1 class="h3">Tarifs scolaires</h1>
             <p class="text-muted">Gestion des grilles tarifaires par niveau, classe et statut d'affectation</p>
         </div>
         <div class="col-md-6 text-end">
@@ -17,8 +18,8 @@
     <!-- Filtres -->
     <div class="card mb-4">
         <div class="card-body">
-            <form method="GET" class="row g-3">
-                <div class="col-md-4">
+            <form method="GET" class="row g-3 fee-filters">
+                <div class="col-md-3">
                     <label class="form-label">Recherche</label>
                     <input type="text" name="q" class="form-control" value="{{ query }}" placeholder="Niveau, classe...">
                 </div>
@@ -34,7 +35,7 @@
                 <div class="col-md-3 d-flex align-items-end">
                     <button type="submit" class="btn btn-outline-primary w-100">Filtrer</button>
                 </div>
-                <div class="col-md-2 d-flex align-items-end">
+                <div class="col-md-3 d-flex align-items-end">
                     <a href="{% url 'school_modules:fee_schedule_list' %}" class="btn btn-outline-secondary w-100">Réinitialiser</a>
                 </div>
             </form>
@@ -75,22 +76,22 @@
                             <td>{{ fs.academic_session.year }}</td>
                             <td>
                                 {{ fs.valid_from|date:"d/m/Y" }}
-                                {% if fs.valid_to %} - {{ fs.valid_to|date:"d/m/Y" }}{% else %} - {% endif %}
+                                {% if fs.valid_to %} - {{ fs.valid_to|date:"d/m/Y" }}{% endif %}
                             </td>
                             <td class="text-end">
                                 <small>
-                                    Inscription {{ fs.registration_fee|floatformat:0 }}<br>
-                                    Annexes {{ fs.annex_fee|floatformat:0 }}<br>
-                                    {% if fs.bepc_fee %}BEPC {{ fs.bepc_fee|floatformat:0 }}<br>{% endif %}
-                                    {% if fs.bac_fee %}BAC {{ fs.bac_fee|floatformat:0 }}<br>{% endif %}
-                                    Sco: {{ fs.tuition_fee|floatformat:0 }}<br>
-                                    Can: {{ fs.canteen_fee|floatformat:0 }}<br>
-                                    Tra: {{ fs.transport_fee|floatformat:0 }}<br>
-                                    Uni: {{ fs.uniform_fee|floatformat:0 }}<br>
-                                    Aut: {{ fs.other_fees|floatformat:0 }}
+                                    Inscription {{ fs.registration_fee|floatformat:"0g" }}<br>
+                                    Annexes {{ fs.annex_fee|floatformat:"0g" }}<br>
+                                    {% if fs.bepc_fee %}BEPC {{ fs.bepc_fee|floatformat:"0g" }}<br>{% endif %}
+                                    {% if fs.bac_fee %}BAC {{ fs.bac_fee|floatformat:"0g" }}<br>{% endif %}
+                                    {% if fs.tuition_fee %}Scolarité {{ fs.tuition_fee|floatformat:"0g" }}<br>{% endif %}
+                                    {% if fs.canteen_fee %}Cantine {{ fs.canteen_fee|floatformat:"0g" }}<br>{% endif %}
+                                    {% if fs.transport_fee %}Transport {{ fs.transport_fee|floatformat:"0g" }}<br>{% endif %}
+                                    {% if fs.uniform_fee %}Tenue {{ fs.uniform_fee|floatformat:"0g" }}<br>{% endif %}
+                                    {% if fs.other_fees %}Autres frais {{ fs.other_fees|floatformat:"0g" }}{% endif %}
                                 </small>
                             </td>
-                            <td class="text-end fw-bold">{{ fs.total_fees|floatformat:0 }} FCFA</td>
+                            <td class="text-end fw-bold">{{ fs.total_fees|floatformat:"0g" }} FCFA</td>
                             <td>
                                 <span class="badge bg-{% if fs.status == 'active' %}success{% elif fs.status == 'inactive' %}secondary{% else %}dark{% endif %}">
                                     {{ fs.get_status_display }}

@@ -1,0 +1,55 @@
+/* La largeur d'une carte varie aussi dans les colonnes côte à côte. */
+.saas-content .saas-card { container: panel / inline-size; }
+.saas-content :is(.saas-card-header, .saas-card-body, .saas-hero, .saas-kpi) { overflow-wrap:anywhere; }
+.saas-content .d-flex { flex-wrap:wrap; gap:8px; }
+.saas-content .saas-card-header form { width:100%; }
+.saas-import summary { padding:14px 16px; cursor:pointer; font-weight:700; color:#1555ac; }
+.saas-content .table td { overflow-wrap:anywhere; }
+.saas-content .table .btn { overflow-wrap:normal; }
+.saas-content .badge { white-space:normal; }
+@container panel (max-width: 640px) {
+  .saas-card-header { padding:14px; }
+  .saas-card-header h5 { font-size:1.05rem; }
+  .saas-card-header form.d-flex { display:grid!important; grid-template-columns:minmax(0,1fr); }
+  .saas-card-header form :is(.form-control,.btn) { width:100%; min-height:44px; }
+  .saas-card-body.d-flex { justify-content:center!important; }
+  .saas-card-body .row > [class*="col-md-"] { flex:0 0 100%; max-width:100%; }
+  .saas-card .table, .saas-card .table tbody { display:block; width:100%; border:0; }
+  .saas-card .table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .saas-card .table tbody tr { display:block; padding:12px 16px; border-bottom:1px solid #d9e2ed; }
+  .saas-card .table tbody tr:nth-child(even) { background:#f7faff; }
+  .saas-card .table tbody td {
+    display:block; border:0; padding:5px 0; color:#203857; font-size:.92rem;
+    white-space:normal; text-align:left!important; line-height:1.45;
+  }
+  .saas-card .table td[data-label]:first-child { font-weight:700; font-size:1rem; }
+  .saas-card .table td small { font-weight:400; font-size:.84rem; }
+  .saas-card .table td[data-label]:not(:first-child)::before {
+    content:attr(data-label); display:inline-block; margin-right:10px;
+    min-width:46%; font-size:.82rem; font-weight:600; color:#506681;
+  }
+  .saas-card .table td[data-label]:has(form):last-child::before { display:none; }
+  .saas-card .table td:has(form):last-child { display:flex; gap:8px; flex-wrap:wrap; }
+  .saas-card td form { flex:1 1 125px; min-width:0; }
+  .saas-card td .btn { min-height:44px; width:100%; }
+  .saas-card td .badge { font-size:.82rem; padding:5px 8px; }
+  .saas-card td code { font-size:.94rem; }
+}
+@media (max-width:991.98px) {
+  .saas-sidebar:not(.open) { visibility:hidden; }
+  .saas-sidebar { max-width:88vw; }
+  .saas-main .saas-topbar { padding:0 12px; gap:6px; height:60px; }
+  .saas-topbar .btn { min-width:44px; min-height:44px; align-content:center; align-items:center; justify-content:center; }
+  .saas-topbar .saas-scope-pill { font-size:.9rem; padding:0; background:none; border:none; }
+  .saas-main .btn { min-height:44px; align-content:center; }
+  .saas-main .saas-hero { padding:16px; gap:12px; margin-bottom:14px; }
+  .saas-hero .btn { flex:auto; }
+  .saas-content .saas-kpi { padding:12px; }
+  .saas-content .saas-kpi-val { font-size:1.35rem; }
+  .saas-content .saas-kpi-label { font-size:.7rem; letter-spacing:0; }
+}
+@media (max-width:575px) {
+  .saas-hero .text-uppercase, .saas-topbar .saas-user-chip { display:none; }
+  .saas-hero .d-flex { width:100%; }
+  .saas-hero .btn:first-child { flex-basis:100%; }
+}

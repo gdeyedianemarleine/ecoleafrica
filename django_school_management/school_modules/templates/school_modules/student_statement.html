@@ -41,9 +41,10 @@
     @media screen and (max-width:680px) {
       body {padding:12px}
       main {padding:18px}
-      dl {grid-template-columns:repeat(2,1fr)}
       dl div {border:none; padding:8px}
-      dd {font-size:1.1em}
+      dd {font-size:1.1em; white-space:normal; overflow-wrap:anywhere}
+      dl {grid-template-columns:repeat(2,minmax(0,1fr))}
+      header,.pupil {overflow-wrap:anywhere}
     }
     @page {size:A4 portrait; margin:14mm}
     @media print {
@@ -60,11 +61,12 @@
   </style>
 </head>
 <body>
+{% include 'school_modules/finance_mobile.html' %}
   <nav aria-label="Actions du relevé">
     <a href="{% url 'school_modules:fee_invoice_list' %}">← Retour aux factures</a>
     <button type="button" onclick="window.print()">Imprimer ou enregistrer en PDF</button>
   </nav>
-  <main>
+  <main id="mainContent">
     <header>
       <div class="identity">
         {% if school.logo %}<img src="{{ school.logo.url }}" alt="">{% endif %}

@@ -3,18 +3,20 @@
 {% block content_personnel %}
 <section>
   <div class="line">
-    <form><p><label for="period">Période</label><input id="period" name="month" type="month" required value="{{ month|date:'Y-m' }}"></p><button class="btn btn-primary">Afficher</button></form>
-    <div>Net du mois<div class="total">{{ net }} FCFA</div></div>
-    <div>Réglé<div class="total">{{ paid }} FCFA</div></div>
+    <form class="period"><p><label for="period">Période</label><input id="period" name="month" type="month" required value="{{ month|date:'Y-m' }}"></p><button class="btn btn-primary">Afficher</button></form>
+    <div class="stats"><div>Net du mois<div class="total">{{ net|floatformat:"0g" }} FCFA</div></div>
+    <div>Réglé<div class="total">{{ paid|floatformat:"0g" }} FCFA</div></div></div>
+    {% if controls.create %}<a class="jump" href="#brouillon">Préparer un bulletin</a>{% endif %}
   </div>
+  {% include 'school_modules/personnel/filter.html' with records=slips hint="Nom ou état du bulletin" %}
   <div class="table-responsive mt-4">
-    <table class="table"><thead><tr><th>Salarié</th><th>Brut</th><th>Retenues</th><th>Net</th><th>État</th><th>Bulletin</th></tr></thead>
+    <table id="staff-table" class="table register"><thead><tr><th>Salarié</th><th>Brut</th><th>Retenues</th><th>Net</th><th>État</th><th>Bulletin</th></tr></thead>
     <tbody>{% for slip in slips %}
-      <tr><td>{{ slip.employee_name }}</td><td>{{ slip.gross }}</td><td>{{ slip.deductions }}</td><td>{{ slip.net }}</td><td>{{ slip.status }}</td><td><a href="{% url 'school_modules:payslip' slip.pk %}">Ouvrir le n° {{ slip.pk }}</a></td></tr>
+      <tr><td>{{ slip.employee_name }}</td><td data-label="Brut" class="amount">{{ slip.gross|floatformat:"0g" }}</td><td data-label="Retenues" class="amount">{{ slip.deductions|floatformat:"0g" }}</td><td data-label="Net" class="amount net">{{ slip.net|floatformat:"0g" }}</td><td class="state"><span class="status {% if slip.expense_id %}paid{% elif slip.approved_at %}approved{% endif %}">{{ slip.status }}</span></td><td class="open"><a href="{% url 'school_modules:payslip' slip.pk %}">Ouvrir le n° {{ slip.pk }}</a></td></tr>
     {% empty %}<tr><td colspan="6">Aucun bulletin pour ce mois.</td></tr>{% endfor %}</tbody></table>
   </div>
 </section>
-<section>
+<section id="brouillon">
   <div class="line">{% if controls.create %}<h3>Préparer un bulletin</h3>{% endif %}<a href="{% url 'financial_documents:payroll_list' %}">Archives et saisie détaillée</a></div>
   {% if controls.create %}
   <p class="muted">Montants en FCFA. CNPS, ITS et CMU sont calculés selon le barème du module financier. Indiquez uniquement les retenues supplémentaires. Les absences ne déclenchent aucune retenue automatique.</p>

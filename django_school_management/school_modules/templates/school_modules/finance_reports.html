@@ -1,5 +1,6 @@
 {% extends "school_modules/base.html" %}
 {% block content %}
+{% include 'school_modules/finance_mobile.html' %}
 <section class="school-panel">
   <h1 class="h3">Suivi du recouvrement</h1>
   <form method="get" class="row g-3 mb-4">
@@ -20,16 +21,16 @@
   </form>
   {% if mode == 'by_payment_method' %}
     <h2>Versements confirmés sur la période</h2>
-    <table class="table"><thead><tr><th>Mode</th><th>Nombre</th><th>Montant (FCFA)</th></tr></thead><tbody>
+    <div class="table-responsive"><table class="table"><thead><tr><th>Mode</th><th>Nombre</th><th>Montant (FCFA)</th></tr></thead><tbody>
       {% for method,n,total in methods %}<tr><td>{{ method }}</td><td>{{ n }}</td><td>{{ total|floatformat:"0g" }}</td></tr>
       {% empty %}<tr><td colspan="3">Aucun versement.</td></tr>{% endfor %}
-    </tbody></table>
+    </tbody></table></div>
   {% elif mode == 'cash_flow' %}
     <h2>Mouvements de toutes les caisses de l’école</h2>
-    <table class="table"><thead><tr><th>Date</th><th>Libellé</th><th>Opération</th><th>Montant (FCFA)</th></tr></thead><tbody>
+    <div class="table-responsive"><table class="table"><thead><tr><th>Date</th><th>Libellé</th><th>Opération</th><th>Montant (FCFA)</th></tr></thead><tbody>
       {% for m in movements %}<tr><td>{{ m.recorded_at|date:"d/m/Y H:i" }}</td><td>{{ m.description }}</td><td>{{ m.get_movement_type_display }}</td><td>{{ m.amount|floatformat:"0g" }}</td></tr>
       {% empty %}<tr><td colspan="4">Aucun mouvement.</td></tr>{% endfor %}
-    </tbody></table>
+    </tbody></table></div>
   {% else %}
     <p>Factures émises sur la période{% if mode == 'aging' %} et en retard{% endif %}, avec les règlements associés à ce jour. Montants en FCFA.</p>
     <div class="school-stats mb-4">
@@ -38,10 +39,10 @@
       <div>Solde dû<strong>{{ outstanding|floatformat:"0g" }}</strong></div>
       <div>Recouvré<strong>{{ rate|floatformat:1 }} %</strong></div>
     </div>
-    <table class="table"><thead><tr><th>Détail</th><th>Factures</th><th>Facturé</th><th>Payé</th><th>Solde dû</th></tr></thead><tbody>
+    <div class="table-responsive"><table class="table"><thead><tr><th>Détail</th><th>Factures</th><th>Facturé</th><th>Payé</th><th>Solde dû</th></tr></thead><tbody>
       {% for key,n,total,paid,balance in details %}<tr><td>{{ key }}</td><td>{{ n }}</td><td>{{ total|floatformat:"0g" }}</td><td>{{ paid|floatformat:"0g" }}</td><td>{{ balance|floatformat:"0g" }}</td></tr>
       {% empty %}<tr><td colspan="5">Aucune facture pour cette sélection.</td></tr>{% endfor %}
-    </tbody></table>
+    </tbody></table></div>
   {% endif %}
 </section>
 {% endblock %}

@@ -10,6 +10,8 @@
     if (!$sub.length) return;
 
     e.preventDefault();
+    $(this).attr('aria-expanded', String(!$li.hasClass("open")));
+    $li.siblings("li.open").children(".dropdown-toggle").attr("aria-expanded", "false");
 
     if ($li.hasClass("open")) {
       $sub.slideUp(200, function() {
@@ -51,12 +53,12 @@
 
   if ($active && $active.length) {
     $menu.find("a.sidebar-link").removeClass("active");
-    $active.addClass("active");
+    $active.addClass("active").attr("aria-current", "page");
     $active.closest("li").addClass("actived");
 
     var $parentDropdown = $active.closest("li.dropdown");
     if ($parentDropdown.length) {
-      $parentDropdown.addClass("open");
+      $parentDropdown.addClass("open").children(".dropdown-toggle").attr("aria-expanded", "true");
       $parentDropdown.children(".dropdown-menu").css("display", "block");
     }
   }
@@ -66,6 +68,46 @@
     e.preventDefault();
     $("body.app").toggleClass("is-collapsed");
   });
+
+  // Le fond, la touche Échap et les boutons partagent la même classe d’ouverture.
+  const drawer = document.getElementById('schoolNavigation');
+  const openButton = document.getElementById('sidebar-toggle');
+  if (drawer && openButton) {
+    const mobile = window.matchMedia('(max-width:991px)');
+    const content = document.querySelector('.page-container');
+    const closeButton = drawer.querySelector('.mobile-toggle');
+    let wasOpen = false;
+    function syncDrawer() {
+      const open = mobile.matches && document.body.classList.contains('is-collapsed');
+      if (mobile.matches) openButton.setAttribute('aria-expanded', String(open));
+      else openButton.removeAttribute('aria-expanded');
+      drawer.inert = mobile.matches && !open;
+      content.inert = open;
+      if (open && !wasOpen) {
+        // Attendre le rendu du tiroir et la fin du geste tactile avant le transfert du focus.
+        const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220;
+        window.setTimeout(() => {
+          if (!drawer.inert && mobile.matches && !drawer.contains(document.activeElement)) {
+            closeButton.focus({preventScroll:true});
+          }
+        }, delay);
+      }
+      if (!open && wasOpen) openButton.focus({preventScroll:true});
+      wasOpen = open;
+    }
+    new MutationObserver(syncDrawer).observe(document.body, {attributes:true, attributeFilter:['class']});
+    mobile.addEventListener('change', () => {
+      document.body.classList.remove('is-collapsed');
+      syncDrawer();
+    });
+    drawer.addEventListener('keydown', event => {
+      if (event.key === ' ' && event.target.matches('.dropdown-toggle')) {
+        event.preventDefault();
+        event.target.click();
+      }
+    });
+    syncDrawer();
+  }
 
   // ── Header search toggle ──
   $(".search-toggle, .search-box .search-icon").closest("a").on("click", function(e) {

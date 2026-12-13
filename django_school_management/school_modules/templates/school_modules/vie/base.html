@@ -1,7 +1,37 @@
 {% extends "dashboard.html" %}
 {% block title %}Vie scolaire | {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+<style>
+.vie .school-line>* {min-width:0}
+.vie .register-row {display:grid;grid-template-columns:1fr minmax(180px,1fr) 1.2fr}
+.vie .register-row label {margin:0}
+
+.vie .register-save {display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px}
+.vie .school-line summary {cursor:pointer;padding:12px 0}
+.vie fieldset label {display:flex;gap:10px;align-items:center;min-height:44px;margin:0}
+.vie fieldset input[type=checkbox] {width:20px;height:20px;flex-shrink:0}
+@media(max-width:767px) {
+  body.app .vie .school-banner {background:linear-gradient(115deg,#103876,#255eca);padding:16px;min-height:0;gap:10px}
+  .vie .school-banner>div {width:100%}
+  .vie .school-banner .btn {flex:1;margin:0;padding:10px 6px;font-size:.85rem}
+  #mainContent .vie .school-panel .btn {width:100%;min-height:44px}
+  .vie .school-stats>:first-child:last-child,
+  .vie .school-stats>:first-child:nth-last-child(5) {grid-column:1/-1}
+  .vie .register-row {grid-template-columns:minmax(0,1fr);gap:8px}
+  .vie .register-save {position:sticky;bottom:0;z-index:3;background:white;border-top:1px solid var(--line);padding:10px 0 max(10px,env(safe-area-inset-bottom))}
+  .vie .register-save output {white-space:nowrap;font-weight:700}
+  .vie .register-row :is(input,select) {scroll-margin-bottom:84px}
+  .vie .school-line details,.vie .school-line details label {width:100%}
+  .vie .school-line:not(.register-row) {flex-wrap:wrap;gap:6px}
+  .vie .school-panel .float-right {float:none!important;display:inline-block;margin-bottom:12px}
+  .vie .school-pager {margin:0;justify-content:space-between;gap:8px}
+  .vie .school-pager a {padding:14px 4px}
+  body.app .page-container footer {line-height:1.5!important}
+}
+</style>
+{% endblock %}
 {% block dashboard-body %}
-<div class="school-home" style="overflow-wrap:anywhere">
+<div class="school-home vie" style="overflow-wrap:anywhere">
   {% for message in messages %}
     <div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>
   {% endfor %}

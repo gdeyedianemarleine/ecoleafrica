@@ -1,8 +1,9 @@
 {% extends 'dashboard.html' %}
-{% block title %}Remontée automatique des moyennes vers DESPS | ECOLE PRO AFRICA{% endblock %}
+{% block title %}Moyennes pour la DESPS | ECOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
-<div class="space-y-6">
+{% include "school_modules/_desps_exam_layout.html" %}
+<div class="exam-page space-y-6">
   {% if messages %}
     <div class="space-y-2">
       {% for message in messages %}
@@ -17,13 +18,13 @@
     <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div>
         <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2">
-          <i class="fas fa-cloud-upload-alt"></i> Transmission Officielle DESPS
+          <i class="fas fa-cloud-upload-alt"></i> Préparation DESPS
         </span>
         <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
-          Remontée automatique des moyennes vers DESPS
+          Moyennes pour la DESPS
         </h2>
         <p class="text-blue-100/90 text-sm mb-0">
-          Vérification préalable des matricules nationaux et des moyennes coefficientées avant génération et transfert du lot officiel DESPS.
+          Vérifiez les matricules et les moyennes pondérées. Vous devrez déposer le fichier téléchargé sur la plateforme DESPS.
         </p>
       </div>
       <div class="flex flex-wrap gap-2 shrink-0">
@@ -35,7 +36,7 @@
             <i class="fas fa-file-excel mr-1.5"></i>Télécharger le lot DESPS (.xlsx)
           </button>
           <button type="submit" name="action" value="transmit_desps" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-xs cursor-pointer border-0 shadow-sm">
-            <i class="fas fa-paper-plane mr-1.5"></i>Valider la remontée ({{ ready_rows|length }})
+            <i class="fas fa-paper-plane mr-1.5"></i>Valider le lot ({{ ready_rows|length }})
           </button>
         </form>
       </div>
@@ -114,17 +115,17 @@
         </a>
       </div>
       <div class="table-responsive">
-        <table class="table table-hover mb-0">
+        <table class="table exam-list table-hover mb-0">
           <thead class="bg-slate-50">
             <tr><th>IDEE</th><th>Élève</th><th>Classe</th><th>Anomalie bloquante</th></tr>
           </thead>
           <tbody>
             {% for b in blocked_rows %}
               <tr>
-                <td class="font-mono text-xs">{{ b.idee }}</td>
-                <td class="font-bold text-ecole-navy">{{ b.name }}</td>
-                <td class="text-xs">{{ b.classe }}</td>
-                <td class="text-xs font-bold text-amber-800">{{ b.reason }}</td>
+                <td data-label="IDEE" class="font-mono text-xs">{{ b.idee }}</td>
+                <td data-label="Élève" class="font-bold text-ecole-navy">{{ b.name }}</td>
+                <td data-label="Classe" class="text-xs">{{ b.classe }}</td>
+                <td data-label="Anomalie bloquante" class="text-xs font-bold text-amber-800">{{ b.reason }}</td>
               </tr>
             {% endfor %}
           </tbody>
@@ -141,7 +142,7 @@
       </h3>
     </div>
     <div class="table-responsive">
-      <table class="table table-hover mb-0">
+      <table class="table exam-list table-hover mb-0">
         <thead class="bg-slate-50">
           <tr>
             <th>Matricule</th>
@@ -155,12 +156,12 @@
         <tbody>
           {% for r in ready_rows %}
             <tr>
-              <td class="font-mono text-xs font-bold text-blue-700">{{ r.matricule }}</td>
-              <td class="font-bold text-ecole-navy">{{ r.name }}</td>
-              <td class="text-xs">{{ r.classe }}</td>
-              <td class="text-xs">{{ r.statut }}</td>
-              <td class="text-center text-xs font-semibold">{{ r.nb_notes }}</td>
-              <td class="text-center font-extrabold {% if r.average >= 10 %}text-emerald-700{% else %}text-rose-600{% endif %}">{{ r.average }} / 20</td>
+              <td data-label="Matricule" class="font-mono text-xs font-bold text-blue-700">{{ r.matricule }}</td>
+              <td data-label="Nom &amp; Prénoms" class="font-bold text-ecole-navy">{{ r.name }}</td>
+              <td data-label="Classe" class="text-xs">{{ r.classe }}</td>
+              <td data-label="Statut" class="text-xs">{{ r.statut }}</td>
+              <td data-label="Disciplines" class="text-center text-xs font-semibold">{{ r.nb_notes }}</td>
+              <td data-label="Moyenne Pondérée (/20)" class="text-center font-extrabold {% if r.average >= 10 %}text-emerald-700{% else %}text-rose-600{% endif %}">{{ r.average }} / 20</td>
             </tr>
           {% empty %}
             <tr><td colspan="6" class="text-center text-slate-500 py-8">Aucun dossier complet sur cette sélection.</td></tr>
