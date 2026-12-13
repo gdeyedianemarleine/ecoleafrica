@@ -1,5 +1,8 @@
 """Gestion des affectations et des professeurs principaux de l'école sélectionnée."""
-from collections import Counter
+from collections import Counter, defaultdict
+from hashlib import sha256
+from django.db import models
+from django.utils import timezone
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -32,6 +35,39 @@ def _preview(form):
     return preview
 
 
+def _revision(rows):
+    return sha256(repr(sorted(rows)).encode()).hexdigest()
+
+
+def _transfer(space, item, post):
+    """Changer ensemble les périodes et les groupes pour une même classe et matière."""
+    department = item.department or (item.batch and item.batch.department)
+    if not department:
+        raise ValidationError('Seules les affectations à une classe sont transférables.')
+    teacher = selected(space.teachers, post.get('teacher'))
+    if post.get('ancien') != str(item.teacher_id):
+        raise ValidationError('Cette affectation a changé. Rechargez la liste.')
+    if teacher.pk == item.teacher_id:
+        raise ValidationError('Choisissez un autre enseignant.')
+    service = for_class(school_assignments(space.school), department).filter(
+        teacher_id=item.teacher_id, subject_id=item.subject_id,
+    )
+    rows = list(service.values_list('pk', 'semester_id', 'batch_id', 'modified'))
+    if (len(rows) > 1 or 'revision' in post) and post.get('revision') != _revision(rows):
+        raise ValidationError('Les périodes ou les groupes ont changé. Rechargez la liste.')
+    if TimetableSlot.objects.filter(department=department, teacher_id=item.teacher_id,
+                                    subject_id=item.subject_id).exists():
+        raise ValidationError('Des cours sont planifiés. Réorganisez les créneaux avant le transfert.')
+    # Une sauvegarde ligne à ligne ferait coexister deux professeurs entre les trimestres.
+    # Le verrou de l’école est acquis par profs_hub. Toute erreur annule le lot.
+    group = TeacherAssignment.objects.filter(pk__in=[row[0] for row in rows])
+    if models.QuerySet.update(group, teacher=teacher, modified=timezone.now()) != len(rows):
+        raise ValidationError('Le service a changé. Rechargez la liste.')
+    for assignment in group.select_related('teacher', 'department', 'subject', 'batch'):
+        assignment.full_clean()
+    return f'{department.name} · {item.subject.name} · service transféré à {teacher.name}.'
+
+
 def _change(request, space, action):
     post = request.POST
     school = space.school
@@ -52,16 +88,12 @@ def _change(request, space, action):
         if assignment_in_use(item):
             raise ValidationError('Des cours sont planifiés. Réorganisez les créneaux concernés avant cette opération.')
         if action == 'delete_assignment':
+            if post.get('version') != item.modified.isoformat():
+                raise ValidationError('Cette affectation a changé. Rechargez la liste avant de la retirer.')
             item.delete()
             messages.success(request, 'Affectation retirée.')
         else:
-            if not item.department_id and not item.batch_id:
-                raise ValidationError('Seules les affectations à une classe sont transférables.')
-            if post.get('ancien') != str(item.teacher_id):
-                raise ValidationError('Cette affectation a changé. Rechargez la liste.')
-            item.teacher = selected(space.teachers, post.get('teacher'))
-            item.save()
-            messages.success(request, f'{item.subject.name} · affectation transférée à {item.teacher.name}.')
+            messages.success(request, _transfer(space, item, post))
     elif action == 'assign_pp':
         if post.get('ac_session') and post['ac_session'] != str(getattr(space.session, 'pk', '')):
             raise ValidationError('Sélectionnez l’année active de votre établissement.')
@@ -111,10 +143,12 @@ def profs_hub(request):
     principals = current_principals(school).select_related('department','teacher','ac_session')
     covered = set()
     used_teachers = set()
-    for teacher, subject, dept, batch_dept, term in assignments.values_list(
-        'teacher_id','subject_id','department_id','batch__department_id', 'semester_id'
+    services = defaultdict(list)
+    for teacher, subject, dept, batch_dept, term, pk, batch, modified in assignments.values_list(
+        'teacher_id','subject_id','department_id','batch__department_id', 'semester_id', 'pk', 'batch_id', 'modified'
     ):
         if dept or batch_dept:
+            services[teacher, subject, dept or batch_dept].append((pk, term, batch, modified))
             used_teachers.add(teacher)
             covered.add((dept or batch_dept, subject, term))
     for dept in departments:
@@ -141,7 +175,10 @@ def profs_hub(request):
     ))
     for entry in page.object_list:
         entry.classe = entry.department or (entry.batch and entry.batch.department)
-        entry.lessons = hours[entry.teacher_id, entry.subject_id, getattr(entry.classe, 'pk', None)]
+        key = entry.teacher_id, entry.subject_id, getattr(entry.classe, 'pk', None)
+        entry.lessons = hours[key]
+        entry.revision = _revision(services[key])
+        entry.service_size = len(services[key])
     query = criteria.copy()
     query.pop('page', None)
     bound = request.method == 'POST' and action in ('assign_bulk','preview_bulk')

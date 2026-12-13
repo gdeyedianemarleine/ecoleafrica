@@ -85,7 +85,7 @@ class BulkAssignmentForm(forms.Form):
 
 def can_manage_unavailability(space):
     return (
-        space.academic and 'emploi_du_temps' not in space.denied
+        space.can_plan
         and (space.management or space.role in ('teacher', 'academic_officer', 'directeur_etudes'))
     )
 

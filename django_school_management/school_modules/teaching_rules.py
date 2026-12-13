@@ -174,7 +174,7 @@ def check_lesson(slot):
 class TeachingQuerySet(models.QuerySet):
     def update(self, **kwargs):
         # Les mises à jour SQL directes ne passent pas par clean().
-        keys = {'teacher', 'department', 'subject', 'batch', 'ac_session', 'classe_indice',
+        keys = {'teacher', 'department', 'subject', 'batch', 'semester', 'ac_session', 'classe_indice',
                 'day_of_week', 'start_time', 'end_time', 'room'}
         changed = {key.removesuffix('_id') for key in kwargs}
         clearing_teacher = changed == {'teacher'} and all(v is None for v in kwargs.values())

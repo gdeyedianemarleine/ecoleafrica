@@ -103,7 +103,7 @@ class Workspace:
 
     @property
     def can_plan(self):
-        return (self.academic or self.role == 'student') and 'emploi_du_temps' not in self.denied
+        return (self.academic_role or self.role == 'student') and 'emploi_du_temps' not in self.denied
 
     @property
     def profile(self):
@@ -164,11 +164,15 @@ class Workspace:
         )
 
     @property
-    def academic(self):
+    def academic_role(self):
         return (
             self.management
             or self.role in ('academic_officer', 'directeur_etudes', 'educator', 'educateur', 'teacher')
-        ) and 'notes' not in self.denied
+        )
+
+    @property
+    def academic(self):
+        return self.academic_role and 'notes' not in self.denied
 
     @cached_property
     def students(self):

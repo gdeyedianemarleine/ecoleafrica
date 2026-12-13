@@ -497,19 +497,20 @@
         <span class="tt-desktop">{% if personal %}Mes cours de la semaine{% else %}Semaine du lundi au samedi{% endif %}</span>
         <span class="tt-mobile-total">{{ slots_count }} cours · {{ weekly_hours }} par semaine</span>
         {% for d in departments %}{% if d.pk == selected_dept %} · {{ d.name }}{% endif %}{% endfor %}
+        {% if subject_filter %} · {{ subject_filter.name }}{% endif %}
         {% for t in teachers %}{% if t.pk == selected_teacher %} · {{ t.name }}{% endif %}{% endfor %}
       </p>
     </div>
     <div class="relative z-10 flex flex-wrap items-center gap-2.5 tt-no-print">
       {% if can_edit_schedule %}<a class="tt-btn tt-btn-ghost" href="?continuite=1"><i class="fas fa-user-clock"></i>Simuler une absence</a>{% endif %}
-      {% if can_edit_schedule %}<button type="button" id="tt-toggle-add-hero" onclick="const panel=document.getElementById('planning'); panel.open=true; panel.scrollIntoView()" class="tt-btn tt-btn-amber">
+      {% if can_create_schedule %}<button type="button" id="tt-toggle-add-hero" onclick="const panel=document.getElementById('planning'); panel.open=true; panel.scrollIntoView()" class="tt-btn tt-btn-amber">
         <i class="fas fa-plus-circle"></i>
         <span>Planifier les cours</span>
       </button>{% endif %}
-      <button type="button" onclick="window.print()" aria-label="Imprimer la semaine" class="tt-btn tt-print" style="background: rgba(255,255,255,0.14); color: #FFFFFF; border-color: rgba(255,255,255,0.24);">
+      {% if can_print_schedule %}<button type="button" onclick="window.print()" aria-label="Imprimer la semaine" class="tt-btn tt-print" style="background: rgba(255,255,255,0.14); color: #FFFFFF; border-color: rgba(255,255,255,0.24);">
         <i class="fas fa-print"></i>
         <span>Imprimer</span>
-      </button>
+      </button>{% endif %}
     </div>
   </div>
 
@@ -545,9 +546,9 @@
     </div>
   </div>
 
-  {% if departments or teachers %}
+  {% if departments or teachers or filter_subjects %}
     <details class="tt-filter-panel tt-no-print" open>
-    <summary>Filtrer les cours{% if selected_dept or selected_teacher %} · Filtre actif{% endif %}</summary>
+    <summary>Filtrer les cours{% if selected_dept or selected_teacher or subject_filter %} · Filtre actif{% endif %}</summary>
     <form method="get" class="tt-toolbar flex flex-wrap items-center gap-3 tt-no-print">
       {% if departments %}
       <select class="tt-select" name="department" aria-label="Classe">
@@ -561,8 +562,14 @@
         {% for t in teachers %}<option value="{{ t.pk }}" {% if selected_teacher == t.pk %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
       </select>
       {% endif %}
+      {% if filter_subjects %}
+      <select class="tt-select" name="subject" aria-label="Matière">
+        <option value="">Toutes les matières</option>
+        {% for subject in filter_subjects %}<option value="{{ subject.pk }}" {% if subject_filter.pk == subject.pk %}selected{% endif %}>{{ subject.name }} · {{ subject.subject_code }}</option>{% endfor %}
+      </select>
+      {% endif %}
       <button class="tt-btn tt-btn-primary">Afficher la semaine</button>
-      {% if selected_dept or selected_teacher %}<a class="tt-btn tt-btn-ghost" href="{% url 'school_modules:timetable_hub' %}">Réinitialiser</a>{% endif %}
+      {% if selected_dept or selected_teacher or subject_filter %}<a class="tt-btn tt-btn-ghost" href="{% url 'school_modules:timetable_hub' %}">Réinitialiser</a>{% endif %}
     </form>
     </details>
   {% endif %}
@@ -577,7 +584,7 @@
       Ces horaires se répètent chaque semaine. Aucun cours ne pourra y être proposé ou ajouté.
       Un cours déjà publié doit être déplacé avant de bloquer son horaire.
     </p>
-    <form method="post" class="tt-field">
+    {% if show_block_form %}<form method="post" class="tt-field">
       {% csrf_token %}
       {% if editing_block %}
         <input type="hidden" name="block_id" value="{{ editing_block.pk }}">
@@ -600,7 +607,7 @@
           {% if editing_block %}<a href="{{ block_url }}#indisponibilites" class="tt-btn tt-btn-ghost">Annuler</a>{% endif %}
         </div>
       </div>
-    </form>
+    </form>{% endif %}
     {% if unavailable %}
     <div class="tt-proposals">
       {% for block in unavailable %}
@@ -612,8 +619,8 @@
               {% csrf_token %}
               <input type="hidden" name="action" value="delete_unavailability">
               <input type="hidden" name="block_id" value="{{ block.pk }}">
-              <a href="{{ block_url }}&amp;edit_block={{ block.pk }}#indisponibilites" class="tt-btn tt-btn-ghost">Modifier</a>
-              <button class="tt-btn tt-btn-ghost">Retirer</button>
+              {% if can_edit_block %}<a href="{{ block_url }}&amp;edit_block={{ block.pk }}#indisponibilites" class="tt-btn tt-btn-ghost">Modifier</a>{% endif %}
+              {% if can_delete_block %}<button class="tt-btn tt-btn-ghost">Retirer</button>{% endif %}
             </form>
           {% else %}
             <span class="text-sm">Horaire bloqué par la direction</span>
@@ -625,7 +632,7 @@
   </details>
   {% endif %}
 
-  {% if can_edit_schedule %}
+  {% if can_create_schedule %}
   <details class="tt-add-panel tt-no-print" id="planning" {% if preview or not slots_count %}open{% endif %}>
     <summary class="font-bold cursor-pointer">Planifier les cours</summary>
     {% if courses %}
@@ -724,7 +731,7 @@
     {% else %}
     <p class="my-3">Aucune affectation de professeur à une classe et à une matière pour cette sélection.</p>
     {% endif %}
-    {% if management %}<a href="{% url 'school_modules:profs_hub' %}#affectations" class="tt-btn tt-btn-ghost mt-3">Gérer les affectations</a>{% endif %}
+    {% if management %}<a href="{% url 'school_modules:profs_hub' %}{% if assignment_query %}?{{ assignment_query }}{% endif %}#affectations" class="tt-btn tt-btn-ghost mt-3">Gérer les affectations</a>{% endif %}
   </details>
   {% endif %}
   <!-- 3. Grille hebdomadaire Lundi -> Samedi -->
@@ -768,7 +775,7 @@
                     {{ slot.start_time|time:"H:i" }} &ndash; {{ slot.end_time|time:"H:i" }}
                   </span>
 
-                  {% if can_edit_schedule %}<form method="POST" class="tt-delete-form mb-0" onsubmit="return confirm('Supprimer ce cours de la semaine ?')">
+                  {% if can_delete_schedule %}<form method="POST" class="tt-delete-form mb-0" onsubmit="return confirm('Supprimer ce cours de la semaine ?')">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="delete_slot">
                     <input type="hidden" name="slot_id" value="{{ slot.pk }}">

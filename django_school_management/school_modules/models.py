@@ -1169,7 +1169,7 @@ class TeacherAssignment(TeachingWrite, TimeStampedModel):
             .exclude(pk=self.pk)
             .values_list('subject_id', flat=True)
         )
-        if self.subject_id not in existing_subjects and len(existing_subjects) >= 2:
+        if len(existing_subjects | {self.subject_id}) > 2:
             raise ValidationError({
                 'subject': 'Un enseignant ne peut être affecté à plus de 2 matières distinctes.'
             })

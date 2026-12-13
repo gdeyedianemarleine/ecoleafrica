@@ -324,7 +324,7 @@ def timetable_hub_view(request):
     from .workspace import workspace
 
     space = workspace(request)
-    if not (space.academic or space.role == 'student') or 'emploi_du_temps' in space.denied:
+    if not space.can_plan:
         raise PermissionDenied
     can_edit = space.management or space.role in ('academic_officer', 'directeur_etudes')
     if request.method == 'GET' and 'continuite' in request.GET:
@@ -341,7 +341,14 @@ def timetable_hub_view(request):
     teachers = space.teachers.order_by('name')
     school_slots = TimetableSlot.objects.filter(department__institute=space.school)
     slots = visible_slots(space)
+    filter_subjects = school_subjects(space.school)
+    if personal:
+        filter_subjects = filter_subjects.filter(pk__in=slots.values('subject_id'))
     filters = {}
+    subject_filter = None
+    if request.GET.get('subject'):
+        subject_filter = selected(filter_subjects, request.GET['subject'])
+        filters['subject'] = subject_filter.pk
     if request.GET.get('department') and space.role != 'student':
         filters['department'] = selected(departments, request.GET['department']).pk
     if request.GET.get('teacher') and not personal:
@@ -350,9 +357,15 @@ def timetable_hub_view(request):
     if filters:
         destination += '?' + urlencode(filters)
     visible = slots.filter(**filters).select_related('department', 'teacher', 'subject')
-    context = {}
+    can_delete = not space.permissions or space.permissions.can_delete
+    context = dict(can_create_schedule=can_edit and space.can_create,
+                   can_delete_schedule=can_edit and can_delete, can_print_schedule=space.can_print,
+                   can_delete_block=can_delete, can_edit_block=space.can_edit,
+                   filter_subjects=filter_subjects, subject_filter=subject_filter)
     if managing_blocks:
         blocked = teacher_blocks(space)
+        if filters.get('teacher'):
+            blocked = blocked.filter(teacher_id=filters['teacher'])
         block_url = destination + ('&' if filters else '?') + 'availability=1'
         editing = request.GET.get('edit_block')
         initial = {'teacher': filters.get('teacher'), 'day_of_week': 1, 'start_time': '08:00', 'end_time': '09:00'}
@@ -365,6 +378,8 @@ def timetable_hub_view(request):
             if action in ('edit_unavailability', 'delete_unavailability'):
                 block = selected(blocked, request.POST.get('block_id'))
             elif editing and not action:
+                if not space.can_edit:
+                    raise PermissionDenied
                 block = selected(blocked, editing)
             if block and space.role == 'teacher' and block.created_by_id != request.user.pk:
                 raise PermissionDenied
@@ -376,6 +391,8 @@ def timetable_hub_view(request):
                 request.POST if action in block_actions else None, instance=block, space=space,
                 initial=None if block else initial,
             )
+            if filters.get('teacher'):
+                form.fields['teacher'].queryset = teachers.filter(pk=filters['teacher'])
             if form.is_valid():
                 saved = form.save(commit=False)
                 if not saved.pk:
@@ -383,9 +400,8 @@ def timetable_hub_view(request):
                 saved.save()
                 messages.success(request, 'Indisponibilité hebdomadaire enregistrée.')
                 return redirect(block_url)
-        if filters.get('teacher'):
-            blocked = blocked.filter(teacher_id=filters['teacher'])
         context.update(
+            show_block_form=space.can_edit if block else space.can_create,
             unavailable=blocked, block_form=form, editing_block=block, block_url=block_url,
             show_blocks=bool(editing or request.GET.get('availability') or form.is_bound),
             my_blocks=space.role == 'teacher',
@@ -407,6 +423,8 @@ def timetable_hub_view(request):
                     data['department'] = course.department_id or (course.batch and course.batch.department_id)
                     data['teacher'] = course.teacher_id
                     data['subject'] = course.subject_id
+                if any(str(data.get(key)) != str(value) for key, value in filters.items()):
+                    raise PermissionDenied('Le cours ne correspond pas à la sélection affichée.')
                 form = TimetableForm(data, school=space.school)
                 if form.is_valid():
                     form.save()
@@ -419,6 +437,8 @@ def timetable_hub_view(request):
                 courses = [a for a in courses if a.teacher_id == filters['teacher']]
             if filters.get('department'):
                 courses = [a for a in courses if (a.department_id or a.batch.department_id) == filters['department']]
+            if subject_filter:
+                courses = [a for a in courses if a.subject_id == subject_filter.pk]
             chosen = params.get('assignment', '')
             target = params.get('target', '1')
             duration = params.get('duration', '60')
@@ -453,6 +473,7 @@ def timetable_hub_view(request):
         teachers=teachers if not personal else [], selected_dept=filters.get('department'),
         selected_teacher=filters.get('teacher'), slots_count=len(week), weekly_hours=f'{minutes // 60} h {minutes % 60:02}',
         subjects={s.subject_id: s.subject for s in week}.values(), teacher_count=len({s.teacher_id for s in week if s.teacher_id}),
-        class_count=len({s.department_id for s in week}), management=space.management,
+        class_count=len({s.department_id for s in week}), management=space.management and 'profs' not in space.denied,
+        assignment_query=urlencode(filters),
     )
     return render(request, 'school_modules/timetable_hub.html', context)

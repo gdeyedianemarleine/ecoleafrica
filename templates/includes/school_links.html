@@ -4,9 +4,6 @@
 {% if space.statistics %}
   <a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}"><i class="fas fa-chart-column"></i>Effectifs</a>
 {% endif %}
-{% if space.role == 'student' %}
-{% if 'emploi_du_temps' not in space.denied %}  <a class="sidebar-link" href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i>Emploi du temps</a>{% endif %}
-{% endif %}
 {% if space.role == 'teacher' and space.academic %}
   <a class="sidebar-link" href="{% url 'school_modules:teacher_dashboard_ecolemedia' %}"><i class="fas fa-chalkboard-teacher"></i>Mes cours</a>
 {% endif %}
@@ -19,7 +16,9 @@
 {% if space.academic %}
   <a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}"><i class="fas fa-pen"></i>Notes</a>
   <a class="sidebar-link" href="{% url 'school_modules:conduite_absences' %}"><i class="fas fa-calendar-check"></i>Absences</a>
-{% if 'emploi_du_temps' not in space.denied %}  <a class="sidebar-link" href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i>Emploi du temps</a>{% endif %}
+{% endif %}
+{% if space.can_plan %}  <a class="sidebar-link" href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i>Emploi du temps</a>{% endif %}
+{% if space.academic %}
   <a class="sidebar-link" href="{% url 'school_modules:cahier_de_texte' %}"><i class="fas fa-book-open"></i>Cahier de textes</a>
 {% endif %}
 {% if space.finance %}

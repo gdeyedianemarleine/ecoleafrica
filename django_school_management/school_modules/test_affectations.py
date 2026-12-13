@@ -163,3 +163,66 @@ class AffectationsTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(context['gaps'], [])
         self.assertNotIn(teacher, context['unused'])
         self.assertNotIn(dept, context['missing_pp'])
+
+    def service(self):
+        from django_school_management.academics.models import Semester
+
+        self.data['semester'] = self.semester.pk
+        item = self.assign()
+        second, _ = Semester.objects.get_or_create(number=2)
+        self.client.post(self.url, dict(self.data, semester=second.pk))
+        page = self.client.get(self.url)
+        self.assertContains(page, 'Les 2 affectations')
+        return dict(action='replace_teacher', assignment_id=item.pk, ancien=self.teacher.pk,
+                    teacher=self.other.pk, revision=page.context['assignments'][0].revision)
+
+    def test_transfer_all_terms_preserves_grades_and_revokes_previous_access(self):
+        from django_school_management.result.models import Result
+
+        post = self.service()
+        notes = reverse('school_modules:notes_hub')
+        self.other_user.institute = self.institute
+        self.other_user.employee_or_student_id = self.teacher.employee_id
+        self.other_user.save()
+        self.client.force_login(self.other_user)
+        data = dict(action='save_single', semester=self.semester.pk, student=self.student.pk,
+                    subject=self.subject.pk, raw_score='15')
+        self.client.post(notes, data)
+        grade = Result.objects.get(student=self.student)
+        self.client.force_login(self.user)
+        self.assertRedirects(self.client.post(self.url, post), self.url)
+        self.assertEqual(TeacherAssignment.objects.filter(teacher=self.other).count(), 2)
+        self.client.force_login(self.other_user)
+        self.assertEqual(self.client.post(notes, dict(data, raw_score='4')).status_code, 403)
+        grade.refresh_from_db()
+        self.assertEqual(grade.total_marks, 15)
+
+    def test_changed_service_or_planned_slots_block_full_transfer(self):
+        post = self.service()
+        self.assertContains(self.client.post(self.url, dict(post, revision='ancien')), 'ont changé')
+        TimetableSlot.objects.create(teacher=self.teacher, department=self.department, subject=self.subject,
+                                     day_of_week=1, start_time=time(8), end_time=time(9))
+        self.assertContains(self.client.post(self.url, post), 'Des cours sont planifiés')
+        self.assertEqual(TeacherAssignment.objects.filter(teacher=self.teacher).count(), 2)
+
+    def test_transfer_rollback_if_new_teacher_already_has_two_subjects(self):
+        from django_school_management.academics.models import Subject
+
+        post = self.service()
+        for code, name in enumerate(('Allemand', 'Espagnol'), 901):
+            subject = Subject.objects.create(name=name, subject_code=code, theory_marks=20,
+                                             practical_marks=0, created_by=self.user)
+            TeacherAssignment.objects.create(teacher=self.other, subject=subject)
+        self.assertContains(self.client.post(self.url, post), '2 matières distinctes')
+        self.assertEqual(TeacherAssignment.objects.filter(teacher=self.teacher).count(), 2)
+
+    def test_stale_delete_cannot_remove_new_service(self):
+        item = self.assign()
+        data = dict(action='delete_assignment', assignment_id=item.pk, version=item.modified.isoformat())
+        self.assertContains(self.client.get(self.url), f'value="{data["version"]}"')
+        self.assertRedirects(self.transfer(item), self.url)
+        self.assertContains(self.client.post(self.url, data), 'Cette affectation a changé')
+        item.refresh_from_db()
+        self.assertEqual(item.teacher, self.other)
+        self.assertRedirects(self.client.post(self.url, dict(data, version=item.modified.isoformat())), self.url)
+        self.assertFalse(TeacherAssignment.objects.exists())

@@ -102,7 +102,7 @@ class PlanningAccess(PlanningWriteLock):
         if self.queryset.model is TeacherAssignment:
             allowed = space.management and 'profs' not in space.denied
         else:
-            allowed = (space.academic or space.role == 'student') and 'emploi_du_temps' not in space.denied
+            allowed = space.can_plan
             if request.method not in permissions.SAFE_METHODS:
                 allowed = allowed and (space.management or space.role in ('academic_officer', 'directeur_etudes'))
         if not allowed:

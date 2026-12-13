@@ -104,13 +104,15 @@
       <article class="pa-row"><div><strong>{{ a.teacher.name }}</strong> · {{ a.subject.name }}
         <small>{{ a.classe.name|default:"Spécialité sans classe" }} {% if a.semester %}· {{ semester_label }} {{ a.semester.number }}{% endif %} · {{ a.lessons }} cours par semaine</small></div>
         <div class="pa-buttons">
-          {% if a.classe and space.can_plan %}<a href="{% url 'school_modules:timetable_hub' %}?teacher={{ a.teacher_id }}&amp;department={{ a.classe.pk }}">Planning →</a>{% endif %}
+          {% if a.classe and space.can_plan %}<a href="{% url 'school_modules:timetable_hub' %}?teacher={{ a.teacher_id }}&amp;department={{ a.classe.pk }}&amp;subject={{ a.subject_id }}">Planning →</a>{% endif %}
           {% if space.can_edit and a.classe %}
-          <details><summary>Réattribuer</summary><form method="post" data-confirm="Transférer cette affectation à l’enseignant choisi ?">
+          <details><summary>Réattribuer</summary><form method="post" data-confirm="Transférer {{ a.subject.name }} en {{ a.classe.name }} pour toutes les périodes et tous les groupes attribués ?">
             {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><input type="hidden" name="ancien" value="{{ a.teacher_id }}"><input type="hidden" name="action" value="replace_teacher">
+            <input type="hidden" name="revision" value="{{ a.revision }}">
+            {% if a.service_size > 1 %}<p>Les {{ a.service_size }} affectations de cette matière dans cette classe seront transférées ensemble, tous groupes et trimestres confondus.</p>{% endif %}
             <label>Nouvel enseignant<select name="teacher" required><option value="">Sélectionner</option>{% for t in teachers %}{% if t.pk != a.teacher_id %}<option value="{{ t.pk }}">{{ t.name }} · {{ t.employee_id }}</option>{% endif %}{% endfor %}</select></label><button>Confirmer</button></form></details>
           {% endif %}
-          {% if can_delete %}<form method="post" data-confirm="Retirer cette affectation ?">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="action" value="delete_assignment"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><button class="pa-danger">Retirer</button></form>{% endif %}
+          {% if can_delete %}<form method="post" data-confirm="Retirer cette affectation ?">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="action" value="delete_assignment"><input type="hidden" name="version" value="{{ a.modified.isoformat }}"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><button class="pa-danger">Retirer</button></form>{% endif %}
         </div>
       </article>
     {% empty %}<p>Aucune affectation ne correspond à cette sélection.</p>{% endfor %}

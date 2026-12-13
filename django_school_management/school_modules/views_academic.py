@@ -613,6 +613,10 @@ def notes_hub(request):
     space = workspace(request)
     if not space.academic:
         raise PermissionDenied
+    if request.method == 'POST' and space.role == 'teacher':
+        # Sérialiser la vérification des droits avec un éventuel changement de professeur.
+        from django_school_management.institute.models import InstituteProfile
+        InstituteProfile.objects.select_for_update().get(pk=space.school.pk)
     students = space.current_students
     subjects = school_subjects(space.school)
     semesters = Semester.objects.filter(number__in=(1, 2, 3)).order_by('number')
