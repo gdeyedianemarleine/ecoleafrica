@@ -953,19 +953,17 @@ def conduite_absences_view(request):
 
 @login_required
 def impressions_hub(request):
-    settings_obj = SchoolModuleSettings.get_solo()
-    if request.method == 'POST' and request.POST.get('action') == 'set_cycle':
-        settings_obj.bulletin_cycle = request.POST.get('cycle', 'all')
-        settings_obj.save(update_fields=['bulletin_cycle'])
-        messages.success(request, f"Cycle d'impression défini : {settings_obj.get_bulletin_cycle_display()}.")
-        return redirect('school_modules:impressions_hub')
+    from .bulletins import menu
 
+    space = workspace(request)
+    if not space.academic:
+        raise PermissionDenied
     return render(request, 'school_modules/impressions_hub.html', {
-        'module_settings': settings_obj,
-        'departments': Department.objects.all(),
+        **menu(space, request.GET),
+        'departments': space.departments,
         'semesters': Semester.objects.all(),
-        'students': Student.objects.select_related('admission_student').all()[:100],
-        'teachers': Teacher.objects.all(),
+        'students': space.students.order_by('admission_student__name'),
+        'teachers': space.teachers,
         'trimestres': TRIMESTRE_CHOICES,
     })
 
@@ -973,14 +971,18 @@ def impressions_hub(request):
 @login_required
 def print_document_view(request, doc_type):
     """Vue imprimable universelle (Bulletin, Liste de classe, Tableau d'honneur, Badges, Attestation, Certificat)."""
-    institute = InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+    if doc_type == 'bulletin':
+        from .bulletins import issue
+        return issue(request)
+    space = workspace(request)
+    institute = space.school
     dept_id = request.GET.get('department') or request.POST.get('department')
     student_id = request.GET.get('student') or request.POST.get('student')
     idee = (request.GET.get('idee') or request.POST.get('idee') or '').strip()
     trimestre = request.GET.get('trimestre') or request.POST.get('trimestre') or '1'
     sort_order = request.GET.get('sort') or request.POST.get('sort') or 'merite'
 
-    students = Student.objects.select_related(
+    students = space.students.select_related(
         'admission_student__choosen_department', 'semester', 'ac_session', 'batch'
     )
     if dept_id:

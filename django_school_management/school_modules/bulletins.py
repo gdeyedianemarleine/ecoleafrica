@@ -1,0 +1,214 @@
+"""Bulletins trimestriels : un calcul partagé entre l'aperçu et le PDF."""
+from collections import defaultdict
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Q, Value
+from django.db.models.functions import Coalesce
+from django.http import HttpResponse
+from django.shortcuts import render
+from django.views.decorators.cache import never_cache
+
+from django_school_management.academics.models import AcademicSession
+from django_school_management.result.models import Result
+from .models import (ProfesseurPrincipal, SchoolModuleSettings, StudentConductAbsence,
+                     SubjectCoefficient, TRIMESTRE_CHOICES)
+from .planning import school_assignments, school_subjects
+from .services_reinscription import normalize_level_and_serie
+from .workspace import workspace
+
+CYCLES = {'1': {'6ème', '5ème', '4ème', '3ème'}, '2': {'2nde', '1ère', 'Terminale'},
+          '9': {'3ème', 'Terminale'}}
+
+
+def can_issue(space):
+    return (space.school and space.academic and 'impressions' not in space.denied
+            and (space.management or space.role in ('directeur_etudes', 'academic_officer'))
+            and (not space.permissions or space.permissions.can_print))
+
+
+def pupils(space):
+    return space.students.annotate(section=Coalesce('extended_profile__classe_indice', Value('')))
+
+
+def menu(space, params):
+    if not can_issue(space):
+        return {'can_issue': False}
+    eligible = pupils(space)
+    years = list(AcademicSession.objects.filter(pk__in=eligible.values('ac_session_id')).order_by('-year'))
+    ids = [s.pk for s in years]
+    default = space.school.current_session_id
+    if default not in ids:
+        default = ids[0] if ids else None
+    year = next((pk for pk in ids if str(pk) == params.get('year')), default)
+    cycle = params.get('cycle') or SchoolModuleSettings.get_solo().bulletin_cycle
+    if cycle not in CYCLES:
+        cycle = 'all'
+    classes = []
+    for pk, name, index in eligible.filter(ac_session_id=year).values_list(
+            'admission_student__choosen_department_id', 'admission_student__choosen_department__name',
+            'section').order_by('admission_student__choosen_department__name', 'section').distinct():
+        if cycle == 'all' or normalize_level_and_serie(name)[0] in CYCLES[cycle]:
+            classes.append((f'{pk}:{index}', f'{name} {index}'.strip()))
+    return dict(years=years, year=year, cycle=cycle, classes=classes, can_issue=True)
+
+
+def selection(space, params):
+    students = pupils(space).select_related('ac_session')
+    key = params.get('student')
+    code = params.get('idee', '').strip()
+    group = params.get('classe')
+    dept = params.get('department')
+    year = params.get('year')
+    if sum(bool(v) for v in (key, code, group, dept)) != 1:
+        raise ValidationError('Choisissez une seule classe ou indiquez un seul élève.')
+    if year:
+        if not year.isdecimal() or len(year) > 18:
+            raise ValidationError('Année scolaire invalide.')
+        students = students.filter(ac_session_id=year)
+    if code or key:
+        if key:
+            if not key.isdecimal() or len(key) > 18:
+                raise ValidationError('Identifiant invalide.')
+            matches = students.filter(pk=key)
+        else:
+            matches = students.filter(Q(registration_number__iexact=code) | Q(temporary_id__iexact=code)
+                                      | Q(roll__iexact=code) | Q(admission_student__name__iexact=code))
+        found = list(matches[:2])
+        if len(found) != 1:
+            raise ValidationError('Élève introuvable ou ambigu. Vérifiez le matricule et l’année scolaire.')
+        student = found[0]
+        dept = student.admission_student.choosen_department_id
+        students = students.filter(ac_session_id=student.ac_session_id, section=student.section)
+        key = student.pk
+    elif group:
+        dept, sep, index = group.partition(':')
+        if not sep:
+            raise ValidationError('Choisissez la classe et son indice.')
+        students = students.filter(section=index)
+    if not str(dept).isdecimal() or len(str(dept)) > 18:
+        raise ValidationError('Classe invalide.')
+    students = students.filter(admission_student__choosen_department_id=dept)
+    groups = list(students.order_by().values_list('ac_session_id', 'section').distinct()[:2])
+    if len(groups) != 1:
+        raise ValidationError('Classe vide ou ambiguë. Précisez l’année et l’indice de classe.')
+    return list(students.order_by('admission_student__name', 'pk')), key
+
+
+def rounded(number):
+    return number.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+
+def ranks(values):
+    ordered = sorted(values.items(), key=lambda item: -item[1])
+    result = {}
+    previous = None
+    for position, (pk, value) in enumerate(ordered, 1):
+        if value != previous:
+            rank = position
+        result[pk] = rank
+        previous = value
+    return result
+
+
+def cards_for(space, students, term):
+    first = students[0]
+    dept = first.admission_student.choosen_department
+    ids = [s.pk for s in students]
+    principals = ProfesseurPrincipal.objects.filter(
+        Q(ac_session_id=first.ac_session_id) | Q(ac_session=None), department=dept,
+        teacher__institute=space.school, classe_indice__in=['', first.section],
+    ).select_related('teacher')
+    pp = max(principals, key=lambda p: (p.ac_session_id is not None, bool(p.classe_indice)), default=None)
+    coeffs = dict(SubjectCoefficient.objects.filter(department=dept).values_list('subject_id', 'coefficient'))
+    teachers = {}
+    for a in school_assignments(space.school).filter(
+            Q(department=dept) | Q(batch__department=dept), Q(semester=None) | Q(semester__number=term)):
+        teachers[a.subject_id, a.batch_id] = a.teacher.name
+    by_student = defaultdict(list)
+    by_subject = defaultdict(dict)
+    grades = Result.objects.filter(student_id__in=ids, semester__number=term,
+                                   subject__in=school_subjects(space.school)).select_related(
+                                       'subject__instructor', 'scale_record').order_by('subject__name')
+    for grade in grades:
+        mark = grade.scale_record.normalized_20 if hasattr(grade, 'scale_record') else grade.total_marks
+        if mark is None:
+            continue
+        if not 0 <= mark <= 20:
+            raise ValidationError(f'Note hors barème en {grade.subject.name}. Vérifiez la conversion sur 20.')
+        grade.score_20 = Decimal(mark)
+        grade.coeff = coeffs.get(grade.subject_id, Decimal(1))
+        if grade.coeff < 0:
+            raise ValidationError('Vérifiez les coefficients négatifs avant impression.')
+        grade.weighted_score = grade.score_20 * grade.coeff
+        by_student[grade.student_id].append(grade)
+        by_subject[grade.subject_id][grade.student_id] = grade.score_20
+    subject_ranks = {pk: ranks(marks) for pk, marks in by_subject.items()}
+    attendance = defaultdict(list)
+    for item in StudentConductAbsence.objects.filter(student_id__in=ids, trimestre=term).order_by('-created', '-pk'):
+        attendance[item.student_id].append(item)
+    include = SchoolModuleSettings.get_solo().include_conduite_in_average
+    cards, averages = [], {}
+    for student in students:
+        rows = by_student[student.pk]
+        for grade in rows:
+            teacher = grade.subject.instructor
+            grade.teacher_name = (teachers.get((grade.subject_id, student.batch_id))
+                                  or teachers.get((grade.subject_id, None))
+                                  or (teacher.name if teacher and teacher.institute_id == space.school.pk else ''))
+            grade.rank = subject_ranks[grade.subject_id][student.pk]
+        records = attendance[student.pk]
+        conduct = next((r.conduct_score for r in records if r.conduct_score is not None), None)
+        total = sum((r.weighted_score for r in rows), Decimal(0))
+        weights = sum((r.coeff for r in rows), Decimal(0))
+        counted = bool(weights and include and conduct is not None)
+        if counted:
+            total += conduct
+            weights += 1
+        if weights:
+            averages[student.pk] = rounded(total / weights)
+        cards.append(dict(student=student, results=rows, absence_hours=sum(r.absence_hours for r in records) if records else None,
+                          conduct_score=conduct, counted=counted, total_weighted=total, total_coeffs=weights,
+                          appreciation=next((r.appreciation for r in records if r.appreciation), ''),
+                          average=averages.get(student.pk), prof_principal=pp,
+                          classroom=f'{dept.name} {student.section}'.strip()))
+    ranking = ranks(averages)
+    mean = rounded(sum(averages.values()) / len(averages)) if averages else None
+    for card in cards:
+        card.update(rank=ranking.get(card['student'].pk), size=len(cards), ranked=len(averages), mean=mean)
+    return cards
+
+
+@never_cache
+def issue(request):
+    space = workspace(request)
+    if not can_issue(space):
+        raise PermissionDenied
+    params = request.GET
+    pdf = params.get('format') == 'pdf'
+    try:
+        raw = params.get('trimestre', '' if pdf else '1')
+        if raw not in ('1', '2', '3'):
+            raise ValidationError('Choisissez le premier, deuxième ou troisième trimestre.')
+        term = int(raw)
+        students, key = selection(space, params)
+        cards = cards_for(space, students, term)
+        if key:
+            cards = [card for card in cards if card['student'].pk == key]
+        elif params.get('sort') != 'alpha':
+            cards.sort(key=lambda card: card['rank'] or len(students) + 1)
+    except ValidationError as exc:
+        return render(request, 'school_modules/bulletin_summary.html', {'error': exc.messages[0]},
+                      status=400 if pdf else 200)
+    label = dict(TRIMESTRE_CHOICES)[term]
+    if pdf:
+        from .bulletin_pdf import document
+        data = document(space, cards, label)
+        response = HttpResponse(data, content_type='application/pdf')
+        response['Content-Disposition'] = f'inline; filename="bulletins-trimestre-{term}.pdf"'
+        return response
+    query = params.copy()
+    query['format'] = 'pdf'
+    query['trimestre'] = str(term)
+    return render(request, 'school_modules/bulletin_summary.html',
+                  dict(student_cards=cards, term=label, query=query.urlencode()))

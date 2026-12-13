@@ -1,0 +1,97 @@
+<style>
+.bul-menu{padding:clamp(14px,3vw,26px);border-radius:18px;background:white;color:#152f52;border:1px solid #dce5f1}
+.bul-menu h3,.bul-menu h4{color:#142f56;font-weight:750;font-size:19px;margin:0}
+.bul-menu h4{font-size:17px}
+.bul-menu form{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.bul-menu label{display:grid;gap:5px;flex:1 1 140px;margin:0;min-width:0;font-size:14px;font-weight:650}
+.bul-menu select,.bul-menu input,.bul-menu button{max-width:100%;min-width:0;width:100%;font-size:16px;min-height:44px;border:1px solid #b8c8dd;border-radius:10px;background:white;padding:8px;color:#193556}
+.bul-menu button{background:#1554bd;border:none;color:white;cursor:pointer;font-weight:650}
+.bul-menu button:hover{background:#0b3887}
+.bul-menu .bul-filter{background:#f1f6fd;border-radius:12px;padding:12px;margin:14px 0 20px}
+.bul-filter button{width:auto;background:#17385d;padding-inline:18px}
+.bul-menu .bul-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:26px}
+.bul-grid form{align-content:start;min-width:0}
+.bul-grid h4,.bul-grid .full{flex-basis:100%}
+.bul-menu small{font-size:13px;color:#485f7c}
+.bul-switch{display:none}
+@media(max-width:740px){
+  .bul-switch{display:flex;gap:6px;margin-bottom:15px}
+  .bul-switch button[aria-pressed=false]{background:#e9eff8;color:#203b66}
+  .bul-menu[data-mode=i] .bul-grid form:last-child,.bul-menu[data-mode=c] .bul-grid form:first-child,
+  .bul-menu[data-mode] .bul-grid h4{display:none}
+}
+@media(max-width:540px){.bul-filter button{flex:1 1 100%}.bul-menu label{flex-basis:100%}}
+</style>
+<section class="bul-menu" id="bulletins">
+  <h3>Bulletins trimestriels</h3>
+  <small>PDF A4 · Les notes et les rangs sont calculés pour le trimestre choisi.</small>
+  {% if years %}
+  <form class="bul-filter" action="#bulletins" method="get">
+    <label>Année scolaire<select name="year">{% for item in years %}<option value="{{ item.pk }}" {% if item.pk == year %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></label>
+    <label>Filtrer les classes<select name="cycle">
+      <option value="all">Tous les cycles</option>
+      <option value="1" {% if cycle == '1' %}selected{% endif %}>1er cycle</option>
+      <option value="2" {% if cycle == '2' %}selected{% endif %}>2nd cycle</option>
+      <option value="9" {% if cycle == '9' %}selected{% endif %}>Classes d’examen</option>
+    </select></label>
+    <button>Appliquer</button>
+  </form>
+  <div hidden id="mode-buttons">
+    <button type="button" data-tab="i">Un élève</button>
+    <button type="button" data-tab="c">Une classe</button>
+  </div>
+  <div class="bul-grid">
+    {% for mode in 'ic' %}
+    <form method="get" action="{% url 'school_modules:print_document' 'bulletin' %}" target="_blank" rel="noopener">
+      <input type="hidden" name="format" value="pdf">
+      <input type="hidden" name="year" value="{{ year }}">
+      {% if mode == 'i' %}
+        <h4>Un élève</h4>
+        <label class="full">Matricule, numéro de classe ou nom complet
+          <input name="idee" type="text" required maxlength="100" autocomplete="off" placeholder="Saisir un identifiant exact" list="bulletin-pupils">
+          <datalist id="bulletin-pupils">
+            {% for s in students %}{% if s.ac_session_id == year %}
+            <option value="{{ s.registration_number|default:s.temporary_id|default:s.roll }}">{{ s.admission_student.name }} · {{ s.admission_student.choosen_department.name }}</option>
+            {% endif %}{% endfor %}
+          </datalist>
+        </label>
+      {% else %}
+        <h4>Une classe</h4>
+        {% if classes %}
+        <label class="full">Classe et indice<select name="classe" required>
+          <option value="">Choisir une classe</option>
+          {% for value, name in classes %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+        </select></label>
+        {% else %}<p>Aucune classe pour ce filtre.</p>{% endif %}
+      {% endif %}
+      {% if classes or mode == 'i' %}
+        <label>Trimestre<select name="trimestre" required>{% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}</select></label>
+        {% if mode == 'c' %}<label>Ordre d’impression<select name="sort"><option value="merite">Mérite</option><option value="alpha">Alphabétique</option></select></label>{% endif %}
+        <button>{% if mode == 'i' %}Ouvrir le bulletin PDF{% else %}Ouvrir les bulletins PDF{% endif %}</button>
+      {% endif %}
+    </form>
+    {% endfor %}
+  </div>
+  <script>
+    (() => {
+      const menu = document.getElementById('bulletins');
+      const tabs = document.getElementById('mode-buttons');
+      const filter = menu.querySelector('.bul-filter');
+      function choose(mode) {
+        menu.dataset.mode = mode;
+        tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === mode)));
+      }
+      tabs.hidden = false;
+      tabs.className = 'bul-switch';
+      tabs.querySelectorAll('button').forEach(b => b.onclick = () => choose(b.dataset.tab));
+      choose(location.search.includes('cycle=') ? 'c' : 'i');
+      filter.onchange = () => {
+        menu.querySelectorAll('.bul-grid button').forEach(b => {
+          b.disabled = true;
+          b.textContent = 'Appliquez les filtres ci-dessus';
+        });
+      };
+    })();
+  </script>
+  {% else %}<p>Aucun élève inscrit avec une année scolaire.</p>{% endif %}
+</section>
