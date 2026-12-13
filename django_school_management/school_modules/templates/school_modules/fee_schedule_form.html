@@ -1,216 +1,77 @@
 {% extends "school_modules/base.html" %}
-
+{% block title %}Tarif scolaire{% endblock %}
 {% block content %}
 {% include 'school_modules/finance_mobile.html' %}
-<div class="container-fluid py-4">
-    <div class="row mb-4">
-        <div class="col-md-6">
-            <h1 class="h3">{{ title }}</h1>
-            <p class="text-muted">Configuration des frais par niveau, classe et statut</p>
-        </div>
-        <div class="col-md-6 text-end">
-            <a href="{% url 'school_modules:fee_schedule_list' %}" class="btn btn-outline-secondary">
-                <i class="bi bi-arrow-left me-1"></i> Retour
-            </a>
-        </div>
+{% include 'school_modules/fee_rate_style.html' %}
+<div id="rates">
+<header><h1>{{ title }}</h1><p>Un tarif par niveau et statut d’affectation. Montants en francs CFA entiers.</p></header>
+<form method="post" class="rate-editor" id="rate-editor">
+  {% csrf_token %}<input type="hidden" name="ecole" value="{{ request.space.school.pk }}">
+  {% if form.errors %}<section role="alert"><b>Vérifiez les champs signalés.</b>{{ form.non_field_errors }}</section>{% endif %}
+  <section>
+    <h2>Élèves concernés</h2>
+    <div class="rate-grid">
+      {% for field in form %}{% if field.name == 'academic_session' or field.name == 'level' or field.name == 'assignment_status' or field.name == 'batch' %}
+        <div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+      {% endif %}{% endfor %}
     </div>
-
-    <div class="card">
-        <div class="card-header">
-            <h5 class="card-title mb-0">Détails du calendrier tarifaire</h5>
-        </div>
-        <div class="card-body">
-            <form method="POST" novalidate>
-                {% csrf_token %}
-                {{ form.non_field_errors }}
-                <p>Inscription et frais annexes pour tous. Scolarité annuelle pour les non affectés uniquement. BEPC en 3ème et BAC en terminale A, C ou D.</p>
-
-                <div class="row g-3">
-                    <!-- Informations principales -->
-                    <div class="col-12">
-                        <h6 class="text-muted mb-3">Informations principales</h6>
-                    </div>
-
-                    <div class="col-md-3">
-                        <label for="{{ form.academic_session.id_for_label }}" class="form-label">{{ form.academic_session.label }}</label>
-                        {{ form.academic_session }}
-                        {% if form.academic_session.errors %}
-                        <div class="text-danger small">{{ form.academic_session.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="col-md-3">
-                        <label for="{{ form.level.id_for_label }}" class="form-label">{{ form.level.label }}</label>
-                        {{ form.level }}
-                        {% if form.level.errors %}
-                        <div class="text-danger small">{{ form.level.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="col-md-3">
-                        <label for="{{ form.batch.id_for_label }}" class="form-label">{{ form.batch.label }}</label>
-                        {{ form.batch }}
-                        {% if form.batch.errors %}
-                        <div class="text-danger small">{{ form.batch.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="col-md-3">
-                        <label for="{{ form.assignment_status.id_for_label }}" class="form-label">{{ form.assignment_status.label }}</label>
-                        {{ form.assignment_status }}
-                        {% if form.assignment_status.errors %}
-                        <div class="text-danger small">{{ form.assignment_status.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <!-- Montants des frais -->
-                    <div class="col-12 mt-4">
-                        <h6 class="text-muted mb-3">Composition des frais (FCFA)</h6>
-                    </div>
-
-                    {% for field in form %}
-                      {% if field.name == 'annex_fee' or field.name == 'bepc_fee' or field.name == 'bac_fee' %}
-                        <div class="col-md-4">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
-                      {% endif %}
-                    {% endfor %}
-                    <div class="col-md-2">
-                        <label for="{{ form.registration_fee.id_for_label }}" class="form-label">{{ form.registration_fee.label }}</label>
-                        {{ form.registration_fee }}
-                        {% if form.registration_fee.errors %}
-                        <div class="text-danger small">{{ form.registration_fee.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="col-md-2">
-                        <label for="{{ form.tuition_fee.id_for_label }}" class="form-label">{{ form.tuition_fee.label }}</label>
-                        {{ form.tuition_fee }}
-                        {% if form.tuition_fee.errors %}
-                        <div class="text-danger small">{{ form.tuition_fee.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="col-md-2">
-                        <label for="{{ form.canteen_fee.id_for_label }}" class="form-label">{{ form.canteen_fee.label }}</label>
-                        {{ form.canteen_fee }}
-                        {% if form.canteen_fee.errors %}
-                        <div class="text-danger small">{{ form.canteen_fee.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="col-md-2">
-                        <label for="{{ form.transport_fee.id_for_label }}" class="form-label">{{ form.transport_fee.label }}</label>
-                        {{ form.transport_fee }}
-                        {% if form.transport_fee.errors %}
-                        <div class="text-danger small">{{ form.transport_fee.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="col-md-2">
-                        <label for="{{ form.uniform_fee.id_for_label }}" class="form-label">{{ form.uniform_fee.label }}</label>
-                        {{ form.uniform_fee }}
-                        {% if form.uniform_fee.errors %}
-                        <div class="text-danger small">{{ form.uniform_fee.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="col-md-2">
-                        <label for="{{ form.other_fees.id_for_label }}" class="form-label">{{ form.other_fees.label }}</label>
-                        {{ form.other_fees }}
-                        {% if form.other_fees.errors %}
-                        <div class="text-danger small">{{ form.other_fees.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <!-- Statut et dates -->
-                    <div class="col-12 mt-4">
-                        <h6 class="text-muted mb-3">Statut et période de validité</h6>
-                    </div>
-
-                    <div class="col-md-3">
-                        <label for="{{ form.status.id_for_label }}" class="form-label">{{ form.status.label }}</label>
-                        {{ form.status }}
-                        {% if form.status.errors %}
-                        <div class="text-danger small">{{ form.status.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="col-md-3">
-                        <label for="{{ form.valid_from.id_for_label }}" class="form-label">{{ form.valid_from.label }}</label>
-                        {{ form.valid_from }}
-                        {% if form.valid_from.errors %}
-                        <div class="text-danger small">{{ form.valid_from.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="col-md-3">
-                        <label for="{{ form.valid_to.id_for_label }}" class="form-label">{{ form.valid_to.label }}</label>
-                        {{ form.valid_to }}
-                        {% if form.valid_to.errors %}
-                        <div class="text-danger small">{{ form.valid_to.errors }}</div>
-                        {% endif %}
-                    </div>
-
-                    <div class="col-12 mt-3">
-                        <label for="{{ form.effective_reason.id_for_label }}" class="form-label">{{ form.effective_reason.label }}</label>
-                        {{ form.effective_reason }}
-                        {% if form.effective_reason.errors %}
-                        <div class="text-danger small">{{ form.effective_reason.errors }}</div>
-                        {% endif %}
-                        <div class="form-text">Motif de la modification (nouvelle année, changement tarifaire, etc.)</div>
-                    </div>
-
-                    <!-- Total calculé en JS -->
-                    <div class="col-12 mt-4">
-                        <div class="alert alert-info">
-                            <strong>Total avec options · </strong>
-                            <span id="total-fees" class="fw-bold fs-5">0 FCFA</span>
-                        </div>
-                    </div>
-                </div>
-
-                <hr class="my-4">
-                <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-check-circle me-1"></i> Enregistrer
-                    </button>
-                    <a href="{% url 'school_modules:fee_schedule_list' %}" class="btn btn-outline-secondary">Annuler</a>
-                </div>
-            </form>
-        </div>
+    <p>Laissez « Toutes les classes du niveau » pour un tarif commun. Une classe sélectionnée bénéficie de sa propre grille complète.</p>
+    {% if form.instance.pk and form.instance.invoices.exists %}<p class="rate-note">Ce tarif a déjà servi à facturer. Seuls son statut, sa date de fin et son motif restent modifiables.</p>{% endif %}
+  </section>
+  <section>
+    <h2>Frais de l’année</h2>
+    <div class="rate-grid" id="rate-base">
+      {% for field in form %}{% if field.name == 'registration_fee' or field.name == 'annex_fee' or field.name == 'tuition_fee' or field.name == 'bepc_fee' or field.name == 'bac_fee' %}
+        <div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+      {% endif %}{% endfor %}
     </div>
+    <p class="rate-note">Scolarité annuelle pour les non affectés uniquement. BEPC en 3ème, BAC en terminale A, C ou D. Les droits d’examen déjà versés sont déduits au moment de la facturation.</p>
+  </section>
+  <section>
+    <h2>Frais optionnels</h2>
+    <div class="rate-grid" id="rate-extra">
+      {% for field in form %}{% if field.name == 'transport_fee' or field.name == 'canteen_fee' or field.name == 'uniform_fee' or field.name == 'other_fees' %}
+        <div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+      {% endif %}{% endfor %}
+    </div>
+    <p>La cantine et le transport dépendent de l’inscription. Sélectionnez la tenue et les autres frais à la caisse, élève par élève.</p>
+  </section>
+  <section>
+    <h2>Validité et suivi</h2>
+    <div class="rate-grid">
+      {% for field in form %}{% if field.name == 'status' or field.name == 'valid_from' or field.name == 'valid_to' %}
+        <div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+      {% endif %}{% endfor %}
+    </div>
+    {{ form.effective_reason.label_tag }}{{ form.effective_reason }}{{ form.effective_reason.errors }}
+  </section>
+  <section class="rate-total">
+    <div class="rate-row" aria-live="polite"><div>Hors options<br><output id="rate-core">—</output></div><div>Avec toutes les options<br><output id="rate-max">—</output></div></div>
+    <div class="rate-row"><a href="{% url 'school_modules:fee_schedule_list' %}?annee={{ form.academic_session.value|default:'' }}">Retour aux tarifs</a>
+      <button type="submit">Enregistrer le tarif</button></div>
+  </section>
+</form>
 </div>
-
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    const feeFields = [
-        'registration_fee', 'annex_fee', 'bac_fee', 'bepc_fee', 'tuition_fee', 'canteen_fee',
-        'transport_fee', 'uniform_fee', 'other_fees'
-    ];
-
-    function updateTotal() {
-        const level = document.getElementById('id_level').value;
-        const assigned = document.getElementById('id_assignment_status').value === 'assigned';
-        document.getElementById('id_tuition_fee').disabled = assigned;
-        document.getElementById('id_bepc_fee').disabled = level !== '3eme';
-        document.getElementById('id_bac_fee').disabled = !['TleA','TleC','TleD'].includes(level);
-        let total = 0;
-        feeFields.forEach(field => {
-            const input = document.querySelector(`[name="${field}"]`);
-            if (input && !input.disabled) total += parseFloat(input.value) || 0;
-        });
-        document.getElementById('total-fees').textContent = total.toLocaleString('fr-FR') + ' FCFA';
-    }
-
-    feeFields.forEach(field => {
-        const input = document.querySelector(`[name="${field}"]`);
-        if (input) {
-            input.addEventListener('input', updateTotal);
-        }
-    });
-
-    document.getElementById('id_level').addEventListener('change', updateTotal);
-    document.getElementById('id_assignment_status').addEventListener('change', updateTotal);
-    updateTotal();
-});
+(() => {
+  const form = document.getElementById('rate-editor');
+  const fields = form.elements;
+  const render = n => new Intl.NumberFormat('fr-FR').format(n) + ' FCFA';
+  function sum(group) {
+    return Array.from(form.querySelectorAll(group + ' input:enabled'))
+      .reduce((total, field) => total + (field.valueAsNumber || 0), 0);
+  }
+  function update() {
+    fields.tuition_fee.disabled = fields.assignment_status.value !== 'unassigned';
+    fields.bepc_fee.disabled = fields.level.value !== '3eme';
+    fields.bac_fee.disabled = !['TleA', 'TleC', 'TleD'].includes(fields.level.value);
+    const base = sum('#rate-base');
+    document.getElementById('rate-core').textContent = render(base);
+    document.getElementById('rate-max').textContent = render(base + sum('#rate-extra'));
+  }
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+  update();
+})();
 </script>
 {% endblock %}

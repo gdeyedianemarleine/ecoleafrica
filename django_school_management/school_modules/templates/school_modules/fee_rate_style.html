@@ -1,0 +1,29 @@
+<style>
+#rates{display:grid;gap:1rem;color:#183456;overflow-wrap:anywhere}
+#rates *{min-width:0}
+#rates section,#rates header{background:white;border:1px solid #dfe7f1;border-radius:16px;padding:clamp(.85rem,2.5vw,1.35rem)}
+#rates header{background:linear-gradient(115deg,#0b315f,#125693 72%,#0d7275);color:white}
+#rates h1{color:white;font-size:1.55rem;margin:0}
+#rates h2{font-size:1.12rem;margin:0 0 .7rem}
+#rates p{font-size:.92rem;line-height:1.5;margin:.5rem 0}
+#rates header p{color:#e4f0ff}
+#rates .rate-row{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:.7rem}
+#rates .rate-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:.85rem;align-items:end}
+#rates label{display:block;font-size:.9rem;color:#15325a;font-weight:600;margin:0}
+#rates :is(input:not([type=hidden]),select,textarea){display:block;width:100%;height:auto;min-height:44px;font-size:1rem;color:#1c3455;background-color:white;border:1px solid #b9cee2;box-sizing:border-box;padding:.6rem;border-radius:9px;margin-top:.3rem}
+#rates input:disabled{background-color:#e9edf3;color:#62758b}
+#rates :is(button,.rate-button){display:inline-block;background:#134da1;border-radius:10px;color:white;min-height:44px;font-weight:650;padding:.75rem 1rem;line-height:1.3;text-decoration:none;text-align:center;border:0}
+#rates header .rate-button{background:#ffde93;color:#103559}
+#rates .rate-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:.85rem;margin-top:1rem}
+#rates .rate-level{border:1px solid #d7e4f0;border-radius:12px;padding:.75rem;background:#f8fbfe}
+#rates .rate-level h3{font-size:1.06rem;font-weight:750;margin:0 0 .5rem}
+#rates .rate-cell{border-top:1px solid #dfeaf4;display:flex;gap:.35rem;justify-content:space-between;align-items:center;min-height:48px;font-size:.88rem;flex-wrap:wrap}
+#rates .rate-cell a{font-weight:650;padding:.55rem .25rem;color:#104d9c}
+#rates .rate-cell strong{color:#087062}
+#rates article{border-top:1px solid #dae5f1;padding:.9rem 0}
+#rates .errorlist{color:#b22828;list-style:none;margin:.35rem 0;padding:0}
+#rates output{font-size:1.16rem;color:#087165;font-weight:750}
+#rates .rate-note{background:#eaf5ff;padding:.65rem;border-radius:8px}
+#rates .rate-total{border:1px solid #abdacf;background:#f1fbf9}
+#rates form.rate-editor{display:grid;gap:.85rem}
+</style>

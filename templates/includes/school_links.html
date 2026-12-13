@@ -2,7 +2,7 @@
   <a class="sidebar-link" href="{% url 'school_modules:inscription_hub' %}"><i class="fas fa-users"></i>Inscriptions</a>
 {% endif %}
 {% if space.statistics %}
-  <a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}"><i class="fas fa-chart-column"></i>Effectifs</a>
+  <a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}"><i class="fas fa-chart-column"></i>Élèves et effectifs</a>
 {% endif %}
 {% if space.role == 'teacher' and space.academic %}
   <a class="sidebar-link" href="{% url 'school_modules:teacher_dashboard_ecolemedia' %}"><i class="fas fa-chalkboard-teacher"></i>Mes cours</a>
@@ -22,6 +22,7 @@
   <a class="sidebar-link" href="{% url 'school_modules:cahier_de_texte' %}"><i class="fas fa-book-open"></i>Cahier de textes</a>
 {% endif %}
 {% if space.finance %}
+  {% if space.can_collect %}<a class="sidebar-link" href="{% url 'school_modules:record_payment' %}"><i class="fas fa-receipt"></i>Encaisser</a>{% endif %}
   <a class="sidebar-link" href="{% url 'school_modules:fee_invoice_list' %}"><i class="fas fa-file-invoice"></i>Factures</a>
   <a class="sidebar-link" href="{% url 'school_modules:finance_reports' %}"><i class="fas fa-chart-pie"></i>Recouvrement</a>
 {% endif %}

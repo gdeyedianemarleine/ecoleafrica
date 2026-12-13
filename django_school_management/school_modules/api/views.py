@@ -653,6 +653,28 @@ class GradeScaleRecordViewSet(SchoolResource, viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ['scale']
 
+    def _check_result(self, result):
+        from ..evaluations import has_evaluations
+        from django_school_management.result.models import Result
+        Result.objects.select_for_update().get(pk=result.pk)
+        if has_evaluations(result.pk):
+            raise serializers.ValidationError('Cette moyenne est calculée depuis les évaluations datées.')
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        if serializer.instance:
+            self._check_result(serializer.instance.result)
+        if 'result' in serializer.validated_data:
+            self._check_result(serializer.validated_data['result'])
+        serializer.save(recorded_by=self.request.user)
+
+    perform_update = perform_create
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        self._check_result(instance.result)
+        instance.delete()
+
 
 class ProfesseurPrincipalViewSet(SchoolResource, viewsets.ModelViewSet):
     module = 'profs'

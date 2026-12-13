@@ -1,0 +1,90 @@
+{% extends 'dashboard.html' %}
+{% block title %}Élèves et effectifs · {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+<style>
+#ea-roster {color:#173351;overflow-wrap:anywhere}
+#ea-roster * {min-width:0;scroll-margin-top:7rem}
+#ea-roster header,#ea-roster .ea-line,#ea-roster nav {display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+#ea-roster header {background:linear-gradient(110deg,#092850,#114a8c 63%,#006c77);color:white}
+#ea-roster header,#ea-roster section {padding:clamp(1rem,3vw,1.6rem);border-radius:18px;margin-bottom:1rem}
+#ea-roster h1 {color:white;font-size:clamp(1.45rem,4vw,2rem);margin:.35rem 0 0}
+#ea-roster header small {font-weight:700;color:#bfeaf9}
+#ea-roster section {border:1px solid #d7e3ee;background:white}
+#ea-roster label,#ea-roster h2 {font-weight:700;font-size:1rem;margin:0}
+#ea-roster .ea-form {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:.8rem;align-items:end}
+#ea-roster input,#ea-roster select {display:block;margin-top:.4rem;width:100%;padding:.7rem;min-height:46px;border:1px solid #afc5da;border-radius:11px;color:#16385c;background:white;font-size:1rem}
+#ea-roster a,#ea-roster button {color:#0c4598;background:#edf4ff;text-decoration:none;border:0;font-weight:700;padding:.72rem 1rem;border-radius:11px;min-height:46px}
+#ea-roster header a {background:#ffdf8b;color:#142f54}
+#ea-roster button,#ea-roster a[aria-current],#ea-roster a:hover {background:#114aa5;color:white}
+#ea-roster .ea-divisions {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:.6rem;margin-top:1rem}
+#ea-roster .ea-divisions a {display:flex;justify-content:space-between;align-items:center;gap:.45rem}
+#ea-roster .ea-divisions small {font-weight:600}
+#ea-roster .ea-row {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:.6rem;padding:.9rem 0;border-top:1px solid #dce8f3}
+#ea-roster .ea-row small {display:block;color:#49647c}
+#ea-roster .ea-status {justify-self:end;border-radius:8px;font-weight:600;font-size:.84rem;padding:.3rem .58rem;background:#f3f5fa}
+#ea-roster .assigned {color:#00684d;background:#e3f8ee}
+#ea-roster .ea-line {margin-bottom:.9rem}
+#ea-roster nav {margin-top:1rem}
+@media(max-width:740px){
+ #ea-roster .ea-form {grid-template-columns:minmax(0,1fr)}
+ #ea-roster .ea-row {grid-template-columns:minmax(0,1fr) auto}
+ #ea-roster .ea-row div {grid-column:1/-1}
+}
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<div id="ea-roster">
+  <header>
+    <div><small>{{ active_academic_year }} · {{ total_students }} élève{{ total_students|pluralize }} dans l’école</small>
+      <h1>Élèves et effectifs</h1>
+    </div>
+    <a href="?tab=niveau_statut"><i class="fas fa-chart-pie"></i> Rapports statistiques</a>
+  </header>
+  <section id="choisir">
+    <form class="ea-form" action="#choisir" method="get">
+      <label>Niveau
+        <input type="hidden" name="classe" value="{{ selected_class }}">
+        <select name="niveau" onchange="this.form.elements.classe.value='';this.form.requestSubmit()">
+          <option value="">Tous les niveaux</option>
+          {% for level in levels %}<option {% if selected_niveau == level %}selected{% endif %}>{{ level }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Rechercher un élève
+        <input type="search" name="q" placeholder="Nom, prénom ou matricule" maxlength="100" value="{{ query }}">
+      </label>
+      <button>Rechercher</button>
+    </form>
+    {% if selected_niveau %}
+    <div class="ea-divisions" aria-label="Classes de {{ selected_niveau }}">
+      {% for division, count in divisions %}
+        <a href="?niveau={{ selected_niveau|urlencode }}&amp;classe={{ division|urlencode }}&amp;q={{ query|urlencode }}#liste" {% if selected_class == division %}aria-current="true"{% endif %}>
+          {{ division }} <small>{{ count }} élève{{ count|pluralize }}</small>
+        </a>
+      {% empty %}<span>Aucune classe ouverte pour ce niveau.</span>{% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  <section id="liste">
+    <div class="ea-line"><h2>{{ selected_class|default:selected_niveau|default:"Tous les élèves" }} · {{ page.paginator.count }} résultat{{ page.paginator.count|pluralize }}</h2>
+      {% if selected_class %}<a href="?niveau={{ selected_niveau|urlencode }}&amp;q={{ query|urlencode }}#choisir">Toutes les classes</a>{% endif %}
+      {% if selected_niveau or query or selected_class %}<a href="{% url 'school_modules:statistiques_hub' %}">Réinitialiser</a>{% endif %}
+    </div>
+    {% for student in page %}
+      <article class="ea-row">
+        <div><strong>{{ student.name }}</strong><small>{{ student.identifier|default:"Sans matricule" }}</small>
+          {% if space.can_collect %}<a href="{% url 'school_modules:record_payment' %}?student={{ student.pk }}">Encaisser →</a>{% endif %}
+        </div>
+        <span>{{ student.division }}</span>
+        <span class="ea-status {% if student.assigned %}assigned{% endif %}">{% if student.assigned %}Affecté{% else %}Non affecté{% endif %}</span>
+      </article>
+    {% empty %}<p>Aucun élève pour cette sélection.</p>{% endfor %}
+    {% if page.has_other_pages %}
+    <nav aria-label="Pages des élèves">
+      {% if page.has_previous %}<a href="?{{ params }}&amp;page={{ page.previous_page_number }}#liste">← Précédent</a>{% endif %}
+      <span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a href="?{{ params }}&amp;page={{ page.next_page_number }}#liste">Suivant →</a>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

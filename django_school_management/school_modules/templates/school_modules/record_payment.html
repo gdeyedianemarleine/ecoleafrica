@@ -3,10 +3,12 @@
 {% include 'school_modules/finance_mobile.html' %}
 <section class="school-panel">
   <h1 class="h3">{% if bulk %}Paiement groupé{% else %}Encaisser un versement{% endif %}</h1>
-  {% if available %}
+  {% if not bulk %}{% include "school_modules/cashier.html" %}{% endif %}
+  {% if available and not reconcile and space.can_collect %}
     <p>Réglez tout ou partie du solde.{% if bulk %} Remplissez une ligne par facture et laissez les autres vides.{% endif %}</p>
     <form method="post" class="ecole-form" data-no-double-submit>
       {% csrf_token %}
+      {% if pupil %}<input type="hidden" name="pupil" value="{{ pupil.pk }}">{% endif %}
       {{ form.non_field_errors }}{{ lines.management_form }}{{ lines.non_form_errors }}
       {% for line in lines %}
         <div class="row mb-3"><div class="col-md-8">{{ line.invoice.label_tag }} {{ line.invoice }}{{ line.invoice.errors }}</div>
@@ -16,7 +18,7 @@
       <button class="btn btn-primary">Valider l’encaissement</button>
       <a href="{% url 'school_modules:fee_invoice_list' %}" class="btn btn-light">Annuler</a>
     </form>
-  {% else %}
+  {% elif bulk %}
     <p>Aucune facture à régler pour cet établissement.</p>
     <a class="btn btn-primary" href="{% url 'school_modules:fee_invoice_create' %}">Créer une facture</a>
   {% endif %}

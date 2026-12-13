@@ -131,78 +131,6 @@ def _draw_watermark(c, width, height, label, color_hex='#DC2626'):
     c.restoreState()
 
 
-def _draw_header_banner(c, x, y_top, w, h, title, subtitle, badge_text, style, logo_path=None):
-    """Dessine le bandeau bleu nuit avec logo encadré à gauche (fidèle aux modèles PDF)."""
-    primary = _hex_color(style.get('primary_color'), '#163A50')
-    secondary = _hex_color(style.get('secondary_color'), '#008073')
-    radius = 6 if style.get('border_style') == 'rounded' else (0 if style.get('border_style') == 'square' else 2)
-    font_reg, font_bold, _ = _font_pair(style.get('font_family'))
-
-    y_bottom = y_top - h
-    c.setFillColor(primary)
-    c.roundRect(x, y_bottom, w, h, radius, fill=1, stroke=0)
-
-    # Boîte logo à gauche
-    logo_box = h - 8
-    logo_x = x + 6
-    logo_y = y_bottom + 4
-    c.setFillColor(colors.white)
-    c.roundRect(logo_x, logo_y, logo_box, logo_box, max(2, radius - 2), fill=1, stroke=0)
-
-    logo_img = _safe_image_reader(logo_path)
-    if logo_img:
-        c.drawImage(
-            logo_img, logo_x + 2, logo_y + 2,
-            width=logo_box - 4, height=logo_box - 4,
-            preserveAspectRatio=True, anchor='c', mask='auto'
-        )
-    else:
-        # Livre ouvert si l’établissement n’a pas fourni d’emblème.
-        c.saveState()
-        c.translate(logo_x, logo_y)
-        c.scale(logo_box, logo_box)
-        for left, right, color in ((.12, .48, primary), (.88, .52, secondary)):
-            page = c.beginPath()
-            page.moveTo(left, .76)
-            page.lineTo(right, .65)
-            page.lineTo(right, .20)
-            page.lineTo(left, .31)
-            page.close()
-            c.setFillColor(color)
-            c.drawPath(page, fill=1, stroke=0)
-        c.restoreState()
-
-    text_x = logo_x + logo_box + 8
-    c.setFillColor(colors.white)
-    title_size = max(10, min(16, h * 0.34))
-    c.setFont(font_bold, title_size)
-    c.drawString(text_x, y_top - h * 0.36, title)
-
-    c.setFillColor(colors.HexColor('#D8E6F0'))
-    sub_size = max(6.5, min(8.8, h * 0.19))
-    c.setFont(font_reg, sub_size)
-    c.drawString(text_x, y_top - h * 0.62, subtitle[:85])
-
-    if badge_text:
-        c.setFillColor(colors.HexColor('#7DD3FC'))
-        c.setFont(font_bold, max(6.2, min(8.0, h * 0.17)))
-        c.drawString(text_x, y_top - h * 0.84, badge_text)
-
-    return y_bottom
-
-
-# =====================================================================
-# RENDU REÇU DE PAIEMENT (STANDARD A5/A4/A6 + 2-UP + THERMIQUE)
-# =====================================================================
-
-def _receipt_text(c, x, y, value, font, size, width):
-    """Ajuster une référence sans perdre ses derniers caractères."""
-    text = str(value or '').replace('\n', ' ')
-    measured = c.stringWidth(text, font, size)
-    c.setFont(font, min(size, size * width / measured) if measured else size)
-    c.drawString(x, y, text)
-
-
 def _receipt_rows(data):
     rows = data.get('fee_lines') or []
     if len(rows) <= 5:
@@ -214,308 +142,204 @@ def _receipt_rows(data):
 
 
 def _draw_receipt_on_rect(c, ox, oy, w, h, data, style, badge_text='ORIGINAL', verify_url='', is_blank=False):
-    """
-    Dessine un reçu de paiement complet dans le rectangle (ox, oy, w, h).
-    Utilisable aussi bien en pleine page (A5, A4, A6) qu'en mode 2 reçus A5 sur A4.
-    """
-    primary = _hex_color(style.get('primary_color'), '#163A50')
-    secondary = _hex_color(style.get('secondary_color'), '#008073')
-    accent_bg = _hex_color(style.get('accent_bg_color'), '#EAF6F4')
-    muted = colors.HexColor('#64748B')
-    dark = colors.HexColor('#0F172A')
-    line_col = colors.HexColor('#CBD5E1')
-    font_reg, font_bold, _ = _font_pair(style.get('font_family'))
-    radius = 4 if style.get('border_style') == 'rounded' else 0
+    """Même grille proportionnelle que le bulletin, y compris pour chaque souche A5."""
+    c.saveState()
+    c.translate(ox, oy)
+    small = w < 130 * mm
+    pad = 12 if small else 17 if min(w, h) < 450 else 25
+    size = 7 if small else 8.5 if min(w, h) < 450 else 11
+    span = w - 2 * pad
+    unit = (h - 2 * pad) / 1000
+    regular, bold, _ = _font_pair(style.get('font_family'))
+    navy = _hex_color(style.get('primary_color'), '#153452')
+    teal = _hex_color(style.get('secondary_color'), '#00796F')
+    pale = _hex_color(style.get('accent_bg_color'), '#E4F4F0')
+    ink, muted, line, fog = [colors.HexColor(code) for code in ('#142C42', '#496279', '#CFDAE4', '#F3F7FB')]
+    white = colors.white
     opts = style.get('optional_fields') or {}
-
-    compact = w < 130 * mm  # A6
-    pad = 6 * mm if compact else 9 * mm
-    inner_x = ox + pad
-    inner_w = w - 2 * pad
-    y = oy + h - pad
-
-    # Filigrane si DUPLICATA ou ANNULÉ
-    if badge_text in ('DUPLICATA', 'ANNULÉ'):
-        c.saveState()
-        c.translate(ox + w / 2.0, oy + h / 2.0)
-        c.rotate(28)
-        c.setFillColor(colors.HexColor('#DC2626') if badge_text == 'ANNULÉ' else colors.HexColor('#0F766E'))
-        try:
-            c.setFillAlpha(0.09)
-        except Exception:
-            pass
-        c.setFont(font_bold, 28 if compact else 42)
-        c.drawCentredString(0, 0, badge_text)
-        c.restoreState()
-
-    # 1. En-tête bleu nuit
-    banner_h = 16 * mm if compact else 18.5 * mm
-    y = _draw_header_banner(
-        c, inner_x, y, inner_w, banner_h,
-        title='REÇU DE PAIEMENT',
-        subtitle=style.get('header_subtitle') or 'Frais scolaires | ÉCOLE PRO AFRICA',
-        badge_text='MODÈLE VIERGE' if is_blank else badge_text,
-        style=style,
-        logo_path=style.get('logo_path'),
-    )
-    y -= 4.5 * mm
-
-    # 2. Grille d'informations (3 colonnes sur A5/A4, 2 colonnes sur A6)
-    cols = 2 if compact else 3
-    col_w = inner_w / cols
-    lbl_sz = 6.2 if compact else 7.2
-    val_sz = 7.2 if compact else 8.4
-    row_gap = 7.8 * mm if compact else 9.0 * mm
-
-    school_contact = ' | '.join(filter(None, [data.get('school_address'), data.get('school_phone')]))
-    student_class = data.get('student_class', '')
-    student_status = data.get('student_status', '')
-    if opts.get('show_student_status', True) and student_status:
-        class_statut = f"{student_class} / {student_status}".strip(' /')
-    else:
-        class_statut = student_class
-
-    matricule_val = data.get('student_matricule', '')
-    if opts.get('show_national_matricule', True) and data.get('student_national_matricule'):
-        matricule_val = f"{matricule_val} ({data['student_national_matricule']})".strip()
-
-    meta_fields = [
-        ('Établissement', data.get('school_name', '')),
-        ('Reçu n°', data.get('document_number', '')),
-        ('Année scolaire', data.get('academic_year', '')),
-        ('Adresse / téléphone', school_contact),
-        ('Date et heure', data.get('payment_datetime', '')),
-        ('Matricule élève', matricule_val),
-        ("Nom et prénoms de l'élève", data.get('student_name', '')),
-        ('Classe / statut', class_statut),
-    ]
-    if opts.get('show_payer_info', True):
-        meta_fields.append(('Payeur / lien', data.get('payer_info', '')))
-
-    for idx, (label, val) in enumerate(meta_fields):
-        col = idx % cols
-        row = idx // cols
-        fx = inner_x + col * col_w
-        fy = y - row * row_gap
-        c.setFont(font_bold, lbl_sz)
-        c.setFillColor(muted)
-        c.drawString(fx, fy, label)
-        c.setFont(font_reg, val_sz)
-        c.setFillColor(dark)
-        val_str = '' if is_blank else str(val or '—')
-        _receipt_text(c, fx, fy - (3.3 * mm), val_str, font_reg, val_sz, col_w - 4 * mm)
-        c.setStrokeColor(colors.HexColor('#E2E8F0'))
-        c.setLineWidth(0.5)
-        c.line(fx, fy - (4.6 * mm), fx + col_w - 4 * mm, fy - (4.6 * mm))
-
-    num_meta_rows = (len(meta_fields) + cols - 1) // cols
-    y -= num_meta_rows * row_gap + 2 * mm
-
-    # 3. Tableau des frais (bandeau vert turquoise)
-    tbl_hdr_h = 6.5 * mm if compact else 7.5 * mm
-    c.setFillColor(secondary)
-    c.roundRect(inner_x, y - tbl_hdr_h, inner_w, tbl_hdr_h, radius, fill=1, stroke=0)
-
-    c.setFillColor(colors.white)
-    c.setFont(font_bold, 6.8 if compact else 8.0)
-    c_nature = inner_x + 3 * mm
-    c_du = inner_x + inner_w * 0.57
-    c_verse = inner_x + inner_w * 0.77
-    c_solde = inner_x + inner_w - 3 * mm
-    hdr_ty = y - tbl_hdr_h + (2.1 * mm)
-    c.drawString(c_nature, hdr_ty, 'Nature des frais')
-    c.drawRightString(c_du, hdr_ty, 'Dû (F CFA)')
-    c.drawRightString(c_verse, hdr_ty, 'Versé (F CFA)')
-    c.drawRightString(c_solde, hdr_ty, 'Solde (F CFA)')
-    y -= tbl_hdr_h
-
-    fee_lines = _receipt_rows(data)
+    badge = 'MODÈLE VIERGE' if is_blank else badge_text
     if is_blank:
-        fee_lines = [{'label': '', 'due': '', 'paid': '', 'balance': ''} for _ in range(3)]
-    elif not opts.get('show_fee_breakdown', True) and fee_lines:
-        fee_lines = [{
-            'label': data.get('payment_type_label', 'Frais scolaires'),
-            'due': data.get('total_due', 0),
-            'paid': data.get('amount_paid', 0),
-            'balance': data.get('remaining_balance', 0),
-        }]
+        data = {}
 
-    row_h = 5.5 * mm if compact else 6.5 * mm
-    for idx, line in enumerate(fee_lines[:5]):
-        if idx % 2 == 0:
-            c.setFillColor(colors.HexColor('#F8FAFC'))
-            c.rect(inner_x, y - row_h, inner_w, row_h, fill=1, stroke=0)
-        c.setStrokeColor(colors.HexColor('#E2E8F0'))
-        c.setLineWidth(0.4)
-        c.line(inner_x, y - row_h, inner_x + inner_w, y - row_h)
+    def show(key):
+        return opts.get('show_' + key, True)
 
-        ty = y - row_h + (1.8 * mm)
-        c.setFillColor(dark)
-        c.setFont(font_reg, 6.8 if compact else 8.0)
-        if not is_blank:
-            _receipt_text(c, c_nature, ty, line.get('label'), font_reg, 6.8 if compact else 8, inner_w * .38)
-            c.setFont(font_reg, 6.8 if compact else 8.0)
-            c.drawRightString(c_du, ty, format_fcfa(line.get('due', 0)))
-            c.drawRightString(c_verse, ty, format_fcfa(line.get('paid', 0)))
-            c.drawRightString(c_solde, ty, format_fcfa(line.get('balance', 0)))
-        y -= row_h
+    def box(x, top, width, height, fill, rounded=False):
+        radius = 4 if rounded and style.get('border_style') != 'square' else 0
+        c.setFillColor(fill)
+        c.roundRect(pad + x * span, h - pad - (top + height) * unit, width * span, height * unit,
+                    radius, fill=1, stroke=0)
 
-    y -= 2.5 * mm
+    def text(x, middle, width, value, scale=1, strong=False, color=ink, align='left'):
+        value = ' '.join(str(value or '').split())
+        if not value:
+            return
+        font = bold if strong else regular
+        fs = min(size * scale, width * span / c.stringWidth(value, font, 1))
+        c.setFont(font, fs)
+        c.setFillColor(color)
+        offset = {'left': 0, 'center': .5, 'right': 1}[align]
+        draw = {'left': c.drawString, 'center': c.drawCentredString, 'right': c.drawRightString}[align]
+        draw(pad + (x + width * offset) * span, h - pad - middle * unit - fs * .33, value)
 
-    # 4. Bandeau Total payé ce jour + Solde
-    tot_h = 7.5 * mm if compact else 8.5 * mm
-    c.setFillColor(accent_bg)
-    c.roundRect(inner_x, y - tot_h, inner_w, tot_h, radius, fill=1, stroke=0)
-    tot_ty = y - tot_h + (2.4 * mm)
-    c.setFont(font_bold, 7.5 if compact else 9.0)
-    c.setFillColor(secondary)
-    c.drawString(c_nature, tot_ty, 'Total payé ce jour')
-    c.setFillColor(dark)
-    if not is_blank:
-        c.drawRightString(c_verse - 2 * mm, tot_ty, format_fcfa(data.get('amount_paid', 0), with_currency=True))
-    c.setFillColor(secondary)
-    c.drawString(c_verse + 1 * mm, tot_ty, 'Solde :')
-    c.setFillColor(dark)
-    if not is_blank:
-        c.drawRightString(c_solde, tot_ty, format_fcfa(data.get('remaining_balance', 0)))
-    y -= tot_h + 4 * mm
+    def image(picture, x, top, width, height):
+        if picture:
+            c.drawImage(picture, pad + x * span, h - pad - (top + height) * unit, width * span, height * unit,
+                        preserveAspectRatio=True, anchor='c', mask='auto')
 
-    # 5. Montant en lettres + Mode / Échéance / Caissier + QR Code à droite
-    qr_size = (16 * mm if compact else 21 * mm) if (opts.get('show_qr_code', True) and verify_url and not is_blank) else 0
-    info_w = inner_w - (qr_size + 4 * mm if qr_size else 0)
-    half_w = info_w * 0.56
+    def field(x, y, width, label, value):
+        text(x, y, width, label, .82, True, muted)
+        text(x, y + 28, width, value, 1.07, True)
+        if is_blank:
+            box(x, y + 41, width, 1, line)
 
-    if opts.get('show_amount_in_words', True):
-        c.setFont(font_bold, lbl_sz)
-        c.setFillColor(muted)
-        c.drawString(inner_x, y, 'Montant en toutes lettres')
-        words = '' if is_blank else (data.get('amount_in_words') or amount_to_fcfa_words(data.get('amount_paid', 0)))
-        _draw_wrapped_text(c, words, inner_x, y - 3.4 * mm, half_w - 3 * mm, font_reg, val_sz - 0.3, line_height=3.4 * mm)
+    def joined(*keys):
+        return '  /  '.join(str(data[k]) for k in keys if data.get(k))
 
-    c.setFont(font_bold, lbl_sz)
-    c.setFillColor(muted)
-    c.drawString(inner_x + half_w, y, 'Mode / référence paiement')
-    c.setFont(font_reg, val_sz)
-    c.setFillColor(dark)
-    mode_ref = '' if is_blank else f"{data.get('payment_method', '')} / {data.get('payment_reference', '')}".strip(' /')
-    _receipt_text(c, inner_x + half_w, y - 3.4 * mm, mode_ref, font_reg, val_sz, info_w - half_w)
+    box(0, 0, 1, 110, navy, True)
+    logo = _safe_image_reader(style.get('logo_path'))
+    if logo:
+        logo_w = 72 * unit / span
+        box(.018, 19, logo_w, 72, white, True)
+        image(logo, .022, 23, logo_w - .008, 64)
+        start = .037 + logo_w
+    else:
+        box(.02, 20, .006, 70, colors.HexColor('#54DDC0'))
+        start = .044
+    text(start, 35, .66 - start, 'REÇU DE PAIEMENT', 1.87, True, white)
+    text(start, 81, .66 - start, style.get('header_subtitle') or 'Frais scolaires', .94, False, white)
+    text(.68, 33, .30, badge, 1.03, True,
+         colors.HexColor('#A1F6E2' if badge == 'ORIGINAL' else '#FFE09A'), 'right')
+    text(.68, 77, .30, data.get('document_number') or 'N° __________________', 1.06, True, white, 'right')
 
-    # QR Code
-    if qr_size:
-        qr_img = _build_qr_image_reader(verify_url)
-        qr_x = inner_x + inner_w - qr_size
-        qr_y = y - qr_size + 2 * mm
-        c.drawImage(qr_img, qr_x, qr_y, width=qr_size, height=qr_size)
-        c.setFont(font_reg, 5.2)
-        c.setFillColor(muted)
-        c.drawCentredString(qr_x + qr_size / 2.0, qr_y - 2.3 * mm, 'Vérification QR')
+    text(.01, 141, .66, data.get('school_name') or 'Établissement', 1.25, True, navy)
+    text(.01, 172, .66, joined('school_address', 'school_phone'), .89, False, muted)
+    text(.69, 141, .30, data.get('payment_datetime') or 'Date et heure', 1.06, True, navy, 'right')
+    text(.69, 172, .30, 'Année scolaire  ' + str(data.get('academic_year', '')), .90, False, muted, 'right')
+    box(0, 201, 1, 140, fog, True)
+    field(.019, 223, .524, 'Élève', data.get('student_name'))
+    matricule = joined('student_matricule', 'student_national_matricule') if show('national_matricule') else data.get('student_matricule')
+    field(.571, 223, .41, 'Matricule', matricule)
+    if show('payer_info'):
+        field(.019, 291, .524, 'Payeur / lien', data.get('payer_info'))
+    field(.571 if show('payer_info') else .019, 291, .41, 'Classe / statut' if show('student_status') else 'Classe',
+          joined('student_class', 'student_status') if show('student_status') else data.get('student_class'))
 
-    y -= 10.5 * mm
+    rows = _receipt_rows(data)
+    invoiced = any(row.get('invoice') for row in rows)
+    if is_blank:
+        rows = [{}] * 5
+    elif not show('fee_breakdown') or not rows:
+        rows = [dict(label=data.get('payment_type_label', 'Frais scolaires'), due=data.get('total_due'),
+                     paid=data.get('amount_paid'), balance=data.get('remaining_balance'))]
+    # Les reçus sur facture décrivent le versement courant. Les anciens versements directs
+    # conservent dans leur instantané le cumul par nature de frais.
+    box(0, 361, 1, 48, navy, True)
+    text(.019, 385, .39, 'Factures concernées · F CFA' if invoiced else 'Frais scolaires · F CFA', 1, True, white)
+    columns = [(.43, 'due', 'Dû avant' if invoiced else 'Facturé'),
+               (.62, 'paid', 'Versé' if invoiced or is_blank or not show('fee_breakdown') else 'Cumul versé'),
+               (.81, 'balance', 'Solde')]
+    for x, _, title in columns:
+        text(x, 385, .17, title, .95, True, white, 'right')
+    row_h = min(63, 155 / len(rows))
+    for i, row in enumerate(rows):
+        top = 409 + i * row_h
+        box(0, top, 1, row_h, fog if i % 2 == 0 else white)
+        box(0, top + row_h - 1, 1, 1, line)
+        text(.019, top + row_h / 2, .39, row.get('label'), .95)
+        for x, key, _ in columns:
+            text(x, top + row_h / 2, .17, '' if is_blank else format_fcfa(row.get(key)),
+                 .99, key == 'paid', teal if key == 'paid' else ink, 'right')
 
-    if opts.get('show_next_due_date', True):
-        c.setFont(font_bold, lbl_sz)
-        c.setFillColor(muted)
-        c.drawString(inner_x, y, 'Échéance suivante')
-        c.setFont(font_reg, val_sz)
-        c.setFillColor(dark)
-        c.drawString(inner_x, y - 3.4 * mm, '' if is_blank else str(data.get('next_due_date') or 'Soldé / N/A'))
+    total_y = 423 + len(rows) * row_h
+    box(0, total_y, .495, 97, teal, True)
+    box(.505, total_y, .495, 97, pale, True)
+    for x, key, title, color in ((.02, 'amount_paid', 'Versement du jour', white),
+                                 (.525, 'remaining_balance', 'Solde de ces factures' if invoiced else 'Reste à payer', navy)):
+        text(x, total_y + 23, .455, title, .96, True, color)
+        text(x, total_y + 66, .455, '' if is_blank else format_fcfa(data.get(key), True), 1.6, True, color)
 
-    if opts.get('show_cashier_name', True):
-        c.setFont(font_bold, lbl_sz)
-        c.setFillColor(muted)
-        c.drawString(inner_x + half_w, y, 'Agent encaisseur')
-        c.setFont(font_reg, val_sz)
-        c.setFillColor(dark)
-        c.drawString(inner_x + half_w, y - 3.4 * mm, '' if is_blank else str(data.get('cashier_name') or '—')[:30])
+    if show('amount_in_words'):
+        words = data.get('amount_in_words') or amount_to_fcfa_words(data.get('amount_paid'))
+        text(.01, total_y + 120, .98, 'Montant en lettres' if is_blank else words, .98, True, navy)
+    qr = show('qr_code') and verify_url and not is_blank
+    qr_w = 119 * unit / span if qr else 0
+    available = .98 - qr_w - (.04 if qr else 0)
+    x2 = .01 + available * .51
+    cw = available * .47
+    info_y = (total_y + 853) / 2
+    field(.01, info_y, cw, 'Mode de paiement', data.get('payment_method'))
+    field(x2, info_y, cw, 'Référence du paiement', data.get('payment_reference'))
+    if show('cashier_name'):
+        field(.01, info_y + 62, cw, 'Agent encaisseur', data.get('cashier_name'))
+    if show('next_due_date'):
+        field(x2, info_y + 62, cw, 'Prochaine échéance', data.get('next_due_date'))
+    if qr:
+        image(_build_qr_image_reader(verify_url), .99 - qr_w, info_y - 8, qr_w, 119)
+        text(.97 - qr_w, info_y + 125, qr_w + .03, 'Vérifier le reçu', .73, True, muted, 'center')
+    if show('observations'):
+        text(.01, info_y + 126, available, data.get('observations'), .82, False, muted)
 
-    y -= 9 * mm
-
-    # Observations (surtout visible en A5 Portrait / A4)
-    obs = data.get('observations', '')
-    if opts.get('show_observations', True) and (obs or h > 165 * mm):
-        obs_h = 11 * mm if h > 165 * mm else 7.5 * mm
-        if y - obs_h > oy + 20 * mm:
-            c.setFillColor(colors.HexColor('#F1F5F9'))
-            c.roundRect(inner_x, y - obs_h, info_w, obs_h, radius, fill=1, stroke=0)
-            c.setFont(font_bold, lbl_sz)
-            c.setFillColor(muted)
-            c.drawString(inner_x + 2.5 * mm, y - 3.2 * mm, 'Observations')
-            if obs and not is_blank:
-                _draw_wrapped_text(c, obs[:180], inner_x + 2.5 * mm, y - 6.5 * mm, info_w - 5 * mm, font_reg, val_sz - 0.5)
-
-    # 6. Signatures, Cachet & Pied de page
-    footer_y = oy + pad + 2 * mm
-    sig_y = footer_y + 7.5 * mm
-
-    # Cachet / signature image côté établissement
-    if opts.get('show_stamp', True) and not is_blank:
-        stamp_img = _safe_image_reader(style.get('stamp_path'))
-        if stamp_img:
-            st_sz = 14 * mm if compact else 18 * mm
-            c.drawImage(
-                stamp_img,
-                inner_x + inner_w * 0.65, sig_y + 1 * mm,
-                width=st_sz, height=st_sz,
-                preserveAspectRatio=True, mask='auto',
-            )
-        sig_img = _safe_image_reader(style.get('signature_path'))
-        if sig_img:
-            c.drawImage(
-                sig_img,
-                inner_x + inner_w * 0.52, sig_y + 1.5 * mm,
-                width=24 * mm, height=10 * mm,
-                preserveAspectRatio=True, mask='auto',
-            )
-
-    c.setStrokeColor(line_col)
-    c.setLineWidth(0.6)
-    if opts.get('show_payer_signature', True):
-        c.line(inner_x, sig_y, inner_x + inner_w * 0.42, sig_y)
-        c.setFont(font_reg, 6.2 if compact else 7.0)
-        c.setFillColor(muted)
-        c.drawString(inner_x, sig_y - 3.2 * mm, 'Signature du payeur (facultative)')
-
-    c.line(inner_x + inner_w * 0.50, sig_y, inner_x + inner_w, sig_y)
-    c.setFont(font_reg, 6.2 if compact else 7.0)
-    c.setFillColor(muted)
-    c.drawString(inner_x + inner_w * 0.50, sig_y - 3.2 * mm, 'Signature et cachet établissement')
-
-    # Ligne pied de page
-    c.setStrokeColor(colors.HexColor('#E2E8F0'))
-    c.line(inner_x, footer_y + 1.5 * mm, inner_x + inner_w, footer_y + 1.5 * mm)
-    c.setFont(font_reg, 5.6 if compact else 6.4)
-    c.setFillColor(muted)
-    footer_note = style.get('footer_legal_note') or "Document officiel de paiement. Conserver une copie."
-    c.drawString(inner_x, footer_y - 1.5 * mm, footer_note[:105])
+    if show('stamp') and not is_blank:
+        image(_safe_image_reader(style.get('signature_path')), .51, 854, .22, 78)
+        image(_safe_image_reader(style.get('stamp_path')), .74, 849, .22, 83)
+    if show('payer_signature'):
+        box(.01, 936, .44, 1, line)
+        text(.01, 956, .44, 'Signature du payeur (facultative)', .83, True, muted)
+    box(.51, 936, .48, 1, line)
+    text(.51, 956, .48, 'Signature et cachet de l’établissement', .83, True, muted)
+    text(.01, 989, .98, style.get('footer_legal_note') or 'Conservez ce reçu comme justificatif de paiement.',
+         .78, False, muted, 'center')
+    if badge_text in ('DUPLICATA', 'ANNULÉ') and not is_blank:
+        _draw_watermark(c, w, h, badge_text, '#DC2626' if badge_text == 'ANNULÉ' else '#0F766E')
+    c.restoreState()
 
 
 def _render_thermal_receipt(data, style, paper_format='THERMAL_80', badge_text='ORIGINAL', verify_url=''):
     """Génère un ticket thermique 80 mm ou 58 mm proprement formaté."""
     is_58 = paper_format == 'THERMAL_58'
     width = (58 if is_58 else 80) * mm
-    height = 175 * mm
     pad = 3.5 * mm if is_58 else 4.5 * mm
     inner_w = width - 2 * pad
     font_reg, font_bold, _ = _font_pair(style.get('font_family') or 'Courier')
     opts = style.get('optional_fields') or {}
 
+    # Adapter la longueur du rouleau aux lignes présentes et au bloc de contrôle.
+    rows = _receipt_rows(data)
+    invoiced = any(row.get('invoice') for row in rows)
+    details = opts.get('show_fee_breakdown', True)
+    if not details:
+        rows = [dict(label=data.get('payment_type_label', 'Frais scolaires'), paid=data.get('amount_paid'))]
+    qr = opts.get('show_qr_code', True) and verify_url
+    words = data.get('amount_in_words') or amount_to_fcfa_words(data.get('amount_paid', 0))
+    words_height = 6 + 3 * (len(words) // 30) if opts.get('show_amount_in_words', True) else 0
+    height = (90 + 3.5 * len(rows) + (28 if qr else 0) + words_height) * mm
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(width, height))
+    c.setTitle('Reçu de paiement')
+    blank = badge_text == 'MODÈLE VIERGE'
+
+    def fit(position, baseline, width, value, font, size, align='center'):
+        value = ' '.join(str(value).split())
+        c.setFont(font, min(size, width / max(.1, c.stringWidth(value, font, 1))))
+        {'left': c.drawString, 'center': c.drawCentredString, 'right': c.drawRightString}[align](
+            position, baseline, value)
+
     y = height - 6 * mm
     cx = width / 2.0
 
     c.setFillColor(_hex_color(style.get('primary_color'), '#163A50'))
     c.setFont(font_bold, 8.5 if is_58 else 10.0)
-    c.drawCentredString(cx, y, (data.get('school_name') or 'ÉCOLE PRO AFRICA')[:28])
+    fit(cx, y, inner_w, data.get('school_name') or 'École Africa', font_bold, 8.5 if is_58 else 10)
     y -= 4.0 * mm
 
     c.setFillColor(colors.HexColor('#334155'))
     c.setFont(font_reg, 6.2 if is_58 else 7.2)
     if data.get('school_address'):
-        c.drawCentredString(cx, y, str(data['school_address'])[:34])
+        fit(cx, y, inner_w, data['school_address'], font_reg, 6.2 if is_58 else 7.2)
         y -= 3.2 * mm
     if data.get('school_phone'):
-        c.drawCentredString(cx, y, str(data['school_phone'])[:34])
+        fit(cx, y, inner_w, data['school_phone'], font_reg, 6.2 if is_58 else 7.2)
         y -= 3.5 * mm
 
     c.setDash(2, 2)
@@ -525,7 +349,7 @@ def _render_thermal_receipt(data, style, paper_format='THERMAL_80', badge_text='
 
     c.setFillColor(_hex_color(style.get('secondary_color'), '#008073'))
     c.setFont(font_bold, 8.0 if is_58 else 9.2)
-    c.drawCentredString(cx, y, f"REÇU DE PAIEMENT ({badge_text})")
+    fit(cx, y, inner_w, f"REÇU DE PAIEMENT ({badge_text})", font_bold, 8 if is_58 else 9.2)
     y -= 4.0 * mm
 
     c.setFillColor(colors.black)
@@ -536,16 +360,18 @@ def _render_thermal_receipt(data, style, paper_format='THERMAL_80', badge_text='
         ('Année', data.get('academic_year', '')),
         ('Élève', data.get('student_name', '')),
         ('Matr.', data.get('student_matricule', '')),
-        ('Classe', f"{data.get('student_class', '')} {data.get('student_status', '')}".strip()),
+        ('Classe', f"{data.get('student_class', '')} {data.get('student_status', '')}".strip()
+         if opts.get('show_student_status', True) else data.get('student_class')),
         ('Mode', data.get('payment_method', '')),
         ('Réf.', data.get('payment_reference', '')),
-        ('Caissier', data.get('cashier_name', '')),
     ]
+    if opts.get('show_cashier_name', True):
+        meta_rows.append(('Caissier', data.get('cashier_name', '')))
     for k, v in meta_rows:
         c.setFont(font_bold, 6.2 if is_58 else 7.0)
         c.drawString(pad, y, f"{k}:")
         c.setFont(font_reg, 6.2 if is_58 else 7.0)
-        c.drawRightString(width - pad, y, str(v or '—')[:24 if is_58 else 30])
+        fit(width - pad, y, inner_w * .74, v or '—', font_reg, 6.2 if is_58 else 7, 'right')
         y -= 3.6 * mm
 
     y -= 1 * mm
@@ -557,12 +383,11 @@ def _render_thermal_receipt(data, style, paper_format='THERMAL_80', badge_text='
     # Lignes de frais
     c.setFont(font_bold, 6.5 if is_58 else 7.5)
     c.drawString(pad, y, 'Frais')
-    c.drawRightString(width - pad, y, 'Versé (F)')
+    c.drawRightString(width - pad, y, 'Cumul (F)' if rows and not invoiced and details else 'Versé (F)')
     y -= 3.5 * mm
-    c.setFont(font_reg, 6.2 if is_58 else 7.2)
-    for line in _receipt_rows(data):
-        c.drawString(pad, y, str(line.get('label', ''))[:18 if is_58 else 24])
-        c.drawRightString(width - pad, y, format_fcfa(line.get('paid', 0)))
+    for row in rows:
+        fit(pad, y, inner_w * .63, row.get('label', ''), font_reg, 6.2 if is_58 else 7.2, 'left')
+        fit(width - pad, y, inner_w * .34, '' if blank else format_fcfa(row.get('paid')), font_reg, 6.2 if is_58 else 7.2, 'right')
         y -= 3.5 * mm
 
     y -= 1 * mm
@@ -573,20 +398,19 @@ def _render_thermal_receipt(data, style, paper_format='THERMAL_80', badge_text='
 
     c.setFont(font_bold, 7.8 if is_58 else 9.0)
     c.drawString(pad, y, 'TOTAL PAYÉ')
-    c.drawRightString(width - pad, y, format_fcfa(data.get('amount_paid', 0), with_currency=True))
+    fit(width - pad, y, inner_w * .55, '' if blank else format_fcfa(data.get('amount_paid'), True), font_bold, 7.8 if is_58 else 9, 'right')
     y -= 4.2 * mm
 
     c.setFont(font_reg, 6.5 if is_58 else 7.5)
-    c.drawString(pad, y, 'Reste à payer')
-    c.drawRightString(width - pad, y, format_fcfa(data.get('remaining_balance', 0), with_currency=True))
+    c.drawString(pad, y, 'Solde factures' if invoiced else 'Reste à payer')
+    fit(width - pad, y, inner_w * .55, '' if blank else format_fcfa(data.get('remaining_balance'), True), font_reg, 6.5 if is_58 else 7.5, 'right')
     y -= 4.5 * mm
 
-    if opts.get('show_amount_in_words', True):
-        words = data.get('amount_in_words') or amount_to_fcfa_words(data.get('amount_paid', 0))
+    if not blank and opts.get('show_amount_in_words', True):
         y = _draw_wrapped_text(c, words, pad, y, inner_w, font_reg, 5.8 if is_58 else 6.6, line_height=3.0 * mm)
         y -= 2 * mm
 
-    if opts.get('show_qr_code', True) and verify_url:
+    if qr:
         qr_sz = 20 * mm if is_58 else 24 * mm
         qr_img = _build_qr_image_reader(verify_url)
         c.drawImage(qr_img, cx - qr_sz / 2.0, y - qr_sz, width=qr_sz, height=qr_sz)
@@ -594,7 +418,7 @@ def _render_thermal_receipt(data, style, paper_format='THERMAL_80', badge_text='
 
     c.setFont(font_reg, 5.5 if is_58 else 6.2)
     c.setFillColor(colors.HexColor('#64748B'))
-    c.drawCentredString(cx, max(6 * mm, y), 'Merci pour votre confiance — ÉCOLE PRO AFRICA')
+    fit(cx, max(6 * mm, y), inner_w, 'Conservez ce justificatif de paiement.', font_reg, 5.5 if is_58 else 6.2)
 
     c.showPage()
     c.save()
@@ -606,7 +430,10 @@ def render_receipt_pdf(data, style, paper_format=None, badge_text='ORIGINAL', ve
     fmt = paper_format or style.get('paper_format') or 'A5_LANDSCAPE'
 
     if fmt in ('THERMAL_80', 'THERMAL_58'):
-        return _render_thermal_receipt(data, style, paper_format=fmt, badge_text=badge_text, verify_url=verify_url)
+        return _render_thermal_receipt(
+            {} if is_blank else data, style, paper_format=fmt, badge_text='MODÈLE VIERGE' if is_blank else badge_text,
+            verify_url='' if is_blank else verify_url,
+        )
 
     if two_up_a5_on_a4:
         return render_two_up_a5_on_a4(
@@ -618,7 +445,7 @@ def render_receipt_pdf(data, style, paper_format=None, badge_text='ORIGINAL', ve
     page_w, page_h = _get_page_dimensions(fmt)
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=(page_w, page_h))
-    c.setTitle(f"Reçu {data.get('document_number', '')}")
+    c.setTitle('Reçu vierge' if is_blank else f"Reçu {data.get('document_number', '')}")
     _draw_receipt_on_rect(c, 0, 0, page_w, page_h, data, style, badge_text=badge_text, verify_url=verify_url, is_blank=is_blank)
     c.showPage()
     c.save()

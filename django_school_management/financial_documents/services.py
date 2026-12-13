@@ -234,16 +234,16 @@ def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
     droit_ins_du = max(Decimal(0), droit_ins_du - red_ins)
     scolarite_du = max(Decimal(0), scolarite_du - red_scol)
 
-    # Paiements cumulés de l'élève par type
-    paid_ins = TuitionPayment.objects.filter(
-        student=student, is_deleted=False, payment_type='inscription'
-    ).aggregate(s=Sum('amount'))['s'] or Decimal(0)
-    paid_scol = TuitionPayment.objects.filter(
-        student=student, is_deleted=False, payment_type='scolarite'
-    ).aggregate(s=Sum('amount'))['s'] or Decimal(0)
-    paid_autres = TuitionPayment.objects.filter(
-        student=student, is_deleted=False, payment_type='autres'
-    ).aggregate(s=Sum('amount'))['s'] or Decimal(0)
+    # Un reçu demandé plus tard conserve le cumul à la date du versement.
+    payments = TuitionPayment.objects.filter(student=student, is_deleted=False).filter(
+        Q(payment_date__lt=tuition_payment.payment_date)
+        | Q(payment_date=tuition_payment.payment_date, pk__lte=tuition_payment.pk)
+    )
+    cumulative = dict(payments.order_by().values('payment_type').annotate(
+        total=Sum('amount')).values_list('payment_type', 'total'))
+    paid_ins = cumulative.get('inscription', Decimal(0))
+    paid_scol = cumulative.get('scolarite', Decimal(0))
+    paid_autres = cumulative.get('autres', Decimal(0))
 
     fee_lines = []
     if droit_ins_du > 0 or paid_ins > 0:
@@ -343,11 +343,14 @@ def _allocation_snapshot(payment, institute, template, doc_number, lines):
         student=payment.student, transaction_status='completed',
     ).filter(Q(payment_date__lt=payment.payment_date) |
              Q(payment_date=payment.payment_date, pk__lt=payment.pk))
+    from django_school_management.school_modules.billing import PAYABLE, payment_parts
+    eligible = {str(pk) for pk in FeeInvoice.objects.filter(
+        institute=institute, student=payment.student, status__in=(*PAYABLE, 'paid'),
+    ).values_list('pk', flat=True)}
     prior = {}
-    for allocations in previous.values_list('allocations_json', flat=True):
-        for line in allocations:
-            key = str(line.get('invoice_id'))
-            prior[key] = prior.get(key, 0) + Decimal(str(line['amount']))
+    for earlier in previous.only('allocations_json', 'amount').iterator():
+        for key, value in payment_parts(earlier, eligible).items():
+            prior[key] = prior.get(key, 0) + value
     fees, dates = [], []
     for invoice, amount in lines:
         due = invoice.total_amount - prior.get(str(invoice.pk), 0)

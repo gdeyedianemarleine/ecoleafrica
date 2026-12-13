@@ -11,7 +11,7 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -20,6 +20,7 @@ from django.views.decorators.http import require_http_methods
 
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.teachers.models import Designation, Teacher
+from django_school_management.platform_admin.models import PlatformAuditEvent
 from .models import CYCLE_CHOICES, TeacherAssignment, TimetableSlot, UserSchoolMembership
 from .planning import school_assignments, school_subjects, selected
 from .teaching_rules import current_principals
@@ -47,11 +48,30 @@ def teacher_accounts(school):
     )
 
 
-def available_accounts(school):
+def local_accounts(school):
     # Le matricule appartient au compte global. Ne jamais le changer pour une autre école.
-    return teacher_accounts(school).filter(
-        Q(employee_or_student_id='') | Q(employee_or_student_id=None), institute=school,
-    ).exclude(pk__in=UserSchoolMembership.objects.exclude(institute=school).values('user_id'))
+    return teacher_accounts(school).filter(institute=school).exclude(
+        pk__in=UserSchoolMembership.objects.exclude(institute=school).values('user_id')
+    )
+
+
+def available_accounts(school):
+    return local_accounts(school).filter(Q(employee_or_student_id='') | Q(employee_or_student_id=None))
+
+
+def without_profile(school, accounts):
+    matching = school.teachers.exclude(employee_id='').filter(employee_id=OuterRef('employee_or_student_id'))
+    return accounts.filter(~Exists(matching))
+
+
+def platform_users(school, usernames=None):
+    """Ne montrer la provenance que si le journal de cette école la confirme."""
+    events = PlatformAuditEvent.objects.filter(
+        institute=school, action='school_admin.create', result='allowed', metadata__role='teacher',
+    )
+    if usernames is not None:
+        events = events.filter(metadata__username__in=usernames)
+    return set(events.order_by().values_list('metadata__username', flat=True))
 
 
 class TeacherForm(forms.ModelForm):
@@ -69,9 +89,16 @@ class TeacherForm(forms.ModelForm):
         fields = ('employee_id', 'name', 'designation_title', 'mobile', 'email')
         labels = {'name': 'Nom et prénoms'}
 
-    def __init__(self, school, *args, **kwargs):
+    def __init__(self, school, *args, account=None, **kwargs):
         self.school = school
+        self.account = account
         super().__init__(*args, **kwargs)
+        if account:
+            self.initial.update(name=account.get_full_name(), email=account.email,
+                                employee_id=account.employee_or_student_id or f'PROF-{account.pk}')
+            if account.employee_or_student_id:
+                self.fields['employee_id'].disabled = True
+                self.fields['employee_id'].help_text = 'Matricule du compte existant.'
         if self.instance.pk:
             self.fields['employee_id'] = forms.CharField(label='Matricule interne', disabled=True)
             self.fields['employee_id'].help_text = 'Le matricule préserve les liens avec le compte et les cours.'
@@ -81,8 +108,14 @@ class TeacherForm(forms.ModelForm):
         if self.instance.pk:
             return self.instance.employee_id
         value = self.cleaned_data['employee_id'].upper()
+        if self.account and self.account.employee_or_student_id:
+            value = self.account.employee_or_student_id
         if self.school.teachers.filter(employee_id__iexact=value).exists():
             raise forms.ValidationError('Ce matricule existe déjà dans cet établissement.')
+        if self.account:
+            if User.objects.exclude(pk=self.account.pk).filter(employee_or_student_id__iexact=value).exists():
+                raise forms.ValidationError('Ce matricule est déjà utilisé par un autre compte.')
+            return value
         # Ne pas attribuer implicitement des droits pédagogiques à un compte existant.
         if User.objects.filter(Q(institute=self.school) | Q(school_memberships__institute=self.school),
                                employee_or_student_id__iexact=value).exists():
@@ -128,13 +161,17 @@ def services(space, page):
     principals = defaultdict(list)
     for pp in current_principals(space.school).filter(teacher_id__in=teachers).select_related('department'):
         principals[pp.teacher_id].append(pp.class_label)
-    linked = set(teacher_accounts(space.school).filter(
+    linked = list(teacher_accounts(space.school).filter(
         employee_or_student_id__in=[obj.employee_id for obj in teachers.values()]
-    ).values_list('employee_or_student_id', flat=True))
+    ).values_list('employee_or_student_id', 'username'))
+    platform = platform_users(space.school, [name for _, name in linked])
+    ids = {code for code, _ in linked}
+    platform_ids = {code for code, name in linked if name in platform}
     for key, teacher in teachers.items():
         teacher.groups = sorted(groups[key])
         teacher.principals = principals[key]
-        teacher.has_account = teacher.employee_id in linked
+        teacher.has_account = teacher.employee_id in ids
+        teacher.platform_account = teacher.employee_id in platform_ids
         hours, remainder = divmod(minutes[key], 60)
         teacher.weekly = f'{hours} h {remainder:02d}' if remainder else f'{hours} h'
 
@@ -155,12 +192,17 @@ def enseignants(request):
         action = request.POST.get('action')
         if request.POST.get('ecole') != str(school.pk) or not {
             'create_teacher': space.can_create, 'edit_teacher': space.can_edit, 'link_teacher': can_link,
+            'create_profile': space.can_create and can_link,
         }.get(action):
             raise PermissionDenied
         with transaction.atomic():
             InstituteProfile.objects.select_for_update().get(pk=school.pk)
             teacher = None
-            if action != 'create_teacher':
+            account = None
+            if action == 'create_profile':
+                account = selected(without_profile(school, local_accounts(school)).select_for_update(),
+                                   request.POST.get('account'))
+            elif action != 'create_teacher':
                 teacher = selected(directory.select_for_update(), request.POST.get('teacher'))
             if action == 'link_teacher':
                 account = selected(available_accounts(school).select_for_update(), request.POST.get('account'))
@@ -173,11 +215,19 @@ def enseignants(request):
                     account.save(update_fields=['employee_or_student_id'])
                     messages.success(request, f'Compte de {teacher.name} rattaché.')
                 return redirect('school_modules:enseignants')
-            form = TeacherForm(school, request.POST, instance=teacher)
+            form = TeacherForm(school, request.POST, instance=teacher, account=account)
             if form.is_valid():
                 teacher = form.register(request.user)
+                if account and not account.employee_or_student_id:
+                    account.employee_or_student_id = teacher.employee_id
+                    account.save(update_fields=['employee_or_student_id'])
                 messages.success(request, f'Fiche de {teacher.name} enregistrée.')
                 return redirect('school_modules:enseignants')
+    elif 'compte' in request.GET:
+        if not (space.can_create and can_link):
+            raise PermissionDenied
+        account = selected(without_profile(school, local_accounts(school)), request.GET.get('compte'))
+        form = TeacherForm(school, account=account)
     elif 'modifier' in request.GET:
         if not space.can_edit:
             raise PermissionDenied
@@ -186,13 +236,33 @@ def enseignants(request):
         form = TeacherForm(school)
 
     query = request.GET.get('q', '').strip()[:150]
+    accounts = teacher_accounts(school)
+    platform_only = request.GET.get('origine') == 'plateforme'
+    if platform_only:
+        accounts = accounts.filter(username__in=platform_users(school))
+        directory = directory.filter(employee_id__in=accounts.exclude(employee_or_student_id='').values('employee_or_student_id'))
     if query:
-        directory = directory.filter(Q(name__icontains=query) | Q(employee_id__icontains=query)
-                                     | Q(email__icontains=query) | Q(designation__title__icontains=query))
+        accounts = accounts.filter(Q(first_name__icontains=query) | Q(last_name__icontains=query)
+                                   | Q(username__icontains=query) | Q(employee_or_student_id__icontains=query)
+                                   | Q(email__icontains=query))
+        codes = accounts.exclude(employee_or_student_id='').values('employee_or_student_id')
+        directory = directory.filter(Q(employee_id__in=codes) | Q(name__icontains=query)
+                                     | Q(employee_id__icontains=query) | Q(email__icontains=query)
+                                     | Q(designation__title__icontains=query))
     page = Paginator(directory, 20).get_page(request.GET.get('page'))
     services(space, page)
+    pending = Paginator(without_profile(school, accounts).order_by('last_name', 'username'), 12).get_page(
+        request.GET.get('comptes')
+    )
+    pending_ids = [a.pk for a in pending]
+    local = set(local_accounts(school).filter(pk__in=pending_ids).values_list('pk', flat=True))
+    platform = platform_users(school, [a.username for a in pending])
+    for account in pending:
+        account.can_complete = account.pk in local and can_link and space.can_create
+        account.platform_account = account.username in platform
     return render(request, 'school_modules/enseignants.html', {
         'space': space, 'form': form, 'page': page, 'q': query, 'can_link': can_link,
+        'pending': pending, 'platform_only': platform_only, 'total': page.paginator.count + pending.paginator.count,
         'accounts': available_accounts(school).order_by('last_name', 'username') if can_link else None,
     })
 

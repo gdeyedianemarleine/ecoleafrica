@@ -1,0 +1,76 @@
+<section id="tab-evaluations" class="notes-tab-panel is-active" role="tabpanel">
+<style>
+#tab-evaluations{background:white;color:#173557;padding:clamp(.85rem,2vw,1.4rem);border:1px solid #d6e3ec;border-radius:18px;overflow-wrap:anywhere;scroll-margin-top:6rem}
+#tab-evaluations *{min-width:0}
+#tab-evaluations [hidden]{display:none!important}
+#tab-evaluations h3{font-size:1.15rem;font-weight:700}
+#ev-choice{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));align-items:end}
+#tab-evaluations label{display:block;font-weight:600;margin:0}
+#tab-evaluations :is(input,select){display:block;width:100%;font-size:1rem;padding:.6rem;border:1px solid #aac0d8;border-radius:10px;background:white;color:#163651;min-height:46px;margin-top:.3rem}
+#tab-evaluations button{border-radius:10px;background:#114da5;color:white;padding:.7rem 1rem;min-height:46px;border:none;font-weight:700;white-space:normal}
+#tab-evaluations .ev-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(5.8rem,1fr) minmax(0,1fr);align-items:center;gap:.65rem;padding:.8rem 0;border-top:1px solid #dfe8f0}
+#tab-evaluations small{display:block;color:#47617c}
+#tab-evaluations summary{cursor:pointer;color:#1251ab;font-size:.86rem}
+#tab-evaluations .ev-meta{background:#eef7fd;border-radius:10px;margin:1rem 0;padding:.8rem}
+#tab-evaluations .ev-row b{color:#006e68}
+@media(max-width:580px){#tab-evaluations .ev-row{grid-template-columns:minmax(0,1fr) 6rem}#tab-evaluations .ev-row>span{grid-column:1/-1}}
+</style>
+<h3>Nouvelle évaluation ou correction</h3>
+<form method="get" id="ev-choice" action="#tab-evaluations">
+  <input type="hidden" name="tab" value="evaluations">
+  <label>Classe<select required name="department"><option value="">Choisir la classe</option>
+    {% for d in departments %}<option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+  <label>Trimestre<select required name="semester"><option value="">Choisir la période</option>
+    {% for t in semesters %}<option value="{{ t.pk }}" {% if sheet.semester == t.pk %}selected{% endif %}>Trimestre {{ t.number }}</option>{% endfor %}</select></label>
+  <label>Matière<select required name="subject"><option value="">Choisir la matière</option>
+    {% for s in subjects %}<option value="{{ s.pk }}" {% if sheet.subject == s.pk %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
+  <label>Date de l’évaluation<input required type="date" name="date" value="{{ sheet.date }}" max="{{ sheet.today }}"></label>
+  <label>Évaluation<select required name="scale">
+    {% for scale,label in sheet.types.items %}<option value="{{ scale }}" {% if sheet.scale == scale|stringformat:"s" %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <button>Afficher les élèves</button>
+</form>
+{% if sheet.ready %}
+<form method="post" id="ev-grid">
+  {% csrf_token %}
+  {% for key,value in sheet.params.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  <input type="hidden" name="action" value="save_evaluation"><input type="hidden" name="revision" value="{{ sheet.revision }}">
+  <p class="ev-meta"><strong>{{ sheet.rows|length }} élève(s)</strong> · Les notes sont ramenées sur 20 et comptent à parts égales. Une moyenne antérieure compte pour une note. Une case vide ne change rien. À date et barème identiques, la saisie corrige la note précédente.</p>
+  {% if sheet.locked %}<p class="alert alert-warning">Saisie verrouillée pour ce trimestre.</p>{% endif %}
+  {% for row in sheet.rows %}
+  <div class="ev-row">
+    <div><strong>{{ forloop.counter }}. {{ row.student.admission_student.name }}</strong>
+      <small>{{ row.student.registration_number|default:row.student.temporary_id }}</small>
+      {% if row.history %}<details><summary>Historique ({{ row.history|length }})</summary>
+        {% for m in row.history %}<div>{{ m.evaluated_on|date:"d/m/Y" }} {{ m.label }} · {{ m.score }}</div>{% endfor %}
+      </details>{% endif %}
+    </div>
+    <label>Note /{{ sheet.scale }}<input type="text" inputmode="decimal" name="mark_{{ row.student.pk }}" aria-label="Note de {{ row.student.admission_student.name }} sur {{ sheet.scale }}" value="{{ row.value }}" placeholder="—" autocomplete="off" {% if sheet.locked or not space.can_edit %}readonly{% endif %}></label>
+    <span>{% if row.error %}<strong class="text-danger" role="alert">{{ row.error }}</strong>{% else %}Moyenne actuelle <b>{{ row.average|default_if_none:"—" }} /20</b>{% endif %}</span>
+  </div>
+  {% empty %}<p>Aucun élève actif dans cette sélection.</p>{% endfor %}
+  {% if sheet.rows and space.can_edit and not sheet.locked %}<button>Enregistrer les notes</button>{% endif %}
+</form>
+{% endif %}
+{{ sheet.courses|json_script:"ev-courses" }}
+<script>
+(() => {
+  const choice = document.getElementById('ev-choice'), grid = document.getElementById('ev-grid');
+  const {department, semester, subject} = choice.elements;
+  const links = JSON.parse(document.getElementById('ev-courses').textContent);
+  const restrict = (field, allowed) => {
+    for (const option of field.options) {
+      option.hidden = option.disabled = !!option.value && !allowed(+option.value);
+    }
+    if (field.selectedOptions[0]?.disabled) field.value = '';
+  };
+  function sync() {
+    if (!links) return;
+    const matches = links.filter(row => row.dept === +department.value);
+    restrict(semester, id => matches.some(row => !row.term || row.term === id));
+    restrict(subject, id => !!semester.value && matches.some(row => row.subject === id && (!row.term || row.term === +semester.value)));
+  }
+  choice.addEventListener('change', () => {if (grid) grid.hidden = true; sync()});
+  sync();
+})();
+</script>
+</section>

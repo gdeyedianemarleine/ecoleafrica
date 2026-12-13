@@ -1,0 +1,23 @@
+#student-cash {color:#17334e;margin-bottom:1.25rem;overflow-wrap:anywhere}
+#student-cash * {min-width:0}
+#student-cash h2 {font-size:1.1rem;font-weight:700;margin:1.25rem 0 .7rem}
+#student-cash .sc-find,#student-cash .sc-row {display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;justify-content:space-between}
+#student-cash .sc-find {align-items:end;margin:1rem 0}
+#student-cash label {font-size:.92rem;font-weight:600;margin:0;flex:1 1 220px}
+#student-cash input:not([type=checkbox]) {width:100%;display:block;min-height:46px;padding:.6rem .8rem;margin-top:.3rem;border-radius:10px;border:1px solid #aec2d9;font-size:1rem;color:#153153;background:white}
+#student-cash input[readonly] {background:#edf1f6;border-color:#dfe7ed;color:#364f68}
+#student-cash .sc-row {border-top:1px solid #dce6f0;padding:.8rem 0}
+#student-cash small {display:block;color:#49657d}
+#student-cash .sc-id,#student-cash .sc-sums {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;margin:1.2rem 0}
+#student-cash .sc-sums div {background:#143968;color:#fff;padding:1rem;border-radius:14px}
+#student-cash .sc-sums div:nth-child(2) {background:#086855}
+#student-cash .sc-sums div:last-child {background:#ffedc1;color:#583505}
+#student-cash strong {display:block;font-size:1.16rem}
+#student-cash .sc-quote {background:#f4f8fd;border:1px solid #d9e5f2;padding:0 1rem;border-radius:14px}
+#student-cash button {min-height:46px}
+#id_form-0-amount {scroll-margin-top:8rem}
+@media(max-width:760px){
+ #student-cash .sc-id,#student-cash .sc-sums {grid-template-columns:minmax(0,1fr);gap:.45rem}
+ #student-cash .sc-sums div {display:flex;flex-wrap:wrap;gap:.25rem;justify-content:space-between;align-items:center;padding:.75rem}
+ #student-cash button {width:100%}
+}

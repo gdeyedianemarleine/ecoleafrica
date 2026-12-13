@@ -1,4 +1,5 @@
-from collections import defaultdict
+import re
+from collections import Counter, defaultdict
 from datetime import date
 
 from django.contrib import messages
@@ -16,8 +17,12 @@ from django_school_management.academics.models import (
 from django_school_management.students.models import AdmissionStudent, Student
 
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.utils.text import slugify
+from django.views.decorators.cache import never_cache
+from .fee_rules import billing_students, level_code, student_terms
 from .workspace import workspace
-from .school_setup import class_name, class_plan, indices, school_session
+from .school_setup import LEVELS, class_name, class_plan, indices, school_session
 from .models import (
     CLASS_INDICES,
     ClassCapacity,
@@ -55,7 +60,74 @@ def _age_bucket(age):
     return '20 ans et plus'
 
 
+# Les niveaux du secondaire restent disponibles avant la première inscription.
+_SECONDARY = ('6ème', '5ème', '4ème', '3ème', '2nde A', '2nde C', '1ère A',
+              '1ère C', '1ère D', 'Tle A', 'Tle C', 'Tle D')
+_LEVEL_CODES = {level_code(name): name for name in _SECONDARY}
+
+
+def _division(department, profile=None):
+    """Privilégier la classe actuelle, y compris pour les anciens niveaux partagés."""
+    name = ' '.join(department.split(' · ')[0].split())
+    level = next((n for n in LEVELS if name.casefold() == n.casefold()
+                  or name.casefold().startswith(n.casefold() + ' ')), None)
+    level = level or _LEVEL_CODES.get(level_code(name))
+    if not level:
+        label = getattr(profile, 'niveau_label', '') or name
+        level = _LEVEL_CODES.get(level_code(label), label)
+    index = getattr(profile, 'classe_indice', '')
+    if index and name.casefold() == level.casefold():
+        name = class_name(level, index)
+    return level, name
+
+
+def _roster(request, space, students, selected_niveau):
+    query = request.GET.get('q', '').strip()[:100]
+    selected_class = request.GET.get('classe', '').strip()
+    classes = defaultdict(Counter)
+    for department in space.departments.order_by('name').values_list('name', flat=True):
+        level, name = _division(department)
+        classes[level][name] = 0
+    matches = []
+    total = 0
+    terms = slugify(query).split('-') if query else []
+    for st in students.select_related(None).select_related(
+        'admission_student__choosen_department', 'extended_profile',
+    ).only('registration_number', 'temporary_id', 'admission_student__name',
+           'admission_student__choosen_department__name', 'extended_profile__niveau_label',
+           'extended_profile__classe_indice', 'extended_profile__statut_affecte'
+           ).order_by('admission_student__name', 'pk').iterator(chunk_size=500):
+        adm = st.admission_student
+        level, name = _division(adm.choosen_department.name, getattr(st, 'extended_profile', None))
+        total += 1
+        classes[level][name] += 1
+        if (selected_niveau and level != selected_niveau) or (selected_class and selected_class != name):
+            continue
+        if query:
+            text = slugify(f'{adm.name} {st.registration_number or ""} {st.temporary_id or ""}')
+            if not all(term in text for term in terms) or not any(terms):
+                continue
+        matches.append(dict(pk=st.pk, name=adm.name, identifier=st.registration_number or st.temporary_id,
+                            level=level, division=name, assigned=student_terms(st)[1] == 'assigned'))
+    levels = [n for n in LEVELS if n in _SECONDARY or n in classes]
+    levels.extend(sorted(set(classes) - set(levels)))
+    rows = classes.get(selected_niveau, {})
+    params = request.GET.copy()
+    params.pop('page', None)
+    return render(request, 'school_modules/effectifs.html', {
+        'space': space, 'levels': levels, 'selected_niveau': selected_niveau,
+        'selected_class': selected_class, 'query': query, 'params': params.urlencode(),
+        'total_students': total, 'divisions': sorted(rows.items(), key=lambda pair: _natural_order(pair[0])),
+        'page': Paginator(matches, 40).get_page(request.GET.get('page')),
+    })
+
+
+def _natural_order(label):
+    return [int(c) if c.isdigit() else c.casefold() for c in re.split(r'(\d+)', label)]
+
+
 @login_required
+@never_cache
 def statistiques_advanced_view(request):
     """
     Page dédiée aux 6 points statistiques officiels sur les effectifs élèves :
@@ -67,13 +139,16 @@ def statistiques_advanced_view(request):
     6. Par Redoublant et Non-Redoublant
     """
     space = workspace(request)
-    if not space.academic:
+    if not space.statistics:
         raise PermissionDenied
     selected_niveau = (request.GET.get('niveau') or request.POST.get('libelleniveau') or '').strip()
-    active_tab = request.GET.get('tab') or ('classe_statut' if selected_niveau else 'niveau_statut')
+    active_tab = request.GET.get('tab') or 'eleves'
+    enrolled = billing_students(space.current_students)
+    if active_tab == 'eleves':
+        return _roster(request, space, enrolled, selected_niveau)
 
     students = list(
-        space.current_students.select_related(
+        enrolled.select_related(
             'admission_student__choosen_department',
             'semester',
             'batch',
@@ -89,7 +164,12 @@ def statistiques_advanced_view(request):
     lv2_stats = defaultdict(lambda: {'esp_m': 0, 'esp_f': 0, 'all_m': 0, 'all_f': 0})
     red_stats = defaultdict(lambda: {'red_m': 0, 'red_f': 0, 'nred_m': 0, 'nred_f': 0})
 
-    niveaux_set = set()
+    niveaux_set = set(_SECONDARY)
+    for department in space.departments.values_list('name', flat=True):
+        level, name = _division(department)
+        niveaux_set.add(level)
+        if not selected_niveau or selected_niveau == level:
+            classe_statut[name]  # Conserver aussi les classes vides dans le rapport.
     total_boys = 0
     total_girls = 0
 
@@ -102,11 +182,9 @@ def statistiques_advanced_view(request):
         else:
             total_girls += 1
 
-        niveau = (ext.niveau_label if ext and ext.niveau_label else str(adm.choosen_department))
+        niveau, classe = _division(adm.choosen_department.name, ext)
         niveaux_set.add(niveau)
-        classe = f"{niveau} {ext.classe_indice}".strip() if (ext and ext.classe_indice) else niveau
-        statut = ext.statut_affecte if ext else 'Non Affecté'
-        is_aff = statut == 'Affecté'
+        is_aff = student_terms(st)[1] == 'assigned'
 
         # 1. Niveau & Statut
         key = 'aff_m' if (is_aff and gender == 'M') else 'aff_f' if is_aff else ('naff_m' if gender == 'M' else 'naff_f')
@@ -139,7 +217,7 @@ def statistiques_advanced_view(request):
     def _build_dual_rows(mapping, k1m, k1f, k2m, k2f):
         rows = []
         totals = {'a_m': 0, 'a_f': 0, 'a_t': 0, 'b_m': 0, 'b_f': 0, 'b_t': 0, 't_m': 0, 't_f': 0, 't_all': 0}
-        for label in sorted(mapping.keys()):
+        for label in sorted(mapping, key=_natural_order if mapping is classe_statut else None):
             d = mapping[label]
             a_m, a_f = d[k1m], d[k1f]
             b_m, b_f = d[k2m], d[k2f]
@@ -170,13 +248,14 @@ def statistiques_advanced_view(request):
         for n, d in sorted(nat_stats.items())
     ]
 
-    total_abs_hours = StudentConductAbsence.objects.filter(student__in=space.current_students).aggregate(s=Sum('absence_hours'))['s'] or 0
-    absences = StudentConductAbsence.objects.filter(student__in=space.current_students).select_related('student__admission_student').order_by('-absence_hours')[:25]
+    total_abs_hours = StudentConductAbsence.objects.filter(student__in=enrolled).aggregate(s=Sum('absence_hours'))['s'] or 0
+    absences = StudentConductAbsence.objects.filter(student__in=enrolled).select_related('student__admission_student').order_by('-absence_hours')[:25]
 
     return render(request, 'school_modules/statistiques_hub.html', {
         'active_tab': active_tab,
         'selected_niveau': selected_niveau,
-        'niveaux_list': sorted(niveaux_set),
+        'niveaux_list': [n for n in LEVELS if n in niveaux_set] + sorted(niveaux_set - set(LEVELS)),
+        'space': space,
         'total_students': len(students),
         'total_boys': total_boys,
         'total_girls': total_girls,

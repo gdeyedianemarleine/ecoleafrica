@@ -22,7 +22,7 @@ from .models import (
 
 
 from .fee_rules import (
-    FEE_FIELDS, LEVELS, billing_students, breakdown, matches, previously_billed, restriction, student_terms,
+    FEE_FIELDS, LEVELS, billing_students, breakdown, level_code, matches, previously_billed, restriction, student_terms,
 )
 
 
@@ -86,6 +86,10 @@ class FeeScheduleForm(forms.ModelForm):
         self.institute = institute
         self.fields['batch'].queryset = self.fields['batch'].queryset.select_related('department', 'year')
         self.fields['batch'].empty_label = 'Toutes les classes du niveau'
+        self.fields['batch'].label_from_instance = (
+            lambda b: f'{b.department.name} · groupe {b.number} · {b.year}'
+        )
+        self.fields['academic_session'].queryset = self.fields['academic_session'].queryset.order_by('-year')
         self.fields['level'].choices = [('', 'Choisir un niveau'), *LEVELS]
         self.fields['valid_from'].initial = timezone.localdate
         for field in FEE_FIELDS.values():
@@ -106,8 +110,11 @@ class FeeScheduleForm(forms.ModelForm):
         batch = data.get('batch')
         if batch and batch.year != data.get('academic_session'):
             self.add_error('batch', 'Cette classe appartient à une autre année.')
+        if batch and data.get('level') and level_code(batch.department.name) != data['level']:
+            self.add_error('batch', 'Cette classe ne correspond pas au niveau sélectionné.')
         if self.instance.pk and self.instance.invoices.exists():
-            if set(self.changed_data) - {'status', 'valid_to', 'effective_reason'}:
+            if any(data.get(key) != getattr(self.instance, key) for key in self.fields
+                   if key not in {'status', 'valid_to', 'effective_reason'} and key in data):
                 raise ValidationError("Ce tarif a déjà servi à facturer. Créez une nouvelle grille pour modifier ses montants.")
         if not self.errors and data['status'] == 'active':
             from django.db.models import Q

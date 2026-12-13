@@ -614,35 +614,63 @@ def archives_hub(request):
 
 @finance_required
 def fee_schedule_list(request):
-    """Liste des calendriers tarifaires actifs avec filtres."""
-    institute = request.space.school
+    """Afficher la couverture par niveau et affectation pour l’année choisie."""
+    from .fee_rules import LEVELS
 
+    space = request.space
     query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', 'active')
+    year = request.GET.get('annee', '')
+    years = AcademicSession.objects.order_by('-year')
+    session = space.session or years.first()
+    if year:
+        session = get_object_or_404(years, pk=int(year) if year.isdecimal() and len(year) <= 18 else 0)
+    base = FeeSchedule.objects.filter(institute=space.school, academic_session=session)
+    today = timezone.localdate()
+    active = base.filter(status='active', batch=None, valid_from__lte=today).filter(
+        Q(valid_to=None) | Q(valid_to__gte=today)
+    )
+    prices = {}
+    for rate in active:
+        prices.setdefault((rate.level, rate.assignment_status), []).append(rate)
+    matrix = []
+    for key, label in LEVELS:
+        if key not in ('6eme', '5eme', '4eme', '3eme', '2ndeA', '2ndeC', '1ereA', '1ereC', '1ereD',
+                       'TleA', 'TleC', 'TleD'):
+            continue
+        cells = []
+        for status, name in FeeSchedule.ASSIGNMENT_STATUS_CHOICES:
+            entries = prices.get((key, status), [])
+            cells.append((status, name, entries))
+        matrix.append((key, label, cells))
 
-    qs = FeeSchedule.objects.filter(institute=institute)
+    qs = base.select_related('batch__department', 'batch__year', 'academic_session')
     if status_filter and status_filter != 'all':
         qs = qs.filter(status=status_filter)
     if query:
-        qs = qs.filter(
-            Q(level__icontains=level_code(query)) | Q(batch__department__name__icontains=query)
-        )
+        qs = qs.filter(Q(level__icontains=level_code(query)) | Q(batch__department__name__icontains=query))
+    return render(request, 'school_modules/fee_schedule_list.html', {
+        'fee_schedules': qs, 'query': query, 'status_filter': status_filter,
+        'years': years, 'session': session, 'matrix': matrix,
+        'create_rate': space.can_create and space.policy.finance_mode != 'closed',
+        'edit_rate': space.can_edit and space.policy.finance_mode != 'closed',
+    })
 
-    return render(
-        request,
-        'school_modules/fee_schedule_list.html',
-        {
-            'fee_schedules': qs.select_related('batch__department', 'batch__year', 'academic_session'),
-            'query': query,
-            'status_filter': status_filter,
-        },
-    )
+
+def _lock_rate_school(request):
+    from django_school_management.institute.models import InstituteProfile
+
+    if request.POST.get('ecole', str(request.space.school.pk)) != str(request.space.school.pk):
+        raise PermissionDenied
+    InstituteProfile.objects.select_for_update().get(pk=request.space.school.pk)
 
 
 @finance_required
+@transaction.atomic
 def fee_schedule_create(request):
     """Créer un nouveau calendrier tarifaire."""
     if request.method == 'POST':
+        _lock_rate_school(request)
         form = FeeScheduleForm(request.POST, institute=request.space.school)
         if form.is_valid():
             fee_schedule = form.save(commit=False)
@@ -650,31 +678,47 @@ def fee_schedule_create(request):
             fee_schedule.created_by = request.user
             fee_schedule.save()
             messages.success(request, f"Calendrier tarifaire {fee_schedule} créé avec succès.")
-            return redirect('school_modules:fee_schedule_list')
+            from django.urls import reverse
+            return redirect(reverse('school_modules:fee_schedule_list') +
+                            f'?annee={fee_schedule.academic_session_id}&status=all#grilles')
     else:
-        form = FeeScheduleForm(institute=request.space.school)
+        initial = {'academic_session': request.space.session}
+        for key in ('assignment_status', 'level'):
+            if request.GET.get(key):
+                initial[key] = request.GET[key]
+        year = request.GET.get('annee', '')
+        if year.isdecimal() and len(year) <= 18:
+            initial['academic_session'] = get_object_or_404(AcademicSession, pk=year)
+        form = FeeScheduleForm(institute=request.space.school, initial=initial)
 
     return render(
         request,
         'school_modules/fee_schedule_form.html',
         {
             'form': form,
-            'title': 'Nouveau calendrier tarifaire',
+            'title': 'Nouveau tarif scolaire',
         },
     )
 
 
 @finance_required
+@transaction.atomic
 def fee_schedule_update(request, pk):
     """Mettre à jour un calendrier tarifaire existant."""
-    fee_schedule = get_object_or_404(FeeSchedule, institute=request.space.school, pk=pk)
+    queryset = FeeSchedule.objects.filter(institute=request.space.school)
+    if request.method == 'POST':
+        _lock_rate_school(request)
+        queryset = queryset.select_for_update()
+    fee_schedule = get_object_or_404(queryset, pk=pk)
 
     if request.method == 'POST':
         form = FeeScheduleForm(request.POST, institute=request.space.school, instance=fee_schedule)
         if form.is_valid():
             form.save()
             messages.success(request, "Calendrier tarifaire mis à jour avec succès.")
-            return redirect('school_modules:fee_schedule_list')
+            from django.urls import reverse
+            return redirect(reverse('school_modules:fee_schedule_list') +
+                            f'?annee={fee_schedule.academic_session_id}&status=all#grilles')
     else:
         form = FeeScheduleForm(institute=request.space.school, instance=fee_schedule)
 
@@ -867,6 +911,7 @@ def fee_invoice_create(request):
 
 
 @finance_required
+@never_cache
 def record_payment_view(request):
     return _payment(request, bulk=False)
 
@@ -878,8 +923,36 @@ def bulk_payment_view(request):
 
 def _payment(request, bulk):
     invoices = request.space.invoices.filter(status__in=PAYABLE).order_by('due_date', 'pk')
+    from .cashier import account, find_student, issue
+    from django.urls import reverse
+
     selected = request.GET.get('invoice', '')
     initial = []
+    student, context = None, {}
+    if not bulk:
+        student, context = find_student(request, invoices)
+        if student:
+            destination = reverse('school_modules:record_payment') + f'?student={student.pk}'
+            context = account(request.space, student, selected)
+            invoices = invoices.filter(pk__in=[bill.pk for bill in context['bills']])
+            if request.method == 'POST':
+                if request.POST.get('pupil') != str(student.pk) or not request.space.can_collect:
+                    raise PermissionDenied
+                if context['reconcile']:
+                    messages.error(request, 'Rapprochez les versements avant tout encaissement.')
+                    return redirect(destination)
+                if request.POST.get('action') == 'issue_fees':
+                    try:
+                        created = issue(request, student)
+                    except ValidationError as error:
+                        messages.error(request, ' '.join(error.messages))
+                    else:
+                        messages.success(request, f'{len(created)} facture(s) émise(s). Vous pouvez encaisser.')
+                    return redirect(destination)
+        elif request.method == 'GET':
+            return render(request, 'school_modules/record_payment.html', context)
+        elif request.POST.get('action') or 'pupil' in request.POST:
+            raise PermissionDenied
     if selected.isdecimal() and len(selected) < 19:
         invoice = get_object_or_404(invoices, pk=selected)
         initial = [{'invoice': invoice, 'amount': int(invoice.remaining_balance)}]
@@ -896,6 +969,12 @@ def _payment(request, bulk):
     data = request.POST if request.method == 'POST' else None
     form = ReceiptForm(data)
     lines = lines_form(data, initial=initial, form_kwargs={'invoices': invoices})
+    if student:
+        lookup = {bill.pk: bill for bill in context['bills']}
+        for line in lines:
+            line.fields['invoice'].label_from_instance = lambda obj: (
+                f'{lookup[obj.pk].label} · {obj.invoice_number} · {lookup[obj.pk].remaining_balance:.0f} FCFA'
+            )
     if data is not None and form.is_valid() and lines.is_valid():
         try:
             receipts = settle(request.space, form.cleaned_data, [line for line in lines.cleaned_data if line])
@@ -903,11 +982,13 @@ def _payment(request, bulk):
             form.add_error(None, error)
         else:
             messages.success(request, "Versement enregistré · " + ", ".join(receipts))
+            if student:
+                return redirect(destination)
             return redirect('school_modules:fee_invoice_list')
     return render(
         request,
         'school_modules/record_payment.html',
-        {'form': form, 'lines': lines, 'bulk': bulk, 'available': invoices.exists()},
+        {**context, 'form': form, 'lines': lines, 'bulk': bulk, 'available': invoices.exists()},
     )
 
 

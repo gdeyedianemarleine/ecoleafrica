@@ -1,0 +1,67 @@
+{% load static %}
+<link rel="stylesheet" href="{% static 'css/caisse-eleve.css' %}">
+<div id="student-cash">
+<form class="sc-find" method="get" role="search">
+  <label>Nom ou matricule de l’élève
+    <input type="search" name="q" value="{{ search_name }}" placeholder="Saisir un nom ou un matricule" maxlength="100" required>
+  </label>
+  <button class="btn btn-primary">Rechercher</button>
+</form>
+{% if search_name %}
+  <p>{{ matches.paginator.count }} résultat{{ matches.paginator.count|pluralize }} pour « {{ search_name }} »</p>
+  {% for s in matches %}
+    <a class="sc-row" href="?student={{ s.pk }}"><span><strong>{{ s.admission_student.name }}</strong>
+      <small>{{ s.registration_number|default:s.temporary_id }} · {{ s.admission_student.choosen_department.name }} · {{ s.ac_session }}</small></span><b>Sélectionner →</b></a>
+  {% empty %}<p>Vérifiez l’orthographe ou recherchez une partie du nom.</p>{% endfor %}
+  {% if matches.has_previous %}<a href="?q={{ search_name|urlencode }}&amp;page={{ matches.previous_page_number }}">← Précédent</a>{% endif %}
+  {% if matches.has_next %}<a href="?q={{ search_name|urlencode }}&amp;page={{ matches.next_page_number }}">Suivant →</a>{% endif %}
+{% endif %}
+{% if pupil %}
+  <div class="sc-id">
+    <label>Élève<input readonly value="{{ pupil.admission_student.name }}"></label>
+    <label>Matricule<input readonly value="{{ pupil.registration_number|default:pupil.temporary_id }}"></label>
+    <label>Classe<input readonly value="{{ pupil.admission_student.choosen_department.name }}"></label>
+    <label>Niveau<input readonly value="{{ level_name }}"></label>
+    <label>Statut<input readonly value="{{ assignment_name }}"></label>
+    <label>Année du dossier<input readonly value="{{ pupil.ac_session }}"></label>
+  </div>
+  {% if older %}<p>Ces montants concernent seulement la facture sélectionnée d’une autre année.</p>{% endif %}
+  {% if warning %}<p class="alert alert-warning">{{ warning }}</p>{% endif %}
+  {% if not schedule and not older and not warning %}<p>Aucun tarif actif correspondant. Seules les factures émises sont comptées. <a href="{% url 'school_modules:fee_schedule_list' %}">Consulter les tarifs</a></p>{% endif %}
+  {% if reconcile %}<p class="alert alert-danger">Versement à rapprocher. Les soldes ci-dessous sont provisoires. Encaissement suspendu.</p>{% endif %}
+  {% if direct %}<p class="alert alert-warning">Versements historiques non ventilés sur facture · {{ direct|floatformat:"0g" }} FCFA. Vérifiez-les avant tout nouvel encaissement. Ils sont exclus des totaux ci-dessous.</p>{% endif %}
+  {% if bills or schedule %}
+  <div class="sc-sums">
+    <div>Total des frais<strong>{{ fees|floatformat:"0g" }} FCFA</strong></div>
+    <div>Déjà versé<strong>{{ paid|floatformat:"0g" }} FCFA</strong></div>
+    <div>Reste à payer<strong>{{ to_pay|floatformat:"0g" }} FCFA</strong></div>
+  </div>
+  {% endif %}
+  {% if advance %}<p>Dont {{ advance|floatformat:"0g" }} FCFA de droits d’examen déjà réglés à l’inscription.</p>{% endif %}
+  {% if pending %}<p>Le total comprend {{ pending|floatformat:"0g" }} FCFA à facturer. Solde des factures émises · {{ outstanding|floatformat:"0g" }} FCFA.</p>{% endif %}
+  {% if charges or options %}
+  <form class="sc-quote" method="post">
+    {% csrf_token %}<input type="hidden" name="pupil" value="{{ pupil.pk }}"><input type="hidden" name="quote" value="{{ quote }}">
+    <input type="hidden" name="action" value="issue_fees">
+    <h2>Frais à facturer</h2>
+    {% for label,amount in charges %}<div class="sc-row">{{ label }}<b>{{ amount|floatformat:"0g" }} FCFA</b></div>{% endfor %}
+    {% if options %}<p>Frais facultatifs exclus du total jusqu’à facturation</p>{% endif %}
+    {% for key,label,amount in options %}<label class="sc-row"><span><input type="checkbox" name="option" value="{{ key }}"> {{ label }}</span><b>{{ amount|floatformat:"0g" }} FCFA</b></label>{% endfor %}
+    {% if space.can_collect and not reconcile %}
+      <div class="sc-find"><label>Échéance<input type="date" name="due_date" min="{{ today_iso }}" value="{{ today_iso }}" required></label>
+      <button class="btn btn-primary">Émettre les factures</button></div>
+    {% endif %}
+  </form>
+  {% endif %}
+  {% if bills %}<h2>Factures du dossier</h2>{% endif %}
+  {% for bill in bills %}
+    <div class="sc-row"><span>{{ bill.label }} · {{ bill.total_amount|floatformat:"0g" }} FCFA<small>{{ bill.invoice_number }} · Versé {{ bill.paid_amount|floatformat:"0g" }} FCFA</small></span>
+    {% if bill.remaining_balance and bill.status != 'paid' and space.can_collect and not reconcile %}
+      <a href="?student={{ pupil.pk }}&amp;invoice={{ bill.pk }}#id_form-0-amount">Régler {{ bill.remaining_balance|floatformat:"0g" }} FCFA →</a>
+    {% else %}<b>{{ bill.get_status_display }}</b>{% endif %}</div>
+  {% endfor %}
+  {% if receipts and space.can_print %}<h2>Derniers reçus de l’élève</h2>
+    {% for receipt in receipts %}<a class="sc-row" target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' receipt.pk %}"><span>{{ receipt.payment_date|date:"d/m/Y" }} · {{ receipt.amount|floatformat:"0g" }} FCFA<small>{{ receipt.receipt_number }}</small></span><b>Reçu PDF ↗</b></a>{% endfor %}
+  {% endif %}
+{% endif %}
+</div>

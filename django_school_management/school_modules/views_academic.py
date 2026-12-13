@@ -557,6 +557,10 @@ def _parse_and_save_scaled_grade(student_id, semester_id, subject_id, raw_value,
     norm_20 = GradeScaleRecord.compute_normalized_20(total_raw, scale_int)
     rounded_20_int = int(norm_20.quantize(Decimal('1'), rounding=ROUND_HALF_UP))
 
+    from .evaluations import has_evaluations
+    existing = Result.objects.filter(student_id=student_id, semester_id=semester_id, subject_id=subject_id).first()
+    if existing and (existing.exam_id or has_evaluations(existing.pk)):
+        raise ValueError('Moyenne calculée ou examen existant. Modifiez les notes dans Évaluations.')
     res, _ = Result.objects.update_or_create(
         exam=None, student_id=student_id,
         semester_id=semester_id,
@@ -613,7 +617,7 @@ def notes_hub(request):
     space = workspace(request)
     if not space.academic:
         raise PermissionDenied
-    if request.method == 'POST' and space.role == 'teacher':
+    if request.method == 'POST':
         # Sérialiser la vérification des droits avec un éventuel changement de professeur.
         from django_school_management.institute.models import InstituteProfile
         InstituteProfile.objects.select_for_update().get(pk=space.school.pk)
@@ -626,6 +630,14 @@ def notes_hub(request):
             department=None, batch=None
         )
         subjects = subjects.filter(pk__in=assignments.values('subject_id'))
+        # L’affectation vise le trimestre évalué, pas le trimestre courant de la fiche élève.
+        students = Student.objects.filter(
+            admission_student__choosen_department__institute=space.school,
+            ac_session=space.session,
+        ).filter(Exists(assignments.filter(
+            Q(department_id=OuterRef('admission_student__choosen_department_id')) | Q(department=None),
+            Q(batch_id=OuterRef('batch_id')) | Q(batch=None),
+        )))
     results = Result.objects.filter(student__in=students, subject__in=subjects, semester__in=semesters, exam=None)
     if assignments is not None:
         matches = assignments.filter(
@@ -636,10 +648,30 @@ def notes_hub(request):
         ).exclude(department=None, batch=None)
         results = results.filter(Exists(matches))
 
-    if request.method == 'POST':
+    from . import evaluations
+    enabled = evaluations.available()
+    sheet = None
+    saving_sheet = request.method == 'POST' and request.POST.get('action') == 'save_evaluation'
+    if saving_sheet and not enabled:
+        messages.error(request, 'Le registre des évaluations est en attente d’activation.')
+        return redirect('school_modules:notes_hub')
+    if enabled and (request.method == 'GET' or saving_sheet):
+        try:
+            sheet = evaluations.grid(request, space, students, assignments, semesters, subjects)
+            if saving_sheet:
+                return evaluations.save_grid(request, space, sheet)
+        except ValidationError as error:
+            messages.error(request, ' '.join(error.messages))
+            if not sheet:
+                return redirect('school_modules:notes_hub')
+
+    if request.method == 'POST' and not saving_sheet:
         action = request.POST.get('action')
         if action == 'delete_grade':
             grade = get_object_or_404(results.select_for_update(), pk=_pk(request.POST.get('result_id')))
+            if evaluations.has_evaluations(grade.pk):
+                messages.error(request, 'Cette moyenne est calculée. Corrigez les notes dans Évaluations.')
+                return redirect('school_modules:notes_hub')
             semester = grade.semester
         elif action in ('save_single', 'save_class_bulk', 'import_grades_csv'):
             subject_id = _pk(request.POST.get('subject'))
@@ -835,6 +867,7 @@ def notes_hub(request):
     deadlines_rows = [(num, label, deadlines_map.get(num)) for num, label in TRIMESTRE_CHOICES]
 
     return render(request, 'school_modules/notes_hub.html', {
+        'sheet': sheet,
         'grade_assignments': list(assignments.values(
             'department_id', 'batch_id', 'semester_id', 'subject_id'
         )) if assignments is not None else None,

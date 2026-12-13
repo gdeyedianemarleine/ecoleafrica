@@ -168,13 +168,14 @@
 
   <!-- Barre d'onglets (Saisie /10 /20 /40 + 5 vues EcoleMedia Notation) -->
   <div class="notes-tab-bar" role="tablist" aria-label="Navigation saisie des notes">
-    <button type="button" class="notes-tab-btn is-active" role="tab" data-tab-target="tab-single" aria-selected="true">
+    {% if sheet %}<button type="button" class="notes-tab-btn is-active" role="tab" data-tab-target="tab-evaluations" aria-selected="true"><i class="fas fa-clipboard-list"></i> Évaluations par classe</button>{% endif %}
+    <button type="button" class="notes-tab-btn{% if not sheet %} is-active{% endif %}" role="tab" data-tab-target="tab-single" aria-selected="{% if sheet %}false{% else %}true{% endif %}">
       <i class="fas fa-user-edit"></i>
-      <span>Saisie individuelle (/10, /20, /40)</span>
+      <span>Moyenne individuelle</span>
     </button>
     <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-bulk" aria-selected="false">
       <i class="fas fa-table"></i>
-      <span>Saisie classe par classe</span>
+      <span>Moyennes par classe</span>
       <span class="notes-tab-badge">{{ class_students|length }}</span>
     </button>
     <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-ungraded" aria-selected="false">
@@ -206,8 +207,9 @@
     </button>
   </div>
 
-  <!-- ONGLET 1 : Saisie individuelle (/10, /20, /40) -->
-  <section id="tab-single" class="notes-tab-panel is-active" role="tabpanel">
+  <!-- ONGLET 1 : Moyenne individuelle -->
+  {% if sheet %}{% include 'school_modules/evaluation_sheet.html' %}{% endif %}
+  <section id="tab-single" class="notes-tab-panel{% if not sheet %} is-active{% endif %}" role="tabpanel">
     <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-slate-100">
         <div>
@@ -292,7 +294,7 @@
     </div>
   </section>
 
-  <!-- ONGLET 2 : Saisie classe par classe (/10, /20, /40) -->
+  <!-- ONGLET 2 : Moyennes par classe (/10, /20, /40) -->
   <section id="tab-bulk" class="notes-tab-panel" role="tabpanel">
     <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
@@ -830,7 +832,7 @@
   // -------------------------------------------------------------------
   const tabBtns = document.querySelectorAll('.notes-tab-btn');
   const tabPanels = document.querySelectorAll('.notes-tab-panel');
-  const validTabs = ['tab-single', 'tab-bulk', 'tab-ungraded', 'tab-annual', 'tab-lock', 'tab-import', 'tab-results', 'tab-deleted'];
+  const validTabs = [{% if sheet %}'tab-evaluations', {% endif %}'tab-single', 'tab-bulk', 'tab-ungraded', 'tab-annual', 'tab-lock', 'tab-import', 'tab-results', 'tab-deleted'];
 
   function activateTab(tabId, updateUrl) {
     if (!validTabs.includes(tabId)) tabId = 'tab-single';
@@ -862,6 +864,8 @@
     activateTab('tab-' + queryTab, false);
   } else if (hashTab && validTabs.includes(hashTab)) {
     activateTab(hashTab, false);
+  } else if (document.getElementById('ev-grid')) {
+    activateTab('tab-evaluations', false);
   } else if (params.get('department') !== null) {
     activateTab('tab-bulk', false);
   } else if (!{{ space.can_edit|yesno:"true,false" }}) {
@@ -964,7 +968,7 @@
   }
 
   // -------------------------------------------------------------------
-  // 3. Saisie classe par classe (/10, /20, /40) : KPI temps réel, Entrée -> suivant
+  // 3. Moyennes par classe (/10, /20, /40) : KPI temps réel, Entrée -> suivant
   // -------------------------------------------------------------------
   const bulkScale = document.getElementById('bulkScale');
   const bulkScoreHeader = document.getElementById('bulkScoreHeader');

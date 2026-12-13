@@ -3,8 +3,10 @@ import re
 import unicodedata
 from collections import defaultdict
 from hashlib import sha256
+from uuid import uuid4
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
@@ -108,6 +110,83 @@ def previously_billed(invoices, session_id):
     )
 
 
+OPTIONAL_FEES = frozenset({'uniform', 'other'})
+
+
+def current_schedules(school, session_id, level, status):
+    today = timezone.localdate()
+    return FeeSchedule.objects.filter(
+        institute=school, academic_session_id=session_id, level=level,
+        assignment_status=status, status='active', valid_from__lte=today,
+    ).filter(Q(valid_to=None) | Q(valid_to__gte=today))
+
+
+def student_quote(space, student, *, lock=False):
+    """Retourner le tarif applicable, les frais à facturer et les options à confirmer."""
+    if not space.finance or student.admission_student.choosen_department.institute_id != space.school.pk:
+        raise PermissionDenied
+    terms = student_terms(student)
+    candidates = current_schedules(space.school, student.ac_session_id, *terms).filter(
+        Q(batch=None) | Q(batch_id=student.batch_id)
+    ).order_by('pk')
+    if lock:
+        candidates = candidates.select_for_update()
+    rates = list(candidates)
+    if lock:
+        # Même ordre de verrouillage que l’émission collective. Le profil peut
+        # avoir changé entre le premier calcul et la validation du caissier.
+        records = space.students.select_related(None).filter(pk=student.pk)
+        if not records.select_for_update().first():
+            raise ValidationError("Le dossier de l’élève a changé. Actualisez la page.")
+        fresh = billing_students(records).get()
+        if (fresh.ac_session_id, fresh.batch_id, student_terms(fresh)) != (
+            student.ac_session_id, student.batch_id, terms,
+        ):
+            raise ValidationError("Le niveau ou le statut a changé. Actualisez le dossier.")
+        student = fresh
+    if not rates:
+        return None, {}, {}
+    specific = [rate for rate in rates if rate.batch_id]
+    eligible = specific or rates
+    if len(eligible) > 1:
+        raise ValidationError("Plusieurs tarifs couvrent ce dossier. Vérifiez les dates de validité.")
+    rate = eligible[0]
+    if rate.batch_id and (rate.batch.department_id != student.admission_student.choosen_department_id
+                          or rate.batch.year_id != student.ac_session_id):
+        raise ValidationError("La classe du tarif ne correspond pas à l’inscription.")
+    billed = set(previously_billed(space.invoices.filter(student=student), student.ac_session_id)
+                 .values_list('invoice_type', flat=True))
+    required, optional = {}, {}
+    if 'total' not in billed:
+        for kind, amount in breakdown(rate, student).items():
+            if kind not in billed:
+                (optional if kind in OPTIONAL_FEES else required)[kind] = amount
+    return rate, required, optional
+
+
+@transaction.atomic
+def issue_student_fees(space, student, schedule, charges, due_date):
+    """Émettre les seuls postes calculés côté serveur, avec les options retenues."""
+    if not space.can_create or space.policy.finance_mode == 'closed':
+        raise PermissionDenied
+    current, required, optional = student_quote(space, student, lock=True)
+    if not current or not schedule or current.pk != schedule.pk or not charges:
+        raise ValidationError("Aucun nouveau poste à facturer pour ce tarif.")
+    expected = {**required, **{k: v for k, v in optional.items() if k in charges}}
+    if charges != expected:
+        raise ValidationError("Les postes ou les montants ont changé. Vérifiez le tarif.")
+    today = timezone.localdate()
+    if not due_date or due_date < today:
+        raise ValidationError("L’échéance ne peut pas précéder l’émission.")
+    return FeeInvoice.objects.bulk_create([
+        FeeInvoice(
+            institute=space.school, student=student, fee_schedule=current, issue_date=today,
+            due_date=due_date, status='issued', created_by=space.user, invoice_type=kind,
+            total_amount=amount, invoice_number=f'FCT-{today.year}-{uuid4().hex[:14].upper()}',
+        ) for kind, amount in expected.items()
+    ])
+
+
 def preview(space, schedule, lock=False):
     if not schedule.is_current:
         raise ValidationError("Ce tarif est inactif ou hors de sa période de validité.")
@@ -117,6 +196,13 @@ def preview(space, schedule, lock=False):
     if lock:
         # Sérialiser aussi les émissions de deux grilles distinctes visant la même classe.
         list(students.select_related(None).order_by('pk').select_for_update().values_list('pk', flat=True))
+    others = current_schedules(space.school, schedule.academic_session_id, schedule.level,
+                               schedule.assignment_status).exclude(pk=schedule.pk)
+    if others.filter(batch_id=schedule.batch_id).exists():
+        raise ValidationError("Plusieurs tarifs couvrent cette période. Vérifiez les grilles actives.")
+    if not schedule.batch_id:
+        # Une grille de classe est prioritaire sur la grille commune du niveau.
+        students = students.exclude(batch_id__in=others.exclude(batch=None).values('batch_id'))
     existing = defaultdict(set)
     for pk, kind in previously_billed(space.invoices, schedule.academic_session_id).values_list('student_id', 'invoice_type'):
         existing[pk].add(kind)
@@ -127,7 +213,7 @@ def preview(space, schedule, lock=False):
         if not matches(schedule, student):
             continue
         lines = [(k, labels[k], v) for k, v in breakdown(schedule, student).items()
-                 if k not in existing[student.pk] and 'total' not in existing[student.pk]]
+                 if k not in OPTIONAL_FEES and k not in existing[student.pk] and 'total' not in existing[student.pk]]
         total = sum(amount for _, _, amount in lines)
         rows.append((student, lines, total))
         fingerprint.update(f'{student.pk}:{lines}'.encode())

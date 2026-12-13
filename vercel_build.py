@@ -26,7 +26,7 @@ def initialize_production():
 
 
 def migrate_private_tables():
-    """Seules les tables de portraits, du portail familial et de la configuration sont autorisées."""
+    """Seules les tables de portraits, du portail familial, de la configuration et des évaluations sont autorisées."""
     if os.environ.get('VERCEL_ENV') != 'production' or os.environ.get('VERCEL_GIT_COMMIT_REF') != 'main':
         return
     if os.environ.get('DB_SCHEMA') != 'ecoleafrica' or not os.environ.get('DB_HOST'):
@@ -37,7 +37,7 @@ def migrate_private_tables():
     from django.db import connection, transaction
     from django.db.migrations.executor import MigrationExecutor
 
-    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal'), ('school_modules', '0021_family_alerts'), ('school_modules', '0022_configuration_ecole')]
+    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal'), ('school_modules', '0021_family_alerts'), ('school_modules', '0022_configuration_ecole'), ('school_modules', '0023_evaluations')]
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_schema(), pg_advisory_xact_lock(724364, 811905)")
@@ -57,6 +57,7 @@ def migrate_private_tables():
             cursor.execute('SELECT link_id, starts_at FROM ecoleafrica.school_modules_familymeeting LIMIT 0')
             cursor.execute('SELECT student_id, kind FROM ecoleafrica.school_modules_studentsanction LIMIT 0')
             cursor.execute('SELECT link_id, status FROM ecoleafrica.school_modules_familyalert LIMIT 0')
+            cursor.execute('SELECT result_id, evaluated_on, scale, score FROM ecoleafrica.school_modules_evaluationmark LIMIT 0')
             cursor.execute('SELECT institute_id, nommage, logo_key FROM ecoleafrica.school_modules_schoolconfiguration LIMIT 0')
 
 

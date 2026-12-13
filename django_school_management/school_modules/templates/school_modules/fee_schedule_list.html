@@ -1,121 +1,64 @@
 {% extends "school_modules/base.html" %}
-
+{% block title %}Tarifs scolaires{% endblock %}
 {% block content %}
 {% include 'school_modules/finance_mobile.html' %}
-<div class="container-fluid py-4">
-    <div class="row mb-4">
-        <div class="col-md-6">
-            <h1 class="h3">Tarifs scolaires</h1>
-            <p class="text-muted">Gestion des grilles tarifaires par niveau, classe et statut d'affectation</p>
-        </div>
-        <div class="col-md-6 text-end">
-            <a href="{% url 'school_modules:fee_schedule_create' %}" class="btn btn-primary">
-                <i class="bi bi-plus-circle me-1"></i> Nouveau tarif
-            </a>
-        </div>
+{% include 'school_modules/fee_rate_style.html' %}
+<div id="rates">
+<header class="rate-row">
+  <div><h1>Tarifs scolaires</h1><p>Année {{ session|default:"à configurer" }} · Montants en FCFA</p></div>
+  {% if create_rate %}<a class="rate-button" href="{% url 'school_modules:fee_schedule_create' %}?annee={{ session.pk }}">Nouveau tarif</a>{% endif %}
+</header>
+<section>
+  <div class="rate-row"><h2>Grille annuelle par niveau</h2>
+    <form method="get" class="rate-row">
+      <label>Année scolaire<select name="annee">{% for year in years %}<option value="{{ year.pk }}" {% if year.pk == session.pk %}selected{% endif %}>{{ year }}</option>{% endfor %}</select></label>
+      <button>Afficher</button>
+    </form>
+  </div>
+  <p>La scolarité annuelle concerne uniquement les non affectés. Chaque montant ci-dessous correspond à cette seule rubrique. Les tarifs de classe priment sur le tarif du niveau.</p>
+  {% if session %}<div class="rate-levels">
+    {% for key,label,cells in matrix %}<div class="rate-level">
+      <h3>{{ label }}</h3>
+      {% for value,name,entries in cells %}<div class="rate-cell"><span>{{ name }}</span>
+        {% if entries|length > 1 %}<b>Conflit de tarifs</b>
+        {% elif entries %}{% with rate=entries.0 %}
+        {% if value == 'unassigned' %}<strong>{{ rate.tuition_fee|floatformat:"0g" }} F</strong>{% endif %}
+        {% if edit_rate %}<a aria-label="Modifier le tarif {{ label }} {{ name }}" href="{% url 'school_modules:fee_schedule_update' rate.pk %}">Modifier</a>{% else %}<span>Configuré</span>{% endif %}
+        {% endwith %}
+        {% elif create_rate %}<a aria-label="Configurer le tarif {{ label }} {{ name }}" href="{% url 'school_modules:fee_schedule_create' %}?annee={{ session.pk }}&amp;level={{ key }}&amp;assignment_status={{ value }}">+ Configurer</a>
+        {% else %}<span>Sans tarif</span>{% endif %}
+      </div>{% endfor %}
+    </div>{% endfor %}
+  </div>{% else %}<p>Configurez une année scolaire pour définir les tarifs.</p>{% endif %}
+</section>
+<section id="grilles">
+  <h2>Détail des tarifs et facturation</h2>
+  <form method="get" action="#grilles" class="rate-grid">
+    <input type="hidden" name="annee" value="{{ session.pk }}">
+    <label>Niveau ou classe<input name="q" value="{{ query }}" placeholder="Ex. 3ème"></label>
+    <label>Statut<select name="status"><option value="all">Tous</option>
+      <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Actifs</option>
+      <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactifs</option>
+      <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archivés</option>
+    </select></label>
+    <button>Filtrer</button>
+  </form>
+  {% for fs in fee_schedules %}<article>
+    <b>{{ fs.get_level_display }} · {{ fs.get_assignment_status_display }} · {% if fs.batch %}{{ fs.batch.department.name }} · groupe {{ fs.batch.number }}{% else %}Toutes les classes{% endif %}</b>
+    <p>{{ fs.get_status_display }} · Du {{ fs.valid_from|date:"d/m/Y" }}{% if fs.valid_to %} au {{ fs.valid_to|date:"d/m/Y" }}{% endif %}</p>
+    <p>Inscription {{ fs.registration_fee|floatformat:"0g" }} · Annexes {{ fs.annex_fee|floatformat:"0g" }}
+      {% if fs.tuition_fee %} · Scolarité {{ fs.tuition_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.bepc_fee %} · BEPC {{ fs.bepc_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.bac_fee %} · BAC {{ fs.bac_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.canteen_fee %} · Cantine {{ fs.canteen_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.transport_fee %} · Transport {{ fs.transport_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.uniform_fee %} · Tenue {{ fs.uniform_fee|floatformat:"0g" }}{% endif %}
+      {% if fs.other_fees %} · Autres {{ fs.other_fees|floatformat:"0g" }}{% endif %}</p>
+    <div class="rate-row"><strong>Avec toutes les options · {{ fs.total_fees|floatformat:"0g" }} FCFA</strong>
+      {% if edit_rate %}<a href="{% url 'school_modules:fee_schedule_update' fs.pk %}">Modifier</a>{% endif %}
+      {% if fs.is_current and create_rate %}<a class="rate-button" href="{% url 'school_modules:fee_schedule_issue' fs.pk %}">Prévisualiser et facturer</a>{% endif %}
     </div>
-
-    <!-- Filtres -->
-    <div class="card mb-4">
-        <div class="card-body">
-            <form method="GET" class="row g-3 fee-filters">
-                <div class="col-md-3">
-                    <label class="form-label">Recherche</label>
-                    <input type="text" name="q" class="form-control" value="{{ query }}" placeholder="Niveau, classe...">
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label">Statut</label>
-                    <select name="status" class="form-select">
-                        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Tous</option>
-                        <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Actifs</option>
-                        <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactifs</option>
-                        <option value="archived" {% if status_filter == 'archived' %}selected{% endif %}>Archivés</option>
-                    </select>
-                </div>
-                <div class="col-md-3 d-flex align-items-end">
-                    <button type="submit" class="btn btn-outline-primary w-100">Filtrer</button>
-                </div>
-                <div class="col-md-3 d-flex align-items-end">
-                    <a href="{% url 'school_modules:fee_schedule_list' %}" class="btn btn-outline-secondary w-100">Réinitialiser</a>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Tableau des tarifs -->
-    <div class="card">
-        <div class="card-body">
-            {% if fee_schedules %}
-            <div class="table-responsive">
-                <table class="table table-hover align-middle">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Version</th>
-                            <th>Niveau</th>
-                            <th>Classe</th>
-                            <th>Statut affectation</th>
-                            <th>Session</th>
-                            <th>Période validité</th>
-                            <th>Frais (FCFA)</th>
-                            <th>Total</th>
-                            <th>Statut</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for fs in fee_schedules %}
-                        <tr>
-                            <td><strong>v{{ fs.version }}</strong></td>
-                            <td>{{ fs.get_level_display }}</td>
-                            <td>{{ fs.batch|default:"Toutes" }}</td>
-                            <td>
-                                <span class="badge bg-{% if fs.assignment_status == 'assigned' %}success{% else %}warning{% endif %}">
-                                    {{ fs.get_assignment_status_display }}
-                                </span>
-                            </td>
-                            <td>{{ fs.academic_session.year }}</td>
-                            <td>
-                                {{ fs.valid_from|date:"d/m/Y" }}
-                                {% if fs.valid_to %} - {{ fs.valid_to|date:"d/m/Y" }}{% endif %}
-                            </td>
-                            <td class="text-end">
-                                <small>
-                                    Inscription {{ fs.registration_fee|floatformat:"0g" }}<br>
-                                    Annexes {{ fs.annex_fee|floatformat:"0g" }}<br>
-                                    {% if fs.bepc_fee %}BEPC {{ fs.bepc_fee|floatformat:"0g" }}<br>{% endif %}
-                                    {% if fs.bac_fee %}BAC {{ fs.bac_fee|floatformat:"0g" }}<br>{% endif %}
-                                    {% if fs.tuition_fee %}Scolarité {{ fs.tuition_fee|floatformat:"0g" }}<br>{% endif %}
-                                    {% if fs.canteen_fee %}Cantine {{ fs.canteen_fee|floatformat:"0g" }}<br>{% endif %}
-                                    {% if fs.transport_fee %}Transport {{ fs.transport_fee|floatformat:"0g" }}<br>{% endif %}
-                                    {% if fs.uniform_fee %}Tenue {{ fs.uniform_fee|floatformat:"0g" }}<br>{% endif %}
-                                    {% if fs.other_fees %}Autres frais {{ fs.other_fees|floatformat:"0g" }}{% endif %}
-                                </small>
-                            </td>
-                            <td class="text-end fw-bold">{{ fs.total_fees|floatformat:"0g" }} FCFA</td>
-                            <td>
-                                <span class="badge bg-{% if fs.status == 'active' %}success{% elif fs.status == 'inactive' %}secondary{% else %}dark{% endif %}">
-                                    {{ fs.get_status_display }}
-                                </span>
-                            </td>
-                            <td>
-                                {% if fs.is_current %}<a class="btn btn-sm btn-primary" href="{% url 'school_modules:fee_schedule_issue' fs.pk %}">Prévisualiser et facturer</a>{% endif %}
-                                <a href="{% url 'school_modules:fee_schedule_update' fs.pk %}" class="btn btn-sm btn-outline-primary" title="Modifier">
-                                    Modifier
-                                </a>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% else %}
-            <div class="text-center py-5">
-                <i class="bi bi-table display-1 text-muted"></i>
-                <p class="text-muted mt-3">Aucun calendrier tarifaire trouvé</p>
-                <a href="{% url 'school_modules:fee_schedule_create' %}" class="btn btn-primary">Créer le premier</a>
-            </div>
-            {% endif %}
-        </div>
-    </div>
+  </article>{% empty %}<p>Aucun tarif trouvé pour cette année et ces filtres.</p>{% endfor %}
+</section>
 </div>
 {% endblock %}

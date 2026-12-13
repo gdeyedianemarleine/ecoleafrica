@@ -79,3 +79,63 @@ class AnnuaireTests(SchoolModulesFixtureMixin, TestCase):
             self.assertNotContains(result, self.login['mp'])
             self.assertFalse(get_user_model().objects.filter(username=self.login['login']).exists())
             self.assertFalse(self.school.teachers.filter(employee_id='P-405').exists())
+
+    def console_account(self):
+        from django_school_management.platform_admin.models import PlatformAuditEvent
+        from .models import UserSchoolMembership
+        user = get_user_model().objects.create_user(
+            username='profconsole', email='console@example.org', institute=self.school,
+            requested_role='teacher', is_active=True, approval_status='a',
+        )
+        UserSchoolMembership.objects.create(user=user, institute=self.school, role='teacher', is_active=True)
+        PlatformAuditEvent.objects.create(institute=self.school, action='school_admin.create',
+                                          metadata={'role': 'teacher', 'username': user.username})
+        return user
+
+    def test_console_account_shown_completed_and_searchable(self):
+        user = self.console_account()
+        page = self.client.get(self.url)
+        self.assertContains(page, 'Compte créé par le Super Admin')
+        self.assertContains(page, user.username)
+        self.assertEqual(page.context['total'], 2)
+        filtered = self.client.get(self.url, {'origine': 'plateforme'})
+        self.assertEqual(filtered.context['total'], 1)
+        self.assertNotContains(filtered, self.teacher.name)
+        self.assertEqual(self.school.teachers.count(), 1)
+        self.assertContains(self.client.get(self.url, {'compte':user.pk}), user.email)
+        post = dict(self.data, action='create_profile', account=user.pk, email=user.email)
+        self.assertRedirects(self.client.post(self.url, post), self.url)
+        user.refresh_from_db()
+        self.assertEqual(user.employee_or_student_id, 'ENS-1')
+        self.assertEqual(self.client.post(self.url, post).status_code, 404)
+        page = self.client.get(self.url, {'q': user.username, 'origine': 'plateforme'})
+        self.assertEqual(page.context['total'], 1)
+        self.assertNotContains(page, 'Comptes sans fiche')
+        self.assertContains(page, 'Compte créé par le Super Admin')
+        self.assertContains(page, self.data['name'])
+
+    def test_console_account_isolation_and_permissions(self):
+        user = self.console_account()
+        post = dict(self.data, action='create_profile', account=user.pk)
+        membership = user.school_memberships.get()
+        membership.is_active = False
+        membership.save()
+        self.assertNotContains(self.client.get(self.url), user.username)
+        self.assertEqual(self.client.post(self.url, post).status_code, 404)
+        membership.is_active = True
+        membership.save()
+        UserModulePermission.objects.create(user=self.user, allowed_modules=['profs'], can_edit=True, can_create=True)
+        response = self.client.get(self.url)
+        self.assertContains(response, user.username)
+        self.assertNotContains(response, 'Créer sa fiche')
+        self.assertEqual(self.client.post(self.url, post).status_code, 403)
+        self.assertEqual(self.school.teachers.count(), 1)
+
+    def test_existing_account_matricule_is_preserved(self):
+        user = self.console_account()
+        user.employee_or_student_id = 'Emp-55'
+        user.save()
+        post = dict(self.data, action='create_profile', account=user.pk, employee_id='ATTEMPT')
+        self.assertRedirects(self.client.post(self.url, post), self.url)
+        self.assertTrue(self.school.teachers.filter(employee_id='Emp-55').exists())
+        self.assertFalse(self.school.teachers.filter(employee_id='ATTEMPT').exists())

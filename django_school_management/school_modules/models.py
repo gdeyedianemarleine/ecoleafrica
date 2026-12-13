@@ -2259,3 +2259,21 @@ from .vie_models import DailyAttendance, SchoolAnnouncement, AnnouncementReceipt
 from .planning_models import TeacherUnavailability
 from .family_models import FamilyAlert, FamilyLink, FamilyMeeting, FamilyMessage, StudentSanction
 from .school_profile import SchoolConfiguration
+
+
+class EvaluationMark(TimeStampedModel):
+    """Détail des évaluations qui alimentent une moyenne trimestrielle."""
+    result = models.ForeignKey('result.Result', on_delete=models.DO_NOTHING, related_name='evaluations')
+    # Une date vide est réservée à la reprise d'une moyenne antérieure.
+    evaluated_on = models.DateField(null=True, blank=True)
+    scale = models.PositiveSmallIntegerField(choices=GRADE_SCALE_CHOICES)
+    score = models.DecimalField(max_digits=4, decimal_places=2)
+    recorded_by_id = models.PositiveBigIntegerField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['result', 'evaluated_on', 'scale'], name='unique_evaluation_date_scale'),
+            models.UniqueConstraint(fields=['result'], condition=models.Q(evaluated_on=None), name='unique_legacy_mark'),
+            models.CheckConstraint(check=models.Q(scale__in=(10, 20, 40), score__gte=0, score__lte=models.F('scale')),
+                                   name='valid_evaluation_score'),
+        ]

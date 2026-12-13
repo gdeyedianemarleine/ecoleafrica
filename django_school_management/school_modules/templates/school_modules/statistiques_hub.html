@@ -121,14 +121,14 @@
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-        <a href="{% url 'school_modules:exports_excel_hub' %}"
+        {% if space.can_export %}<a href="{% url 'school_modules:exports_excel_hub' %}"
            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm no-underline shadow-sm transition">
           <i class="fas fa-file-excel"></i> Export Excel
-        </a>
-        <button type="button" onclick="window.print()"
+        </a>{% endif %}
+        {% if space.can_print %}<button type="button" onclick="window.print()"
                 class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm border-0 cursor-pointer shadow-sm transition">
           <i class="fas fa-print"></i> Imprimer cet état
-        </button>
+        </button>{% endif %}
       </div>
     </div>
   </div>
@@ -199,6 +199,7 @@
   <!-- Barre d'onglets bleu royal (#1D63ED) pour les 6 états officiels -->
   <div class="drena-tab-bar no-print" role="tablist" aria-label="États statistiques officiels">
     <div class="flex flex-wrap gap-1.5">
+      <a href="?tab=eleves" class="drena-tab-link"><i class="fas fa-users"></i>Liste des élèves</a>
       <a href="?tab=niveau_statut" class="drena-tab-link {% if active_tab == 'niveau_statut' %}is-active{% endif %}">
         <i class="fas fa-layer-group text-blue-600"></i>
         <span>1. Niveau &amp; Statut</span>
@@ -240,12 +241,12 @@
         </div>
       </div>
       <div class="report-tools flex items-center gap-2 no-print">
-        <a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
+        {% if space.can_export %}<a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
-        </a>
-        <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
+        </a>{% endif %}
+        {% if space.can_print %}<button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
           <i class="fas fa-print"></i> Imprimer
-        </button>
+        </button>{% endif %}
       </div>
     </div>
     <div class="table-responsive">
@@ -268,7 +269,7 @@
           {% for r in niveau_rows %}
             <tr>
               <td class="text-slate-500 font-semibold">{{ forloop.counter }}</td>
-              <td class="text-left font-bold text-ecole-navy">{{ r.label }}</td>
+              <td class="text-left font-bold text-ecole-navy"><a href="?niveau={{ r.label|urlencode }}#choisir">{{ r.label }}</a></td>
               <td>{{ r.a_m }}</td><td>{{ r.a_f }}</td><td class="font-bold text-slate-800">{{ r.a_t }}</td>
               <td>{{ r.b_m }}</td><td>{{ r.b_f }}</td><td class="font-bold text-slate-800">{{ r.b_t }}</td>
               <td class="font-semibold text-emerald-700">{{ r.t_m }}</td>
@@ -314,12 +315,12 @@
             {% for n in niveaux_list %}<option value="{{ n }}" {% if selected_niveau == n %}selected{% endif %}>{{ n }}</option>{% endfor %}
           </select>
         </form>
-        <a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
+        {% if space.can_export %}<a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
-        </a>
-        <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
+        </a>{% endif %}
+        {% if space.can_print %}<button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
           <i class="fas fa-print"></i> Imprimer
-        </button>
+        </button>{% endif %}
       </div>
     </div>
     <div class="table-responsive">
@@ -342,7 +343,7 @@
           {% for r in classe_rows %}
             <tr>
               <td class="text-slate-500 font-semibold">{{ forloop.counter }}</td>
-              <td class="text-left font-bold text-ecole-navy">{{ r.label }}</td>
+              <td class="text-left font-bold text-ecole-navy"><a href="?niveau={{ selected_niveau|urlencode }}&amp;classe={{ r.label|urlencode }}#liste">{{ r.label }}</a></td>
               <td>{{ r.a_m }}</td><td>{{ r.a_f }}</td><td class="font-bold text-slate-800">{{ r.a_t }}</td>
               <td>{{ r.b_m }}</td><td>{{ r.b_f }}</td><td class="font-bold text-slate-800">{{ r.b_t }}</td>
               <td class="font-semibold text-emerald-700">{{ r.t_m }}</td>
@@ -381,12 +382,12 @@
         </div>
       </div>
       <div class="report-tools flex items-center gap-2 no-print">
-        <a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
+        {% if space.can_export %}<a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
-        </a>
-        <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
+        </a>{% endif %}
+        {% if space.can_print %}<button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
           <i class="fas fa-print"></i> Imprimer
-        </button>
+        </button>{% endif %}
       </div>
     </div>
     <div class="table-responsive">
@@ -437,12 +438,12 @@
         </div>
       </div>
       <div class="report-tools flex items-center gap-2 no-print">
-        <a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
+        {% if space.can_export %}<a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
-        </a>
-        <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
+        </a>{% endif %}
+        {% if space.can_print %}<button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
           <i class="fas fa-print"></i> Imprimer
-        </button>
+        </button>{% endif %}
       </div>
     </div>
     <div class="table-responsive">
@@ -493,12 +494,12 @@
         </div>
       </div>
       <div class="report-tools flex items-center gap-2 no-print">
-        <a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
+        {% if space.can_export %}<a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
-        </a>
-        <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
+        </a>{% endif %}
+        {% if space.can_print %}<button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
           <i class="fas fa-print"></i> Imprimer
-        </button>
+        </button>{% endif %}
       </div>
     </div>
     <div class="table-responsive">
@@ -560,12 +561,12 @@
         </div>
       </div>
       <div class="report-tools flex items-center gap-2 no-print">
-        <a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
+        {% if space.can_export %}<a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
-        </a>
-        <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
+        </a>{% endif %}
+        {% if space.can_print %}<button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63ED] border border-blue-200 text-xs font-bold cursor-pointer transition">
           <i class="fas fa-print"></i> Imprimer
-        </button>
+        </button>{% endif %}
       </div>
     </div>
     <div class="table-responsive">
