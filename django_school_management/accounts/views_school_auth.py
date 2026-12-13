@@ -15,6 +15,7 @@ import re
 
 from django.conf import settings
 from django.contrib import messages
+from urllib.parse import urlencode
 from django.contrib.auth import authenticate, get_user_model, login
 from django.contrib.auth.decorators import login_required
 from django.contrib.sessions.models import Session
@@ -385,7 +386,7 @@ def _safe_login_redirect(request):
     if next_url and url_has_allowed_host_and_scheme(
         next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
     ):
-        return redirect(f"{login_url}?next={next_url}")
+        return redirect(login_url + "?" + urlencode({"next": next_url}))
     return redirect(login_url)
 
 

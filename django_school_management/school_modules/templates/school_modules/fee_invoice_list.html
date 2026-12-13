@@ -140,11 +140,17 @@
 {% include 'includes/pager.html' %}
 <section class="school-panel">
   <h2>Derniers reçus de l’établissement</h2>
+  <a href="{% url 'financial_documents:receipts_list' %}">Rechercher un reçu PDF</a>
   {% for payment in receipts %}
-    <a class="school-line" href="{% url 'school_modules:payment_audit_trail' payment.pk %}">
+    <div class="school-line">
+      <a href="{% url 'school_modules:payment_audit_trail' payment.pk %}">
       <span><b>{{ payment.receipt_number }}</b><small>{{ payment.student.admission_student.name }} · {{ payment.get_transaction_status_display }}</small></span>
+      </a>
       <b>{{ payment.amount|floatformat:"0g" }} F</b>
-    </a>
+      {% if can_print_statement and payment.transaction_status == 'completed' %}
+        <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}" aria-label="Reçu PDF {{ payment.receipt_number }}">PDF</a>
+      {% endif %}
+    </div>
   {% empty %}<p>Aucun règlement enregistré.</p>{% endfor %}
 </section>
 {% endblock %}

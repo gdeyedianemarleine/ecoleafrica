@@ -12,7 +12,11 @@
   <div class="table-responsive mt-4">
     <table id="staff-table" class="table register"><thead><tr><th>Salarié</th><th>Brut</th><th>Retenues</th><th>Net</th><th>État</th><th>Bulletin</th></tr></thead>
     <tbody>{% for slip in slips %}
-      <tr><td>{{ slip.employee_name }}</td><td data-label="Brut" class="amount">{{ slip.gross|floatformat:"0g" }}</td><td data-label="Retenues" class="amount">{{ slip.deductions|floatformat:"0g" }}</td><td data-label="Net" class="amount net">{{ slip.net|floatformat:"0g" }}</td><td class="state"><span class="status {% if slip.expense_id %}paid{% elif slip.approved_at %}approved{% endif %}">{{ slip.status }}</span></td><td class="open"><a href="{% url 'school_modules:payslip' slip.pk %}">Ouvrir le n° {{ slip.pk }}</a></td></tr>
+      <tr><td>{{ slip.employee_name }}</td><td data-label="Brut" class="amount">{{ slip.gross|floatformat:"0g" }}</td><td data-label="Retenues" class="amount">{{ slip.deductions|floatformat:"0g" }}</td><td data-label="Net" class="amount net">{{ slip.net|floatformat:"0g" }}</td><td class="state"><span class="status {% if slip.expense_id %}paid{% elif slip.approved_at %}approved{% endif %}">{{ slip.status }}</span></td><td class="open"><a href="{% url 'school_modules:payslip' slip.pk %}">Ouvrir le n° {{ slip.pk }}</a>
+          {% if controls.print %}
+            <a class="ml-md-2" href="{% url 'school_modules:payslip_pdf' slip.pk %}" target="_blank" rel="noopener">{% if slip.expense_id %}Bulletin PDF{% else %}Aperçu PDF{% endif %}</a>
+          {% endif %}
+        </td></tr>
     {% empty %}<tr><td colspan="6">Aucun bulletin pour ce mois.</td></tr>{% endfor %}</tbody></table>
   </div>
 </section>

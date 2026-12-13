@@ -17,6 +17,11 @@
     </div>
   {% endif %}
 
+  {% if space.school and space.role != 'student' and space.role != 'parent' and space.role != 'subscriber' %}
+  <a class="btn btn-primary" href="{% url 'school_modules:my_payslips' %}">
+    <i class="fas fa-file-pdf mr-2" aria-hidden="true"></i>Mes bulletins de paie
+  </a>
+  {% endif %}
   {% if space.management %}
   <!-- Bannière institutionnelle -->
   <div class="welcome-banner fade-in-up">

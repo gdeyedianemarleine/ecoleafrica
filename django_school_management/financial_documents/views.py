@@ -10,8 +10,10 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
+from django.utils.http import content_disposition_header
 
-from django_school_management.school_modules.models import TuitionPayment
+from django_school_management.school_modules.models import PaymentAllocation, TuitionPayment
 from django_school_management.school_modules.personnel_forms import employees
 from django_school_management.school_modules.personnel_models import Payslip
 from django_school_management.school_modules.workspace import workspace
@@ -136,6 +138,15 @@ def receipts_list_view(request):
             | Q(note__icontains=query)
         )
 
+    allocations = PaymentAllocation.objects.filter(
+        student__admission_student__choosen_department__institute=institute,
+        transaction_status='completed',
+    ).select_related('student__admission_student').order_by('-payment_date', '-pk')
+    if query:
+        allocations = allocations.filter(
+            Q(receipt_number__icontains=query) | Q(student__admission_student__name__icontains=query)
+            | Q(transaction_reference__icontains=query) | Q(student__registration_number__icontains=query)
+        )
     payments = list(payments_qs[:80])
     issued_map = {
         doc.tuition_payment_id: doc
@@ -152,6 +163,8 @@ def receipts_list_view(request):
         'institute': institute,
         'template': template,
         'rows': rows,
+        'allocations': allocations[:80],
+        'receipt_rights': payroll_controls(request),
         'paper_formats': PAPER_FORMAT_CHOICES,
         'query': query,
     })
@@ -159,9 +172,16 @@ def receipts_list_view(request):
 
 @login_required
 @never_cache
+@require_GET
+@transaction.atomic
 def receipt_pdf_from_payment_view(request, payment_pk):
     institute = resolve_institute(request, actions=_pdf_actions(request))
     payment = get_object_or_404(_payments(institute), pk=payment_pk)
+    return receipt_response(request, payment)
+
+
+def receipt_response(request, payment):
+    institute = resolve_institute(request, actions=_pdf_actions(request))
     issued = issue_receipt_document(payment, institute, request.user, request=request)
 
     paper_format = request.GET.get('format') or None
@@ -171,9 +191,8 @@ def receipt_pdf_from_payment_view(request, payment_pk):
     pdf_bytes = render_issued_document_pdf(
         issued, request=request, paper_format=paper_format, two_up=two_up, mark_print=True,
     )
-    disposition = 'attachment' if download else 'inline'
     resp = HttpResponse(pdf_bytes, content_type='application/pdf')
-    resp['Content-Disposition'] = f'{disposition}; filename="{issued.document_number}.pdf"'
+    resp['Content-Disposition'] = content_disposition_header(download, f'{issued.document_number}.pdf')
     return resp
 
 
@@ -744,10 +763,17 @@ def verify_document_view(request, token):
         }, status=404)
 
     is_authentic = doc.verify_integrity() and doc.status == IssuedFinancialDocument.STATUS_ISSUED
-    show_confidential = (
-        doc.doc_type == DOC_TYPE_RECEIPT
-        or (request.user.is_authenticated and workspace(request).school == doc.institute and workspace(request).payroll)
-    )
+    if doc.doc_type == DOC_TYPE_RECEIPT:
+        if doc.tuition_payment_id and doc.tuition_payment.is_deleted:
+            is_authentic = False
+        if doc.payment_allocation_id and doc.payment_allocation.transaction_status != 'completed':
+            is_authentic = False
+    show_confidential = False
+    if request.user.is_authenticated:
+        space = workspace(request)
+        show_confidential = space.school == doc.institute and (
+            space.finance if doc.doc_type == DOC_TYPE_RECEIPT else space.payroll
+        )
 
     log_document_action(
         institute=doc.institute,

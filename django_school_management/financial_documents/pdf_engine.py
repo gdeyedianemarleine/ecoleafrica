@@ -149,12 +149,20 @@ def _draw_header_banner(c, x, y_top, w, h, title, subtitle, badge_text, style, l
             preserveAspectRatio=True, anchor='c', mask='auto'
         )
     else:
-        c.setFillColor(primary)
-        c.setFont(font_bold, max(6.5, logo_box * 0.24))
-        c.drawCentredString(logo_x + logo_box / 2.0, logo_y + logo_box * 0.56, 'LOGO')
-        c.setFillColor(secondary)
-        c.setFont(font_bold, max(5.5, logo_box * 0.19))
-        c.drawCentredString(logo_x + logo_box / 2.0, logo_y + logo_box * 0.26, 'ÉCOLE')
+        # Livre ouvert si l’établissement n’a pas fourni d’emblème.
+        c.saveState()
+        c.translate(logo_x, logo_y)
+        c.scale(logo_box, logo_box)
+        for left, right, color in ((.12, .48, primary), (.88, .52, secondary)):
+            page = c.beginPath()
+            page.moveTo(left, .76)
+            page.lineTo(right, .65)
+            page.lineTo(right, .20)
+            page.lineTo(left, .31)
+            page.close()
+            c.setFillColor(color)
+            c.drawPath(page, fill=1, stroke=0)
+        c.restoreState()
 
     text_x = logo_x + logo_box + 8
     c.setFillColor(colors.white)
@@ -178,6 +186,24 @@ def _draw_header_banner(c, x, y_top, w, h, title, subtitle, badge_text, style, l
 # =====================================================================
 # RENDU REÇU DE PAIEMENT (STANDARD A5/A4/A6 + 2-UP + THERMIQUE)
 # =====================================================================
+
+def _receipt_text(c, x, y, value, font, size, width):
+    """Ajuster une référence sans perdre ses derniers caractères."""
+    text = str(value or '').replace('\n', ' ')
+    measured = c.stringWidth(text, font, size)
+    c.setFont(font, min(size, size * width / measured) if measured else size)
+    c.drawString(x, y, text)
+
+
+def _receipt_rows(data):
+    rows = data.get('fee_lines') or []
+    if len(rows) <= 5:
+        return rows
+    return rows[:4] + [{
+        'label': f"{len(rows)-4} autres factures",
+        **{key: sum(line[key] for line in rows[4:]) for key in ('due', 'paid', 'balance')},
+    }]
+
 
 def _draw_receipt_on_rect(c, ox, oy, w, h, data, style, badge_text='ORIGINAL', verify_url='', is_blank=False):
     """
@@ -269,9 +295,7 @@ def _draw_receipt_on_rect(c, ox, oy, w, h, data, style, badge_text='ORIGINAL', v
         c.setFont(font_reg, val_sz)
         c.setFillColor(dark)
         val_str = '' if is_blank else str(val or '—')
-        # Tronquer proprement si très long
-        max_chars = 24 if compact else 34
-        c.drawString(fx, fy - (3.3 * mm), val_str[:max_chars])
+        _receipt_text(c, fx, fy - (3.3 * mm), val_str, font_reg, val_sz, col_w - 4 * mm)
         c.setStrokeColor(colors.HexColor('#E2E8F0'))
         c.setLineWidth(0.5)
         c.line(fx, fy - (4.6 * mm), fx + col_w - 4 * mm, fy - (4.6 * mm))
@@ -297,7 +321,7 @@ def _draw_receipt_on_rect(c, ox, oy, w, h, data, style, badge_text='ORIGINAL', v
     c.drawRightString(c_solde, hdr_ty, 'Solde (F CFA)')
     y -= tbl_hdr_h
 
-    fee_lines = data.get('fee_lines') or []
+    fee_lines = _receipt_rows(data)
     if is_blank:
         fee_lines = [{'label': '', 'due': '', 'paid': '', 'balance': ''} for _ in range(3)]
     elif not opts.get('show_fee_breakdown', True) and fee_lines:
@@ -321,7 +345,8 @@ def _draw_receipt_on_rect(c, ox, oy, w, h, data, style, badge_text='ORIGINAL', v
         c.setFillColor(dark)
         c.setFont(font_reg, 6.8 if compact else 8.0)
         if not is_blank:
-            c.drawString(c_nature, ty, str(line.get('label', ''))[:40])
+            _receipt_text(c, c_nature, ty, line.get('label'), font_reg, 6.8 if compact else 8, inner_w * .38)
+            c.setFont(font_reg, 6.8 if compact else 8.0)
             c.drawRightString(c_du, ty, format_fcfa(line.get('due', 0)))
             c.drawRightString(c_verse, ty, format_fcfa(line.get('paid', 0)))
             c.drawRightString(c_solde, ty, format_fcfa(line.get('balance', 0)))
@@ -365,7 +390,7 @@ def _draw_receipt_on_rect(c, ox, oy, w, h, data, style, badge_text='ORIGINAL', v
     c.setFont(font_reg, val_sz)
     c.setFillColor(dark)
     mode_ref = '' if is_blank else f"{data.get('payment_method', '')} / {data.get('payment_reference', '')}".strip(' /')
-    c.drawString(inner_x + half_w, y - 3.4 * mm, mode_ref[:30])
+    _receipt_text(c, inner_x + half_w, y - 3.4 * mm, mode_ref, font_reg, val_sz, info_w - half_w)
 
     # QR Code
     if qr_size:
@@ -505,6 +530,7 @@ def _render_thermal_receipt(data, style, paper_format='THERMAL_80', badge_text='
         ('Matr.', data.get('student_matricule', '')),
         ('Classe', f"{data.get('student_class', '')} {data.get('student_status', '')}".strip()),
         ('Mode', data.get('payment_method', '')),
+        ('Réf.', data.get('payment_reference', '')),
         ('Caissier', data.get('cashier_name', '')),
     ]
     for k, v in meta_rows:
@@ -526,7 +552,7 @@ def _render_thermal_receipt(data, style, paper_format='THERMAL_80', badge_text='
     c.drawRightString(width - pad, y, 'Versé (F)')
     y -= 3.5 * mm
     c.setFont(font_reg, 6.2 if is_58 else 7.2)
-    for line in (data.get('fee_lines') or [])[:5]:
+    for line in _receipt_rows(data):
         c.drawString(pad, y, str(line.get('label', ''))[:18 if is_58 else 24])
         c.drawRightString(width - pad, y, format_fcfa(line.get('paid', 0)))
         y -= 3.5 * mm

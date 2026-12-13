@@ -42,7 +42,8 @@
     <a href="javascript:window.close()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-ecole-navy text-sm font-semibold no-underline transition">
       <i class="fas fa-times mr-1.5"></i>Fermer
     </a>
-    <button onclick="window.print()" class="px-5 py-2.5 rounded-xl bg-ecole-emerald hover:bg-teal-800 text-white text-sm font-semibold shadow-sm cursor-pointer transition">
+    <a href="{% url 'financial_documents:receipt_pdf_from_payment' payment.pk %}" class="btn btn-outline-primary">Reçu PDF officiel</a>
+    <button onclick="window.print()"  class="px-5 py-2.5 rounded-xl bg-ecole-emerald hover:bg-teal-800 text-white text-sm font-semibold shadow-sm cursor-pointer transition">
       <i class="fas fa-print mr-1.5"></i> Imprimer le reçu (Double souche)
     </button>
   </div>

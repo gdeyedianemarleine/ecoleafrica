@@ -22,7 +22,7 @@ GROUPS = {
     'staff_time': 'zktime',
     'payroll': 'payroll payslip',
     'communication': 'announcements announcement_detail student_inbox mark_read',
-    'exports_excel': 'exports_excel_hub',
+    'exports_excel': 'exports_excel_hub excel_students',
     'sms': 'sms_hub sms_notification_list sms_bulk_send',
     'photos': 'photos_hub photo_batch diagnostic_images_pdf',
     'archives': 'archives_hub',

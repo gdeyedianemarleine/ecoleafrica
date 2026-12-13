@@ -1,0 +1,26 @@
+{% extends "school_modules/personnel/base.html" %}
+{% block heading %}Mes bulletins de paie{% endblock %}
+{% block content_personnel %}
+<section>
+  <h3>{{ space.school.name }}</h3>
+  <p class="muted">Seuls les bulletins définitifs rattachés à votre compte apparaissent ici. Conservez vos PDF dans un espace privé.</p>
+  {% for doc in documents %}
+    <div class="line actions py-3 border-top">
+      <div>
+        <strong>{{ doc.payroll_entry.period_label }}</strong>
+        <div class="muted">N° {{ doc.document_number }} · Émis le {{ doc.issued_at|date:"d/m/Y" }}</div>
+      </div>
+      <strong class="total">{{ doc.amount_total|floatformat:"0g" }} FCFA</strong>
+      {% if not space.permissions or space.permissions.can_print %}
+        <a class="btn btn-primary" href="{% url 'school_modules:my_payslip_pdf' doc.pk %}" target="_blank" rel="noopener">Ouvrir le PDF</a>
+        {% if not space.permissions or space.permissions.can_export %}
+          <a class="btn btn-outline-primary" href="{% url 'school_modules:my_payslip_pdf' doc.pk %}?download=1">Télécharger</a>
+        {% endif %}
+      {% endif %}
+    </div>
+  {% empty %}
+    <p class="info">Aucun bulletin définitif disponible pour cet établissement.</p>
+  {% endfor %}
+  <a class="jump" href="{% url 'school_modules:espace_personnel' %}">Retour à mon espace</a>
+</section>
+{% endblock %}

@@ -1,0 +1,117 @@
+{% extends 'dashboard.html' %}
+{% block title %}Exports Excel · École Pro Africa{% endblock %}
+{% block dashboard-body %}
+<style>
+.xl-center{color:#16345a;max-width:1080px;margin:auto;display:grid;gap:20px;min-width:0}
+.xl-center *{box-sizing:border-box;min-width:0}
+.xl-center h1,.xl-center h2,.xl-center p{margin:0;color:inherit}
+.xl-center h1{font-size:clamp(24px,3vw,32px);font-weight:800;line-height:1.2;margin:7px 0}
+.xl-center h2{font-size:18px;font-weight:750}
+.xl-center header,.xl-center section{padding:clamp(16px,3vw,30px);border-radius:20px;background:white;border:1px solid #dbe5f0}
+.xl-center header{background:linear-gradient(112deg,#102b56,#1559a8);color:white;display:flex;gap:20px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.xl-center header p{color:#d5eaff;overflow-wrap:anywhere}
+.xl-center header strong{font-size:12px;color:#ffdc8d;text-transform:uppercase;letter-spacing:1.4px}
+.xl-center header form{flex:0 1 235px}
+.xl-center label{font-size:14px;font-weight:650;display:grid;gap:7px;margin:0}
+.xl-center select,.xl-center input,.xl-center button,.xl-center a{width:100%;max-width:100%;padding:11px 12px;min-height:46px;border-radius:11px;font-size:16px;line-height:1.4;background:#fff;border:1px solid #afc5dd;color:#15345a}
+.xl-center select{appearance:auto}
+.xl-center button,.xl-center a{display:flex;justify-content:center;align-items:center;gap:10px;font-weight:700;text-decoration:none;cursor:pointer}
+.xl-center button{background:#1554bd;border-color:#1554bd;color:white}
+.xl-center button:hover{background:#103b89}
+.xl-center :focus-visible{outline:3px solid #eca52a;outline-offset:2px}
+.xl-center .xl-layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(260px,1fr);gap:18px;align-items:start}
+.xl-center .xl-stack{display:grid;gap:18px}
+.xl-center .xl-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px}
+.xl-center .xl-note{color:#506887;font-size:14px;line-height:1.55}
+.xl-center .xl-alert{color:#833210;background:#fff4dd;border-radius:12px;padding:14px}
+.xl-center [hidden]{display:none!important}
+.xl-center h2 i{color:#128465;margin-right:8px}
+@media(max-width:850px){.xl-center .xl-layout{grid-template-columns:100%}.xl-center header form{flex:1 1 100%}}
+</style>
+<div class="xl-center">
+  <header>
+    <div><strong>Scolarité · Exports</strong><h1>Fichiers Excel des élèves</h1><p>{{ space.school.name }}</p></div>
+    {% if years %}
+    <form action="{% url 'school_modules:excel_students' %}" method="get">
+      <label>Année scolaire<select name="year" onchange="this.form.submit()">
+        {% for key,label in years %}<option value="{{ key }}" {% if key == year %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label><noscript><button>Charger</button></noscript>
+    </form>
+    {% endif %}
+  </header>
+  {% if error %}<p class="xl-alert" role="alert">{{ error }}</p>{% endif %}
+  <div class="xl-layout">
+    <section class="xl-stack">
+      <h2><i class="fas fa-file-excel" aria-hidden="true"></i>Préparer un classeur</h2>
+      {% if formats and years %}
+      <form id="student-xlsx" class="xl-stack" method="get" action="{% url 'school_modules:excel_students' %}">
+        <input type="hidden" name="year" value="{{ year }}">
+        <label>Document à exporter
+          <select name="type" required>
+            {% for key,label,fields in formats %}<option value="{{ key }}" data-fields="{{ fields }}" {% if request.GET.type == key or not request.GET.type and key == 'eleves_classe' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </label>
+        <p id="xl-description" class="xl-note" aria-live="polite"></p>
+        <div class="xl-fields">
+          <label>Niveau<select name="niveau"><option value="">Choisir le niveau</option>{% for key,label in levels %}<option value="{{ key }}" {% if request.GET.niveau == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          <label>Classe<select name="classe"><option value="">Choisir la classe</option>{% for key,label in classes %}<option value="{{ key }}" {% if request.GET.classe == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          <label>Période<select name="trimestre">
+            <option value="1">1er trimestre</option><option value="2" {% if request.GET.trimestre == '2' %}selected{% endif %}>2e trimestre</option>
+            <option value="3" {% if request.GET.trimestre == '3' %}selected{% endif %}>3e trimestre</option><option value="annuel" {% if request.GET.trimestre == 'annuel' %}selected{% endif %}>Année complète</option>
+          </select></label>
+          <label>Calcul annuel hors moyenne validée<select name="ponderation">
+            <option value="122">T1 × 1, T2 × 2, T3 × 2</option>
+            <option value="111" {% if request.GET.ponderation == '111' %}selected{% endif %}>Trois trimestres à poids égal</option>
+          </select></label>
+          <label>Matière<select name="matiere"><option value="">Choisir la matière</option>{% for key,label in subjects %}<option value="{{ key }}" {% if request.GET.matiere == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          <label>Inscription à partir du<input type="date" name="debut" value="{{ request.GET.debut }}"></label>
+          <label>Jusqu’au (inclus)<input type="date" name="fin" value="{{ request.GET.fin }}"></label>
+        </div>
+        <button type="submit"><i class="fas fa-download" aria-hidden="true"></i>Télécharger le fichier Excel</button>
+      </form>
+      <p class="xl-note">Le fichier est téléchargé sur votre appareil. Aucune donnée n’est transmise aux portails externes.</p>
+      {% else %}<p>Les documents disponibles apparaîtront après inscription des élèves.</p>{% endif %}
+    </section>
+    <section class="xl-stack">
+      <h2>Autres exports</h2>
+      <p class="xl-note">Retrouvez les listes du personnel, les professeurs principaux et les fichiers CSV.</p>
+      <a href="{% url 'school_modules:exports_excel_hub' %}?autres=1">Personnel et CSV <i class="fas fa-arrow-right"></i></a>
+    </section>
+  </div>
+</div>
+<script>
+(() => {
+  const form = document.getElementById('student-xlsx');
+  if (!form) return;
+  const controls = form.elements;
+  const type = controls.namedItem('type');
+  function update() {
+    const option = type.selectedOptions[0];
+    const fields = option.dataset.fields.split(' ');
+    if (['rapport_annuel_classe','moyennes_annuelles','cio_fin_annee'].includes(type.value)
+        || (type.value === 'rapport_trim_2' && controls.trimestre.value === 'annuel')) fields.push('ponderation');
+    form.querySelectorAll('.xl-fields input,.xl-fields select').forEach(field => {
+      field.disabled = field.closest('label').hidden = !fields.includes(field.name);
+      field.required = !field.disabled;
+    });
+    const annual = controls.trimestre.querySelector('[value="annuel"]');
+    annual.disabled = annual.hidden = type.value !== 'rapport_trim_2';
+    if (annual.disabled && annual.selected) controls.trimestre.value = '1';
+    controls.fin.min = controls.debut.value;
+    const hints = {
+      contacts_whatsapp: 'Les dates correspondent aux inscriptions des élèves. Aucun message ne sera envoyé.',
+      saisie_moyenne: 'Téléchargez une feuille à compléter avec les moyennes sur 20.',
+      abs_pointeuse: 'Sélectionnez les élèves par date d’inscription pour obtenir les heures d’absence enregistrées.',
+      cio: 'Choisissez une classe de troisième et le trimestre du bilan.',
+      cio_fin_annee: 'Choisissez une classe de troisième pour le bilan annuel.',
+      dfa_dpes: 'Les champs non renseignés devront être complétés avant dépôt.'
+    };
+    const description = document.getElementById('xl-description');
+    description.textContent = hints[type.value] || (option.textContent.length > 33 ? option.textContent : '');
+    description.hidden = !description.textContent;
+  }
+  form.addEventListener('change', update);
+  update();
+})();
+</script>
+{% endblock %}

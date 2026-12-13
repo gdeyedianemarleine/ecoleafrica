@@ -50,9 +50,18 @@ def _weighted_avg_for_student(student, coeff_map, trim_num=None):
 
 @login_required
 def exports_excel_hub(request):
+    if request.method == 'GET' and 'autres' not in request.GET:
+        from .excel_students import excel_students
+        return excel_students(request)
     space = workspace(request)
     if request.method == 'POST':
+        from django.core.exceptions import PermissionDenied
+        from .excel_students import permitted
+
         export_type = request.POST.get('export_type', 'eleves_classe')
+        aliases = {'rapport_trimestriel': 'rapport_trim_1', 'transfert_desps': 'desps_moyennes'}
+        if not permitted(space, aliases.get(export_type, export_type)):
+            raise PermissionDenied
         dept_id = request.POST.get('department') or None
         indice = (request.POST.get('classe_indice') or '').strip()
         sem_id = request.POST.get('semester') or None

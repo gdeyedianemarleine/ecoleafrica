@@ -1,0 +1,198 @@
+/* Étape de validation du profil après la connexion à l’établissement. */
+.access-page {
+  margin: 0;
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(16px, 4vw, 60px);
+  background: #eff5ff;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.access-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
+  width: min(100%, 1100px);
+  margin: auto;
+  border-radius: 22px;
+  box-shadow: 0 16px 60px #193a711c;
+  overflow: hidden;
+  background: white;
+}
+.access-panel, .access-content {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(26px, 3.8vw, 54px);
+  min-width: 0;
+}
+.access-panel {
+  justify-content: space-between;
+  gap: 38px;
+  background: linear-gradient(155deg, #102d64, #174fae 60%, #2367bc);
+  color: white;
+}
+.access-brand, .access-session, .access-session > span, .access-destination,
+.access-button, .access-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.access-brand { gap: 14px; line-height: 1.25 }
+.access-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 1px solid #ffffff40;
+  background: #ffffff1f;
+  color: #ffca50;
+  font-size: 25px;
+  border-radius: 15px;
+}
+.access-brand strong {
+  display: block;
+  font: 800 clamp(1.15rem, 2vw, 1.55rem) 'Baloo 2', system-ui, sans-serif;
+  line-height: 1.2;
+}
+.access-brand div span { color: #cee3ff; font-size: .84rem }
+.access-school p {
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  font-size: .78rem;
+  color: #ffda8a;
+  font-weight: 800;
+  margin: 0 0 8px;
+}
+.access-school h2 {
+  color: white;
+  font-size: clamp(1.75rem, 3vw, 2.45rem);
+  font-weight: 800;
+  line-height: 1.14;
+  margin: 0;
+}
+.access-destination { margin-top: 18px; color: #e6f1ff }
+.access-destination i { color: #ffda8a; font-size: .9rem }
+.access-school::after {
+  display: block;
+  content: "";
+  aspect-ratio: 600 / 250;
+  background: var(--campus) center / contain no-repeat;
+  margin-top: 30px;
+}
+.access-session {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-size: .91rem;
+  border-top: 1px solid #ffffff40;
+  padding-top: 12px;
+}
+.access-session a {
+  color: inherit;
+  padding: 12px 0;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.access-content { justify-content: center }
+.access-state {
+  align-self: flex-start;
+  font-size: .82rem;
+  line-height: 1.25;
+  font-weight: 800;
+  border-radius: 30px;
+  padding: 8px 14px;
+  color: #174faf;
+  background: #ebf3ff;
+}
+.access-state.pending { color: #895004; background: #fff3d7 }
+.access-state.declined, .access-message.error, .access-message.alert-error, .access-message.alert-danger { color: #a52338; background: #fff0f2 }
+.access-content h1 {
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  line-height: 1.14;
+  color: var(--ecole-navy);
+  font-weight: 800;
+  letter-spacing: -.025em;
+  margin: 17px 0 8px;
+}
+.access-content p { margin: 0; line-height: 1.55; color: var(--muted); font-size: .97rem }
+.access-content .access-help { font-size: .88rem; margin-top: 16px }
+.access-message { background: #e9f8f2; color: #10644d; padding: 12px; margin-bottom: 14px; border-radius: 10px }
+.access-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 18px 14px;
+  margin-top: 26px;
+}
+.access-field { min-width: 0 }
+@media (min-width: 521px) { .access-form .access-field:nth-of-type(-n+2) label { min-height: 2.8em } }
+.access-field.full, .access-form > .errorlist, .access-button { grid-column: 1 / -1 }
+.access-field label { display: block; font-size: .92rem; font-weight: 800; margin-bottom: 6px }
+.access-field label span, .access-field small { color: var(--muted); font-size: .8rem; font-weight: 500 }
+.access-field :is(input, select, textarea) {
+  font-size: 1rem;
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  background: #f8faff;
+  color: var(--ink);
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #bccce0;
+}
+.access-field :disabled { background: #eef2f7; color: #40536f; opacity: 1 }
+.access-field textarea { min-height: 88px; height: 6rem; resize: vertical }
+.access-field :is(input, select, textarea):focus {
+  box-shadow: 0 0 0 3px #1d63ed25;
+  border-color: var(--accent);
+  outline: 0 !important;
+  background: white;
+}
+.access-button {
+  justify-content: center;
+  min-height: 48px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 11px;
+  color: white;
+  background: #195bda;
+  font-size: 1rem;
+  text-align: center;
+  font-weight: 800;
+  box-shadow: 0 5px 14px #1d63ed24;
+  cursor: pointer;
+  text-decoration: none;
+}
+.access-button:hover { background: #1048b7; color: white }
+.access-summary { margin: 24px 0; padding: 0 }
+.access-summary > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.access-summary dt { color: var(--muted); font-size: .9rem }
+.access-summary dd { margin: 0; font-weight: 800 }
+@media (max-width: 900px) {
+  .access-page { padding: 14px }
+  .access-layout { grid-template-columns: minmax(0, 1fr); max-width: 600px }
+  .access-panel { gap: 16px; padding: 20px 24px 10px }
+  .access-school::after, .access-school p, .access-brand div span { display: none }
+  .access-mark { width: 38px; height: 38px; font-size: 18px; border-radius: 10px }
+  .access-school h2 { font-size: 1.3rem }
+  .access-destination { margin-top: 8px; font-size: .9rem }
+  .access-session { padding-top: 2px; gap: 0 12px }
+  .access-content { padding: 24px }
+}
+@media (max-width: 520px) {
+  .access-page { padding: 0; background: white }
+  .access-layout { border-radius: 0; margin: 0 auto auto; box-shadow: none }
+  .access-panel, .access-content { padding-inline: 18px }
+  .access-form { grid-template-columns: minmax(0,1fr); gap: 14px; margin-top: 18px }
+  .access-content h1 { font-size: 1.65rem }
+  .access-content p { font-size: .92rem }
+}

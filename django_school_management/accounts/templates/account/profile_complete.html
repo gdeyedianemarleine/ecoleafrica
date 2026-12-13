@@ -1,318 +1,97 @@
-{% extends 'website/partials/website_base.html' %}
 {% load static %}
-{% load crispy_forms_tags %}
-
-{% block extra_css %}
-<style>
-  .verify-page {
-    background: #f1f5f9;
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 40px 20px;
-  }
-  .verify-card {
-    background: #fff;
-    border-radius: 16px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 8px 32px rgba(0,0,0,0.06);
-    border: 1px solid #e2e8f0;
-    width: 100%;
-    max-width: 480px;
-    overflow: hidden;
-  }
-
-  /* Banner */
-  .verify-banner {
-    height: 120px;
-    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a78bfa 100%);
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .verify-banner__icon {
-    width: 56px;
-    height: 56px;
-    background: rgba(255,255,255,0.2);
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    backdrop-filter: blur(8px);
-  }
-  .verify-banner__icon i {
-    color: #fff;
-    font-size: 1.4rem;
-  }
-
-  /* Body */
-  .verify-body {
-    padding: 28px 32px 32px;
-    text-align: center;
-  }
-  .verify-body h4 {
-    font-size: 1.2rem;
-    font-weight: 700;
-    color: #0f172a;
-    margin: 0 0 6px;
-  }
-  .verify-body .subtitle {
-    color: #64748b;
-    font-size: 0.88rem;
-    margin: 0 0 24px;
-    line-height: 1.5;
-  }
-
-  /* Statut badge */
-  .verify-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    padding: 6px 14px;
-    border-radius: 20px;
-    margin-bottom: 24px;
-  }
-  .verify-status--pending {
-    background: rgba(245,158,11,0.1);
-    color: #d97706;
-  }
-  .verify-status--declined {
-    background: rgba(239,68,68,0.1);
-    color: #dc2626;
-  }
-  .verify-status--not-requested {
-    background: rgba(100,116,139,0.1);
-    color: #475569;
-  }
-  .verify-status i {
-    font-size: 0.7rem;
-  }
-
-  /* Alert */
-  .verify-alert {
-    background: rgba(245,158,11,0.06);
-    border: 1px solid rgba(245,158,11,0.15);
-    border-radius: 10px;
-    padding: 12px 16px;
-    font-size: 0.82rem;
-    color: #92400e;
-    text-align: left;
-    margin-bottom: 20px;
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-  }
-  .verify-alert i {
-    margin-top: 2px;
-    flex-shrink: 0;
-  }
-
-  /* Form */
-  .verify-form .form-group {
-    text-align: left;
-    margin-bottom: 16px;
-  }
-  .verify-form label {
-    font-weight: 500;
-    font-size: 0.82rem;
-    color: #334155;
-    margin-bottom: 5px;
-  }
-  .verify-form .form-control {
-    border: 1.5px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 10px 13px;
-    font-size: 0.88rem;
-    transition: border-color 0.15s, box-shadow 0.15s;
-    color: #0f172a;
-    width: 100%;
-  }
-  .verify-form .form-control:focus {
-    border-color: #6366f1;
-    box-shadow: 0 0 0 3px rgba(99,102,241,0.1);
-    outline: none;
-  }
-  .verify-form textarea.form-control {
-    resize: vertical;
-    min-height: 80px;
-  }
-  .verify-form .help-block,
-  .verify-form .helptext {
-    font-size: 0.75rem;
-    color: #94a3b8;
-    margin-top: 4px;
-  }
-
-  /* Submit */
-  .btn-verify {
-    width: 100%;
-    background: #6366f1;
-    color: #fff;
-    border: none;
-    border-radius: 10px;
-    padding: 12px 24px;
-    font-weight: 600;
-    font-size: 0.92rem;
-    cursor: pointer;
-    transition: all 0.2s;
-    margin-top: 8px;
-  }
-  .btn-verify:hover {
-    background: #4f46e5;
-    color: #fff;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 16px rgba(99,102,241,0.3);
-  }
-  .btn-verify:disabled {
-    background: #e2e8f0;
-    color: #94a3b8;
-    cursor: not-allowed;
-    transform: none;
-    box-shadow: none;
-  }
-
-  /* Messages */
-  .verify-toast {
-    padding: 10px 14px;
-    border-radius: 8px;
-    font-size: 0.82rem;
-    font-weight: 500;
-    margin-bottom: 16px;
-    text-align: left;
-  }
-  .verify-toast--success {
-    background: rgba(16,185,129,0.08);
-    border: 1px solid rgba(16,185,129,0.2);
-    color: #065f46;
-  }
-  .verify-toast--info {
-    background: rgba(59,130,246,0.08);
-    border: 1px solid rgba(59,130,246,0.2);
-    color: #1e40af;
-  }
-  .verify-toast--warning {
-    background: rgba(245,158,11,0.08);
-    border: 1px solid rgba(245,158,11,0.2);
-    color: #92400e;
-  }
-  .verify-toast--error {
-    background: rgba(239,68,68,0.08);
-    border: 1px solid rgba(239,68,68,0.2);
-    color: #991b1b;
-  }
-
-  /* Divider */
-  .verify-divider {
-    border: none;
-    border-top: 1px solid #f1f5f9;
-    margin: 20px 0;
-  }
-
-  /* Footer link */
-  .verify-footer {
-    margin-top: 20px;
-    font-size: 0.8rem;
-    color: #94a3b8;
-  }
-  .verify-footer a {
-    color: #6366f1;
-    text-decoration: none;
-    font-weight: 500;
-  }
-  .verify-footer a:hover {
-    text-decoration: underline;
-  }
-</style>
-{% endblock extra_css %}
-
-
-{% block main_content %}
-<header id="home" class="mt-5">
-  {% include 'website/partials/website_navbar.html' %}
-</header>
-
-<section class="verify-page">
-  <div class="verify-card">
-    <!-- Banner -->
-    <div class="verify-banner">
-      <div class="verify-banner__icon">
-        <i class="fas fa-shield-alt"></i>
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demande d’accès{% if destination_label %} · {{ destination_label }}{% endif %} | ÉCOLE PRO AFRICA</title>
+  {% include 'includes/_tailwind_head.html' %}
+  <link rel="stylesheet" href="{% static 'css/account-access.css' %}">
+</head>
+<body class="access-page">
+  <main class="access-layout">
+    <header class="access-panel">
+      <div class="access-brand">
+        <span class="access-mark"><i class="fas fa-graduation-cap" aria-hidden="true"></i></span>
+        <div><strong>ÉCOLE PRO AFRICA</strong><span>Portail de gestion scolaire</span></div>
       </div>
-    </div>
-
-    <div class="verify-body">
-      <!-- Messages -->
-      {% if messages %}
-        {% for message in messages %}
-          <div class="verify-toast verify-toast--{{ message.tags|default:'info' }}">
-            {{ message }}
-          </div>
-        {% endfor %}
-      {% endif %}
-
-      <!-- Statut Badge -->
-      {% with status=approval_status %}
-        <div class="verify-status
-          {% if status == 'p' %}verify-status--pending
-          {% elif status == 'd' %}verify-status--declined
-          {% else %}verify-status--not-requested{% endif %}">
-          <i class="fas
-            {% if status == 'p' %}fa-clock
-            {% elif status == 'd' %}fa-times-circle
-            {% else %}fa-info-circle{% endif %}"></i>
-          {% if status == 'p' %}
-            Approbation en attente
-          {% elif status == 'd' %}
-            Demande refusée
-          {% else %}
-            Non vérifié
-          {% endif %}
-        </div>
-      {% endwith %}
-
-      <h4>Compléter votre profil</h4>
-      <p class="subtitle">
-        {% if approval_status == 'd' %}
-          Votre précédente demande a été refusée. Veuillez mettre à jour vos informations et soumettre à nouveau.
-        {% elif approval_status == 'p' %}
-          Votre demande est en cours d'examen. Vous pouvez mettre à jour vos informations si nécessaire.
+      <div class="access-school">
+        {% firstof request.user.institute.name request_institute.name as school_name %}
+        {% if school_name %}
+          <p>Votre établissement</p>
+          <h2>{{ school_name }}</h2>
         {% else %}
-          Soumettez une demande de vérification pour accéder à l'ensemble de la plateforme.
+          <h2>Votre espace scolaire</h2>
         {% endif %}
-      </p>
-
-      <hr class="verify-divider">
-
-      <!-- Alert -->
-      <div class="verify-alert">
-        <i class="fas fa-info-circle"></i>
-        <span>Un administrateur de l'établissement examinera votre demande. Une fois approuvée, vous pourrez modifier votre profil complet et accéder à toutes les fonctionnalités.</span>
+        {% if destination_label %}
+          <div class="access-destination">
+            <i class="fas fa-lock" aria-hidden="true"></i>
+            <span>Destination · <strong>{{ destination_label }}</strong></span>
+          </div>
+        {% endif %}
       </div>
-
-      <!-- Verification Form -->
-      <form method="post" class="verify-form">
-        {% csrf_token %}
-        {{ verification_form|crispy }}
-
-        <button type="submit" class="btn-verify"
-          {% if approval_status == 'p' %}disabled title="Your request is already pending"{% endif %}>
-          {% if approval_status == 'p' %}
-            Demande en attente
-          {% elif approval_status == 'd' %}
-            Soumettre à nouveau
-          {% else %}
-            Soumettre la demande
-          {% endif %}
-        </button>
-      </form>
-
-      <div class="verify-footer">
-        <a href="{% url 'index_view' %}">Retour à l'accueil</a>
+      <div class="access-session">
+        <span><i class="fas fa-user-circle" aria-hidden="true"></i> {{ request.user.get_full_name|default:request.user.username }}</span>
+        <a href="{% url 'account_logout' %}">Déconnexion</a>
       </div>
-    </div>
-  </div>
-</section>
-{% endblock %}
+    </header>
+
+    <section class="access-content" aria-labelledby="access-title">
+      {% for message in messages %}
+        <div role="{% if message.level == DEFAULT_MESSAGE_LEVELS.ERROR %}alert{% else %}status{% endif %}"
+             class="access-message {{ message.tags }}">{{ message }}</div>
+      {% endfor %}
+      {% if approval_status == 'p' %}
+        <span class="access-state pending"><i class="far fa-clock" aria-hidden="true"></i> En attente de validation</span>
+        <h1 id="access-title">Demande envoyée</h1>
+        <p>La direction de votre établissement doit examiner votre demande avant d’ouvrir les accès liés à votre rôle.</p>
+        <dl class="access-summary">
+          {% if role_label %}<div><dt>Rôle demandé</dt><dd>{{ role_label }}</dd></div>{% endif %}
+          {% if request.user.employee_or_student_id %}<div><dt>Matricule</dt><dd>{{ request.user.employee_or_student_id }}</dd></div>{% endif %}
+          {% if request.user.email %}<div><dt>Adresse e-mail</dt><dd>{{ request.user.email }}</dd></div>{% endif %}
+        </dl>
+        <a class="access-button" href="{% url 'account:profile_complete' %}{% if next_url %}?next={{ next_url|urlencode:'' }}{% endif %}">
+          <i class="fas fa-rotate" aria-hidden="true"></i> Vérifier l’état de ma demande
+        </a>
+        <p class="access-help">Pour corriger une information, contactez le secrétariat de votre établissement.</p>
+      {% elif approval_status == 'a' %}
+        <span class="access-state"><i class="fas fa-shield-alt" aria-hidden="true"></i> Compte validé</span>
+        <h1 id="access-title">Accès à confirmer</h1>
+        <p>Demandez à la direction de vérifier les droits associés à votre rôle pour accéder à cet espace.</p>
+      {% else %}
+        {% if approval_status == 'd' %}
+          <span class="access-state declined"><i class="fas fa-circle-exclamation" aria-hidden="true"></i> Demande refusée</span>
+          <h1 id="access-title">Corrigez votre demande</h1>
+          <p>Vérifiez vos informations avant de les renvoyer à la direction. En cas de doute, contactez votre établissement.</p>
+        {% else %}
+          <span class="access-state"><i class="fas fa-id-card" aria-hidden="true"></i> Demande d’accès</span>
+          <h1 id="access-title">Complétez votre profil</h1>
+          <p>Votre établissement vérifiera vos informations pour vous donner accès aux outils correspondant à votre rôle.</p>
+        {% endif %}
+
+        <form method="post" class="access-form">
+          {% csrf_token %}
+          {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+          {{ verification_form.non_field_errors }}
+          {% for field in verification_form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+          {% for field in verification_form.visible_fields %}
+            <div class="access-field{% if field.name == 'email' or field.name == 'approval_extra_note' %} full{% endif %}">
+              <label for="{{ field.id_for_label }}">
+                {{ field.label }}
+                {% if field.field.disabled %}<span>(non modifiable)</span>{% elif not field.field.required %}<span>(facultatif)</span>{% endif %}
+              </label>
+              {{ field }}
+              {{ field.errors }}
+              {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+            </div>
+          {% endfor %}
+          <button class="access-button" type="submit">
+            {% if approval_status == 'd' %}Renvoyer ma demande{% else %}Envoyer ma demande{% endif %}
+            <i class="fas fa-arrow-right" aria-hidden="true"></i>
+          </button>
+        </form>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

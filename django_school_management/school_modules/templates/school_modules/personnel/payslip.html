@@ -32,9 +32,17 @@
     <form method="post">{% csrf_token %}<p><label for="method">Mode de règlement</label><select id="method" name="method">{% for key,label in methods %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></p><p><label for="reference">Référence du paiement effectué</label><input id="reference" name="reference" maxlength="80" required></p><button class="btn btn-primary" name="action" value="pay">Enregistrer la dépense</button></form>
   {% endif %}
   {% if controls.print %}
-  {% if archive %}<a href="{% url 'financial_documents:payslip_pdf' archive.pk %}" class="btn btn-primary">Bulletin PDF</a>{% endif %}
-  <button type="button" class="btn btn-outline-primary" onclick="window.print()">Imprimer</button>
+    <a href="{% url 'school_modules:payslip_pdf' slip.pk %}" class="btn btn-outline-primary" target="_blank" rel="noopener">
+      {% if slip.expense_id %}Ouvrir le bulletin PDF{% else %}Aperçu PDF{% endif %}
+    </a>
+    {% if controls.export %}
+      <a href="{% url 'school_modules:payslip_pdf' slip.pk %}?download=1" class="btn btn-outline-primary">Télécharger le PDF</a>
+    {% endif %}
   {% endif %}
   </div>
+  {% if controls.print and not slip.expense_id %}
+    <p class="muted mt-3">L’aperçu ne justifie aucun règlement. Le bulletin officiel sera disponible dans l’espace du salarié dès l’enregistrement du paiement.</p>
+  {% endif %}
+  <a class="jump" href="{% url 'school_modules:payroll' %}?month={{ slip.month|date:'Y-m' }}">Retour à la paie du mois</a>
 </section>
 {% endblock %}

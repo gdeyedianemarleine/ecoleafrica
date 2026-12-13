@@ -19,7 +19,7 @@ from django.db.models import Q, Sum, Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_safe
+from django.views.decorators.http import require_GET, require_safe
 
 from django_school_management.academics.models import AcademicSession, Department, Batch
 from django_school_management.students.models import Student
@@ -158,6 +158,8 @@ def comptabilite_hub(request):
             return redirect('school_modules:comptabilite_hub')
 
         if action == 'soft_delete_payment':
+            from django_school_management.financial_documents.services import cancel_receipts
+
             p = get_object_or_404(
                 TuitionPayment.objects.filter(
                     student__admission_student__choosen_department__institute=request.space.school
@@ -167,7 +169,9 @@ def comptabilite_hub(request):
             p.is_deleted = True
             p.deleted_by = request.user
             p.deleted_at = timezone.now()
-            p.save(update_fields=['is_deleted', 'deleted_by', 'deleted_at'])
+            with transaction.atomic():
+                p.save(update_fields=['is_deleted', 'deleted_by', 'deleted_at'])
+                cancel_receipts(p, request.space.school, request)
             messages.warning(request, f"Versement {p.receipt_number} supprimé (archivé).")
             return redirect('school_modules:comptabilite_hub')
 
@@ -387,10 +391,11 @@ def fee_config_view(request):
 
 
 @finance_required
+@never_cache
 def print_receipt_view(request, pk):
     payment = get_object_or_404(
         TuitionPayment.objects.filter(
-            student__admission_student__choosen_department__institute=request.space.school
+            is_deleted=False, student__admission_student__choosen_department__institute=request.space.school
         ).select_related('student__admission_student'),
         pk=pk,
     )
@@ -1252,8 +1257,11 @@ def payment_refund_create(request, pk):
             refund.save()
 
             # Mettre à jour le statut du paiement
+            from django_school_management.financial_documents.services import cancel_receipts
+
             payment.transaction_status = 'refunded'
             payment.save()
+            cancel_receipts(payment, request.space.school, request)
             ids = [line['invoice_id'] for line in payment.allocations_json if line.get('invoice_id')]
             for invoice in request.space.invoices.select_related(None).select_for_update().filter(pk__in=ids):
                 invoice.status = 'partially_paid' if invoice.paid_amount else 'issued'
@@ -1278,6 +1286,20 @@ def payment_refund_create(request, pk):
             'payment': payment,
         },
     )
+
+
+@finance_required
+@require_GET
+@never_cache
+@transaction.atomic
+def payment_receipt_pdf(request, pk):
+    from django_school_management.financial_documents.views import receipt_response
+
+    payment = get_object_or_404(
+        PaymentAllocation, student__admission_student__choosen_department__institute=request.space.school,
+        pk=pk, transaction_status='completed',
+    )
+    return receipt_response(request, payment)
 
 
 @finance_required

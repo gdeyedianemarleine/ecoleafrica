@@ -12,12 +12,12 @@ from django.urls import reverse
 
 class User(ExportModelOperationsMixin('user'), AbstractUser):
     REQUESTED_ACCOUNT_TYPE_CHOICES = (
-        ('subscriber', 'Subscriber'),
-        ('student', 'Student'),
-        ('teacher', 'Teacher'),
-        ('editor', 'Editor'),
-        ('academic_officer', 'Academic Officer'),
-        ('admin', 'Admin'),
+        ('subscriber', 'Compte sans affectation'),
+        ('student', 'Élève'),
+        ('teacher', 'Professeur'),
+        ('editor', 'Éditeur'),
+        ('academic_officer', 'Censeur'),
+        ('admin', 'Administrateur école'),
         ('caissiere', 'Caissière'),
         ('comptable', 'Comptable'),
         ('directeur_etudes', 'Directeur des études'),
@@ -27,6 +27,10 @@ class User(ExportModelOperationsMixin('user'), AbstractUser):
         ('fondateur', 'Fondateur'),
         ('informaticien', 'Informaticien'),
         ('secretaire', 'Secrétaire'),
+        ('parent', 'Parent ou tuteur'),
+        ('director', "Chef d’établissement"),
+        ('accountant', 'Économe ou comptable'),
+        ('educator', 'Éducateur'),
     )
     SEXE_CHOICES = (
         ('M', 'Masculin'),
@@ -46,10 +50,10 @@ class User(ExportModelOperationsMixin('user'), AbstractUser):
         ('VACATAIRE', 'Vacataire'),
     )
     APPROVAL_CHOICES = (
-        ('n', 'Not Requested For Approval'),
-        ('p', 'Approval Application is Pending'),
-        ('d', 'Approval Request Declined'),
-        ('a', 'Verified')
+        ('n', 'Demande à compléter'),
+        ('p', 'En attente de validation'),
+        ('d', 'Demande refusée'),
+        ('a', 'Compte validé')
     )
     approval_status = models.CharField(
         max_length=2,

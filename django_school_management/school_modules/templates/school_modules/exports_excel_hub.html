@@ -98,25 +98,26 @@
 {% endblock %}
 
 {% block dashboard-body %}
+<a class="btn btn-primary mb-3" href="{% url 'school_modules:excel_students' %}">Exports Excel par année scolaire</a>
 <div class="space-y-6">
   <!-- En-tête moderne -->
   <div class="welcome-banner">
     <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
       <div>
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2.5">
-          <i class="fas fa-file-excel"></i> Centre d'Exports Officiels DRENA / DESPS
+          <i class="fas fa-file-excel"></i> Exports complémentaires
         </div>
         <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1 flex items-center gap-2.5">
           <i class="fas fa-table text-amber-300"></i>
           <span>Génération de fichiers Excel (Élèves &amp; Personnels)</span>
         </h2>
         <p class="text-blue-100/90 text-sm">
-          Exportations normalisées ÉCOLE PRO AFRICA (.XLSX / .CSV) : DESPS, DFA-DPES, CIO, DOB, effectifs, rapports, pointeuse ABS, boursiers, WhatsApp et personnels.
+          Exports internes ÉCOLE PRO AFRICA (.XLSX / .CSV) : DESPS, DFA-DPES, CIO, DOB, effectifs, rapports, pointeuse ABS, boursiers, WhatsApp et personnels.
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0">
         <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-white/15 text-white border border-white/20">
-          <i class="fas fa-bolt text-amber-300 mr-1.5"></i> 16 exports en 1 clic
+          <i class="fas fa-bolt text-amber-300 mr-1.5"></i> Exports rapides
         </span>
         <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500/25 text-emerald-100 border border-emerald-300/30">
           <i class="fas fa-file-csv mr-1.5"></i> .XLSX / .CSV

@@ -12,17 +12,20 @@ from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.mail import EmailMessage
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
+from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
 
 from django.core.exceptions import PermissionDenied
 from django_school_management.school_modules.workspace import workspace
+from django_school_management.school_modules.fee_rules import level_code, student_terms
 from django_school_management.school_modules.models import (
     FeeConfig,
     FeeInstallment,
     FeeInvoice,
     FeeReduction,
+    PaymentAllocation,
     SchoolExpense,
     TuitionPayment,
 )
@@ -135,9 +138,7 @@ def build_verify_url(issued_doc, request=None):
     return path
 
 
-def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
-    """Construit le snapshot financier et réglementaire complet d'un reçu de paiement."""
-    student = tuition_payment.student
+def _receipt_identity(student, institute, template, doc_number):
     adm = getattr(student, 'admission_student', None)
     ext = getattr(student, 'extended_profile', None)
 
@@ -155,7 +156,7 @@ def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
         if ext and (ext.niveau_label or ext.classe_indice)
         else (dept.name if dept else '—')
     )
-    statut_eleve = ext.statut_affecte if ext else 'Non Affecté'
+    statut_eleve = 'Affecté' if student_terms(student)[1] == 'assigned' else 'Non Affecté'
 
     # Parent / payeur
     payer_name = ''
@@ -184,13 +185,43 @@ def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
     recipient_email = (getattr(adm, 'email', '') if adm else '') or ''
 
     # Année scolaire
-    ac_session = getattr(institute, 'current_session', None) or getattr(student, 'ac_session', None)
+    ac_session = getattr(student, 'ac_session', None) or getattr(institute, 'current_session', None)
     academic_year = str(ac_session) if ac_session else f"{timezone.localdate().year}-{timezone.localdate().year + 1}"
 
-    # Calcul des montants dus, versés et solde
-    fee_cfg = FeeConfig.objects.filter(statut=statut_eleve).first() or FeeConfig.objects.first()
+    return {
+        'document_number': doc_number,
+        'school_name': template.get_effective_school_name(),
+        'school_address': template.school_address,
+        'school_phone': template.school_phone,
+        'academic_year': academic_year,
+        'student_name': student_name,
+        'student_matricule': str(internal_matricule),
+        'student_national_matricule': str(national_matricule),
+        'student_class': classe_label,
+        'student_status': statut_eleve,
+        'payer_info': payer_info,
+        'recipient_phone': recipient_phone,
+        'recipient_email': recipient_email,
+    }
+
+
+def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
+    student = tuition_payment.student
+    identity = _receipt_identity(student, institute, template, doc_number)
+    configs = FeeConfig.objects.filter(
+        department__institute=institute,
+        department=student.admission_student.choosen_department,
+        statut=identity['student_status'],
+    ).filter(Q(ac_session=student.ac_session) | Q(ac_session=None)).order_by('-modified')
+    level, _ = student_terms(student)
+    prices = {}
+    for config in configs:
+        key = (config.ac_session_id, level_code(config.niveau_label) if config.niveau_label else '')
+        prices.setdefault(key, config)
+    keys = ((year, name) for year in (student.ac_session_id, None) for name in (level, ''))
+    fee_cfg = next((prices[key] for key in keys if key in prices), None)
     droit_ins_du = Decimal(fee_cfg.droit_inscription) if fee_cfg else Decimal(0)
-    scolarite_du = Decimal(fee_cfg.scolarite_annuelle) if fee_cfg else Decimal(0)
+    scolarite_du = Decimal(fee_cfg.scolarite_annuelle) if fee_cfg and identity['student_status'] == 'Non Affecté' else Decimal(0)
     autres_du = Decimal(fee_cfg.autres_frais) if fee_cfg else Decimal(0)
 
     # Réductions actives
@@ -246,13 +277,12 @@ def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
         })
 
     total_due = sum(line['due'] for line in fee_lines)
-    total_cumulative_paid = sum(line['paid'] for line in fee_lines)
-    remaining_balance = max(0, total_due - total_cumulative_paid)
+    remaining_balance = sum(line['balance'] for line in fee_lines)
 
     # Prochaine échéance depuis FeeInstallment si existante
     next_inst = (
         FeeInstallment.objects.filter(
-            invoice__student=student, status__in=('pending', 'partial', 'overdue')
+            invoice__student=student, invoice__institute=institute, status__in=('pending', 'overdue')
         )
         .order_by('due_date')
         .first()
@@ -269,18 +299,8 @@ def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
 
     amount_paid = int(tuition_payment.amount or 0)
     return {
-        'document_number': doc_number,
-        'school_name': template.get_effective_school_name(),
-        'school_address': template.school_address,
-        'school_phone': template.school_phone,
-        'academic_year': academic_year,
+        **identity,
         'payment_datetime': pay_dt_str,
-        'student_name': student_name,
-        'student_matricule': str(internal_matricule),
-        'student_national_matricule': str(national_matricule),
-        'student_class': classe_label,
-        'student_status': statut_eleve,
-        'payer_info': payer_info,
         'fee_lines': fee_lines,
         'payment_type_label': tuition_payment.get_payment_type_display(),
         'total_due': total_due,
@@ -294,8 +314,68 @@ def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
         'observations': tuition_payment.note or (
             'Paiement partiel de la scolarité.' if remaining_balance > 0 else 'Règlement soldé.'
         ),
-        'recipient_phone': recipient_phone,
-        'recipient_email': recipient_email,
+    }
+
+
+def allocation_lines(payment, institute):
+    """Valide la totalité de la ventilation avant de divulguer des informations de facture."""
+    amounts = {}
+    try:
+        for line in payment.allocations_json:
+            invoice_id, amount = int(line['invoice_id']), Decimal(str(line['amount']))
+            if not 0 < invoice_id < 2**63 or not amount.is_finite() or amount <= 0 or amount % 1:
+                raise Http404
+            amounts[invoice_id] = amounts.get(invoice_id, 0) + amount
+    except (KeyError, ArithmeticError, TypeError, ValueError):
+        raise Http404
+    invoices = FeeInvoice.objects.filter(
+        institute=institute, student=payment.student, pk__in=amounts,
+        status__in=('issued', 'partially_paid', 'paid'),
+    ).order_by('pk')
+    if not amounts or sum(amounts.values()) != payment.amount or len(invoices) != len(amounts):
+        raise Http404
+    return [(invoice, amounts[invoice.pk]) for invoice in invoices]
+
+
+def _allocation_snapshot(payment, institute, template, doc_number, lines):
+    identity = _receipt_identity(payment.student, institute, template, doc_number)
+    # Un reçu émis tardivement ne doit pas incorporer les encaissements postérieurs.
+    previous = PaymentAllocation.objects.filter(
+        student=payment.student, transaction_status='completed',
+    ).filter(Q(payment_date__lt=payment.payment_date) |
+             Q(payment_date=payment.payment_date, pk__lt=payment.pk))
+    prior = {}
+    for allocations in previous.values_list('allocations_json', flat=True):
+        for line in allocations:
+            key = str(line.get('invoice_id'))
+            prior[key] = prior.get(key, 0) + Decimal(str(line['amount']))
+    fees, dates = [], []
+    for invoice, amount in lines:
+        due = invoice.total_amount - prior.get(str(invoice.pk), 0)
+        if due < amount or due % 1:
+            raise Http404
+        if due > amount:
+            dates.append(invoice.due_date)
+        fees.append({
+            'invoice': invoice.invoice_number,
+            'label': f"{invoice.get_invoice_type_display()} · {invoice.invoice_number}",
+            'due': int(due), 'paid': int(amount), 'balance': int(due - amount),
+        })
+    cashier = payment.processed_by
+    return {
+        **identity,
+        'payment_datetime': timezone.localtime(payment.payment_date).strftime('%d/%m/%Y - %H:%M'),
+        'fee_lines': fees,
+        'payment_type_label': fees[0]['label'] if len(fees) == 1 else 'Frais scolaires',
+        'total_due': sum(line['due'] for line in fees),
+        'amount_paid': int(payment.amount),
+        'remaining_balance': sum(line['balance'] for line in fees),
+        'amount_in_words': amount_to_fcfa_words(int(payment.amount)),
+        'payment_method': payment.get_payment_method_display(),
+        'payment_reference': payment.receipt_number,
+        'next_due_date': min(dates).strftime('%d/%m/%Y') if dates else 'Soldé',
+        'cashier_name': (cashier.get_full_name() or cashier.username) if cashier else '—',
+        'observations': f"Référence du versement · {payment.transaction_reference}",
     }
 
 
@@ -430,12 +510,24 @@ def build_sample_snapshot(doc_type, institute, template):
 @transaction.atomic
 def issue_receipt_document(tuition_payment, institute, user, template=None, request=None):
     """Émet (ou récupère si déjà émis) le document officiel immuable d'un reçu de paiement."""
-    existing = IssuedFinancialDocument.objects.filter(
-        institute=institute,
-        doc_type=DOC_TYPE_RECEIPT,
-        tuition_payment=tuition_payment,
-        status=IssuedFinancialDocument.STATUS_ISSUED,
+    allocation = isinstance(tuition_payment, PaymentAllocation)
+    model = PaymentAllocation if allocation else TuitionPayment
+    status = {'transaction_status': 'completed'} if allocation else {'is_deleted': False}
+    payment = model.objects.select_for_update().filter(
+        pk=tuition_payment.pk, student__admission_student__choosen_department__institute=institute, **status,
     ).first()
+    if not payment:
+        raise Http404
+    if template and template.institute_id != institute.pk:
+        raise PermissionDenied
+    if allocation:
+        lines = allocation_lines(payment, institute)
+    source = {'payment_allocation': payment} if allocation else {'tuition_payment': payment}
+    existing = IssuedFinancialDocument.objects.select_for_update().filter(
+        institute=institute, doc_type=DOC_TYPE_RECEIPT, **source,
+    ).first()
+    if existing and (existing.status != IssuedFinancialDocument.STATUS_ISSUED or not existing.verify_integrity()):
+        raise Http404
     if existing:
         return existing
 
@@ -445,17 +537,20 @@ def issue_receipt_document(tuition_payment, institute, user, template=None, requ
         institute=institute,
         doc_type=DOC_TYPE_RECEIPT,
         prefix=template.number_prefix,
-        ref_date=tuition_payment.payment_date,
+        ref_date=payment.payment_date,
     )
-    snapshot = build_receipt_snapshot(tuition_payment, institute, template, doc_number)
+    if allocation:
+        snapshot = _allocation_snapshot(payment, institute, template, doc_number, lines)
+    else:
+        snapshot = build_receipt_snapshot(payment, institute, template, doc_number)
 
     issued = IssuedFinancialDocument.objects.create(
         institute=institute,
         doc_type=DOC_TYPE_RECEIPT,
         document_number=doc_number,
         template=template,
-        tuition_payment=tuition_payment,
-        amount_total=tuition_payment.amount or 0,
+        **source,
+        amount_total=payment.amount,
         recipient_name=snapshot['student_name'],
         recipient_email=snapshot.get('recipient_email', ''),
         recipient_phone=snapshot.get('recipient_phone', ''),
@@ -464,15 +559,8 @@ def issue_receipt_document(tuition_payment, institute, user, template=None, requ
         is_locked=True,
     )
 
-    # Générer et archiver le PDF initial
-    style = template_to_style_dict(template)
-    verify_url = build_verify_url(issued, request)
-    pdf_bytes = render_receipt_pdf(
-        snapshot, style, paper_format=template.paper_format,
-        badge_text='ORIGINAL', verify_url=verify_url,
-    )
-    issued.pdf_file.save(f"{doc_number}.pdf", ContentFile(pdf_bytes), save=True)
-
+    # Le registre conserve les données figées. Le PDF est rendu à la demande
+    # après authentification, sans copie sous un chemin public de MEDIA_ROOT.
     log_document_action(
         institute=institute,
         action='generate',
@@ -483,6 +571,18 @@ def issue_receipt_document(tuition_payment, institute, user, template=None, requ
         request=request,
     )
     return issued
+
+
+def cancel_receipts(payment, institute, request):
+    for doc in payment.issued_financial_documents.filter(
+        institute=institute, doc_type=DOC_TYPE_RECEIPT, status=IssuedFinancialDocument.STATUS_ISSUED,
+    ):
+        doc.status = IssuedFinancialDocument.STATUS_CANCELLED
+        doc.save(update_fields=['status'])
+        log_document_action(
+            institute, 'cancel', request.user, document=doc, request=request,
+            details=f"Annulation du reçu associé au versement {payment.receipt_number}.",
+        )
 
 
 @transaction.atomic
@@ -563,14 +663,8 @@ def validate_and_issue_payslip(payroll_entry, institute, user, template=None, re
         is_locked=True,
     )
 
-    style = template_to_style_dict(template)
-    verify_url = build_verify_url(issued, request)
-    pdf_bytes = render_payslip_pdf(
-        snapshot, style, paper_format=template.paper_format,
-        badge_text='ORIGINAL', verify_url=verify_url,
-    )
-    issued.pdf_file.save(f"{doc_number}.pdf", ContentFile(pdf_bytes), save=True)
-
+    # The signed payroll snapshot is the archive. Render it on authenticated requests
+    # instead of placing a salary document in the public media directory.
     log_document_action(
         institute=institute,
         action='generate',
@@ -589,6 +683,13 @@ def render_issued_document_pdf(issued_doc, request=None, paper_format=None, two_
     gère automatiquement ORIGINAL vs DUPLICATA vs ANNULÉ, et journalise l'action.
     """
     institute = issued_doc.institute
+    if issued_doc.doc_type == DOC_TYPE_RECEIPT and issued_doc.status == IssuedFinancialDocument.STATUS_ISSUED:
+        if not issued_doc.verify_integrity():
+            raise Http404
+        if issued_doc.tuition_payment_id and issued_doc.tuition_payment.is_deleted:
+            raise Http404
+        if issued_doc.payment_allocation_id and issued_doc.payment_allocation.transaction_status != 'completed':
+            raise Http404
     template = issued_doc.template or FinancialDocumentTemplate.get_or_create_default(
         institute, issued_doc.doc_type, persist=False
     )

@@ -10,7 +10,14 @@
   <div class="school-line"><span>{{ payment.get_payment_method_display }}</span><b>{{ payment.get_transaction_status_display }}</b></div>
   <p>{{ payment.payment_date|date:"d/m/Y H:i" }} · {{ payment.processed_by.username }}</p>
   <div class="d-print-none">
-    <button class="btn btn-primary" onclick="window.print()" type="button">Imprimer le reçu</button>
+    {% if payment.transaction_status == 'completed' %}
+      {% if not space.permissions or space.permissions.can_print %}
+      <a class="btn btn-primary" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}" target="_blank" rel="noopener">Ouvrir le reçu PDF</a>
+      {% if not space.permissions or space.permissions.can_export %}
+        <a class="btn btn-outline-primary" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}?download=1">Télécharger le PDF</a>
+      {% endif %}
+      {% endif %}
+    {% endif %}
     {% if payment.transaction_status == 'completed' and space.management %}
       <a class="btn btn-outline-danger" href="{% url 'school_modules:payment_refund_create' payment.pk %}">Enregistrer un remboursement</a>
     {% endif %}

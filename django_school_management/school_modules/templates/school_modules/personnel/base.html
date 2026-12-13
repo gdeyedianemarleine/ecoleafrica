@@ -71,7 +71,8 @@
   .personnel .register td[data-label] {font-weight:700}
   .personnel .register td.net {color:#066248!important}
   .personnel .register td:is(.detail,.open,[colspan]) {grid-column:1/-1}
-  .personnel .register .open a {display:grid;place-items:center;min-height:44px;background:#ecf3ff;color:#164b9f;border-radius:8px;font-weight:700}
+  .personnel .register .open {display:flex;flex-wrap:wrap;gap:8px}
+  .personnel .register .open a {flex:1 1 110px;display:grid;place-items:center;min-height:44px;background:#ecf3ff;color:#164b9f;border-radius:8px;font-weight:700}
   .personnel form[method=post]:last-child:not(:first-child) {margin-top:12px}
   .personnel .register td.detail:empty {display:none}
   body.app #mainContent .personnel .register td.detail {font-size:.8rem;font-weight:400;color:#536984}

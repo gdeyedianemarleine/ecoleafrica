@@ -24,13 +24,33 @@
     </div>
   </div>
 
+  <section class="school-panel mb-4">
+    <h2>Règlements sur facture</h2>
+    {% for payment in allocations %}
+      <div class="school-line flex-wrap">
+        <a href="{% url 'school_modules:payment_audit_trail' payment.pk %}">
+          <b>{{ payment.student.admission_student.name }}</b>
+          <small>{{ payment.payment_date|date:"d/m/Y" }} · {{ payment.receipt_number }} · {{ payment.get_payment_method_display }}</small>
+        </a>
+        <strong>{{ payment.amount|floatformat:"0g" }} F CFA</strong>
+        {% if receipt_rights.print %}
+          <div>
+            <a class="btn btn-outline-primary" target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}">Ouvrir le PDF</a>
+            {% if receipt_rights.export %}
+              <a class="btn btn-primary" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}?download=1">Télécharger</a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    {% empty %}<p>Aucun règlement sur facture pour cette sélection.</p>{% endfor %}
+  </section>
   <!-- Formulaire de génération collective -->
   <form method="post" action="{% url 'financial_documents:bulk_receipts_pdf' %}" target="_blank">
     {% csrf_token %}
     <div class="card border-0 shadow-sm">
       <div class="card-header bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span class="font-weight-bold" style="color: #163A50;">
-          <i class="fas fa-receipt mr-2 text-success"></i>Versements enregistrés ({{ rows|length }})
+          <i class="fas fa-receipt mr-2 text-success"></i>Versements directs ({{ rows|length }})
         </span>
         <div class="d-flex flex-wrap align-items-center">
           <select name="paper_format" class="form-control form-control-sm mr-2" style="width: auto;">

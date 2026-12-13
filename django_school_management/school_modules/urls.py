@@ -1,3 +1,4 @@
+from .excel_students import excel_students
 from django.urls import include, path
 from .portrait_view import portrait_view
 from . import configuration, desps, views_personnel, grade_exports, photo_batch, preinscriptions
@@ -80,6 +81,7 @@ urlpatterns = [
     path('personnel/', views_finance.espace_personnel_hub, name='espace_personnel'),
 
     # 10. Génération en Excel
+    path('exports-excel/eleves/', excel_students, name='excel_students'),
     path('exports-excel/', views_tools.exports_excel_hub, name='exports_excel_hub'),
 
     # 11. Gestion des messages SMS
@@ -152,5 +154,6 @@ urlpatterns = [
 
     # 23. Remboursements
     path('frais/rembourser/<int:pk>/', views_finance.payment_refund_create, name='payment_refund_create'),
+    path('frais/paiements/<int:pk>/recu.pdf', views_finance.payment_receipt_pdf, name='payment_receipt_pdf'),
     path('frais/audit/<int:pk>/', views_finance.payment_audit_trail, name='payment_audit_trail'),
 ]

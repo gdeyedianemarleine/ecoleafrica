@@ -16,6 +16,7 @@ from django_school_management.financial_documents.services import payroll_contro
 from .models import SchoolExpense
 from .personnel_forms import NON_STAFF, BadgeForm, ClockForm, DayForm, ImportForm, PayrollForm, employees
 from .personnel_models import ClockBadge, Payslip, StaffDay, ZKTimeConfig
+from .personnel_pdf import archive_payment
 from .workspace import workspace
 
 
@@ -95,20 +96,8 @@ def payslip(request, pk):
                 beneficiary=slip.employee_name[:150], amount=slip.net,
                 expense_date=timezone.localdate(), note=reference,
             )
-            # The official archive receives the actual payment date and expense only once.
-            PayrollEntry.objects.create(
-                institute=space.school, employee_user=slip.user, employee_name=slip.employee_name[:180],
-                employee_matricule=slip.user.employee_or_student_id or '', employee_email=slip.user.email,
-                job_title=slip.user.get_requested_role_display(), employee_address='',
-                period_year=slip.month.year, period_month=slip.month.month,
-                base_salary=slip.base, primes=slip.bonus, other_deductions=additional,
-                payment_reference=reference, payment_date=slip.expense.expense_date,
-                payment_method=request.POST.get('method', 'virement'),
-                linked_expense=slip.expense, status=PayrollEntry.STATUS_PAID,
-                created_by=slip.prepared_by, validated_by=slip.approved_by, validated_at=slip.approved_at,
-                observations=slip.note, is_locked=True,
-            )
             slip.reference = reference
+            archive_payment(request, slip, additional, request.POST.get('method', 'virement'))
             slip.save()
             messages.success(request, 'Paiement inscrit dans les dépenses.')
         else:
@@ -119,7 +108,6 @@ def payslip(request, pk):
     return render(request, 'school_modules/personnel/payslip.html', {
         'controls': payroll_controls(request),
         'statutory': statutory, 'additional': additional, 'methods': PayrollEntry.PAYMENT_METHOD_CHOICES,
-        'archive': archive_entries(slip).first() if slip.expense_id else None,
         'space': space, 'slip': slip, 'present': days.filter(status='present').count(),
         'absent': days.filter(status='absent').count(), 'leave': days.filter(status='leave').count(),
     })

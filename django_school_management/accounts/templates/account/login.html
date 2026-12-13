@@ -209,7 +209,27 @@
     .auth-card .helper-row { flex-wrap:wrap; gap:12px; }
     .auth-card .card-footer-links { justify-content:center; }
     .auth-card button:not(.btn-primary) { min-height:40px; font-size:14px!important; }
-    .auth-card .school-banner { flex-wrap:wrap; }
+    .auth-card .school-banner { flex-wrap:wrap; gap:8px; }
+    .auth-card .school-banner-meta { flex:1 1 185px; }
+    .auth-card .school-change { display:inline-flex; align-items:center; min-height:40px; }
+    .auth-card .toggle-pw { right:1px; width:44px; }
+    .auth-card .btn-primary { min-height:48px; }
+    .auth-card .access-target { text-align:center; font-weight:700; color:var(--royal-blue); font-size:14px; margin:0 0 10px; }
+    .auth-card .access-target i { margin-right:5px; }
+    .auth-card .alert-err { overflow-wrap:anywhere; }
+    @media(max-width:540px) {
+      .auth-shell { width:100%; border-radius:0; margin:0 auto; box-shadow:none; }
+      body { padding:0; background:white; }
+      .auth-card .stepper { margin-bottom:16px; }
+      .auth-card .card-sub { margin:8px auto 18px; }
+      .auth-card .card-heading { font-size:clamp(21px,6.5vw,26px); }
+      .auth-card .card-top-icon:not(:has(img)) { display:none; }
+      .auth-card .school-banner { padding:10px 12px 4px; gap:2px; }
+      .auth-card .school-banner-meta { flex-basis:100%; }
+      .auth-card .card-footer-links { margin-top:12px; padding-top:6px; }
+      .auth-card .helper-row { margin:6px 0 14px; }
+      .auth-card .field-group { margin-bottom:12px; }
+    }
     .auth-card .school-banner-name { white-space:normal; overflow-wrap:anywhere; }
     .school-change { font-size:14px; color:var(--royal-blue); font-weight:700; }
     .modal-box { max-height:90dvh; overflow:auto; overflow-wrap:anywhere; border:none; }
@@ -272,6 +292,14 @@
           </span>
         </div>
 
+        {% url 'school_modules:impressions_hub' as impressions %}
+        {% url 'account:profile_complete' as profile %}
+        {% with encoded=impressions|urlencode:'' prefix=profile|add:'?next=' %}
+          {% if redirect_field_value == impressions or redirect_field_value == prefix|add:encoded or redirect_field_value == prefix|add:impressions %}
+            <p class="access-target"><i class="fas fa-print" aria-hidden="true"></i> Destination · Impressions</p>
+          {% endif %}
+        {% endwith %}
+
         <!-- Messages serveur -->
         {% if messages %}
           {% for message in messages %}
@@ -305,6 +333,7 @@
 
           <form method="post" action="{% url 'account:school_auth_select' %}" id="step1Form">
             {% csrf_token %}
+            {% if redirect_field_value %}<input type="hidden" name="{{ redirect_field_name }}" value="{{ redirect_field_value }}">{% endif %}
             <input type="hidden" name="school_code" id="hiddenStep1Code" value="" />
 
             <div class="otp-group" id="otpGroup" aria-label="Code établissement à 4 chiffres">
@@ -315,7 +344,7 @@
             </div>
 
             <div class="field-group hidden" id="altCodeWrap">
-              <label class="field-label" for="altCodeInput">Code alternatif / ancien code école</label>
+              <label class="field-label" for="altCodeInput">Code alphanumérique</label>
               <div class="input-wrap">
                 <i class="fas fa-building lead"></i>
                 <input type="text" id="altCodeInput" class="form-input" placeholder="Ex: ECD001 ou EPA100001" autocomplete="off" />
@@ -331,7 +360,7 @@
 
           <div style="text-align:center; margin-top:12px;">
             <button type="button" id="toggleAltCodeBtn" style="background:none;border:0;color:#64748B;font-size:12.5px;cursor:pointer;text-decoration:underline;">
-              Utiliser un code alternatif (alphanumérique)
+              Utiliser un code alphanumérique
             </button>
           </div>
 
@@ -343,8 +372,8 @@
 
         <!-- ÉCRAN 2 : Authentification personnalisée -->
         <section id="step2Section" class="{% if form.auth_step != 2 %}hidden{% endif %}">
-          <h2 class="card-heading">Connexion à votre espace</h2>
-          <p class="card-sub">Accédez à votre tableau de bord sécurisé.</p>
+          <h2 class="card-heading">Connexion</h2>
+          <p class="card-sub">Saisissez vos identifiants personnels.</p>
 
           <div class="school-banner">
             <div class="school-banner-meta">
@@ -360,23 +389,24 @@
                 </span>
               </div>
             </div>
-            <a class="school-change" href="{% url 'account:school_auth_reset' %}">Saisir un autre code</a>
+            <a class="school-change" href="{% url 'account:school_auth_reset' %}{% if redirect_field_value %}?next={{ redirect_field_value|urlencode:'' }}{% endif %}">Saisir un autre code</a>
           </div>
 
           <form method="post" action="{% url 'account_login' %}" id="step2Form">
             {% csrf_token %}
             {{ form.school_code }}
+            {% for field in form %}{% if field.errors %}<div role="alert" class="alert-err">{{ field.errors }}</div>{% endif %}{% endfor %}
             {% if redirect_field_value %}
               <input type="hidden" name="{{ redirect_field_name }}" value="{{ redirect_field_value }}" />
             {% endif %}
 
             <div class="field-group">
-              <label class="field-label" for="{{ form.login.id_for_label }}">Identifiant ou Email <span class="req">*</span></label>
+              <label class="field-label" for="{{ form.login.id_for_label }}">Identifiant ou adresse e-mail <span class="req">*</span></label>
               <div class="input-wrap">
                 <i class="fas fa-user lead"></i>
                 <input type="text" name="login" id="{{ form.login.id_for_label }}"
                        value="{{ form.login.value|default:'' }}"
-                       class="form-input" placeholder="ex. directeur@ecole.ci ou identifiant" required autocomplete="username" />
+                       class="form-input" placeholder="Votre identifiant" required autocomplete="username" />
               </div>
             </div>
 
@@ -385,7 +415,7 @@
               <div class="input-wrap">
                 <i class="fas fa-lock lead"></i>
                 <input type="password" name="password" id="{{ form.password.id_for_label }}"
-                       class="form-input" placeholder="Saisissez votre mot de passe" required autocomplete="current-password" />
+                       class="form-input" placeholder="Votre mot de passe" required autocomplete="current-password" />
                 <button type="button" class="toggle-pw" id="togglePwBtn" aria-label="Afficher ou masquer le mot de passe">
                   <i class="fas fa-eye" id="togglePwIcon"></i>
                 </button>
@@ -532,7 +562,7 @@
             : 'Saisissez les 4 chiffres communiqués par votre école.';
           toggleAltBtn.textContent = useAltMode
             ? 'Revenir à la saisie à 4 chiffres'
-            : 'Utiliser un code alternatif (alphanumérique)';
+            : 'Utiliser un code alphanumérique';
           showError('');
           if (useAltMode) altCodeInput.focus(); else otpInputs[0].focus();
         });

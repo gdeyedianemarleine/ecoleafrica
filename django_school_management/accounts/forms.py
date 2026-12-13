@@ -81,17 +81,45 @@ class UserRegistrationForm(forms.UserCreationForm):
         return cd['password2']
 
 
+# Les rôles de direction sont attribués par l’établissement uniquement.
+REQUEST_ROLES = ('student', 'parent', 'teacher', 'educateur', 'academic_officer',
+                 'directeur_etudes', 'secretaire', 'caissiere', 'comptable', 'econome', 'informaticien')
+ROLE_LABELS = dict(User.REQUESTED_ACCOUNT_TYPE_CHOICES)
+
+
+def role_field():
+    return djform.ChoiceField(
+        label='Rôle demandé',
+        choices=[('', 'Choisir un rôle')] + [(key, ROLE_LABELS[key]) for key in REQUEST_ROLES],
+        error_messages={'required': 'Choisissez votre rôle.', 'invalid_choice': 'Ce rôle ne peut pas être demandé.'},
+    )
+
+
 class ProfileCompleteForm(djform.ModelForm):
+    requested_role = role_field()
+    employee_or_student_id = djform.CharField(label='Matricule ou identifiant', max_length=50, required=False)
+    email = djform.EmailField(label='Adresse e-mail', max_length=254)
+    approval_extra_note = djform.CharField(label='Précisions pour l’administration', max_length=1000,
+                                          required=False, widget=djform.Textarea(attrs={'rows': 3}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['email'].disabled = bool(self.instance.email)
+
+    def clean_email(self):
+        email = self.cleaned_data['email']
+        if not self.instance.email and User.objects.exclude(pk=self.instance.pk).filter(email__iexact=email).exists():
+            raise ValidationError('Cette adresse est déjà associée à un compte.')
+        return email
+
     class Meta:
         model = User
-        fields = [
-            'employee_or_student_id',
-            'requested_role',
-            'email',
-            'approval_extra_note']
+        fields = ['employee_or_student_id', 'requested_role', 'email', 'approval_extra_note']
 
 
 class ApprovalProfileUpdateForm(djform.ModelForm):
+    requested_role = role_field()
+
     class Meta:
         model = User
         fields = ['requested_role']

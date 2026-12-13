@@ -1,7 +1,9 @@
+from urllib.parse import urlencode, urlsplit
+
 from django.views.decorators.cache import never_cache
 from rolepermissions.roles import assign_role
 from django.http import JsonResponse
-from django.shortcuts import render, redirect
+from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import user_passes_test, login_required
 from django.contrib.auth.mixins import UserPassesTestMixin
@@ -10,7 +12,7 @@ from django.views.generic import ListView
 from django.views.generic.edit import UpdateView
 from django.urls import reverse
 
-from .constants import ProfileApprovalStatusEnum, AccountURLConstants
+from .constants import AccountURLConstants
 from .forms import (
     ProfileCompleteForm,
     ApprovalProfileUpdateForm,
@@ -20,7 +22,10 @@ from .forms import (
 )
 from django_school_management.mixins.no_permission import LoginRequiredNoPermissionMixin
 from .models import CustomGroup, User
-from .services.common import map_profile_approval_status_message
+from django.db import transaction
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+from .forms import REQUEST_ROLES, ROLE_LABELS
 from .services.user_creation import create_staff_account
 from permission_handlers.administrative import (
     user_is_admin_or_su,
@@ -30,39 +35,45 @@ from permission_handlers.basic import user_is_verified, can_access_dashboard
 from .validators import validate_profile_image
 
 
+def _return_path(request):
+    path = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if (not path.startswith('/') or path.startswith('//') or '\\' in path
+            or not url_has_allowed_host_and_scheme(path, allowed_hosts=set())
+            or urlsplit(path).path.rstrip('/') == reverse(AccountURLConstants.profile_complete).rstrip('/')):
+        return ''
+    return path
+
+
+@never_cache
 @login_required(login_url='account_login')
 def profile_complete(request):
     user = request.user
-
+    next_url = _return_path(request)
+    if user.is_superuser:
+        return redirect('platform_admin:console')
     if can_access_dashboard(user):
-        return redirect('index_view')
+        return redirect(next_url or 'index_view')
     if user.approval_status == 'a':
         return redirect(user.get_author_url())
 
-    if request.method == 'POST':
-        form = ProfileCompleteForm(request.POST, instance=user)
-        if form.is_valid():
-            form.instance.approval_status = 'p'
-            form.save()
-            user.approval_status = 'p'
-            user.save()
-            messages.success(
-                request,
-                'Your request has been sent and will be reviewed by your institute.'
-            )
-            return redirect(AccountURLConstants.profile_complete)
-    else:
-        form = ProfileCompleteForm(instance=user)
+    submit = request.method == 'POST' and user.approval_status in ('n', 'd')
+    form = ProfileCompleteForm(request.POST if submit else None, instance=user)
+    if submit and form.is_valid():
+        updated = User.objects.filter(pk=user.pk, approval_status__in=('n', 'd')).update(
+            approval_status='p', **form.cleaned_data)
+        if updated:
+            messages.success(request, 'Votre demande a été transmise à l’administration.')
+        target = reverse(AccountURLConstants.profile_complete)
+        return redirect(target + ('?' + urlencode({'next': next_url}) if next_url else ''))
 
-    messages.add_message(
-        request,
-        messages.INFO,
-        map_profile_approval_status_message(user.approval_status)
-    )
-
+    destination = ''
+    if next_url:
+        destination = ('Impressions' if next_url.startswith(reverse('school_modules:impressions_hub'))
+                       else 'Page demandée')
     return render(request, 'account/profile_complete.html', {
-        'verification_form': form,
-        'approval_status': user.approval_status,
+        'verification_form': form, 'approval_status': user.approval_status,
+        'next_url': next_url, 'destination_label': destination,
+        'role_label': ROLE_LABELS.get(user.requested_role, ''),
     })
 
 
@@ -100,59 +111,46 @@ def dashboard(request):
 
 @login_required(login_url=AccountURLConstants.permission_error)
 @user_passes_test(user_is_admin_or_su, login_url=AccountURLConstants.permission_error)
+@require_POST
+@transaction.atomic
 def user_approval(request, pk, approved):
-    """ Approve or decline approval request based on parameter `approved`.
-    approved=0 means decline, 1 means approve.
-    """
-    user = User.objects.get(pk=pk)
-    requested_role = user.requested_role
-
-    if approved:
-        assign_role(user, requested_role)
-        if requested_role == 'admin':
-            user.is_staff = True
-        user.approval_status = 'a'
-        if request.user.institute and not user.institute:
-            user.institute = request.user.institute
-        user.save()
-        messages.add_message(
-            request,
-            messages.SUCCESS,
-            f'{user}\'s account has been approved.'
-        )
+    user = get_object_or_404(_pending(request.user).select_for_update(), pk=pk)
+    if approved == 1 and user.requested_role in REQUEST_ROLES:
+        _approve(request, user)
+    elif approved == 0:
+        user.approval_status = 'd'
+        user.save(update_fields=['approval_status'])
+        messages.success(request, f'Demande de {user} refusée.')
     else:
-        messages.add_message(
-            request,
-            messages.SUCCESS,
-            f'{user}\'s request for {requested_role} has been declined.'
-        )
+        messages.error(request, 'Sélectionnez un rôle scolaire autorisé avant de valider.')
     return redirect(AccountURLConstants.user_requests)
+
+
+def _pending(actor):
+    users = User.objects.filter(approval_status='p', is_superuser=False).exclude(pk=actor.pk)
+    if actor.is_superuser:
+        return users
+    return users.filter(institute_id=actor.institute_id) if actor.institute_id else users.none()
+
+
+def _approve(request, user):
+    if user.requested_role in ('academic_officer', 'teacher', 'student'):
+        assign_role(user, user.requested_role)
+    user.approval_status = 'a'
+    user.save(update_fields=['approval_status', 'requested_role'])
+    messages.success(request, f'Le compte de {user} a été validé.')
 
 
 @login_required(login_url=AccountURLConstants.permission_error)
 @user_passes_test(user_is_admin_or_su, login_url=AccountURLConstants.permission_error)
+@transaction.atomic
 def user_approval_with_modification(request, pk):
-    user = User.objects.get(pk=pk)
-    form = ApprovalProfileUpdateForm()
-    if request.method == 'POST':
-        requested_role = request.POST.get('requested_role')
-        assign_role(user, requested_role)
-        if requested_role == 'admin':
-            user.is_staff = True
-        user.approval_status = 'a'
-        if request.user.institute and not user.institute:
-            user.institute = request.user.institute
-        user.save()
-        messages.add_message(
-            request,
-            messages.SUCCESS,
-            f'{user}\'s account has been approved.'
-        )
+    user = get_object_or_404(_pending(request.user).select_for_update(), pk=pk)
+    form = ApprovalProfileUpdateForm(request.POST if request.method == 'POST' else None, instance=user)
+    if request.method == 'POST' and form.is_valid():
+        _approve(request, user)
         return redirect(AccountURLConstants.user_requests)
-    ctx = {
-        'form': form,
-    }
-    return render(request, 'account/modify_approval.html', ctx)
+    return render(request, 'account/modify_approval.html', {'form': form, 'applicant': user})
 
 
 @login_required(login_url=AccountURLConstants.permission_error)
@@ -294,7 +292,8 @@ class GroupListView(LoginRequiredNoPermissionMixin, UserPassesTestMixin, ListVie
 
 
 class UserRequestsListView(UserPassesTestMixin, ListView):
-    queryset = User.objects.exclude(approval_status=ProfileApprovalStatusEnum.approved.value)
+    def get_queryset(self):
+        return _pending(self.request.user).order_by('date_joined')
     template_name = 'account/user_requests.html'
     context_object_name = 'users'
 

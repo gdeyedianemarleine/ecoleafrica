@@ -429,12 +429,14 @@
                   </td>
                   <td class="text-xs text-slate-500 whitespace-nowrap">{{ p.payment_date|date:"d/m/Y" }}</td>
                   <td class="text-right whitespace-nowrap space-x-1">
-                    <a href="{% url 'school_modules:print_receipt' p.pk %}" target="_blank" class="btn btn-sm btn-outline-primary" title="Réimprimer le reçu">
+                    {% if not space.permissions or space.permissions.can_print %}
+                    <a href="{% url 'school_modules:print_receipt' p.pk %}"  target="_blank" class="btn btn-sm btn-outline-primary" title="Réimprimer le reçu">
                       <i class="fas fa-print mr-1"></i>Reçu
                     </a>
                     <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}" target="_blank" class="btn btn-sm btn-outline-success" title="Reçu PDF officiel (A5 / QR Code / Duplicata)">
-                      <i class="fas fa-file-pdf mr-1"></i>PDF Pro
+                      <i class="fas fa-file-pdf mr-1"></i>Reçu PDF
                     </a>
+                    {% endif %}
                     <form method="POST" style="display:inline;" data-keep-tab="paiements" onsubmit="return confirm('Confirmer la suppression (archivée) du versement {{ p.receipt_number }} ?');">
                       {% csrf_token %}
                       <input type="hidden" name="action" value="soft_delete_payment">
@@ -779,9 +781,7 @@
                   {% endif %}
                 </td>
                 <td class="text-right">
-                  <a href="{% url 'school_modules:print_receipt' dp.pk %}" target="_blank" class="btn btn-sm btn-outline-secondary">
-                    <i class="fas fa-eye mr-1"></i>Voir
-                  </a>
+                  <span class="text-muted">Archivé</span>
                 </td>
               </tr>
             {% empty %}
