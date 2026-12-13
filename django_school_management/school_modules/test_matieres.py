@@ -17,6 +17,24 @@ class CatalogueMatieresTests(SchoolModulesFixtureMixin, TestCase):
         self.programme = dict(ecole=self.institute.pk, action='add_programme', matiere=self.subject.pk,
                               classes=[self.department.pk], trimestres=[1, 2], coefficient='2,5')
 
+    def test_catalogue_first_search_and_class_filter(self):
+        self.client.post(self.url, self.create)
+        self.client.post(self.url, self.programme)
+        page = self.client.get(self.url)
+        html = page.content.decode()
+        self.assertLess(html.index('id="catalogue"'), html.index('id="edition"'))
+        self.assertEqual([s.name for s in page.context['subjects']], ['Allemand', self.subject.name])
+        page = self.client.get(self.url, {'q': 'mathematiques', 'classe': self.department.pk})
+        self.assertEqual(page.context['subjects'], [self.subject])
+        self.assertContains(page, 'T2')
+        self.assertContains(page, f'&amp;department={self.department.pk}#registre')
+        self.assertContains(self.client.get(self.url, {'q': 'inconnue'}), 'Aucune matière trouvée')
+
+    def test_catalogue_rejects_foreign_class(self):
+        other = InstituteProfile.objects.create(name='Autre école')
+        dept = Department.objects.create(name='6ème Z', short_name='6Z', code=629, institute=other)
+        self.assertEqual(self.client.get(self.url, {'classe': dept.pk}).status_code, 404)
+
     def test_local_create_edit_and_duplicate(self):
         self.assertRedirects(self.client.post(self.url, self.create), self.url)
         subject = Subject.objects.get(name='Allemand')

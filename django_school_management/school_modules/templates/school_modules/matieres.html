@@ -22,16 +22,59 @@
 #disciplines #import-csv{margin:16px 0;scroll-margin-top:85px}
 #disciplines #import-csv ol{max-height:310px;overflow:auto;list-style:none;padding:0}
 #disciplines summary{cursor:pointer;font-weight:700;color:#14569f;padding-top:8px}
+#disciplines .school-panel[id]{scroll-margin-top:95px}
+#disciplines #catalogue{margin-top:16px}
+#disciplines #catalogue select{flex:1 1 180px}
+#disciplines .catalog-entry strong{font-size:1.05rem}
+@media(max-width:580px){
+ #disciplines #catalogue form>*{flex:1 1 100%}
+ #disciplines .catalog-entry .catalog-row>div{flex-basis:100%}
+}
 </style>
 {% endblock %}
 {% block dashboard-body %}
 <article id="disciplines" class="school-home">
   {% for message in messages %}<div class="alert alert-info" role="status">{{ message }}</div>{% endfor %}
   <section class="school-banner"><div>
-    <p>Organisation pédagogique</p><h1>Matières et programmes</h1>
-    <a class="btn btn-light" href="#catalogue">Parcourir le catalogue ↓</a>
+    <p>Organisation pédagogique</p><h1>Liste des matières</h1>
+    {% if can_create_subject and not current %}<a class="btn btn-light" href="#edition">Nouvelle matière</a>{% endif %}
+    {% if space.can_create %}<a class="btn btn-light" href="#programme">Ajouter au programme</a>{% endif %}
     {% if can_create_subject %}<a class="btn btn-light" href="#import-csv">Importer un CSV</a>{% endif %}
   </div></section>
+  <section class="school-panel" id="catalogue">
+    <h2>{{ subjects|length }} matière{{ subjects|length|pluralize }} · {% if class_filter %}{{ class_filter.name }}{% else %}Toutes les classes{% endif %}</h2>
+    <form method="get" action="#catalogue" class="catalog-row mb-3">
+      <input type="search" name="q" value="{{ query }}" aria-label="Rechercher une matière" placeholder="Nom ou code interne">
+      <select name="classe" aria-label="Filtrer par classe">
+        <option value="">Toutes les classes</option>
+        {% for d in departments %}<option value="{{ d.pk }}" {% if d.pk == class_filter.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-outline-primary">Rechercher</button>
+      {% if query or class_filter %}<a href="{% url 'school_modules:matieres' %}#catalogue">Tout afficher</a>{% endif %}
+    </form>
+    {% for subject in subjects %}
+      <div class="catalog-entry">
+        <div class="catalog-row"><div><strong>{{ subject.name }}</strong>
+          <small>Code {{ subject.subject_code }} · {% if subject.local %}Locale{% else %}Partagée{% endif %} · Théorie {{ subject.theory_marks }} · Pratique {{ subject.practical_marks }}</small>
+        </div>
+        <a class="btn btn-outline-primary" href="{% url 'school_modules:profs_hub' %}?subject={{ subject.pk }}{% if class_filter %}&amp;department={{ class_filter.pk }}{% endif %}#registre" aria-label="Affectations de la matière {{ subject.name }}">Affectations</a>
+        {% if subject.editable %}<a class="btn btn-outline-primary" href="?modifier={{ subject.pk }}#edition" aria-label="Modifier {{ subject.name }}">Modifier</a>
+        {% elif subject.local %}<small>Lecture seule</small>{% endif %}</div>
+        {% if subject.programmes %}
+          <details {% if class_filter %}open{% endif %}><summary>{{ subject.programmes|length }} classe{{ subject.programmes|length|pluralize }} concernée{{ subject.programmes|length|pluralize }}</summary>
+            {% for row in subject.programmes %}<div class="result-line"><strong>{{ row.name }}</strong> · {% for term in row.terms %}T{{ term }} {% empty %}Programme à compléter{% endfor %}
+              {% if row.coefficient != None %} · Coef. {{ row.coefficient|floatformat:"-1" }}{% endif %}
+              <small>{% if row.teachers %}{{ row.teachers|join:", " }}{% else %}Enseignant à affecter{% endif %}</small>
+            </div>{% endfor %}
+          </details>
+        {% else %}<small>Aucune classe associée.</small>{% endif %}
+      </div>
+    {% empty %}
+      {% if query %}<p>Aucune matière trouvée pour « {{ query }} ».</p>
+      {% elif class_filter %}<p>Aucune matière associée à cette classe.</p>
+      {% else %}<p>Aucune matière enregistrée dans le catalogue de cette école.{% if can_create_subject %} <a href="#edition">Créer la première matière</a> ou <a href="#import-csv">importer un fichier CSV</a>.{% endif %}</p>{% endif %}
+    {% endfor %}
+  </section>
   <div class="catalog-grid">
     {% if current or can_create_subject %}
       <section class="school-panel" id="edition">
@@ -101,31 +144,5 @@
     {% endif %}
   </section>
   {% endif %}
-  <section class="school-panel" id="catalogue">
-    <h2>Catalogue · {{ subjects|length }}</h2>
-    <form method="get" action="#catalogue" class="catalog-row mb-3">
-      <input type="search" name="q" value="{{ query }}" aria-label="Rechercher une matière" placeholder="Nom ou code interne">
-      <button class="btn btn-outline-primary">Rechercher</button>
-      {% if query %}<a href="{% url 'school_modules:matieres' %}#catalogue">Tout afficher</a>{% endif %}
-    </form>
-    {% for subject in subjects %}
-      <div class="catalog-entry">
-        <div class="catalog-row"><div><strong>{{ subject.name }}</strong>
-          <small>Code {{ subject.subject_code }} · {% if subject.local %}Locale{% else %}Partagée{% endif %} · Théorie {{ subject.theory_marks }} · Pratique {{ subject.practical_marks }}</small>
-        </div>
-        <a class="btn btn-outline-primary" href="{% url 'school_modules:profs_hub' %}?subject={{ subject.pk }}" aria-label="Affectations de la matière {{ subject.name }}">Affectations</a>
-        {% if subject.editable %}<a class="btn btn-outline-primary" href="?modifier={{ subject.pk }}#edition" aria-label="Modifier {{ subject.name }}">Modifier</a>
-        {% elif subject.local %}<small>Lecture seule</small>{% endif %}</div>
-        {% if subject.programmes %}
-          <details><summary>{{ subject.programmes|length }} classe{{ subject.programmes|length|pluralize }} concernée{{ subject.programmes|length|pluralize }}</summary>
-            {% for row in subject.programmes %}<div class="result-line"><strong>{{ row.name }}</strong> · {% for term in row.terms %}T{{ term }} {% empty %}Programme à compléter{% endfor %}
-              {% if row.coefficient != None %} · Coef. {{ row.coefficient|floatformat:"-1" }}{% endif %}
-              <small>{% if row.teachers %}{{ row.teachers|join:", " }}{% else %}Enseignant à affecter{% endif %}</small>
-            </div>{% endfor %}
-          </details>
-        {% else %}<small>Aucune classe associée.</small>{% endif %}
-      </div>
-    {% empty %}<p>Aucune matière trouvée.</p>{% endfor %}
-  </section>
 </article>
 {% endblock %}

@@ -1,5 +1,6 @@
 """Catalogue visible et programmes trimestriels de l’établissement sélectionné."""
 import csv
+import unicodedata
 from collections import defaultdict
 from io import StringIO
 from decimal import Decimal
@@ -9,7 +10,7 @@ from django.contrib import messages
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, Max, OuterRef, Q
+from django.db.models import Exists, Max, OuterRef
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
@@ -23,6 +24,11 @@ from .models import CahierDeTexteEntry, DevoirMaison, SubjectCoefficient, Teache
 from .planning import school_assignments, school_subjects, selected
 from .teaching_rules import discipline_name
 from .workspace import management_required
+
+
+def _search_key(value):
+    return ''.join(c for c in unicodedata.normalize('NFKD', discipline_name(value))
+                   if c.isalnum())
 
 
 class MatiereForm(forms.Form):
@@ -277,8 +283,9 @@ def matieres(request):
                 return redirect('school_modules:matieres')
 
     query = request.GET.get('q', '').strip()[:50]
-    if query:
-        catalog = catalog.filter(Q(name__icontains=query) | Q(subject_code__icontains=query))
+    departments = space.departments.order_by('name')
+    key = request.GET.get('classe')
+    chosen = selected(departments, key) if key else None
     by_subject = defaultdict(dict)
     for subject_id, dept_id, label, term in SubjectGroup.objects.filter(
             department__in=space.departments, subjects__in=catalog, semester__number__lte=3
@@ -297,17 +304,23 @@ def matieres(request):
             row = by_subject[coeff.subject_id].setdefault(
                 coeff.department_id, {'name': coeff.department.name, 'terms': [], 'teachers': set()})
             row['coefficient'] = coeff.coefficient
-    subjects = list(catalog)
+    needle = _search_key(query)
+    subjects = [s for s in catalog if (
+        not query or (needle and (needle in _search_key(s.name) or needle in str(s.subject_code)))
+    ) and (not chosen or chosen.pk in by_subject[s.pk])]
+    subjects.sort(key=lambda s: (_search_key(s.name), s.pk))
     editable = set(_editable_catalog(space).values_list('pk', flat=True)) if space.can_edit else set()
     for subject in subjects:
         subject.editable = subject.pk in editable
         subject.local = (not subject.subject_template_id and subject.created_by_id
                          and subject.created_by.institute_id == space.school.pk)
-        subject.programmes = list(by_subject[subject.pk].values())
+        subject.programmes = ([by_subject[subject.pk][chosen.pk]] if chosen else
+                              sorted(by_subject[subject.pk].values(), key=lambda row: row['name']))
         for row in subject.programmes:
             row['teachers'] = sorted(row['teachers'])
             row['terms'] = sorted(set(row['terms']))
     return render(request, 'school_modules/matieres.html', {
         'form': form, 'programme': programme, 'current': current, 'space': space,
+        'class_filter': chosen, 'departments': departments,
         'can_create_subject': can_create, 'subjects': subjects, 'query': query, **csv_context,
     })
