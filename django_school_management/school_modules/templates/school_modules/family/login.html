@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connexion parent · École Pro Africa</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px;min-height:100svh;background:linear-gradient(135deg,#e6f1ff,#f7fafc 65%,#fff4d5);display:grid;place-items:center;font:1rem/1.45 system-ui,sans-serif;color:#102f56}
+main{width:min(100%,420px);min-width:0;background:white;border-radius:22px;box-shadow:0 14px 55px #183c7017;padding:clamp(18px,5vw,32px);border-top:6px solid #154ea5}
+small{font-weight:800;letter-spacing:.12em;color:#154ea5}h1{margin:6px 0;font-size:1.7rem}p{margin:0 0 18px;color:#45607a;font-size:.93rem}
+input,button{width:100%;padding:12px;border:1px solid #a2b7ce;border-radius:10px;font:inherit;color:inherit}label{display:block;margin:12px 0 4px;font-size:.92rem;font-weight:650}
+button{background:#ffcf55;border:none;font-weight:750;cursor:pointer;margin-top:20px}button:hover{background:#ffc12b}a{display:block;color:#164d99;text-align:center;margin-top:16px;font-weight:600;font-size:.94rem}.errorlist{color:#a32234;padding:0;list-style:none}
+</style>
+</head>
+<body><main>
+<small>ÉCOLE PRO AFRICA</small>
+<h1>Espace Parents</h1>
+<p>Utilisez le matricule de l’un de vos enfants et votre mot de passe personnel. Pour un premier accès, demandez une invitation à l’école.</p>
+<form method="post">{% csrf_token %}
+<div role="alert">{{ form.non_field_errors }}</div>
+{% for field in form %}{{ field.label_tag }}{{ field }}{{ field.errors }}{% endfor %}
+<button>Accéder à mon espace</button>
+</form>
+<a href="{% url 'account_login' %}">Autres modes de connexion</a>
+</main></body></html>

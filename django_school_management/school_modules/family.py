@@ -17,6 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from django_school_management.accounts.views_school_auth import get_user_authorized_schools
+from .family_alerts import mobile, ready, visible
 from .family_finance import finance_context, receipt_response
 from .family_study import study_context
 from .family_talk import active_links, talk_action, talk_context
@@ -29,6 +30,7 @@ TABS = (
     ('notes', 'Notes', 'chart-line', 'notes'),
     ('devoirs', 'Devoirs', 'book-open', 'notes'),
     ('absences', 'Assiduité', 'calendar-check', 'notes'),
+    ('sanctions', 'Sanctions', 'balance-scale', 'notes'),
     ('planning', 'Emploi du temps', 'clock', 'emploi_du_temps'),
     ('informations', 'Informations', 'bullhorn', 'communication'),
     ('messages', 'Messages', 'comments', 'communication'),
@@ -44,7 +46,7 @@ def parent_links(space):
     ).order_by('-student__ac_session__year', 'student__admission_student__name', 'pk')
 
 
-@login_required
+@login_required(login_url='school_modules:parent_login')
 @never_cache
 @require_http_methods(['GET', 'POST'])
 def portal(request):
@@ -80,6 +82,11 @@ def portal(request):
                    tabs=tabs, available=available, tab=tab, authorized_schools=get_user_authorized_schools(request.user),
                    fragment='school_modules/family/'+('finance' if tab == 'paiements' else tab)+'.html')
     if student:
+        if tab == 'accueil':
+            context['alerts'] = visible(link, available)[:4]
+        if tab == 'sanctions':
+            from .models import StudentSanction
+            context['sanctions'] = StudentSanction.objects.filter(institute=space.school, student=student)
         if 'paiements' in available and tab in ('accueil', 'paiements'):
             context.update(finance_context(space, student))
         if tab in ('accueil', 'notes', 'devoirs', 'absences', 'planning'):
@@ -89,7 +96,7 @@ def portal(request):
     return render(request, 'school_modules/family/portal.html', context)
 
 
-@login_required
+@login_required(login_url='school_modules:parent_login')
 @never_cache
 @require_GET
 @transaction.atomic
@@ -148,6 +155,23 @@ def manage(request):
     if request.method == 'POST':
         action = request.POST.get('action')
         perms = space.permissions
+        if action == 'sms':
+            if 'sms' in space.denied or (perms and not perms.can_edit):
+                raise PermissionDenied
+            key = request.POST.get('id', '')
+            if not key.isdecimal() or len(key) > 18:
+                raise Http404
+            item = get_object_or_404(links.select_for_update(), active=True, pk=key)
+            phone = mobile(request.POST.get('phone', ''))
+            if request.POST.get('stop') or (phone and request.POST.get('consent') == 'on'):
+                item.alerts.filter(status='contact').delete()
+                item.alerts.filter(status='pending').update(status='cancelled')
+                if not request.POST.get('stop'):
+                    item.alerts.create(status='contact', phone=phone, confirmed_by=request.user)
+                messages.success(request, 'Préférences SMS enregistrées.')
+            else:
+                messages.error(request, 'Vérifiez le numéro mobile et confirmez l’accord du parent.')
+            return redirect('school_modules:family_links')
         if action in ('revoke', 'cancel'):
             if perms and not perms.can_delete:
                 raise PermissionDenied
@@ -156,6 +180,8 @@ def manage(request):
                 raise Http404
             if action == 'revoke':
                 item = get_object_or_404(links.select_for_update(), active=True, pk=key)
+                item.alerts.filter(status='contact').delete()
+                item.alerts.filter(status='pending').update(status='cancelled')
                 item.active, item.updated_by = False, request.user
                 item.save(update_fields=['active', 'updated_by', 'modified'])
                 messages.success(request, 'Accès à cet élève retiré.')
@@ -192,9 +218,16 @@ def manage(request):
         items = items.filter(Q(student__admission_student__name__icontains=q) |
                              Q(student__registration_number__icontains=q) | Q(parent__email__icontains=q) |
                              Q(parent__username__icontains=q))
+    if 'sms' not in space.denied:
+        from django.db.models import OuterRef, Subquery
+        from .models import FamilyAlert
+        history = FamilyAlert.objects.filter(link_id=OuterRef('pk'))
+        items = items.annotate(
+            sms_phone=Subquery(history.filter(status='contact').values('phone')[:1]),
+            last_sms=Subquery(history.exclude(status__in=['portal', 'contact']).values('status')[:1]))
     page = Paginator(items.order_by('-modified', 'pk'), 30).get_page(request.GET.get('page'))
     invitations = pending.select_related('student__admission_student')
     for invitation in invitations:
         invitation.activation_url = request.build_absolute_uri(reverse('account:accept_invitation', args=[invitation.token]))
     return render(request, 'school_modules/family/links.html',
-                  dict(space=space, form=form, page=page, pending=invitations, q=q))
+                  dict(space=space, sms_ready=ready(), form=form, page=page, pending=invitations, q=q))

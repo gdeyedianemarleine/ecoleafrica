@@ -98,6 +98,10 @@
         </div>
         {% if tab == 'accueil' %}
           <h1>Vue d’ensemble</h1>
+          {% if alerts %}<section class="family-card" style="margin-bottom:14px"><h2>Dernières alertes</h2>
+          {% for alert in alerts %}<a class="event" href="?enfant={{ student.pk }}&amp;onglet={% if alert.sanction_id %}sanctions{% elif alert.attendance_id %}absences{% else %}paiements{% endif %}">
+          <span>{% if alert.sanction_id %}{{ alert.sanction.get_kind_display }}{% elif alert.attendance_id %}{{ alert.attendance.get_status_display }}{% else %}Paiement enregistré · {% if alert.payment_id %}{{ alert.payment.amount|floatformat:0 }}{% else %}{{ alert.allocation.amount|floatformat:0 }}{% endif %} FCFA{% endif %}
+          <small>{{ alert.created|date:"d/m/Y à H:i" }}</small></span></a>{% endfor %}</section>{% endif %}
           <div class="metrics">
             {% if 'paiements' in available %}
               <a class="family-card metric teal" href="{{ portal }}?enfant={{ student.pk }}&amp;onglet=paiements">

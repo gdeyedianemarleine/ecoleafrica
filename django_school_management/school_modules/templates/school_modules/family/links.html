@@ -55,12 +55,22 @@
 <button type="button" class="copy-link">Copier le lien</button></article>
 {% endfor %}
 {% endif %}
+{% if 'sms' not in space.denied and not sms_ready %}<p role="status">Twilio à configurer. Les alertes restent accessibles dans l’espace Parents.</p>{% endif %}
 <h2>Accès actifs ({{ page.paginator.count }})</h2>
 <form class="row-actions"><input type="search" name="q" value="{{ q }}" placeholder="Élève, matricule, e-mail" aria-label="Rechercher un accès"><button>Filtrer</button></form>
 {% for item in page %}
 <article><div><b>{{ item.student.admission_student.name }}</b><p>{{ item.student.registration_number }} · {{ item.student.ac_session }}</p>
 <p>{{ item.parent.get_full_name|default:item.parent.username }} · {{ item.parent.email }}</p>
-{% if 'communication' not in space.denied %}<a href="{% url 'school_modules:family_talk' %}?link={{ item.pk }}">Contacter le parent</a>{% endif %}</div>
+{% if 'communication' not in space.denied %}<a href="{% url 'school_modules:family_talk' %}?link={{ item.pk }}">Contacter le parent</a>{% endif %}
+{% if 'sms' not in space.denied %}
+<details><summary style="cursor:pointer;padding:10px 0">SMS · {{ item.sms_phone|default:"Non activés" }}</summary>
+{% if item.last_sms %}<p>Dernier envoi · {% if item.last_sms == 'accepted' %}Accepté par Twilio{% elif item.last_sms == 'pending' %}En attente{% elif item.last_sms == 'failed' %}Refusé{% elif item.last_sms == 'cancelled' %}Annulé{% else %}À vérifier auprès de Twilio{% endif %}</p>{% endif %}
+{% if not space.permissions or space.permissions.can_edit %}
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="sms"><input type="hidden" name="id" value="{{ item.pk }}">
+<label>Mobile du parent<input type="tel" name="phone" maxlength="24" placeholder="07 00 00 00 00" value="{{ item.sms_phone|default:'' }}"></label>
+<p><label><input type="checkbox" name="consent" required> Numéro vérifié et accord du parent obtenu pour les paiements, absences et sanctions.</label></p>
+<button>Activer les SMS</button> {% if item.sms_phone %}<button name="stop" value="1" formnovalidate class="remove">Désactiver</button>{% endif %}</form>
+{% endif %}</details>{% endif %}</div>
 {% if not space.permissions or space.permissions.can_delete %}
 <form method="post" onsubmit="return confirm('Retirer l’accès à cet enfant ?')">{% csrf_token %}<input type="hidden" name="id" value="{{ item.pk }}"><button name="action" value="revoke" class="remove">Retirer l’accès</button></form>
 {% endif %}</article>

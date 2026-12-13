@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .models import StudentSanction
 from .vie_models import AnnouncementReceipt, DailyAttendance, SchoolAnnouncement
 from .workspace import workspace
 
@@ -55,12 +56,43 @@ def student_directory(request):
     })
 
 
+class SanctionForm(forms.ModelForm):
+    class Meta:
+        model = StudentSanction
+        fields = ('day', 'kind', 'reason')
+        widgets = {
+            'day': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),
+            'reason': forms.Textarea(attrs={'rows': 3}),
+        }
+
+    def clean_day(self):
+        day = self.cleaned_data['day']
+        if day > timezone.localdate():
+            raise forms.ValidationError('La date de décision ne peut pas être future.')
+        return day
+
+
 @login_required
+@transaction.atomic
 def student_dossier(request, pk):
     space = staff(request, allow_enrollment=True)
     student = get_object_or_404(space.students.select_related('ac_session'), pk=pk)
     context = {'space': space, 'student': student, 'info': student.admission_student}
-    if space.academic:
+    can_record = (space.management or space.role in ('educateur', 'educator', 'directeur_etudes')) and (
+        'notes' not in space.denied and (not space.permissions or space.permissions.can_create))
+    if request.method == 'POST' and (not can_record or request.POST.get('action') != 'sanction'):
+        raise PermissionDenied
+    if space.academic and 'notes' not in space.denied:
+        if can_record:
+            form = SanctionForm(request.POST if request.method == 'POST' else None,
+                                initial={'day': timezone.localdate()})
+            if request.method == 'POST' and form.is_valid():
+                StudentSanction.objects.create(institute=space.school, student=student, author=request.user,
+                                               **form.cleaned_data)
+                messages.success(request, 'Sanction enregistrée et publiée dans le dossier familial.')
+                return redirect('school_modules:student_dossier', pk=pk)
+            context['sanction_form'] = form
+        context['sanctions'] = StudentSanction.objects.filter(institute=space.school, student=student)
         records = DailyAttendance.objects.filter(institute=space.school, student=student)
         context.update(
             page=page(request, records),

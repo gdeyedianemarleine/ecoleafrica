@@ -1,3 +1,5 @@
+from .family_alerts import retry_sms
+from .family_login import parent_login
 from . import family, family_talk
 from .excel_students import excel_students
 from django.urls import include, path
@@ -22,6 +24,8 @@ from django_school_management.accounts import views_school_auth
 app_name = 'school_modules'
 
 urlpatterns = [
+    path("rappels/sms/", retry_sms, name="retry_sms"),
+    path("parents/connexion/", parent_login, name="parent_login"),
     path("parents/", family.portal, name="family_portal"),
     path("parents/<int:student_id>/recu/<int:document_id>/", family.receipt, name="family_receipt"),
     path("familles/", family.manage, name="family_links"),

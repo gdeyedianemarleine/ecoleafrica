@@ -1,0 +1,7 @@
+<section class="family-card">
+<h2>Décisions de l’établissement</h2>
+{% for item in sanctions %}<article class="family-item">
+<div class="family-row"><strong>{{ item.get_kind_display }}</strong><time>{{ item.day|date:"d/m/Y" }}</time></div>
+<p>{{ item.reason|linebreaksbr }}</p></article>
+{% empty %}<p>Aucune sanction enregistrée.</p>{% endfor %}
+</section>

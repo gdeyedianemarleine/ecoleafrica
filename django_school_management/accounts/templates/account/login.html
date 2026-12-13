@@ -283,6 +283,7 @@
           {% endif %}
         </div>
 
+        <a href="{% url 'school_modules:parent_login' %}" style="display:block;text-align:center;padding:12px;margin-bottom:12px;border-radius:12px;background:#edf5ff;color:#123f85;font-weight:700">Espace Parents · Connexion par matricule →</a>
         <div class="stepper">
           <span class="step-chip {% if form.auth_step == 1 %}active{% else %}done{% endif %}" id="stepper1">
             <i class="fas fa-key"></i> 1. Établissement

@@ -37,7 +37,7 @@ def migrate_private_tables():
     from django.db import connection, transaction
     from django.db.migrations.executor import MigrationExecutor
 
-    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal')]
+    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal'), ('school_modules', '0021_family_alerts')]
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_schema(), pg_advisory_xact_lock(724364, 811905)")
@@ -55,6 +55,8 @@ def migrate_private_tables():
             cursor.execute('SELECT parent_id, student_id, active FROM ecoleafrica.school_modules_familylink LIMIT 0')
             cursor.execute('SELECT link_id, body FROM ecoleafrica.school_modules_familymessage LIMIT 0')
             cursor.execute('SELECT link_id, starts_at FROM ecoleafrica.school_modules_familymeeting LIMIT 0')
+            cursor.execute('SELECT student_id, kind FROM ecoleafrica.school_modules_studentsanction LIMIT 0')
+            cursor.execute('SELECT link_id, status FROM ecoleafrica.school_modules_familyalert LIMIT 0')
 
 
 def main():

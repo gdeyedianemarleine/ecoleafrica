@@ -74,7 +74,7 @@ class SpaceSeparationMiddleware:
                 'index_view', 'account:profile_complete', 'account:dashboard', 'account:accept_invitation',
                 'account:school_auth_switch', 'account:school_auth_reset', 'account:school_auth_select',
                 'account:verify_school_code_api', 'account:logout', 'school_modules:family_portal',
-                'school_modules:family_receipt', 'financial_documents:verify_document',
+                'school_modules:family_receipt', 'school_modules:parent_login', 'financial_documents:verify_document',
             }:
                 raise PermissionDenied
         if match.namespace == 'school_modules' and request.user.is_authenticated:

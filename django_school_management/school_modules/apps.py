@@ -7,6 +7,7 @@ class SchoolModulesConfig(AppConfig):
     verbose_name = 'Modules Métier École'
 
     def ready(self):
+        from . import family_alerts  # noqa: F401
         from django.contrib.auth.signals import user_logged_in
 
         def _log_user_login(sender, request, user, **kwargs):

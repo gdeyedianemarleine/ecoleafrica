@@ -26,7 +26,19 @@
     {% empty %}<p>Aucune facture.</p>{% endfor %}
   </section>
 {% endif %}
-{% if space.academic %}
+{% if space.academic and 'notes' not in space.denied %}
+  <section class="school-panel" style="margin:16px 0;overflow-wrap:anywhere">
+    <h2>Sanctions</h2>
+    {% if sanction_form %}<details {% if sanction_form.errors %}open{% endif %}>
+    <summary style="cursor:pointer;padding:10px 0">Enregistrer une sanction</summary>
+    <form method="post" style="max-width:500px">{% csrf_token %}<input type="hidden" name="action" value="sanction">
+    {{ sanction_form.as_p }}
+    <p>La décision sera visible par les parents autorisés. Une alerte sera envoyée aux numéros activés.</p>
+    <button class="btn btn-primary">Enregistrer et informer la famille</button>
+    </form></details>{% endif %}
+    {% for item in sanctions %}<div class="school-line"><span>{{ item.get_kind_display }}<small>{{ item.reason }}</small></span><strong>{{ item.day|date:"d/m/Y" }}</strong></div>
+    {% empty %}<p>Aucune sanction enregistrée.</p>{% endfor %}
+  </section>
   <div class="school-feed">
     <section class="school-panel">
       <h2>Appels quotidiens</h2>
