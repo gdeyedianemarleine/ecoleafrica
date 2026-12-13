@@ -108,7 +108,7 @@ def _is_platform_operator(user):
     return user.is_superuser or OperatorRoleAssignment.objects.filter(user=user, is_active=True).exists()
 
 
-@login_required
+@login_required(login_url='super_admin_portal')
 def platform_console_view(request, section='dashboard'):
     if not _is_platform_operator(request.user):
         log_platform_audit(request.user, 'platform.console.access', scope='G', result='denied')

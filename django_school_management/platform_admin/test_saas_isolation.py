@@ -51,6 +51,13 @@ class SuperAdminSaaSIsolationTests(TestCase):
         self.school_user.approval_status = 'a'
         self.school_user.save()
 
+    def test_anonymous_dashboards_use_their_own_login(self):
+        for page, login in [('index_view', 'account_login'), ('parents:home', 'parents:login'),
+                            ('platform_admin:console', 'super_admin_portal')]:
+            with self.subTest(page=page):
+                target = reverse(page)
+                self.assertRedirects(self.client.get(target), reverse(login) + '?next=' + target)
+
     def test_superadmin_login_redirects_to_platform_and_unbinds_school(self):
         # Simuler un ancien rattachement accidentel à une école
         self.superadmin.institute = self.school

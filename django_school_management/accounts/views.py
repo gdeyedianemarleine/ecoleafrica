@@ -77,7 +77,7 @@ def profile_complete(request):
     })
 
 
-@login_required(login_url=AccountURLConstants.permission_error)
+@login_required(login_url='account_login')
 @user_passes_test(
     can_access_dashboard,
     login_url=AccountURLConstants.profile_complete
