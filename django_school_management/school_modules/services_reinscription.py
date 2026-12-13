@@ -974,3 +974,16 @@ def preview_collective_reenrollment(institute, previous_department_id=None, targ
         else:
             buckets['bloques'].append(ev)
     return buckets
+
+
+def school_alumni(institute):
+    """Inclut les anciens dossiers sans école sur la classe si l'école détient le bilan ou l'inscription."""
+    if not institute:
+        return Student._base_manager.none()
+    results = AnnualAcademicResult.objects.filter(institute=institute).values('student_id')
+    enrollments = Enrollment.objects.filter(institute=institute).exclude(status='rejected').values('student_id')
+    return Student._base_manager.filter(
+        Q(admission_student__choosen_department__institute=institute)
+        | (Q(admission_student__choosen_department__institute__isnull=True)
+           & (Q(pk__in=results) | Q(pk__in=enrollments)))
+    )

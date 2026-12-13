@@ -1,0 +1,17 @@
+{% extends 'dashboard.html' %}
+{% block title %}Moyennes trimestrielles{% endblock %}
+{% block dashboard-body %}
+<section class="container py-3" style="max-width:760px">
+  <a href="{% url 'school_modules:desps' %}">← Contrôles DESPS</a>
+  <h1 class="my-3">Moyennes trimestrielles</h1>
+  <div class="card p-4">
+    <p><strong>Actu-Moyenne</strong> · Les notes sur 20 remplacent les valeurs des matières portant le même nom. Les autres cellules conservent leur valeur.</p>
+    <p><strong>Moy par matière</strong> · Ajoutez une colonne <code>matricule</code> après <code>moyenne</code> pour identifier chaque élève. Elle sera retirée à l’export. Les identifiants du fichier restent inchangés.</p>
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}{{ form.as_p }}
+      <p>Vérifiez la période et la matière du fichier avant de télécharger. Aucun envoi automatique ni modification des notes de l’école.</p>
+      <button class="btn btn-primary" type="submit">Préparer le classeur</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

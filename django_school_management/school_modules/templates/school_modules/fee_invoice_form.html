@@ -20,7 +20,7 @@
         </div>
         <div class="card-body">
             <form method="POST">
-                {% csrf_token %}
+                {% csrf_token %}{{ form.non_field_errors }}
 
                 <div class="row g-3">
                     <!-- Informations principales -->

@@ -1,0 +1,21 @@
+{% extends "dashboard.html" %}
+{% block title %}Vie scolaire | {{ space.school.name }}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home" style="overflow-wrap:anywhere">
+  {% for message in messages %}
+    <div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>
+  {% endfor %}
+  <header class="school-banner">
+    <div><p>{{ space.school.name }}</p><h1>{% block heading %}{% endblock %}</h1></div>
+    {% block action %}{% endblock %}
+  </header>
+  {% block body %}{% endblock %}
+  {% if page.has_other_pages %}
+    <nav class="school-pager" aria-label="Pagination">
+      {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&amp;q={{ query|urlencode }}&amp;department={{ request.GET.department|urlencode }}">Précédent</a>{% endif %}
+      {{ page.number }} / {{ page.paginator.num_pages }}
+      {% if page.has_next %}<a href="?page={{ page.next_page_number }}&amp;q={{ query|urlencode }}&amp;department={{ request.GET.department|urlencode }}">Suivant</a>{% endif %}
+    </nav>
+  {% endif %}
+</div>
+{% endblock %}

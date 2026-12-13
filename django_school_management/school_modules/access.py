@@ -1,0 +1,83 @@
+"""Contrôle commun des accès directs aux modules scolaires."""
+from django.core.exceptions import PermissionDenied
+
+from .workspace import workspace
+
+GROUPS = {
+    'parametrage': 'parametrage_hub configuration',
+    'droits': 'user_access user_privileges permission_matrix manage_school_invitations',
+    'etablissement': 'institute_info school_code_self_service regenerate_school_access_code',
+    'trimestres': 'grade_deadlines',
+    'coefficients': 'subject_coefficients',
+    'dates_profs': 'teacher_deadlines',
+    'historique_connexions': 'login_history',
+    'mots_passe': 'password_activation',
+    'inscription': 'inscription_hub inscription_complete reinscription_ancien reinscription_ancien_detail reinscription_collective reinscription_admin modif_inscription class_capacity transferts_eleves repartition_auto actualisation_eleves edition_rapide_lv2_matricules',
+    'profs': 'profs_hub create_teacher_account',
+    'statistiques': 'statistiques_hub',
+    'notes': 'notes_hub conduite_absences cahier_de_texte devoirs_notifications daily_attendance toggle_conduite_moyenne',
+    'impressions': 'impressions_hub print_document',
+    'comptabilite': 'fee_config comptabilite_hub print_receipt fee_schedule_list fee_schedule_create fee_schedule_update fee_schedule_issue fee_invoice_list fee_invoice_create record_payment bulk_payment cash_register_session_list cash_register_open cash_register_close cash_movement_create finance_reports payment_refund_create payment_audit_trail',
+    'personnel': 'espace_personnel staff_attendance',
+    'staff_time': 'zktime',
+    'payroll': 'payroll payslip',
+    'communication': 'announcements announcement_detail student_inbox mark_read',
+    'exports_excel': 'exports_excel_hub',
+    'sms': 'sms_hub sms_notification_list sms_bulk_send',
+    'photos': 'photos_hub diagnostic_images_pdf',
+    'archives': 'archives_hub',
+    'emploi_du_temps': 'timetable_hub',
+    'controle_desps': 'desps controle_desps remontee_desps',
+    'recherche': 'recherche_globale',
+    'fiches_examens': 'fiches_examens print_examen_doc print_examen_etiquettes',
+    'autres_actions': 'autres_actions_hub fiche_preparametrage',
+}
+MODULE = {name: group for group, routes in GROUPS.items() for name in routes.split()}
+
+
+def check_access(request, name):
+    group = MODULE.get(name)
+    if not group:
+        return
+    space = workspace(request)
+    if not space.school or group in space.denied:
+        raise PermissionDenied
+    if group == 'comptabilite' and not space.finance:
+        raise PermissionDenied
+    if group == 'inscription' and not space.enrollment:
+        raise PermissionDenied
+    if group in ('recherche', 'photos', 'archives', 'fiches_examens', 'exports_excel',
+                 'autres_actions', 'statistiques', 'droits', 'profs') and not space.management:
+        raise PermissionDenied
+    if group == 'controle_desps' and name != 'desps' and not space.management:
+        raise PermissionDenied
+    if group == 'sms' and not (space.management or space.finance):
+        raise PermissionDenied
+    if name.startswith('cash_') and 'caisse' in space.denied:
+        raise PermissionDenied
+    writing = request.method not in ('GET', 'HEAD', 'OPTIONS')
+    if writing and group in ('comptabilite', 'payroll') and space.policy.finance_mode == 'closed':
+        raise PermissionDenied('Exercice clôturé')
+    perms = space.permissions
+    action = request.POST.get('action', '')
+    exporting = (action == 'export' or 'export' in request.GET or
+                 (group == 'exports_excel' and writing))
+    if exporting and ('exports_excel' in space.denied or (perms and not perms.can_export)):
+        raise PermissionDenied
+    if not perms:
+        return
+    if name.startswith('print_') and not perms.can_print:
+        raise PermissionDenied
+    if writing and name != 'desps':
+        if name in ('configuration', 'fee_schedule_update', 'payslip'):
+            allowed = perms.can_edit
+        elif action.startswith(('delete', 'remove')):
+            allowed = perms.can_delete
+        elif name.endswith(('_create', '_issue', '_open')) or action.startswith(('create', 'add')) or name in (
+            'record_payment', 'bulk_payment', 'inscription_complete', 'announcements', 'payroll', 'create_teacher_account'
+        ):
+            allowed = perms.can_create
+        else:
+            allowed = perms.can_edit
+        if not allowed:
+            raise PermissionDenied

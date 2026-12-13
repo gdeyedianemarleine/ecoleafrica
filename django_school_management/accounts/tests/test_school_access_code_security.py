@@ -258,6 +258,46 @@ class SchoolAccessCodeSecurityTests(TestCase):
         self.assertFalse(created.is_staff)
         self.assertEqual(created.requested_role, "teacher")
 
+    def test_existing_account_invitation_requires_matching_session(self):
+        invitation = SchoolInvitation.objects.create(
+            institute=self.school_zero, email=self.user_a.email, role="teacher"
+        )
+        url = reverse("account:accept_invitation", args=[invitation.token])
+        response = self.client.post(url, {
+            "username": "autre", "password": self.password, "password_confirm": self.password,
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.client.force_login(self.user_zero)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        invitation.refresh_from_db()
+        self.assertIsNone(invitation.accepted_at)
+
+        self.client.force_login(self.user_a)
+        self.assertEqual(self.client.post(url).status_code, 302)
+        invitation.refresh_from_db()
+        self.assertIsNotNone(invitation.accepted_at)
+        self.assertEqual(self.client.session[SESSION_SCHOOL_ID_KEY], self.school_zero.pk)
+
+    def test_management_rights_apply_only_to_selected_school(self):
+        UserSchoolMembership.objects.filter(user=self.user_a).update(role="director")
+        UserSchoolMembership.objects.create(user=self.user_a, institute=self.school_zero, role="teacher")
+        self.client.force_login(self.user_a)
+        session = self.client.session
+        session[SESSION_SCHOOL_ID_KEY] = self.school_zero.pk
+        session.save()
+        for name in ("manage_school_invitations", "regenerate_school_access_code", "school_code_self_service"):
+            self.assertEqual(self.client.post(reverse("school_modules:" + name)).status_code, 403)
+        session[SESSION_SCHOOL_ID_KEY] = self.school_a.pk
+        session.save()
+        for name in ("manage_school_invitations", "school_code_self_service"):
+            self.assertEqual(self.client.get(reverse("school_modules:" + name)).status_code, 200)
+        self.assertEqual(self.client.post(reverse("school_modules:regenerate_school_access_code")).status_code, 302)
+        self.client.post(reverse("school_modules:manage_school_invitations"), {
+            "action": "create_invitation", "role": "teacher", "email": "new@example.com",
+        })
+        self.assertTrue(SchoolInvitation.objects.filter(institute=self.school_a, invited_by=self.user_a).exists())
+
     # 13. Changement d'établissement autorisé
     def test_13_authorized_school_switch_succeeds(self):
         UserSchoolMembership.objects.create(

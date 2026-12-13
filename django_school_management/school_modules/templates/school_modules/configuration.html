@@ -1,0 +1,17 @@
+{% extends 'dashboard.html' %}
+{% block dashboard-body %}
+<section class="container py-4" style="max-width:760px">
+  <h1>Configuration de l’établissement</h1>
+  <p>{{ space.school.name }}</p>
+  <form class="card p-4" method="post">
+    {% csrf_token %}{{ form.non_field_errors }}
+    {% for field in form %}
+      <div class="mb-3">{{ field.label_tag }}{{ field.errors }}<div>{{ field }}</div>
+      {% if field.name == 'finance_mode' %}<small>La clôture bloque les saisies de caisse, de facturation et de paie. Vous pouvez rouvrir l’exercice ici.</small>{% endif %}
+      </div>
+    {% endfor %}
+    <button class="btn btn-primary" type="submit">Enregistrer</button>
+  </form>
+  {% if space.policy.updated_at %}<p class="mt-3">Dernière modification le {{ space.policy.updated_at|date:"d/m/Y à H:i" }} par {{ space.policy.updated_by }}.</p>{% endif %}
+</section>
+{% endblock %}

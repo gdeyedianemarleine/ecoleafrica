@@ -19,6 +19,9 @@ from django.contrib.auth import authenticate, get_user_model, login
 from django.contrib.auth.decorators import login_required
 from django.contrib.sessions.models import Session
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import validate_email
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -557,6 +560,7 @@ def switch_school_view(request):
 
 
 @require_http_methods(["GET", "POST"])
+@transaction.atomic
 def accept_invitation_view(request, token):
     """
     Activation contrôlée de compte sur invitation (personnel / parent / élève).
@@ -569,10 +573,28 @@ def accept_invitation_view(request, token):
         UserSchoolMembership,
     )
 
-    invitation = get_object_or_404(SchoolInvitation.objects.select_related("institute"), token=token)
+    invitation = get_object_or_404(SchoolInvitation.objects.select_for_update().select_related("institute"), token=token)
     if not invitation.is_valid or not invitation.institute.active:
         messages.error(request, "Cette invitation est invalide, expirée ou déjà utilisée.")
         return redirect("account_login")
+
+    code_obj = SchoolAccessCode.objects.filter(institute=invitation.institute).first()
+    if code_obj and not code_obj.is_usable:
+        raise PermissionDenied
+    User = get_user_model()
+    accounts = User.objects.filter(email__iexact=invitation.email)
+    existing = accounts.exists()
+    if existing:
+        # Le lien autorise une adhésion, jamais une connexion à un compte existant.
+        if not request.user.is_authenticated:
+            from django.contrib.auth.views import redirect_to_login
+
+            messages.info(request, "Connectez-vous avec votre compte actuel pour accepter cette invitation.")
+            return redirect_to_login(request.get_full_path(), reverse("account_login"))
+        if not accounts.filter(pk=request.user.pk, is_active=True, approval_status="a", is_superuser=False).exists():
+            raise PermissionDenied
+        if UserSchoolMembership.objects.filter(user=request.user, institute=invitation.institute).exists():
+            raise PermissionDenied("Ce compte possède déjà un rattachement à cette école.")
 
     # Sécurité : même si un champ POST `role` est injecté, on l'ignore strictement
     error_message = None
@@ -581,61 +603,61 @@ def accept_invitation_view(request, token):
         password = request.POST.get("password") or ""
         password_confirm = request.POST.get("password_confirm") or ""
 
-        if invitation.role in FORBIDDEN_SELF_ROLES:
+        if invitation.role not in dict(UserSchoolMembership.ROLE_CHOICES) or invitation.role in FORBIDDEN_SELF_ROLES:
             error_message = "Ce rôle ne peut pas être activé via ce formulaire."
-        elif not username or len(password) < 8:
+        elif not existing and (not username or len(password) < 8):
             error_message = "Veuillez saisir un nom d'utilisateur et un mot de passe d'au moins 8 caractères."
-        elif password != password_confirm:
+        elif not existing and password != password_confirm:
             error_message = "Les deux mots de passe ne correspondent pas."
+        elif not existing and User.objects.filter(username__iexact=username).exists():
+            error_message = "Ce nom d'utilisateur est déjà utilisé."
         else:
-            User = get_user_model()
-            existing = User.objects.filter(email__iexact=invitation.email).first()
-            if existing is None and User.objects.filter(username__iexact=username).exists():
-                error_message = "Ce nom d'utilisateur est déjà utilisé."
+            if existing:
+                user = request.user
             else:
-                if existing is None:
-                    user = User.objects.create_user(
-                        username=username,
-                        email=invitation.email,
-                        password=password,
-                        institute=invitation.institute,
-                        requested_role=invitation.role,
-                        approval_status="a",
-                        is_active=True,
-                        is_staff=False,
-                        is_superuser=False,
-                    )
-                else:
-                    user = existing
-                    user.is_active = True
-                    user.save(update_fields=["is_active"])
-
-                UserSchoolMembership.objects.update_or_create(
-                    user=user,
+                user = User.objects.create_user(
+                    username=username,
+                    email=invitation.email,
+                    password=password,
                     institute=invitation.institute,
-                    defaults={"role": invitation.role, "is_active": True},
+                    requested_role=invitation.role,
+                    approval_status="a",
+                    is_active=True,
+                    is_staff=False,
+                    is_superuser=False,
                 )
-                invitation.accepted_at = timezone.now()
-                invitation.save(update_fields=["accepted_at"])
-
-                code_obj = SchoolAccessCode.objects.filter(institute=invitation.institute).first()
-                set_selected_school_in_session(request, invitation.institute, code_obj)
+            UserSchoolMembership.objects.create(
+                user=user, institute=invitation.institute, role=invitation.role, is_active=True,
+            )
+            invitation.accepted_at = timezone.now()
+            invitation.save(update_fields=["accepted_at"])
+            if not existing:
                 login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-                _log_audit(request, user, f"ACTIVATION_INVITATION:{invitation.institute.pk}:{invitation.role}")
-                messages.success(
-                    request,
-                    f"Compte activé avec succès pour {invitation.institute.name}.",
-                )
-                return redirect("index_view")
+            set_selected_school_in_session(request, invitation.institute, code_obj)
+            _log_audit(request, user, f"ACTIVATION_INVITATION:{invitation.institute.pk}:{invitation.role}")
+            messages.success(request, f"Compte activé avec succès pour {invitation.institute.name}.")
+            return redirect("index_view")
 
     return render(
         request,
         "account/accept_invitation.html",
         {
             "invitation": invitation,
+            "existing_account": existing,
             "error_message": error_message,
         },
     )
+
+
+def _managed_school(request):
+    from django_school_management.school_modules.models import UserSchoolMembership
+
+    institute = get_selected_school_from_session(request)
+    if not institute or request.user.approval_status != "a" or not UserSchoolMembership.objects.filter(
+        user=request.user, institute=institute, is_active=True, role__in=("admin", "director")
+    ).exists():
+        raise PermissionDenied
+    return institute
 
 
 @require_http_methods(["GET", "POST"])
@@ -648,30 +670,10 @@ def school_code_self_service(request):
     - Gère les invitations (voir manage_school_invitations)
     - Nécessite un compte avec rôle admin ou director dans UserSchoolMembership
     """
-    from django_school_management.school_modules.models import SchoolAccessCode, UserSchoolMembership
+    from django_school_management.school_modules.models import SchoolAccessCode
 
-    # Vérifier que l'utilisateur a les droits admin/director
-    try:
-        membership = UserSchoolMembership.objects.filter(
-            user=request.user, is_active=True
-        ).first()
-        if not membership or membership.role not in ('admin', 'director'):
-            messages.error(request, "Vous n'avez pas les droits nécessaires pour accéder à cette page.")
-            return redirect('index_view')
-    except Exception:
-        messages.error(request, "Impossible de vérifier vos droits d'accès.")
-        return redirect('index_view')
-
-    # Utiliser le helper pour récupérer l'établissement sélectionné
-    institute = get_selected_school_from_session(request)
-    if not institute:
-        messages.info(request, "Aucun établissement sélectionné en session. Veuillez d'abord vous connecter avec un code école.")
-        return redirect('account_login')
-
-    # Récupérer ou créer le SchoolAccessCode
-    access_code, created = SchoolAccessCode.objects.get_or_create(institute=institute)
-    if created:
-        access_code.save()  # Cela va générer le code 4 chiffres via save()
+    institute = _managed_school(request)
+    access_code, _ = SchoolAccessCode.objects.get_or_create(institute=institute)
 
     context = {
         'institute': institute,
@@ -690,35 +692,17 @@ def regenerate_school_access_code(request):
     Régénère un nouveau code d'accès 4 chiffres pour l'établissement.
     Nécessite un compte admin ou director.
     """
-    from django_school_management.school_modules.models import SchoolAccessCode, UserSchoolMembership
+    from django_school_management.school_modules.models import SchoolAccessCode
 
-    # Vérifier les droits
-    try:
-        membership = UserSchoolMembership.objects.filter(
-            user=request.user, is_active=True
-        ).first()
-        if not membership or membership.role not in ('admin', 'director'):
-            messages.error(request, "Vous n'avez pas les droits nécessaires.")
-            return redirect('account_login')
-    except Exception:
-        messages.error(request, "Impossible de vérifier vos droits.")
-        return redirect('account_login')
-
-    # Utiliser le helper pour récupérer l'établissement sélectionné
-    institute = get_selected_school_from_session(request)
-    if not institute:
-        messages.error(request, "Aucun établissement sélectionné en session.")
-        return redirect('account_login')
-
-    # Régénérer le code
+    institute = _managed_school(request)
     access_code, created = SchoolAccessCode.objects.get_or_create(institute=institute)
-    if created:
-        access_code.save()  # Génère le code initial via save()
-    else:
-        access_code.regenerate_code()
+    if not created:
+        access_code.access_code = SchoolAccessCode.generate_unique_code()
+        access_code.save(update_fields=["access_code", "modified"])
+    set_selected_school_in_session(request, institute, access_code)
 
     messages.success(request, f"Nouveau code d'accès généré pour {institute.name} : {access_code.access_code}")
-    return redirect('school_code_self_service')
+    return redirect('school_modules:school_code_self_service')
 
 
 @require_http_methods(["GET", "POST"])
@@ -728,75 +712,33 @@ def manage_school_invitations(request):
     Gère les invitations scolaire : créer, lister, révoquer des invitations.
     Nécessite un compte admin ou director.
     """
-    from django.contrib import messages
-    from django.contrib.auth.decorators import login_required
-    from django.shortcuts import render, redirect
-    from django_school_management.school_modules.models import SchoolInvitation, SchoolAccessCode, UserSchoolMembership
-    from django.utils import timezone
+    from django_school_management.school_modules.models import SchoolInvitation, UserSchoolMembership
 
-    # Vérifier les droits
-    try:
-        membership = UserSchoolMembership.objects.filter(
-            user=request.user, is_active=True
-        ).first()
-        if not membership or membership.role not in ('admin', 'director'):
-            messages.error(request, "Vous n'avez pas les droits nécessaires.")
-            return redirect('school_modules:permission_matrix')
-    except Exception:
-        messages.error(request, "Impossible de vérifier vos droits.")
-        return redirect('school_modules:permission_matrix')
-
-    institute_id = request.session.get('selected_school_id')
-    if not institute_id:
-        messages.error(request, "Aucun établissement sélectionné en session.")
-        return redirect('school_modules:permission_matrix')
-
-    from django_school_management.institute.models import InstituteProfile
-
-    institute = InstituteProfile.objects.filter(pk= institute_id, active=True).first()
-
+    institute = _managed_school(request)
+    invitations = SchoolInvitation.objects.filter(institute=institute)
     if request.method == 'POST':
         action = request.POST.get('action')
         invitation_token = request.POST.get('invitation_token')
-
         if action == 'create_invitation':
             role = request.POST.get('role', 'teacher')
-            email = request.POST.get('email')
-            if not email:
-                messages.error(request, "L'adresse email est requise.")
+            email = request.POST.get('email', '').strip()
+            try:
+                validate_email(email)
+            except ValidationError:
+                messages.error(request, "Saisissez une adresse e-mail valide.")
             else:
-                # Vérifier si invitation existe déjà
-                existing = SchoolInvitation.objects.filter(institute=institute, email=email).first()
-                if existing and not existing.is_used():
+                if role not in dict(UserSchoolMembership.ROLE_CHOICES) or role in FORBIDDEN_SELF_ROLES:
+                    raise PermissionDenied
+                if invitations.filter(email__iexact=email, accepted_at=None, expires_at__gte=timezone.now()).exists():
                     messages.warning(request, "Une invitation existe déjà pour cette adresse email.")
                 else:
-                    # Générer un token unique
-                    import secrets
-                    token = secrets.token_urlsafe(32)
-                    # S'assurer que le token est unique
-                    while SchoolInvitation.objects.filter(token=token).exists():
-                        token = secrets.token_urlsafe(32)
-
-                    SchoolInvitation.objects.create(
-                        token=token,
-                        email=email,
-                        role=role,
-                        institute=institute,
-                        created_at=timezone.now(),
-                        expires_at=timezone.now() + timezone.timedelta(days=72),  # 72h expiry
-                    )
-                    messages.success(request, f"Invitation créée pour {email} avec le rôle {role}.")
-
+                    invitations.create(institute=institute, email=email, role=role, invited_by=request.user)
+                    messages.success(request, f"Invitation créée pour {email}.")
         elif action == 'revoke_invitation' and invitation_token:
-            try:
-                inv = SchoolInvitation.objects.get(token=invitation_token, institute=institute)
-                inv.delete()
-                messages.success(request, "Invitation révoquée avec succès.")
-            except SchoolInvitation.DoesNotExist:
-                messages.error(request, "Invitation introuvable.")
-
-    # Lister toutes les invitations pour cet établissement
-    invitations = SchoolInvitation.objects.filter(institute=institute).order_by('-created_at') if institute else SchoolInvitation.objects.none()
+            invitation = get_object_or_404(invitations, token=invitation_token, accepted_at=None)
+            invitation.delete()
+            messages.success(request, "Invitation révoquée avec succès.")
+        return redirect("school_modules:manage_school_invitations")
 
     context = {
         'institute': institute,

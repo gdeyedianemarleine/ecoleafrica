@@ -4,43 +4,49 @@
     <div>
       <p>{{ space.label }} &nbsp; · &nbsp; {{ today|date:"l j F Y" }}</p>
       <h1>Bonjour, {{ user.first_name|default:user.username }}</h1>
-      <span>{{ request_institute.name|default:"Espace personnel" }}</span>
+      {% if space.management %}
+        <a class="btn btn-light" href="{% url 'school_modules:inscription_complete' %}"><i class="fas fa-user-plus"></i> Inscrire un élève</a>
+      {% elif space.academic %}
+        <a class="btn btn-light" href="{% url 'school_modules:conduite_absences' %}">Saisir les absences</a>
+      {% elif space.finance %}
+        <a class="btn btn-light" href="{% url 'school_modules:fee_invoice_create' %}">Créer une facture</a>
+      {% endif %}
     </div>
-    {% if space.management %}
-      <a class="btn btn-light" href="{% url 'school_modules:inscription_complete' %}"><i class="fas fa-user-plus"></i> Inscrire un élève</a>
-    {% elif space.academic %}
-      <a class="btn btn-light" href="{% url 'school_modules:conduite_absences' %}">Saisir les absences</a>
-    {% elif space.finance %}
-      <a class="btn btn-light" href="{% url 'school_modules:fee_invoice_create' %}">Créer une facture</a>
-    {% endif %}
   </section>
   {% if not space.school %}
     <div class="alert alert-warning">Aucun établissement actif n’est associé à ce compte. Contactez la direction pour vérifier votre accès.</div>
   {% elif space.management and not request_institute.onboarding_completed %}
     <a class="alert alert-warning d-block" href="{% url 'institute:onboarding_step1' %}">Terminer la configuration de l’établissement →</a>
   {% endif %}
+  {% if space.academic or space.finance %}
   <div class="school-stats">
     {% if space.academic %}
-      <div><i class="fas fa-user-graduate"></i><strong>{{ total_students }}</strong>Élèves suivis</div>
+      {% if space.management %}<a href="{% url 'school_modules:statistiques_hub' %}">{% else %}<div>{% endif %}
+        <i class="fas fa-user-graduate"></i><strong>{{ total_students }}</strong>Élèves suivis
+      {% if space.management %}</a>{% else %}</div>{% endif %}
       <div><i class="fas fa-layer-group"></i><strong>{{ total_departments }}</strong>{{ department_label_plural }}</div>
       {% if space.management %}<div><i class="fas fa-chalkboard-teacher"></i><strong>{{ total_teachers }}</strong>Enseignants</div>{% endif %}
-      <a href="{% url 'school_modules:conduite_absences' %}"><i class="fas fa-user-clock"></i><strong>{{ absences }}</strong>Élèves absents en {{ today|date:"F" }}</a>
+      <a href="{% url 'school_modules:conduite_absences' %}"><i class="fas fa-user-clock"></i><strong>{{ absences }}</strong>Absents en {{ today|date:"F" }}</a>
     {% endif %}
     {% if space.finance %}
       {% if not space.management %}<a href="{% url 'school_modules:fee_invoice_list' %}"><i class="fas fa-file-invoice"></i><strong>{{ open_count }}</strong>Factures à régler</a>{% endif %}
       <a href="{% url 'school_modules:fee_invoice_list' %}?status=overdue"><i class="fas fa-hourglass-half"></i><strong>{{ overdue }}</strong>Factures en retard</a>
     {% endif %}
   </div>
+  {% endif %}
   <section class="school-panel">
-    <h2>Accès rapides</h2>
-    <div class="school-shortcuts">
-      {% include "includes/school_links.html" %}
+    <div class="school-shortcut-heading">
+      <h2>Accès rapides</h2>
+      <button type="button" hidden aria-expanded="false" aria-controls="schoolShortcuts">Tout afficher</button>
     </div>
+    <nav id="schoolShortcuts" aria-label="Accès rapides" class="school-shortcuts">
+      {% include "includes/school_links.html" %}
+    </nav>
   </section>
   <div class="school-feed">
     {% if space.role == 'student' %}
       <section class="school-panel">
-        <h2>Cours du jour</h2>
+        <h2><i aria-hidden="true" class="fas fa-calendar-day"></i>Cours du jour</h2>
         {% for course in lessons %}
           <div class="school-line"><span><b>{{ course.subject.name }}</b><small>{{ course.room }}</small></span>
             <b>{{ course.start_time|time:"H:i" }} – {{ course.end_time|time:"H:i" }}</b></div>
@@ -48,7 +54,7 @@
         <a href="{% url 'school_modules:timetable_hub' %}">Toute la semaine →</a>
       </section>
       <section class="school-panel">
-        <h2>Devoirs à rendre</h2>
+        <h2><i aria-hidden="true" class="fas fa-book-open"></i>Devoirs à rendre</h2>
         {% for task in homework %}
           <details><summary class="school-line"><span><b>{{ task.title }}</b><small>{{ task.subject.name }}</small></span>
             <b>{{ task.due_date|date:"d/m/Y" }}</b></summary><p>{{ task.instructions|linebreaksbr }}</p></details>
@@ -57,7 +63,7 @@
     {% endif %}
     {% if space.academic or space.role == 'student' %}
       <section class="school-panel">
-        <h2>{% if space.role == 'student' %}Mon suivi{% else %}Conduite et absences{% endif %}</h2>
+        <h2><i aria-hidden="true" class="fas fa-clipboard-list"></i>{% if space.role == 'student' %}Mon suivi{% else %}Conduite et absences{% endif %}</h2>
         {% for record in recent_records %}
           <div class="school-line">
             <span><b>{{ record.student.admission_student.name }}</b><small>{{ record.month_label }} · {{ record.get_trimestre_display }}{% if record.conduct_score != None %} · {{ record.conduct_score|floatformat:"-2" }}/20{% endif %}</small></span>
@@ -69,7 +75,7 @@
     {% endif %}
     {% if space.finance %}
       <section class="school-panel">
-        <h2>Échéances à suivre</h2>
+        <h2><i aria-hidden="true" class="fas fa-file-invoice"></i>Échéances à suivre</h2>
         {% for inv in next_invoices %}
           <a class="school-line" href="{% url 'school_modules:record_payment' %}?invoice={{ inv.pk }}">
             <span><b>{{ inv.student.admission_student.name }}</b><small>{{ inv.invoice_number }} · {{ inv.due_date|date:"d/m/Y" }}</small></span>

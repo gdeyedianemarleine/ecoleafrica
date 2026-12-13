@@ -187,6 +187,7 @@ class FeeReduction(TimeStampedModel):
 
 
 class SchoolExpense(TimeStampedModel):
+    institute = models.ForeignKey('institute.InstituteProfile', null=True, on_delete=models.CASCADE)
     """Dépenses ordinaires et paiements de salaires."""
     CATEGORY_CHOICES = (
         ('ordinaire', 'Dépense ordinaire'),
@@ -364,12 +365,15 @@ class FeeSchedule(TimeStampedModel):
         ('2nde', '2nde'),
         ('1ere', '1ère'),
         ('Tle', 'Terminale'),
+        ('2ndeA', '2nde A'), ('2ndeC', '2nde C'),
+        ('1ereA', '1ère A'), ('1ereC', '1ère C'), ('1ereD', '1ère D'),
+        ('TleA', 'Tle A'), ('TleC', 'Tle C'), ('TleD', 'Tle D'),
         ('Bac', 'BAC'),
     ]
 
     ASSIGNMENT_STATUS_CHOICES = [
-        ('assigned', 'Assigné'),
-        ('unassigned', 'Non Assigné'),
+        ('assigned', 'Affecté'),
+        ('unassigned', 'Non affecté'),
     ]
 
     STATUS_CHOICES = [
@@ -405,7 +409,9 @@ class FeeSchedule(TimeStampedModel):
         default='assigned',
         help_text="Statut d'affectation de l'élève (RM-PAY-02)"
     )
-    # Fee components
+    annex_fee = models.DecimalField('Frais annexes', max_digits=12, decimal_places=2, default=0)
+    bepc_fee = models.DecimalField('Droit BEPC', max_digits=12, decimal_places=2, default=0)
+    bac_fee = models.DecimalField('Droit BAC', max_digits=12, decimal_places=2, default=0)
     registration_fee = models.DecimalField(
         max_digits=12, decimal_places=2, default=0,
         help_text="Droit d'inscription"
@@ -455,6 +461,7 @@ class FeeSchedule(TimeStampedModel):
     def total_fees(self):
         """Calcule le total de tous les frais."""
         return (self.registration_fee + self.tuition_fee + self.canteen_fee +
+                self.annex_fee + self.bepc_fee + self.bac_fee +
                 self.transport_fee + self.uniform_fee + self.other_fees)
 
     @property
@@ -466,8 +473,8 @@ class FeeSchedule(TimeStampedModel):
         return self.status == 'active' and self.valid_from <= today
 
     def __str__(self):
-        batch_label = self.batch.name if self.batch else 'Sans classe'
-        return f"{self.get_level_display()} - {batch_label} ({self.assignment_status}) - {self.version}"
+        batch_label = str(self.batch) if self.batch else 'Toutes les classes'
+        return f"{self.get_level_display()} - {batch_label} ({self.get_assignment_status_display()}) - {self.academic_session}"
 
 
 class FeeInvoice(TimeStampedModel):
@@ -491,6 +498,9 @@ class FeeInvoice(TimeStampedModel):
         ('transport', 'Transport'),
         ('uniform', 'Tenue'),
         ('other', 'Autre'),
+        ('annex', 'Frais annexes'),
+        ('bepc', 'Droit BEPC'),
+        ('bac', 'Droit BAC'),
         ('total', 'Total cumulé'),
     ]
 
@@ -1256,6 +1266,14 @@ class LoginAuditLog(TimeStampedModel):
 class UserMenuPermission(TimeStampedModel):
     """Autorisation d'accès aux items de menu pour un utilisateur donné."""
     MENU_ITEMS = [
+        ('payroll', 'Paie'),
+        ('staff_time', 'Pointage et ZKTime'),
+        ('controle_desps', 'Contrôles DESPS'),
+        ('exports_excel', 'Exports Excel'),
+        ('communication', 'Communication interne'),
+        ('parametrage', 'Configuration'),
+        ('fiches_examens', 'Examens'),
+        ('recherche', 'Recherche'),
         ('student', 'Accès Étudiant'),
         ('teacher', 'Accès Enseignant'),
         ('admin', 'Accès Admin'),
@@ -1836,6 +1854,10 @@ class DespsCrossCheckRun(TimeStampedModel):
 
 
 MON_ECOLE_MODULES = (
+    ('payroll', 'Paie'),
+    ('staff_time', 'Pointage et ZKTime'),
+    ('communication', 'Communication interne'),
+    ('emploi_du_temps', 'Emploi du temps'),
     ('parametrage', 'Paramétrage'),
     ('inscription', 'Inscription & Réinscription'),
     ('profs', 'Gestion des Profs & PP'),
@@ -2189,3 +2211,20 @@ class ReenrollmentAuditLog(TimeStampedModel):
 
     def __str__(self):
         return f"[{self.outcome.upper()}] {self.student} : {self.previous_level} -> {self.requested_level}"
+
+
+class SchoolPolicy(models.Model):
+    institute = models.OneToOneField('institute.InstituteProfile', on_delete=models.CASCADE)
+    sector = models.CharField("Statut administratif", max_length=20, choices=[
+        ('public', 'Public'), ('prive', 'Privé'), ('confessionnel', 'Confessionnel'), ('autre', 'Autre')])
+    official_code = models.CharField("Code établissement DESPS", max_length=32, blank=True)
+    region = models.CharField("DRENA", max_length=120, blank=True)
+    finance_mode = models.CharField("Situation financière", max_length=12,
+        choices=[('open','Exercice ouvert'), ('closed','Exercice clôturé')], default='open')
+    contact = models.EmailField("Contact administratif", blank=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+from .personnel_models import StaffDay, ZKTimeConfig, ClockBadge, Payslip
+from .vie_models import DailyAttendance, SchoolAnnouncement, AnnouncementReceipt

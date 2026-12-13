@@ -1,0 +1,3 @@
+<h2>{{ item.title }}</h2>
+<p>{{ item.author.get_full_name|default:"Équipe scolaire" }} · {{ item.sent_at|date:"d/m/Y H:i" }}</p>
+<div class="mb-3">{{ item.body|linebreaksbr }}</div>

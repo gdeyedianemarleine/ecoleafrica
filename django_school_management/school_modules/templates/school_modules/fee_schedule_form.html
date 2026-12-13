@@ -21,6 +21,8 @@
         <div class="card-body">
             <form method="POST" novalidate>
                 {% csrf_token %}
+                {{ form.non_field_errors }}
+                <p>Inscription et frais annexes pour tous. Scolarité annuelle pour les non affectés uniquement. BEPC en 3ème et BAC en terminale A, C ou D.</p>
 
                 <div class="row g-3">
                     <!-- Informations principales -->
@@ -65,6 +67,11 @@
                         <h6 class="text-muted mb-3">Composition des frais (FCFA)</h6>
                     </div>
 
+                    {% for field in form %}
+                      {% if field.name == 'annex_fee' or field.name == 'bepc_fee' or field.name == 'bac_fee' %}
+                        <div class="col-md-4">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+                      {% endif %}
+                    {% endfor %}
                     <div class="col-md-2">
                         <label for="{{ form.registration_fee.id_for_label }}" class="form-label">{{ form.registration_fee.label }}</label>
                         {{ form.registration_fee }}
@@ -154,7 +161,7 @@
                     <!-- Total calculé en JS -->
                     <div class="col-12 mt-4">
                         <div class="alert alert-info">
-                            <strong>Total calculé : </strong>
+                            <strong>Total avec options · </strong>
                             <span id="total-fees" class="fw-bold fs-5">0 FCFA</span>
                         </div>
                     </div>
@@ -175,15 +182,20 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const feeFields = [
-        'registration_fee', 'tuition_fee', 'canteen_fee',
+        'registration_fee', 'annex_fee', 'bac_fee', 'bepc_fee', 'tuition_fee', 'canteen_fee',
         'transport_fee', 'uniform_fee', 'other_fees'
     ];
 
     function updateTotal() {
+        const level = document.getElementById('id_level').value;
+        const assigned = document.getElementById('id_assignment_status').value === 'assigned';
+        document.getElementById('id_tuition_fee').disabled = assigned;
+        document.getElementById('id_bepc_fee').disabled = level !== '3eme';
+        document.getElementById('id_bac_fee').disabled = !['TleA','TleC','TleD'].includes(level);
         let total = 0;
         feeFields.forEach(field => {
             const input = document.querySelector(`[name="${field}"]`);
-            if (input) total += parseFloat(input.value) || 0;
+            if (input && !input.disabled) total += parseFloat(input.value) || 0;
         });
         document.getElementById('total-fees').textContent = total.toLocaleString('fr-FR') + ' FCFA';
     }
@@ -195,7 +207,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // Initial calculation
+    document.getElementById('id_level').addEventListener('change', updateTotal);
+    document.getElementById('id_assignment_status').addEventListener('change', updateTotal);
     updateTotal();
 });
 </script>

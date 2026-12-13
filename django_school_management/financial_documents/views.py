@@ -2,14 +2,18 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
-from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from django_school_management.school_modules.models import TuitionPayment
+from django_school_management.school_modules.personnel_forms import employees
+from django_school_management.school_modules.personnel_models import Payslip
+from django_school_management.school_modules.workspace import workspace
 from django_school_management.teachers.models import Teacher
 
 from .models import (
@@ -40,8 +44,6 @@ from .services import (
     validate_and_issue_payslip,
 )
 
-User = get_user_model()
-
 
 def _parse_dec(val, default='0'):
     try:
@@ -51,15 +53,14 @@ def _parse_dec(val, default='0'):
         return Decimal(default)
 
 
-def _is_finance_authorized(user):
-    if not user or not user.is_authenticated:
-        return False
-    if user.is_superuser or user.is_staff:
-        return True
-    role = getattr(user, 'requested_role', '') or ''
-    return role in (
-        'admin', 'fondateur', 'directeur_general', 'directeur_etudes',
-        'econome', 'comptable', 'caissiere', 'secretaire', 'academic_officer',
+def _documents(request, institute):
+    documents = IssuedFinancialDocument.objects.filter(institute=institute)
+    return documents if workspace(request).payroll else documents.filter(doc_type=DOC_TYPE_RECEIPT)
+
+
+def _payments(institute):
+    return TuitionPayment.objects.filter(
+        is_deleted=False, student__admission_student__choosen_department__institute=institute,
     )
 
 
@@ -77,7 +78,7 @@ def hub_view(request):
     receipt_tpl = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_RECEIPT)
     payslip_tpl = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP)
 
-    docs_qs = IssuedFinancialDocument.objects.filter(institute=institute)
+    docs_qs = _documents(request, institute)
     receipts_count = docs_qs.filter(doc_type=DOC_TYPE_RECEIPT).count()
     payslips_count = docs_qs.filter(doc_type=DOC_TYPE_PAYSLIP).count()
     prints_total = docs_qs.aggregate(s=Sum('print_count'))['s'] or 0
@@ -87,6 +88,11 @@ def hub_view(request):
     recent_audits = FinancialDocumentAuditLog.objects.filter(
         institute=institute
     ).select_related('document', 'performed_by')[:10]
+
+    if not workspace(request).payroll:
+        recent_audits = FinancialDocumentAuditLog.objects.filter(
+            institute=institute, document__doc_type=DOC_TYPE_RECEIPT
+        ).select_related('document', 'performed_by')[:10]
 
     return render(request, 'financial_documents/hub.html', {
         'institute': institute,
@@ -112,7 +118,7 @@ def receipts_list_view(request):
     query = (request.GET.get('q') or '').strip()
 
     payments_qs = (
-        TuitionPayment.objects.filter(is_deleted=False)
+        _payments(institute)
         .select_related('student__admission_student', 'recorded_by')
         .order_by('-payment_date', '-created')
     )
@@ -147,7 +153,7 @@ def receipts_list_view(request):
 @login_required
 def receipt_pdf_from_payment_view(request, payment_pk):
     institute = resolve_institute(request)
-    payment = get_object_or_404(TuitionPayment, pk=payment_pk, is_deleted=False)
+    payment = get_object_or_404(_payments(institute), pk=payment_pk)
     issued = issue_receipt_document(payment, institute, request.user, request=request)
 
     paper_format = request.GET.get('format') or None
@@ -171,7 +177,7 @@ def bulk_receipts_pdf_view(request):
         messages.warning(request, 'Veuillez sélectionner au moins un paiement pour la génération collective.')
         return redirect('financial_documents:receipts_list')
 
-    payments = TuitionPayment.objects.filter(pk__in=payment_ids, is_deleted=False).order_by('payment_date', 'pk')
+    payments = _payments(institute).filter(pk__in=payment_ids).order_by('payment_date', 'pk')
     issued_docs = [
         issue_receipt_document(p, institute, request.user, request=request)
         for p in payments
@@ -196,8 +202,9 @@ def bulk_receipts_pdf_view(request):
 # =====================================================================
 
 @login_required
+@transaction.atomic
 def payroll_list_view(request):
-    institute = resolve_institute(request)
+    institute = resolve_institute(request, payroll=True)
     template = FinancialDocumentTemplate.get_or_create_default(institute, DOC_TYPE_PAYSLIP)
     now = timezone.localdate()
 
@@ -212,8 +219,10 @@ def payroll_list_view(request):
             emp_phone = (request.POST.get('employee_phone') or '').strip()
             job_title = (request.POST.get('job_title') or 'Enseignant(e)').strip()
 
-            teacher = Teacher.objects.filter(pk=teacher_id).first() if teacher_id else None
-            emp_user = User.objects.filter(pk=user_id).first() if user_id else None
+            if any(value and not value.isdecimal() for value in (teacher_id, user_id)):
+                raise PermissionDenied
+            teacher = get_object_or_404(Teacher, institute=institute, pk=teacher_id) if teacher_id else None
+            emp_user = get_object_or_404(employees(institute).select_for_update(), pk=user_id) if user_id else None
 
             if teacher and not emp_name:
                 emp_name = teacher.name
@@ -241,6 +250,19 @@ def payroll_list_view(request):
             except ValueError:
                 payment_date_value = now
 
+            try:
+                period = date(int(request.POST.get('period_year') or now.year),
+                              int(request.POST.get('period_month') or now.month), 1)
+            except (OverflowError, ValueError):
+                messages.error(request, 'Période de paie incorrecte.')
+                return redirect('financial_documents:payroll_list')
+            if emp_user and (
+                Payslip.objects.filter(institute=institute, user=emp_user, month=period).exists()
+                or PayrollEntry.objects.filter(institute=institute, employee_user=emp_user,
+                                               period_year=period.year, period_month=period.month).exists()
+            ):
+                messages.error(request, 'Un bulletin existe déjà pour ce salarié et ce mois.')
+                return redirect('financial_documents:payroll_list')
             entry = PayrollEntry.objects.create(
                 institute=institute,
                 teacher=teacher,
@@ -311,8 +333,8 @@ def payroll_list_view(request):
     }
     rows = [{'entry': e, 'issued': issued_map.get(e.pk)} for e in entries]
 
-    teachers = Teacher.objects.filter(Q(institute=institute) | Q(institute__isnull=True)).select_related('designation')[:100]
-    staff_users = User.objects.filter(is_active=True).order_by('first_name', 'username')[:100]
+    teachers = Teacher.objects.filter(institute=institute).select_related('designation')[:100]
+    staff_users = employees(institute)[:100]
     total_net = sum(e.net_to_pay for e in entries)
     total_cost = sum(e.employer_total_cost for e in entries)
 
@@ -335,9 +357,15 @@ def payroll_list_view(request):
 
 
 @login_required
+@transaction.atomic
 def payroll_validate_view(request, pk):
-    institute = resolve_institute(request)
-    entry = get_object_or_404(PayrollEntry, pk=pk, institute=institute)
+    institute = resolve_institute(request, payroll=True)
+    entry = get_object_or_404(PayrollEntry.objects.select_for_update(), pk=pk, institute=institute)
+    if entry.employee_user_id:
+        slip = Payslip.objects.filter(institute=institute, user_id=entry.employee_user_id,
+                                      month__year=entry.period_year, month__month=entry.period_month).first()
+        if slip:
+            return redirect('school_modules:payslip', pk=slip.pk)
     if request.method == 'POST':
         record_expense = request.POST.get('record_expense', '1') == '1'
         issued = validate_and_issue_payslip(
@@ -352,7 +380,7 @@ def payroll_validate_view(request, pk):
 
 @login_required
 def payslip_pdf_view(request, pk):
-    institute = resolve_institute(request)
+    institute = resolve_institute(request, payroll=True)
     entry = get_object_or_404(PayrollEntry, pk=pk, institute=institute)
     if not entry.is_locked:
         # Aperçu brouillon non officiel si pas encore validé
@@ -383,7 +411,7 @@ def payslip_pdf_view(request, pk):
 
 @login_required
 def bulk_payslips_pdf_view(request):
-    institute = resolve_institute(request)
+    institute = resolve_institute(request, payroll=True)
     year = int(request.POST.get('year') or request.GET.get('year') or timezone.localdate().year)
     month = int(request.POST.get('month') or request.GET.get('month') or timezone.localdate().month)
     paper_format = request.POST.get('paper_format') or request.GET.get('format') or None
@@ -420,6 +448,8 @@ def template_customizer_view(request):
     if doc_type not in (DOC_TYPE_RECEIPT, DOC_TYPE_PAYSLIP):
         doc_type = DOC_TYPE_RECEIPT
 
+    if doc_type == DOC_TYPE_PAYSLIP and not workspace(request).payroll:
+        raise PermissionDenied
     template = FinancialDocumentTemplate.get_or_create_default(institute, doc_type)
     default_opts = (
         DEFAULT_RECEIPT_OPTIONAL_FIELDS if doc_type == DOC_TYPE_RECEIPT else DEFAULT_PAYSLIP_OPTIONAL_FIELDS
@@ -512,6 +542,8 @@ def template_preview_pdf_view(request):
     institute = resolve_institute(request)
     doc_type = request.GET.get('type') or DOC_TYPE_RECEIPT
     is_blank = request.GET.get('blank') == '1'
+    if doc_type == DOC_TYPE_PAYSLIP and not workspace(request).payroll:
+        raise PermissionDenied
     template = FinancialDocumentTemplate.get_or_create_default(institute, doc_type)
     style = template_to_style_dict(template)
 
@@ -562,7 +594,7 @@ def issued_registry_view(request):
     doc_type = request.GET.get('type') or ''
     query = (request.GET.get('q') or '').strip()
 
-    qs = IssuedFinancialDocument.objects.filter(institute=institute).select_related('issued_by')
+    qs = _documents(request, institute).select_related('issued_by')
     if doc_type in (DOC_TYPE_RECEIPT, DOC_TYPE_PAYSLIP):
         qs = qs.filter(doc_type=doc_type)
     if query:
@@ -582,7 +614,7 @@ def issued_registry_view(request):
 @login_required
 def issued_document_pdf_view(request, pk):
     institute = resolve_institute(request)
-    doc = get_object_or_404(IssuedFinancialDocument, pk=pk, institute=institute)
+    doc = get_object_or_404(_documents(request, institute), pk=pk)
     paper_format = request.GET.get('format') or None
     two_up = request.GET.get('two_up') == '1'
     download = request.GET.get('download') == '1'
@@ -599,7 +631,7 @@ def issued_document_pdf_view(request, pk):
 @login_required
 def send_document_email_view(request, pk):
     institute = resolve_institute(request)
-    doc = get_object_or_404(IssuedFinancialDocument, pk=pk, institute=institute)
+    doc = get_object_or_404(_documents(request, institute), pk=pk)
     if request.method == 'POST':
         recipient_email = (request.POST.get('recipient_email') or doc.recipient_email or '').strip()
         if not recipient_email:
@@ -616,7 +648,7 @@ def send_document_email_view(request, pk):
 @login_required
 def share_document_whatsapp_view(request, pk):
     institute = resolve_institute(request)
-    doc = get_object_or_404(IssuedFinancialDocument, pk=pk, institute=institute)
+    doc = get_object_or_404(_documents(request, institute), pk=pk)
     if doc.doc_type == DOC_TYPE_PAYSLIP:
         messages.warning(request, 'Pour des raisons de confidentialité, les bulletins de paie sont envoyés par email sécurisé.')
         return redirect('financial_documents:payroll_list')
@@ -627,7 +659,7 @@ def share_document_whatsapp_view(request, pk):
 @login_required
 def cancel_issued_document_view(request, pk):
     institute = resolve_institute(request)
-    doc = get_object_or_404(IssuedFinancialDocument, pk=pk, institute=institute)
+    doc = get_object_or_404(_documents(request, institute), pk=pk)
     if request.method == 'POST':
         reason = (request.POST.get('reason') or 'Annulation administrative').strip()
         doc.status = IssuedFinancialDocument.STATUS_CANCELLED
@@ -651,6 +683,8 @@ def audit_log_view(request):
     logs = FinancialDocumentAuditLog.objects.filter(
         institute=institute
     ).select_related('document', 'performed_by')
+    if not workspace(request).payroll:
+        logs = logs.filter(document__doc_type=DOC_TYPE_RECEIPT)
     if action_filter:
         logs = logs.filter(action=action_filter)
 
@@ -682,7 +716,7 @@ def verify_document_view(request, token):
     is_authentic = doc.verify_integrity() and doc.status == IssuedFinancialDocument.STATUS_ISSUED
     show_confidential = (
         doc.doc_type == DOC_TYPE_RECEIPT
-        or _is_finance_authorized(request.user)
+        or (request.user.is_authenticated and workspace(request).school == doc.institute and workspace(request).payroll)
     )
 
     log_document_action(

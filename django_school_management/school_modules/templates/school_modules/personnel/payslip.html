@@ -1,0 +1,36 @@
+{% extends "school_modules/personnel/base.html" %}
+{% block heading %}Bulletin de paie{% endblock %}
+{% block content_personnel %}
+<section id="slip">
+  <div class="line"><h3>{{ slip.institute.name }}</h3><strong>{{ slip.status }}</strong></div>
+  <p>Bulletin n° {{ slip.pk }} · {{ slip.month|date:"F Y" }}</p>
+  <h3>{{ slip.employee_name }}</h3>
+  <table class="table">
+    <tr><th>Salaire de base</th><td>{{ slip.base }} FCFA</td></tr>
+    <tr><th>Primes</th><td>{{ slip.bonus }} FCFA</td></tr>
+    <tr><th>Salaire brut</th><td>{{ slip.gross }} FCFA</td></tr>
+    <tr><th>CNPS salarié</th><td>{{ statutory.cnps_employee }} FCFA</td></tr>
+    <tr><th>ITS</th><td>{{ statutory.its_tax }} FCFA</td></tr>
+    <tr><th>CMU</th><td>{{ statutory.cmu_employee }} FCFA</td></tr>
+    <tr><th>Retenues supplémentaires</th><td>{{ additional }} FCFA</td></tr>
+    <tr><th>Total des retenues</th><td>{{ slip.deductions }} FCFA</td></tr>
+    <tr class="total"><th>Net à payer</th><td>{{ slip.net }} FCFA</td></tr>
+  </table>
+  {% if slip.note %}<p>{{ slip.note }}</p>{% endif %}
+  {% if slip.approved_at %}<p>Validé le {{ slip.approved_at|date:"d/m/Y" }} par {{ slip.approved_by|default:"—" }}</p>{% endif %}
+  {% if slip.expense_id %}<p>Réglé le {{ slip.expense.expense_date|date:"d/m/Y" }} · Réf. {{ slip.reference }} · Dépense n° {{ slip.expense_id }}</p>{% endif %}
+</section>
+<section>
+  <p class="muted">Registre du mois · {{ present }} jour(s) de présence · {{ absent }} d’absence · {{ leave }} de congé</p>
+  <div class="line">
+  {% if not slip.approved_at %}
+    <form method="post">{% csrf_token %}<button class="btn btn-primary" name="action" value="approve">Valider et verrouiller</button></form>
+    <form method="post">{% csrf_token %}<button class="btn btn-outline-danger" name="action" value="discard">Supprimer le brouillon</button></form>
+  {% elif not slip.expense_id %}
+    <form method="post">{% csrf_token %}<p><label for="method">Mode de règlement</label><select id="method" name="method">{% for key,label in methods %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></p><p><label for="reference">Référence du paiement effectué</label><input id="reference" name="reference" maxlength="80" required></p><button class="btn btn-primary" name="action" value="pay">Enregistrer la dépense</button></form>
+  {% endif %}
+  {% if archive %}<a href="{% url 'financial_documents:payslip_pdf' archive.pk %}" class="btn btn-primary">Bulletin PDF</a>{% endif %}
+  <button type="button" class="btn btn-outline-primary" onclick="window.print()">Imprimer</button>
+  </div>
+</section>
+{% endblock %}

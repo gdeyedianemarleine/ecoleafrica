@@ -1,0 +1,121 @@
+from datetime import time
+
+from django.test import TestCase
+from django.urls import reverse
+
+from django_school_management.academics.models import Department
+from django_school_management.institute.models import InstituteProfile
+from .models import TeacherAssignment, TimetableSlot
+from .tests import SchoolModulesFixtureMixin
+
+
+class WeeklyPlanningTests(SchoolModulesFixtureMixin, TestCase):
+    def setUp(self):
+        self.create_base_fixtures()
+        self.institute.onboarding_completed = True
+        self.institute.save()
+        self.client.force_login(self.user)
+        self.profs = reverse('school_modules:profs_hub')
+        self.url = reverse('school_modules:timetable_hub')
+        self.second = Department.objects.create(
+            name='6ème B', short_name='6B', code=602, institute=self.institute,
+        )
+        self.data = dict(action='assign_bulk', teacher=self.teacher.pk,
+                         department=[self.department.pk, self.second.pk], subjects=[self.subject.pk])
+
+    def test_balanced_preview_and_idempotent_publication(self):
+        self.client.post(self.profs, self.data)
+        self.client.post(self.profs, self.data)
+        self.assertEqual(TeacherAssignment.objects.count(), 2)
+        data = dict(action='preview', target=2, duration=60)
+        page = self.client.post(self.url, data)
+        self.assertContains(page, 'Publier ces séances')
+        self.assertFalse(TimetableSlot.objects.exists())
+        data.update(action='publish', digest=page.context['digest'])
+        self.client.post(self.url, data)
+        self.client.post(self.url, data)
+        self.assertEqual(TimetableSlot.objects.count(), 4)
+        self.assertEqual(TimetableSlot.objects.values('day_of_week').order_by().distinct().count(), 4)
+        page = self.client.get(self.url, {'teacher': self.teacher.pk, 'department': self.second.pk})
+        self.assertEqual(page.context['slots_count'], 2)
+        self.assertContains(self.client.get(self.profs), 'Planifier')
+
+    def test_changed_preview_and_conflicts(self):
+        self.client.post(self.profs, self.data)
+        course = TeacherAssignment.objects.get(department=self.department)
+        other = TeacherAssignment.objects.get(department=self.second)
+        digest = self.client.get(self.url, {'assignment': course.pk}).context['digest']
+        data = dict(action='add_slot', assignment=other.pk, room='B  1',
+                    day_of_week=1, start_time='08:00', end_time='09:00')
+        self.client.post(self.url, data)
+        self.client.post(self.url, dict(action='publish', assignment=course.pk, digest=digest))
+        self.client.post(self.url, dict(data, assignment=course.pk, room='A'))
+        self.assertEqual(TimetableSlot.objects.count(), 1)
+        self.client.post(self.profs, dict(action='delete_assignment', assignment_id=other.pk))
+        self.assertTrue(TeacherAssignment.objects.filter(pk=other.pk).exists())
+        TimetableSlot.objects.update(teacher=None)
+        self.client.post(self.url, dict(data, assignment=course.pk, room='b 1'))
+        self.assertEqual(TimetableSlot.objects.count(), 1)
+
+    def test_school_and_assignment_boundaries(self):
+        self.client.post(self.profs, dict(self.data, department=self.department.pk))
+        self.client.post(self.url, dict(action='add_slot', teacher=self.teacher.pk, subject=self.subject.pk,
+                                        department=self.second.pk, day_of_week=2, start_time='11:00', end_time='12:00'))
+        self.assertFalse(TimetableSlot.objects.exists())
+        self.second.institute = InstituteProfile.objects.create(name='Externe', school_code='1234')
+        self.second.save()
+        self.client.post(self.profs, self.data)
+        self.assertEqual(TeacherAssignment.objects.count(), 1)
+        self.assertEqual(self.client.get(self.url, {'department': self.second.pk}).status_code, 404)
+
+    def test_individual_views(self):
+        self.client.post(self.profs, self.data)
+        for dept, teacher, room in [(self.department, self.teacher, 'A11'),
+                                    (self.department, None, 'A12'), (self.second, self.teacher, 'A13')]:
+            TimetableSlot.objects.create(department=dept, teacher=teacher, room=room,
+                                         subject=self.subject, day_of_week=1, start_time=time(8), end_time=time(9))
+        self.other_user.institute = self.institute
+        self.other_user.employee_or_student_id = self.teacher.employee_id
+        self.other_user.save()
+        self.client.force_login(self.other_user)
+        page = self.client.get(self.url)
+        self.assertContains(page, 'A13')
+        self.assertNotContains(page, 'A12')
+        self.assertEqual(self.client.post(self.url, {'action': 'publish'}).status_code, 403)
+        self.other_user.requested_role = 'student'
+        self.other_user.employee_or_student_id = self.student.registration_number
+        self.other_user.save()
+        page = self.client.get(self.url)
+        self.assertNotContains(page, 'A13')
+        self.assertContains(page, 'A12')
+        self.assertNotContains(page, 'Publier ces séances')
+
+    def test_api_scopes_reads_and_validates_writes(self):
+        path = '/api/v1/modules/timetable/'
+        assignments = '/api/v1/modules/teacher-assignments/'
+        self.client.post(self.profs, self.data)
+        data = dict(teacher=self.teacher.pk, department=self.department.pk, subject=self.subject.pk,
+                    day_of_week=2, start_time='08:00', end_time='09:00')
+        self.assertEqual(self.client.post(path, data).status_code, 201)
+        self.assertEqual(self.client.post(path, data).status_code, 400)
+        self.assertEqual(self.client.delete(assignments + str(
+            TeacherAssignment.objects.get(department=self.department).pk) + '/').status_code, 400)
+        self.other_user.institute = self.institute
+        self.other_user.save()
+        self.client.force_login(self.other_user)
+        self.assertEqual(self.client.post(path, data).status_code, 403)
+        self.assertEqual(self.client.get(path).json()['count'], 0)
+        self.assertEqual(self.client.get(assignments).status_code, 403)
+
+    def test_api_creation_and_updates_follow_school_boundaries(self):
+        path = '/api/v1/modules/teacher-assignments/'
+        self.second.institute = InstituteProfile.objects.create(name='Externe', school_code='1234')
+        self.second.save()
+        data = dict(teacher=self.teacher.pk, department=self.department.pk, subject=self.subject.pk)
+        response = self.client.post(path, data)
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(self.client.post(path, data).status_code, 400)
+        detail = path + str(response.json()['id']) + '/'
+        response = self.client.patch(detail, {'department': self.second.pk}, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(TeacherAssignment.objects.get().department, self.department)

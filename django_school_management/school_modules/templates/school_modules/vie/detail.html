@@ -1,0 +1,18 @@
+{% extends "school_modules/vie/base.html" %}
+{% block heading %}Suivi de l’annonce{% endblock %}
+{% block action %}<a class="btn" href="{% url 'school_modules:announcements' %}">Toutes les annonces</a>{% endblock %}
+{% block body %}
+<section class="school-panel">
+  {% include "school_modules/vie/message.html" %}
+  <p>Classes · {{ item.audience }}</p>
+</section>
+<section class="school-panel">
+  <h2>Lectures confirmées · {{ reads }} / {{ page.paginator.count }}</h2>
+  {% for receipt in page %}
+    <div class="school-line">
+      <span>{{ receipt.student.admission_student.name }}<small>{{ receipt.student.registration_number|default:"—" }}</small></span>
+      {% if receipt.read_at %}<strong class="text-success">Lu le {{ receipt.read_at|date:"d/m/Y H:i" }}</strong>{% else %}En attente{% endif %}
+    </div>
+  {% empty %}<p>Aucun destinataire visible.</p>{% endfor %}
+</section>
+{% endblock %}

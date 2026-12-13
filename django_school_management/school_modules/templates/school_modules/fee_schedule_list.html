@@ -66,7 +66,7 @@
                         <tr>
                             <td><strong>v{{ fs.version }}</strong></td>
                             <td>{{ fs.get_level_display }}</td>
-                            <td>{{ fs.batch.name|default:"—" }}</td>
+                            <td>{{ fs.batch|default:"Toutes" }}</td>
                             <td>
                                 <span class="badge bg-{% if fs.assignment_status == 'assigned' %}success{% else %}warning{% endif %}">
                                     {{ fs.get_assignment_status_display }}
@@ -79,7 +79,10 @@
                             </td>
                             <td class="text-end">
                                 <small>
-                                    Ins: {{ fs.registration_fee|floatformat:0 }}<br>
+                                    Inscription {{ fs.registration_fee|floatformat:0 }}<br>
+                                    Annexes {{ fs.annex_fee|floatformat:0 }}<br>
+                                    {% if fs.bepc_fee %}BEPC {{ fs.bepc_fee|floatformat:0 }}<br>{% endif %}
+                                    {% if fs.bac_fee %}BAC {{ fs.bac_fee|floatformat:0 }}<br>{% endif %}
                                     Sco: {{ fs.tuition_fee|floatformat:0 }}<br>
                                     Can: {{ fs.canteen_fee|floatformat:0 }}<br>
                                     Tra: {{ fs.transport_fee|floatformat:0 }}<br>
@@ -94,8 +97,9 @@
                                 </span>
                             </td>
                             <td>
+                                {% if fs.is_current %}<a class="btn btn-sm btn-primary" href="{% url 'school_modules:fee_schedule_issue' fs.pk %}">Prévisualiser et facturer</a>{% endif %}
                                 <a href="{% url 'school_modules:fee_schedule_update' fs.pk %}" class="btn btn-sm btn-outline-primary" title="Modifier">
-                                    <i class="bi bi-pencil"></i>
+                                    Modifier
                                 </a>
                             </td>
                         </tr>

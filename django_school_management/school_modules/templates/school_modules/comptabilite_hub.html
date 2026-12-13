@@ -89,6 +89,12 @@
 {% endblock %}
 
 {% block dashboard-body %}
+<nav class="finance-nav">
+  <a href="{% url 'school_modules:fee_schedule_list' %}">Tarifs annuels et facturation par niveau</a>
+  <a href="{% url 'school_modules:fee_invoice_list' %}">Factures et reçus</a>
+  <a href="{% url 'school_modules:finance_reports' %}">Recouvrement</a>
+</nav>
+{% for message in messages %}<p role="status" class="alert alert-info">{{ message }}</p>{% endfor %}
 <div class="space-y-6">
   {% if messages %}
     <div class="space-y-2">
@@ -140,7 +146,9 @@
     </div>
   </div>
 
-  <!-- KPIs Financiers -->
+  <p>Les recettes réunissent les règlements sur facture et les versements directs. Les onglets ci-dessous suivent les versements directs.
+    <a href="{% url 'school_modules:record_payment' %}">Encaisser une facture</a>
+  </p>
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
     <div class="stat-card">
       <div class="flex items-start justify-between">
@@ -151,7 +159,7 @@
         <div class="stat-icon green"><i class="fas fa-coins"></i></div>
       </div>
       <div class="stat-footer text-xs text-slate-500 mt-2">
-        <i class="fas fa-receipt text-ecole-emerald mr-1"></i> {{ payments|length }} versement(s) affiché(s)
+        <i class="fas fa-receipt text-ecole-emerald mr-1"></i> dont {{ paid_invoices|floatformat:"0g" }} F sur factures
       </div>
     </div>
 
@@ -1051,7 +1059,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
         <div class="p-4 border-b border-slate-100 font-display font-bold text-ecole-navy">
-          <i class="fas fa-balance-scale-right text-ecole-gold mr-1.5"></i>État des reliquats des élèves inscrits
+          <i class="fas fa-balance-scale-right text-ecole-gold mr-1.5"></i>Reliquats hors factures
         </div>
         <div class="table-responsive">
           <table class="table table-sm table-hover mb-0">

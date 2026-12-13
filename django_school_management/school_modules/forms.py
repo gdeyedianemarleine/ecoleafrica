@@ -21,6 +21,11 @@ from .models import (
 )
 
 
+from .fee_rules import (
+    FEE_FIELDS, LEVELS, billing_students, breakdown, matches, previously_billed, restriction, student_terms,
+)
+
+
 class FeeScheduleForm(forms.ModelForm):
     """Formulaire pour créer/modifier un calendrier tarifaire."""
 
@@ -32,7 +37,7 @@ class FeeScheduleForm(forms.ModelForm):
             'batch': 'Classe',
             'assignment_status': 'Affectation',
             'registration_fee': 'Inscription',
-            'tuition_fee': 'Scolarité',
+            'tuition_fee': 'Scolarité annuelle',
             'canteen_fee': 'Cantine',
             'transport_fee': 'Transport',
             'uniform_fee': 'Tenue',
@@ -48,7 +53,7 @@ class FeeScheduleForm(forms.ModelForm):
             'batch',
             'assignment_status',
             'registration_fee',
-            'tuition_fee',
+            'annex_fee', 'bepc_fee', 'bac_fee', 'tuition_fee',
             'canteen_fee',
             'transport_fee',
             'uniform_fee',
@@ -78,8 +83,43 @@ class FeeScheduleForm(forms.ModelForm):
     def __init__(self, *args, institute=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['batch'].queryset = self.fields['batch'].queryset.filter(department__institute=institute)
+        self.institute = institute
+        self.fields['batch'].queryset = self.fields['batch'].queryset.select_related('department', 'year')
+        self.fields['batch'].empty_label = 'Toutes les classes du niveau'
+        self.fields['level'].choices = [('', 'Choisir un niveau'), *LEVELS]
+        self.fields['valid_from'].initial = timezone.localdate
+        for field in FEE_FIELDS.values():
+            self.fields[field].required = False
+            self.fields[field].widget.attrs.update({'class': 'form-control', 'step': 1, 'min': 0})
         for key in ('valid_from', 'valid_to'):
             self.fields[key].widget.format = '%Y-%m-%d'
+
+    def clean(self):
+        data = super().clean()
+        for kind, field in FEE_FIELDS.items():
+            amount = data[field] = data.get(field) or 0
+            error = restriction(kind, data.get('level'), data.get('assignment_status'))
+            if amount < 0 or amount % 1:
+                self.add_error(field, 'Indiquez un montant entier et positif ou nul.')
+            elif amount and error:
+                self.add_error(field, error)
+        batch = data.get('batch')
+        if batch and batch.year != data.get('academic_session'):
+            self.add_error('batch', 'Cette classe appartient à une autre année.')
+        if self.instance.pk and self.instance.invoices.exists():
+            if set(self.changed_data) - {'status', 'valid_to', 'effective_reason'}:
+                raise ValidationError("Ce tarif a déjà servi à facturer. Créez une nouvelle grille pour modifier ses montants.")
+        if not self.errors and data['status'] == 'active':
+            from django.db.models import Q
+            previous = FeeSchedule.objects.filter(
+                institute=self.institute, academic_session=data['academic_session'], status='active',
+                level=data['level'], assignment_status=data['assignment_status'], batch=batch,
+            ).exclude(pk=self.instance.pk).filter(Q(valid_to=None) | Q(valid_to__gte=data['valid_from']))
+            if data.get('valid_to'):
+                previous = previous.filter(valid_from__lte=data['valid_to'])
+            if previous.exists():
+                raise ValidationError("Un tarif actif couvre déjà cette période pour ce niveau et cette affectation.")
+        return data
 
     def clean_valid_to(self):
         """Valide que la date de fin est postérieure à la date de début."""
@@ -122,7 +162,8 @@ class FeeInvoiceForm(forms.ModelForm):
 
     def __init__(self, *args, space, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['student'].queryset = space.students
+        self.space = space
+        self.fields['student'].queryset = billing_students(space.students)
         self.fields['student'].label_from_instance = (
             lambda st: st.admission_student.name + ' · ' + (st.registration_number or str(st.pk))
         )
@@ -130,6 +171,8 @@ class FeeInvoiceForm(forms.ModelForm):
         self.fields['fee_schedule'].queryset = FeeSchedule.objects.filter(
             institute=space.school, status='active'
         )
+        self.fields['invoice_type'].choices = [('', 'Choisir un poste'), *FeeInvoice.INVOICE_TYPE_CHOICES[:-1]]
+        self.fields['total_amount'].widget.attrs.update({'step': 1, 'min': 1})
         self.fields['status'].choices = FeeInvoice.INVOICE_STATUS_CHOICES[:2]
         for key in ('issue_date', 'due_date'):
             self.fields[key].widget.format = '%Y-%m-%d'
@@ -152,17 +195,23 @@ class FeeInvoiceForm(forms.ModelForm):
     def clean(self):
         data = super().clean()
         student, enrollment, schedule = (data.get(k) for k in ('student', 'enrollment', 'fee_schedule'))
-        if student and enrollment and enrollment.student_id != student.pk:
-            self.add_error('enrollment', "Cette inscription ne correspond pas à l’élève.")
-        if (
-            student
-            and schedule
-            and (
-                (schedule.batch_id and schedule.batch_id != student.batch_id)
-                or schedule.academic_session_id != student.ac_session_id
-            )
-        ):
-            self.add_error('fee_schedule', "Ce tarif ne correspond pas à la classe ou à l’année de l’élève.")
+        kind = data.get('invoice_type')
+        if student and enrollment and (enrollment.student_id != student.pk or enrollment.academic_session_id != student.ac_session_id):
+            self.add_error('enrollment', "Cette inscription ne correspond pas à l’élève ou à son année.")
+        if student and kind:
+            error = restriction(kind, *student_terms(student))
+            if error:
+                self.add_error('invoice_type', error)
+            elif schedule:
+                issued = data.get('issue_date')
+                if not matches(schedule, student) or (issued and (issued < schedule.valid_from or (schedule.valid_to and issued > schedule.valid_to))):
+                    self.add_error('fee_schedule', "Vérifiez le niveau, l’affectation, la classe, l’année et la période du tarif.")
+                elif breakdown(schedule, student).get(kind) != data.get('total_amount'):
+                    self.add_error('fee_schedule', "Ce montant ou ce poste ne correspond pas au tarif applicable.")
+            if kind in ('registration', 'annex', 'tuition', 'bepc', 'bac') and previously_billed(
+                self.space.invoices, student.ac_session_id
+            ).filter(student=student, invoice_type__in=[kind, 'total']).exists():
+                self.add_error('invoice_type', "Ce poste est déjà facturé pour cette année.")
         amount = data.get('total_amount')
         if amount is not None and (amount < 1 or amount % 1):
             self.add_error('total_amount', "Indiquez un montant entier et positif en FCFA.")
@@ -464,29 +513,35 @@ class TimetableForm(forms.ModelForm):
 
     def __init__(self, *args, school, **kwargs):
         super().__init__(*args, **kwargs)
+        from .planning import school_subjects
+
         self.school = school
         for key in ('department', 'teacher'):
             self.fields[key].queryset = self.fields[key].queryset.filter(institute=school)
+        self.fields['teacher'].required = True
+        self.fields['subject'].queryset = school_subjects(school)
 
     def clean(self):
-        from django.db.models import Q
+        from .planning import conflicts, for_class, school_assignments
 
         data = super().clean()
         if self.errors:
             return data
         if data['end_time'] <= data['start_time']:
             raise ValidationError("La fin du cours doit suivre l’heure de début.")
-        occupied = Q(department=data['department'])
-        if data['teacher']:
-            occupied |= Q(teacher=data['teacher'])
-        if data['room']:
-            occupied |= Q(room__iexact=data['room'])
-        if self.Meta.model.objects.filter(
-            occupied,
-            department__institute=self.school,
-            day_of_week=data['day_of_week'],
-            start_time__lt=data['end_time'],
-            end_time__gt=data['start_time'],
-        ).exists():
-            raise ValidationError("Cette classe, cette salle ou cet enseignant est déjà occupé sur ce créneau.")
+        teacher = data['teacher']
+        subject = data['subject']
+        assignments = school_assignments(self.school).filter(teacher=teacher)
+        # Les anciens dossiers utilisent uniquement le titulaire indiqué sur la matière.
+        legacy = subject.instructor_id == teacher.pk and not teacher.class_assignments.exists()
+        if not legacy and not for_class(assignments, data['department']).filter(subject=subject).exists():
+            raise ValidationError("Affectez d’abord ce professeur à cette classe et à cette matière.")
+        slots = self.Meta.model.objects.filter(
+            department__institute=self.school, day_of_week=data['day_of_week'],
+            start_time__lt=data['end_time'], end_time__gt=data['start_time'],
+        ).exclude(pk=self.instance.pk)
+        error = conflicts(slots, data['department'].pk, teacher.pk, data['room'],
+                          data['start_time'], data['end_time'])
+        if error:
+            raise ValidationError(error)
         return data

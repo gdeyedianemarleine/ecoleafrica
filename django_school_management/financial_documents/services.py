@@ -16,7 +16,8 @@ from django.db.models import Sum
 from django.urls import reverse
 from django.utils import timezone
 
-from django_school_management.institute.models import InstituteProfile
+from django.core.exceptions import PermissionDenied
+from django_school_management.school_modules.workspace import workspace
 from django_school_management.school_modules.models import (
     FeeConfig,
     FeeInstallment,
@@ -45,20 +46,11 @@ from .pdf_engine import (
 )
 
 
-def resolve_institute(request):
-    """Résout strictement l'établissement actif de l'utilisateur courant."""
-    inst = getattr(request, 'active_institute', None)
-    if inst:
-        return inst
-    inst_id = request.session.get('active_school_id') or request.session.get('active_institute_id')
-    if inst_id:
-        inst = InstituteProfile.objects.filter(pk=inst_id).first()
-        if inst:
-            return inst
-    user = getattr(request, 'user', None)
-    if user and getattr(user, 'is_authenticated', False) and getattr(user, 'institute_id', None):
-        return user.institute
-    return InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+def resolve_institute(request, *, payroll=False):
+    space = workspace(request)
+    if not space.school or not space.finance or (payroll and not space.payroll):
+        raise PermissionDenied
+    return space.school
 
 
 def extract_client_meta(request):
@@ -492,7 +484,7 @@ def validate_and_issue_payslip(payroll_entry, institute, user, template=None, re
     # Intégration automatique avec le module Comptabilité (Dépenses salaires)
     if record_expense and not payroll_entry.linked_expense_id:
         expense = SchoolExpense.objects.create(
-            category='salaire',
+            institute=institute, category='salaire',
             label=f"Salaire {payroll_entry.period_label} — {payroll_entry.employee_name}",
             beneficiary=payroll_entry.employee_name,
             amount=payroll_entry.net_to_pay,

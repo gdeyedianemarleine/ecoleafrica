@@ -53,6 +53,8 @@ class SmartReenrollmentTests(TestCase):
             current_session=self.session_curr,
             created_by=self.admin,
         )
+        self.admin.institute = self.school_a
+        self.admin.save(update_fields=['institute'])
         self.school_b = InstituteProfile.objects.create(
             name='Collège Moderne Test B',
             country='CI',

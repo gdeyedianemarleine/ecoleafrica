@@ -1,0 +1,17 @@
+{% extends "school_modules/vie/base.html" %}
+{% block heading %}Mes messages{% endblock %}
+{% block action %}<strong>{{ unread }} message{{ unread|pluralize }} non lu{{ unread|pluralize }}</strong>{% endblock %}
+{% block body %}
+{% for receipt in page %}
+  <article class="school-panel">
+    {% include "school_modules/vie/message.html" with item=receipt.announcement %}
+    {% if receipt.read_at %}
+      <small>Lecture confirmée le {{ receipt.read_at|date:"d/m/Y H:i" }}</small>
+    {% else %}
+      <form method="post" action="{% url 'school_modules:mark_read' receipt.pk %}">
+        {% csrf_token %}<button class="btn btn-primary">Confirmer la lecture</button>
+      </form>
+    {% endif %}
+  </article>
+{% empty %}<section class="school-panel">Aucun message reçu.</section>{% endfor %}
+{% endblock %}

@@ -63,6 +63,12 @@ def _is_platform_operator(user):
 
 
 class SpaceSeparationMiddleware:
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        match = request.resolver_match
+        if match.namespace == 'school_modules' and request.user.is_authenticated:
+            from django_school_management.school_modules.access import check_access
+            check_access(request, match.url_name)
+
     def __init__(self, get_response):
         self.get_response = get_response
 

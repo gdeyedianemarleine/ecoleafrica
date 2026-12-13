@@ -1,0 +1,119 @@
+{% extends 'dashboard.html' %}
+{% block title %}Élèves et contrôles DESPS | ECOLE PRO AFRICA{% endblock %}
+{% block dashboard-body %}
+<style>
+.desps-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:1rem}
+.desps-panel{min-width:0;background:white;border:1px solid #dae2ee;border-radius:1rem;padding:1.25rem}
+.desps-panel h3{font-weight:750;font-size:1.1rem;color:#16345d;margin-bottom:.5rem}
+.desps-panel p,.desps-panel summary{font-size:.88rem;color:#52657e;line-height:1.55;overflow-wrap:anywhere}
+.desps-panel summary{cursor:pointer;color:#174da1}
+.desps-panel label{display:block;font-weight:650;font-size:.88rem;margin:.8rem 0 .3rem}
+.desps-panel input,.desps-panel select{max-width:100%;width:100%;padding:.65rem;border:1px solid #cbd5e1;border-radius:.6rem;background:#fff;font-size:.92rem}
+.desps-panel button{white-space:normal;margin-top:1rem}
+.desps-panel table{white-space:nowrap;font-size:.88rem}
+.desps-issue{font-weight:bold;color:#a13e11}
+.desps-summary{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;color:#193953;font-size:.95rem}
+</style>
+<div class="space-y-4">
+  <header class="welcome-banner">
+    <div class="relative z-10">
+      <p class="text-sm text-blue-100">{{ school.name }}</p>
+      <h2 class="font-display text-2xl font-bold text-white">Élèves et contrôles DESPS</h2>
+      <p class="text-sm text-blue-100">La vérification utilise votre extrait Excel. Aucun accès direct à la plateforme DESPS et aucune modification des dossiers.</p>
+    </div>
+  </header>
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  {% if checked %}
+  <section class="desps-panel" id="resultats">
+    <h3>Résultats du contrôle{% if query %} · {{ query }}{% endif %}</h3>
+    <p>{{ source }} · Code attendu {{ code|default:"non renseigné" }}</p>
+    {% if rows %}
+    <div class="desps-summary">
+      <span><b>{{ counts.matched|default:0 }} / {{ rows|length }}</b> matricules trouvés</span>
+      <span><b>{{ counts.different|default:0 }}</b> codes différents</span>
+      <span><b>{{ counts.missing|default:0 }}</b> photos absentes dans l’extrait</span>
+    </div>
+    <label for="desps-filter">Afficher</label>
+    <select id="desps-filter">
+      <option value="">Tous les dossiers</option>
+      <option value="photo">Photos absentes dans l’extrait</option>
+      <option value="code">Codes différents ou à vérifier</option>
+      <option value="id">Matricules manquants ou introuvables</option>
+    </select>
+    <div class="table-responsive mt-3">
+      <table class="table table-hover">
+        <thead><tr><th>Élève</th><th>Classe</th><th>Matricule</th><th>Dans l’extrait</th><th>Classe de l’extrait</th><th>Code de l’extrait</th><th>Photo DESPS</th><th>Photo locale</th></tr></thead>
+        <tbody id="desps-rows">
+        {% for row in rows %}
+          <tr data-issues="{% if row.photo_check == 'Absente' %}photo {% endif %}{% if row.code_check == 'Différent' or row.code_check == 'À vérifier' %}code {% endif %}{% if row.status != 'Trouvé' %}id{% endif %}">
+            <td>{{ row.NOM_PRENOMS }}</td><td>{{ row.CLASSE }}</td><td>{{ row.MATRICULE|default:"—" }}</td>
+            <td {% if row.status != 'Trouvé' %}class="desps-issue"{% endif %}>{{ row.status }}</td><td>{{ row.external_class|default:"—" }}</td>
+            <td {% if row.code_check == 'Différent' %}class="desps-issue"{% endif %}>{{ row.external_code }} {{ row.code_check }}</td>
+            <td {% if row.photo_check == 'Absente' %}class="desps-issue"{% endif %}>{{ row.photo_check }}</td><td>{{ row.PHOTO }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p id="desps-empty" hidden>Aucun dossier ne correspond à ce filtre.</p>
+    </div>
+    <script>
+      document.getElementById('desps-filter').addEventListener('change', function () {
+        let shown = 0;
+        for (const row of document.getElementById('desps-rows').rows) {
+          row.hidden = !row.dataset.issues.includes(this.value);
+          if (!row.hidden) shown++;
+        }
+        document.getElementById('desps-empty').hidden = shown !== 0;
+      });
+    </script>
+    {% else %}<p>Aucun élève de la sélection ne correspond à cette recherche.</p>{% endif %}
+  </section>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data" class="space-y-4">
+    {% csrf_token %}
+    <div class="desps-panel desps-grid">
+      <div>
+        <label for="desps-code">Code établissement MENA</label>
+        <input id="desps-code" name="code" maxlength="32" value="{{ code }}" {% if official %}readonly{% endif %} placeholder="Ex. 000190">
+        {% if not official %}<p>Saisissez le code officiel, distinct du code de connexion. Cette saisie reste temporaire.</p>{% endif %}
+      </div>
+      <div>
+        <label for="desps-department">Classe ou niveau</label>
+        <select id="desps-department" name="department">
+          <option value="">Tous les élèves actifs</option>
+          {% for d in departments %}<option value="{{ d.pk }}" {% if department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="desps-grid">
+      <section class="desps-panel">
+        <h3>Contrôler un extrait DESPS</h3>
+        <p>Importez un fichier DFA, Actu-Moyenne ou un tableau avec MATRICULE en première ligne. Pour Liste_des_eles sans en-tête, les colonnes B et H indiquent le matricule et la classe. Ajoutez CODE_ETAB et PHOTO (Oui / Non ou 1 / 0) pour les deux contrôles complémentaires. Une valeur photo vide ou inconnue reste indéterminée.</p>
+        <label for="desps-reference">Extrait DESPS (.xlsx ou .xlsx.xls, 5 Mo maximum)</label>
+        <input id="desps-reference" name="reference" type="file" accept=".xlsx,.xlsx.xls">
+        <label for="desps-mat">Matricule à rechercher (facultatif)</label>
+        <input id="desps-mat" name="matricule" value="{{ query }}" maxlength="20" placeholder="Tous les matricules de la sélection">
+        <button class="btn btn-primary" name="action" value="check">Vérifier dans l’extrait</button>
+      </section>
+      <section class="desps-panel">
+        <h3>Générer la liste Excel</h3>
+        <p>Exportez les élèves de la classe sélectionnée. La colonne PHOTO indique si une photo est enregistrée à l’école. Vérifiez le format demandé avant tout dépôt.</p>
+        <label for="desps-profile">Format de la liste</label>
+        <select id="desps-profile" name="profile">
+          <option value="standard">DESPS standard ou modèle personnalisé</option>
+          <option value="dfa_3eme">DFA · 3ème uniquement (avec FAC)</option>
+          <option value="dfa_tle">DFA · Terminale uniquement</option>
+        </select>
+        <p>Pour les formats DFA, vérifiez les noms composés avant dépôt. Le premier mot sert de nom, les suivants de prénoms. Les colonnes PROBLÈME et FAC restent à compléter.</p>
+        <details>
+          <summary>Adapter les colonnes à un modèle</summary>
+          <p>Seuls les titres et leur ordre sont repris depuis la première ligne de la première feuille. MATRICULE est obligatoire. Autres champs disponibles : CODE_ETAB, NOM_PRENOMS, CLASSE, SEXE, DATE_NAISSANCE, LIEU_NAISSANCE, STATUT, PHOTO.</p>
+        </details>
+        <label for="desps-template">Modèle facultatif (.xlsx ou .xlsx.xls, 5 Mo maximum)</label>
+        <input id="desps-template" name="template" type="file" accept=".xlsx,.xlsx.xls">
+        <button class="btn btn-success" name="action" value="export"><i class="fas fa-file-excel mr-2"></i>Télécharger la liste Excel</button>
+      </section>
+    </div>
+  </form>
+</div>
+{% endblock %}

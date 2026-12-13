@@ -1,18 +1,16 @@
 {% load static %}
 
+<a class="school-skip" href="#mainContent">Aller au contenu</a>
 <header class="header navbar epa-topbar">
   <div class="epa-topbar-inner">
     <!-- Zone Gauche : Menu + Établissement + Année scolaire -->
     <div class="epa-topbar-left">
-      <a id="sidebar-toggle" class="sidebar-toggle epa-topbar-icon-btn" href="javascript:void(0);" title="Afficher / réduire le menu" aria-label="Basculer le menu latéral">
+      <button type="button" id="sidebar-toggle" class="sidebar-toggle epa-topbar-icon-btn" title="Afficher / réduire le menu" aria-label="Basculer le menu latéral">
         <i class="fas fa-bars"></i>
-      </a>
+      </button>
 
       <!-- Sélecteur / Badge Établissement -->
       <div class="epa-topbar-school">
-        <span class="epa-topbar-label d-none d-xl-inline">
-          <i class="fas fa-university"></i>
-        </span>
         {% if authorized_schools|length > 1 %}
           <form method="post" action="{% url 'account:school_auth_switch' %}" class="epa-topbar-school-form">
             {% csrf_token %}
@@ -39,68 +37,36 @@
       <div class="epa-topbar-year d-none d-md-inline-flex" title="Année scolaire active">
         <i class="fas fa-calendar-alt text-amber-300"></i>
         <span>{{ active_academic_year|default:"Année à définir" }}</span>
-        <span class="epa-topbar-status-dot">En cours</span>
       </div>
     </div>
 
     <!-- Zone Droite : Recherche Ctrl+K + Raccourcis + Profil -->
     <div class="epa-topbar-right">
-      <!-- Horloge compacte visible uniquement sur grands écrans (>= 1440px) -->
-      <div class="epa-topbar-clock">
-        <i class="far fa-clock text-blue-300"></i>
-        <span id="epaLiveDate"></span>
-        <span class="opacity-50">&bull;</span>
-        <span id="epaLiveTime"></span>
-      </div>
-
       <button type="button" id="epaOpenCmdBtn" class="epa-topbar-search-btn" title="Recherche rapide (Ctrl+K)" aria-label="Recherche rapide (Ctrl+K)">
         <i class="fas fa-search"></i>
         <span class="d-none d-lg-inline">Rechercher…</span>
-        <kbd class="d-none d-sm-inline-block">Ctrl+K</kbd>
+        <kbd class="d-none d-lg-inline-block">Ctrl+K</kbd>
       </button>
 
-      {% if space.management %}<a href="{% url 'school_modules:parametrage_hub' %}" class="epa-topbar-icon-btn" title="Paramétrage de l'applicatif">
-        <i class="fas fa-sliders-h"></i>
-      </a>{% endif %}
-
-      <div class="notifications dropdown" style="position:relative;">
-        <a href="javascript:void(0);" class="dropdown-toggle no-after epa-topbar-icon-btn" data-toggle="dropdown" title="Notifications">
-          <i class="fas fa-bell"></i>
-        </a>
-        <ul class="dropdown-menu dropdown-menu-right" style="min-width:300px;padding:0;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;box-shadow:0 14px 34px rgba(6,27,68,0.16);">
-          <li class="pX-20 pY-12 bdB bg-slate-50">
-            <i class="fas fa-bell mr-2" style="color:#1D63ED;"></i>
-            <span class="fsz-sm fw-700 text-slate-800">Notifications</span>
-          </li>
-          <li>
-            <div class="p-20 ta-c text-slate-500 text-xs">
-              <i class="far fa-bell-slash d-b mB-10" style="font-size:1.3rem;color:#94a3b8;"></i>
-              Aucune nouvelle notification
-            </div>
-          </li>
-          <li class="pX-20 pY-10 ta-c bdT bg-slate-50">
-            <a href="{% url 'notices:notices' %}" class="text-xs font-bold text-blue-600 no-underline">
-              Voir les annonces officielles &rarr;
-            </a>
-          </li>
-        </ul>
-      </div>
+      <a class="epa-topbar-icon-btn" href="{% url 'notices:notices' %}" aria-label="Annonces" title="Annonces">
+        <i class="far fa-bell" aria-hidden="true"></i>
+      </a>
 
       <div class="dropdown" style="position:relative;">
-        <a href="javascript:void(0);" class="dropdown-toggle no-after epa-topbar-user-btn" style="flex-shrink:1; min-width:0;" data-toggle="dropdown" aria-expanded="false">
+        <button type="button" aria-label="Menu de {{ user.username }}" class="dropdown-toggle no-after epa-topbar-user-btn" style="flex-shrink:1; min-width:0;" data-toggle="dropdown" aria-expanded="false">
           {% if user.profile.profile_picture %}
             <img class="epa-topbar-avatar" src="{{ user.profile.profile_picture.url }}" alt="{{ user.username }}">
           {% else %}
             <span class="epa-topbar-avatar-fallback">{{ user.username|slice:":1"|upper }}</span>
           {% endif %}
-          <span class="epa-topbar-user-meta d-none d-sm-flex" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;">
+          <span class="epa-topbar-user-meta d-none d-md-flex" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0;">
             <span class="epa-topbar-user-name">{{ user.username|title }}</span>
             <span class="epa-topbar-user-role">
               {% if user.is_superuser %}Super-Admin{% else %}{{ space.label|default:"Agent" }}{% endif %}
             </span>
           </span>
           <i class="fas fa-chevron-down text-[10px] text-blue-200"></i>
-        </a>
+        </button>
 
         <ul class="dropdown-menu dropdown-menu-right fsz-sm epa-dropdown-menu user-dropdown" style="min-width:240px;border-radius:14px;padding:6px;border:1px solid #E2E8F0;box-shadow:0 14px 34px rgba(6,27,68,0.16);">
           {% if user.is_superuser %}

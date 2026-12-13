@@ -60,7 +60,7 @@
 
       <div class="card ep-card-warning mt-4">
         <div class="card-header ep-header-warning">
-          <h5 class="card-title mb-0">Invitations Actives ({{ invitations|length }} )</h5>
+          <h5 class="card-title mb-0">Invitations ({{ invitations|length }} )</h5>
         </div>
         <div class="card-body p-0">
           <div class="table-responsive">
@@ -82,23 +82,24 @@
                   <td>
                     <span class="badge badge-info ep-badge-small">{{ inv.get_role_display|default:inv.role }}</span>
                   </td>
-                  <td>{{ inv.created_at|date:"d/m/Y" }}</td>
+                  <td>{{ inv.created|date:"d/m/Y" }}</td>
                   <td>{{ inv.expires_at|date:"d/m/Y" }}</td>
                   <td>
-                    {% if inv.is_used %}
+                    {% if inv.accepted_at %}
                       <span class="badge badge-success ep-badge-small">Acceptée</span>
-                    {% elif inv.is_expired %}
+                    {% elif not inv.is_valid %}
                       <span class="badge badge-warning ep-badge-small">Expirée</span>
                     {% else %}
                       <span class="badge badge-primary ep-badge-small">En attente</span>
                     {% endif %}
                   </td>
                   <td class="text-center">
-                    {% if not inv.is_used and not inv.is_expired %}
+                    {% if inv.is_valid %}
                     <form action="{% url 'school_modules:manage_school_invitations' %}" method="POST" style="display:inline;" onsubmit="return confirm('Révoquer cette invitation ? Les invitations révoquées ne peuvent pas être réactivées.');">
+                      {% csrf_token %}
                       <input type="hidden" name="action" value="revoke_invitation">
                       <input type="hidden" name="invitation_token" value="{{ inv.token }}">
-                      <button type="submit" class="btn btn-sm btn-outline-danger ep-btn-sm">
+                      <button type="submit" class="btn btn-sm btn-outline-danger ep-btn-sm" aria-label="Révoquer l’invitation de {{ inv.email }}">
                         <i class="fas fa-ban"></i>
                       </button>
                     </form>

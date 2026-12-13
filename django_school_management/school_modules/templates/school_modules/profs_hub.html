@@ -33,6 +33,8 @@
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+        <a class="btn btn-light" href="#affectations">Affecter un professeur</a>
+        <a class="btn btn-light" href="{% url 'school_modules:timetable_hub' %}">Emploi du temps</a>
         <a href="{% url 'school_modules:create_teacher_account' %}"
            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-sm no-underline shadow-sm transition">
           <i class="fas fa-user-plus"></i>
@@ -208,8 +210,7 @@
     </div>
   </div>
 
-  <!-- Panneau d'attribution groupée -->
-  <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
+  <div id="affectations" class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b border-slate-100">
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-base"
@@ -221,7 +222,7 @@
             Attribution groupée de matières et de classes
           </h3>
           <p class="text-xs text-slate-500 mb-0">
-            Sélectionnez un enseignant, la classe concernée, le cycle puis une ou plusieurs matières à affecter.
+            Chaque matière cochée sera affectée au professeur pour chacune des classes choisies.
           </p>
         </div>
       </div>
@@ -244,11 +245,14 @@
       </div>
 
       <div>
-        <label for="prof_dept_select">Niveau / Classe (Département)</label>
-        <select name="department" id="prof_dept_select" class="w-full">
-          <option value="">Toutes les classes</option>
-          {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
-        </select>
+        <fieldset>
+          <legend class="text-sm font-bold">Classes</legend>
+          <div style="max-height:12rem;overflow:auto">
+          {% for d in departments %}
+            <label style="display:flex;gap:.5rem;align-items:center"><input style="width:1rem;height:1rem" type="checkbox" name="department" value="{{ d.pk }}">{{ d.name }}</label>
+          {% empty %}Aucune classe enregistrée.{% endfor %}
+          </div>
+        </fieldset>
       </div>
 
       <div>
@@ -259,17 +263,18 @@
       </div>
 
       <div>
-        <label for="prof_subjects_select">Matières (Ctrl+clic pour plusieurs)</label>
-        <select name="subjects" id="prof_subjects_select" multiple required class="w-full" style="min-height: 104px;">
-          {% for s in subjects %}<option value="{{ s.pk }}">{{ s.name }}</option>{% endfor %}
-        </select>
+        <fieldset>
+          <legend class="text-sm font-bold">Matières</legend>
+          <div style="max-height:12rem;overflow:auto">
+          {% for s in subjects %}
+            <label style="display:flex;gap:.5rem;align-items:center"><input style="width:1rem;height:1rem" type="checkbox" name="subjects" value="{{ s.pk }}">{{ s.name }}</label>
+          {% empty %}Aucune matière enregistrée.{% endfor %}
+          </div>
+        </fieldset>
       </div>
 
       <div class="md:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-        <span class="text-xs text-slate-500 flex items-center gap-1.5">
-          <i class="fas fa-info-circle text-ecole-royal"></i>
-          <span>Maintenez <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-[11px] font-bold text-slate-700">Ctrl</kbd> (ou <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-[11px] font-bold text-slate-700">Cmd</kbd>) pour sélectionner plusieurs matières à la fois.</span>
-        </span>
+        <span class="text-xs text-slate-500">Deux matières distinctes au maximum par professeur, toutes classes confondues.</span>
         <button type="submit" class="btn btn-primary px-5 py-2.5 inline-flex items-center gap-2">
           <i class="fas fa-save"></i>
           <span>Enregistrer l'attribution</span>
@@ -345,7 +350,7 @@
                   </span>
                   <div class="min-w-0">
                     <div class="font-bold text-ecole-navy text-sm leading-tight">{{ a.teacher.name }}</div>
-                    <div class="text-[11px] text-slate-500">Enseignant affecté</div>
+                    <a href="{% url 'school_modules:timetable_hub' %}?teacher={{ a.teacher_id }}">Voir sa semaine</a>
                   </div>
                 </div>
               </td>
@@ -363,7 +368,7 @@
                     {{ a.department.name }}
                   </span>
                 {% else %}
-                  <span class="text-xs text-slate-400 font-semibold">— Toutes classes —</span>
+                  <span class="text-xs text-slate-400 font-semibold">{% if a.batch_id %}{{ a.batch.department.name }}{% else %}Classe à préciser{% endif %}</span>
                 {% endif %}
               </td>
               <td>
@@ -374,6 +379,9 @@
                 </span>
               </td>
               <td class="text-right">
+                {% if a.department_id or a.batch_id %}
+                  <a class="btn btn-light btn-sm" href="{% url 'school_modules:timetable_hub' %}?assignment={{ a.pk }}#planning">Planifier</a>
+                {% endif %}
                 <form method="POST" style="display:inline;" onsubmit="return confirm('Retirer cette attribution ?');">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="delete_assignment">

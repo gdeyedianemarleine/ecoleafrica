@@ -39,7 +39,10 @@
                     <select name="type" class="form-select">
                         <option value="all" {% if type_filter == 'all' %}selected{% endif %}>Tous</option>
                         <option value="registration" {% if type_filter == 'registration' %}selected{% endif %}>Inscription</option>
-                        <option value="tuition" {% if type_filter == 'tuition' %}selected{% endif %}>Scolarité</option>
+                        <option value="annex" {% if type_filter == 'annex' %}selected{% endif %}>Frais annexes</option>
+                        <option value="bepc" {% if type_filter == 'bepc' %}selected{% endif %}>Droit BEPC</option>
+                        <option value="bac" {% if type_filter == 'bac' %}selected{% endif %}>Droit BAC</option>
+                        <option value="tuition"  {% if type_filter == 'tuition' %}selected{% endif %}>Scolarité</option>
                         <option value="canteen" {% if type_filter == 'canteen' %}selected{% endif %}>Cantine</option>
                         <option value="transport" {% if type_filter == 'transport' %}selected{% endif %}>Transport</option>
                         <option value="uniform" {% if type_filter == 'uniform' %}selected{% endif %}>Tenue</option>

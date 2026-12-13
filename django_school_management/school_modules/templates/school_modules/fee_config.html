@@ -89,6 +89,12 @@
 {% endblock %}
 
 {% block dashboard-body %}
+<nav class="finance-nav">
+  <a href="{% url 'school_modules:fee_schedule_list' %}">Tarifs annuels et facturation par niveau</a>
+  <a href="{% url 'school_modules:fee_invoice_list' %}">Factures et reçus</a>
+  <a href="{% url 'school_modules:finance_reports' %}">Recouvrement</a>
+</nav>
+{% for message in messages %}<p role="status" class="alert alert-info">{{ message }}</p>{% endfor %}
 <div class="space-y-6">
   <!-- Bannière institutionnelle -->
   <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
@@ -385,9 +391,12 @@
   var inScol = document.getElementById('input-scolarite');
   var inAutr = document.getElementById('input-autres');
   var liveTotal = document.getElementById('fee-live-total');
+  var assignment = document.querySelector('select[name="statut"]');
+  assignment.addEventListener('change', updateLiveTotal);
   function updateLiveTotal() {
+    inScol.disabled = assignment.value === 'Affecté';
     var total = (parseFloat(inInsc && inInsc.value) || 0)
-              + (parseFloat(inScol && inScol.value) || 0)
+              + (inScol.disabled ? 0 : parseFloat(inScol.value) || 0)
               + (parseFloat(inAutr && inAutr.value) || 0);
     if (liveTotal) liveTotal.textContent = fmt.format(total) + ' FCFA';
   }

@@ -1,0 +1,28 @@
+{% extends "school_modules/vie/base.html" %}
+{% block heading %}Annuaire des élèves{% endblock %}
+{% block action %}
+  {% if space.enrollment %}<a class="btn" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève</a>{% endif %}
+{% endblock %}
+{% block body %}
+<section class="school-panel">
+  <form class="row align-items-end g-3 mb-4">
+    <label class="col-md-5 mb-0">Nom, matricule ou numéro
+      <input type="search" class="form-control" name="q" value="{{ query }}" maxlength="100">
+    </label>
+    <label class="col-md-4 mb-0">Classe
+      <select class="form-control" name="department">
+        <option value="">Toutes les classes</option>
+        {% for d in classes %}<option value="{{ d.pk }}" {% if request.GET.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <div class="col-md-3"><button class="btn btn-primary">Rechercher</button></div>
+  </form>
+  <h2>{{ page.paginator.count }} élève{{ page.paginator.count|pluralize }}</h2>
+  {% for s in page %}
+    <a class="school-line" href="{% url 'school_modules:student_dossier' s.pk %}">
+      <span><strong>{{ s.admission_student.name }}</strong><small>{{ s.registration_number|default:"Sans matricule" }} · {{ s.admission_student.choosen_department }}</small></span>
+      <span class="text-primary">Dossier →</span>
+    </a>
+  {% empty %}<p>Aucun élève trouvé. <a href="{% url 'school_modules:student_directory' %}">Effacer les filtres</a></p>{% endfor %}
+</section>
+{% endblock %}

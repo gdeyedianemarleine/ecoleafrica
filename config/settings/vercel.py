@@ -37,6 +37,14 @@ if os.environ.get("DATABASE_URL") or os.environ.get("DB_HOST"):
     database = DATABASES["default"]
     database["CONN_MAX_AGE"] = 0
     database.setdefault("OPTIONS", {}).setdefault("sslmode", "require")
+    database["OPTIONS"].setdefault("connect_timeout", 8)
+    if database["HOST"].endswith(".pooler.supabase.com"):
+        if database["OPTIONS"]["sslmode"] not in ("require", "verify-ca", "verify-full"):
+            raise ImproperlyConfigured("La connexion Supabase exige TLS.")
+        if str(database["PORT"]) == "6543":
+            database["DISABLE_SERVER_SIDE_CURSORS"] = True
+            if os.environ.get("DB_SCHEMA") or os.environ.get("ECOLE_DATABASE_ENABLED") == "1":
+                raise ImproperlyConfigured("Utilisez le pooler Session sur le port 5432 pour le schéma privé.")
     if os.environ.get("DB_SCHEMA") == "ecoleafrica" or os.environ.get("ECOLE_DATABASE_ENABLED") == "1":
         # Use a session pooler for the dedicated Supabase schema.
         @receiver(connection_created)

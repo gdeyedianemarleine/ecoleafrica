@@ -52,9 +52,14 @@
 <body>
   <div class="card">
     <span class="badge-school"><i class="fas fa-school"></i> {{ invitation.institute.name }}</span>
+    {% if existing_account %}
+    <h1>Rejoindre cette école</h1>
+    <p class="sub">Vérifiez le rôle proposé avant de rattacher votre compte à cet établissement.</p>
+    {% else %}
     <h1>Activation de votre compte</h1>
     <p class="sub">Complétez vos identifiants pour accéder à votre espace ÉCOLE PRO AFRICA.</p>
 
+    {% endif %}
     <div class="meta">
       <div><strong>Email invité :</strong> {{ invitation.email }}</div>
       <div><strong>Rôle attribué :</strong> {{ invitation.get_role_display }}</div>
@@ -66,6 +71,7 @@
 
     <form method="post">
       {% csrf_token %}
+      {% if not existing_account %}
       <label for="id_username">Nom d'utilisateur</label>
       <input type="text" id="id_username" name="username" required placeholder="ex. j.kouassi" />
 
@@ -75,7 +81,10 @@
       <label for="id_password_confirm">Confirmer le mot de passe</label>
       <input type="password" id="id_password_confirm" name="password_confirm" required minlength="8" placeholder="Confirmez votre mot de passe" />
 
-      <button type="submit" class="btn"><i class="fas fa-check-circle"></i> Activer mon compte</button>
+      {% endif %}
+      <button type="submit" class="btn">
+        <i class="fas fa-check-circle"></i> {% if existing_account %}Accepter l’invitation{% else %}Activer mon compte{% endif %}
+      </button>
     </form>
   </div>
 </body>

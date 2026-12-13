@@ -6,6 +6,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 
 from .workspace import workspace
+from .fee_rules import TUITION_ERROR, billing_students, level_code, preview, student_terms
 from .billing import PAYABLE, balances, settle
 from .forms import InvoiceLine, ReceiptForm, ClosingForm
 
@@ -25,6 +26,7 @@ from .models import (
     STATUT_ELEVE_CHOICES,
     AutoReminderSchedule,
     FeeConfig,
+    FeeInvoice,
     FeeReduction,
     InKindFee,
     SMSMessage,
@@ -73,6 +75,49 @@ def finance_required(view):
     return checked
 
 
+def school_expenses(school):
+    return SchoolExpense.objects.filter(Q(institute=school) | Q(institute=None, recorded_by__institute=school))
+
+
+def legacy_balances(space):
+    # Ne jamais utiliser le tarif d’une autre classe ou d’une autre affectation.
+    prices = {}
+    for config in FeeConfig.objects.filter(department__institute=space.school).order_by('modified'):
+        level = level_code(config.niveau_label) if config.niveau_label else ''
+        assigned = config.statut == 'Affecté'
+        key = (config.department_id, config.ac_session_id, level, assigned)
+        prices[key] = {
+            'inscription': config.droit_inscription,
+            'autres': config.autres_frais,
+            'scolarite': 0 if assigned else config.scolarite_annuelle,
+        }
+
+    def amounts_by_type(queryset, field):
+        rows = queryset.filter(student__in=space.students).order_by().values(
+            'student_id', field
+        ).annotate(total=Sum('amount'))
+        return {(row['student_id'], row[field]): row['total'] for row in rows}
+
+    payments = amounts_by_type(TuitionPayment.objects.filter(is_deleted=False), 'payment_type')
+    reductions = amounts_by_type(FeeReduction.objects.filter(is_active=True), 'reduction_type')
+    for student in billing_students(space.students):
+        level, status = student_terms(student)
+        department = student.admission_student.choosen_department_id
+        keys = ((department, year, lvl, status == 'assigned')
+                for year in (student.ac_session_id, None) for lvl in (level, ''))
+        fees = next((prices[key] for key in keys if key in prices), {})
+        if not fees:
+            continue
+        # Un versement de scolarité ne solde pas automatiquement des droits d’inscription.
+        paid = reduction = 0
+        for kind, due in fees.items():
+            discount = min(due, reductions.get((student.pk, kind), 0))
+            reduction += discount
+            paid += min(due - discount, payments.get((student.pk, kind), 0))
+        total = sum(fees.values())
+        yield dict(student=student, du=total, paid=paid, reduction=reduction, reste=total-paid-reduction)
+
+
 @finance_required
 def comptabilite_hub(request):
     if request.method == 'POST':
@@ -84,11 +129,22 @@ def comptabilite_hub(request):
             except ValidationError:
                 messages.error(request, "Indiquez un montant entier et positif en FCFA.")
                 return redirect('school_modules:comptabilite_hub')
+        if action in ('record_payment', 'add_reduction'):
+            student = get_object_or_404(request.space.students, pk=request.POST.get('student'))
+            if action == 'record_payment':
+                kind = request.POST.get('payment_type', 'scolarite')
+                choices = TuitionPayment.PAYMENT_TYPE_CHOICES
+            else:
+                kind = request.POST.get('reduction_type', 'scolarite')
+                choices = FeeReduction.REDUCTION_TYPE_CHOICES
+            if kind not in dict(choices) or (kind == 'scolarite' and student_terms(student)[1] == 'assigned'):
+                messages.error(request, TUITION_ERROR if kind == 'scolarite' else 'Poste inconnu.')
+                return redirect('school_modules:comptabilite_hub')
         if action == 'record_payment':
             receipt = f"REC-{timezone.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:5].upper()}"
             TuitionPayment.objects.create(
                 receipt_number=receipt,
-                student=get_object_or_404(request.space.students, pk=request.POST.get('student')),
+                student=student,
                 payment_type=request.POST.get('payment_type', 'scolarite'),
                 amount=amount,
                 payment_method=request.POST.get('payment_method', 'especes'),
@@ -114,7 +170,7 @@ def comptabilite_hub(request):
 
         if action == 'add_reduction':
             FeeReduction.objects.create(
-                student=get_object_or_404(request.space.students, pk=request.POST.get('student')),
+                student=student,
                 reduction_type=request.POST.get('reduction_type', 'scolarite'),
                 amount=amount,
                 reason=request.POST.get('reason', ''),
@@ -137,6 +193,7 @@ def comptabilite_hub(request):
 
         if action == 'add_expense':
             SchoolExpense.objects.create(
+                institute=request.space.school,
                 category=request.POST.get('category', 'ordinaire'),
                 label=request.POST.get('label', 'Dépense'),
                 beneficiary=request.POST.get('beneficiary', ''),
@@ -175,55 +232,22 @@ def comptabilite_hub(request):
             return redirect('school_modules:comptabilite_hub')
 
         if action == 'send_bulk_arrears_sms':
-            fee_cfg = FeeConfig.objects.filter(department__institute=request.space.school).first()
-            due_val = fee_cfg.total_du if fee_cfg else 0
             sent_relances = 0
-            if due_val > 0:
-                for st in request.space.students.select_related('admission_student', 'extended_profile').all()[
-                    :120
-                ]:
-                    paid_s = (
-                        TuitionPayment.objects.filter(
-                            student__admission_student__choosen_department__institute=request.space.school
-                        )
-                        .filter(student=st, is_deleted=False)
-                        .aggregate(s=Sum('amount'))['s']
-                        or 0
+            for row in legacy_balances(request.space):
+                st, amount = row['student'], row['reste']
+                if amount <= 0:
+                    continue
+                profile = getattr(st, 'extended_profile', None)
+                phone = (getattr(profile, 'whatsapp_correspondant', '') or st.guardian_mobile
+                         or st.admission_student.guardian_mobile_number or '').strip()
+                if phone:
+                    body = f"{request.space.school.name} · {st.admission_student.name} · Solde restant de {amount:.0f} FCFA."
+                    SMSMessage.objects.create(
+                        direction='outbound', category='relance', status='pending', recipient_phone=phone,
+                        recipient_name=st.admission_student.name, student=st, body=body,
+                        sms_count=max(1, calculate_sms_segments(body)['segments']), sent_by=request.user,
                     )
-                    red_s = (
-                        FeeReduction.objects.filter(
-                            student__admission_student__choosen_department__institute=request.space.school
-                        )
-                        .filter(student=st, is_active=True)
-                        .aggregate(s=Sum('amount'))['s']
-                        or 0
-                    )
-                    reste_s = max(0, due_val - paid_s - red_s)
-                    ext = getattr(st, 'extended_profile', None)
-                    phone = (
-                        (ext.whatsapp_correspondant if ext else '')
-                        or st.guardian_mobile
-                        or st.admission_student.guardian_mobile_number
-                        or ''
-                    ).strip()
-                    if reste_s > 0 and phone:
-                        msg_body = (
-                            f"ECOLE PRO AFRICA : Cher parent de {st.admission_student.name}, "
-                            f"le solde restant de scolarite est de {reste_s} FCFA. Merci de regulariser."
-                        )
-                        seg = calculate_sms_segments(msg_body)
-                        SMSMessage.objects.create(
-                            direction='outbound',
-                            category='relance',
-                            status='pending',
-                            recipient_phone=phone,
-                            recipient_name=st.admission_student.name,
-                            student=st,
-                            body=msg_body,
-                            sms_count=max(1, seg['segments']),
-                            sent_by=request.user,
-                        )
-                        sent_relances += 1
+                    sent_relances += 1
             messages.success(request, f"{sent_relances} SMS de relance en attente.")
             return redirect('school_modules:comptabilite_hub')
 
@@ -240,17 +264,6 @@ def comptabilite_hub(request):
             Q(receipt_number__icontains=query) | Q(student__admission_student__name__icontains=query)
         )
 
-    paid_student_ids = (
-        TuitionPayment.objects.filter(
-            student__admission_student__choosen_department__institute=request.space.school
-        )
-        .filter(is_deleted=False)
-        .values_list('student_id', flat=True)
-        .distinct()
-    )
-    unpaid_students = request.space.students.exclude(id__in=paid_student_ids).select_related(
-        'admission_student'
-    )[:50]
     dropped_students = (
         Student._base_manager.filter(
             admission_student__choosen_department__institute=request.space.school, is_dropped=True
@@ -262,28 +275,8 @@ def comptabilite_hub(request):
         FeeConfig.objects.filter(department__institute=request.space.school).select_related('department').all()
     )
 
-    default_due = fee_configs.first().total_du if fee_configs.exists() else 0
-    reliquats = []
-    for st in request.space.students.select_related('admission_student').all()[:60]:
-        paid = (
-            TuitionPayment.objects.filter(
-                student__admission_student__choosen_department__institute=request.space.school
-            )
-            .filter(student=st, is_deleted=False)
-            .aggregate(s=Sum('amount'))['s']
-            or 0
-        )
-        red = (
-            FeeReduction.objects.filter(
-                student__admission_student__choosen_department__institute=request.space.school
-            )
-            .filter(student=st, is_active=True)
-            .aggregate(s=Sum('amount'))['s']
-            or 0
-        )
-        reste = max(0, default_due - paid - red)
-        if reste > 0 or paid > 0:
-            reliquats.append({'student': st, 'du': default_due, 'paid': paid, 'reduction': red, 'reste': reste})
+    reliquats = list(legacy_balances(request.space))
+    unpaid_students = [row['student'] for row in reliquats if row['reste'] and not row['paid']]
 
     total_recettes = (
         TuitionPayment.objects.filter(
@@ -293,12 +286,12 @@ def comptabilite_hub(request):
         .aggregate(s=Sum('amount'))['s']
         or 0
     )
-    total_depenses = (
-        SchoolExpense.objects.filter(recorded_by__institute=request.space.school).aggregate(s=Sum('amount'))[
-            's'
-        ]
-        or 0
-    )
+    paid_invoices = PaymentAllocation.objects.filter(
+        student__admission_student__choosen_department__institute=request.space.school,
+        transaction_status='completed',
+    ).aggregate(total=Sum('amount'))['total'] or 0
+    total_recettes += paid_invoices
+    total_depenses = school_expenses(request.space.school).aggregate(s=Sum('amount'))['s'] or 0
     total_reductions = (
         FeeReduction.objects.filter(
             student__admission_student__choosen_department__institute=request.space.school
@@ -327,7 +320,7 @@ def comptabilite_hub(request):
             )
             .select_related('student__admission_student')
             .all()[:40],
-            'expenses': SchoolExpense.objects.filter(recorded_by__institute=request.space.school)[:40],
+            'expenses': school_expenses(request.space.school)[:40],
             'inkind_fees': InKindFee.objects.filter(
                 student__admission_student__choosen_department__institute=request.space.school
             )
@@ -336,6 +329,7 @@ def comptabilite_hub(request):
             'reminders': AutoReminderSchedule.objects.filter(created_by__institute=request.space.school),
             'unpaid_students': unpaid_students,
             'total_recettes': total_recettes,
+            'paid_invoices': paid_invoices,
             'total_depenses': total_depenses,
             'total_reductions': total_reductions,
             'solde_net': total_recettes - total_depenses,
@@ -351,6 +345,18 @@ def fee_config_view(request):
         if not request.POST.get('department'):
             messages.error(request, "Choisissez une classe pour ce tarif.")
             return redirect('school_modules:fee_config')
+        try:
+            amounts = {
+                key: forms.IntegerField(min_value=0, max_value=9999999999).clean(request.POST.get(key) or 0)
+                for key in ('droit_inscription', 'scolarite_annuelle', 'autres_frais')
+            }
+            if request.POST.get('statut') not in dict(STATUT_ELEVE_CHOICES):
+                raise ValidationError("Choisissez le statut d’affectation.")
+            if request.POST['statut'] == 'Affecté' and amounts['scolarite_annuelle']:
+                raise ValidationError(TUITION_ERROR)
+        except ValidationError as exc:
+            messages.error(request, exc.messages[0])
+            return redirect('school_modules:fee_config')
         FeeConfig.objects.create(
             cycle=request.POST.get('cycle', 'SECONDAIRE GENERAL'),
             statut=request.POST.get('statut', 'Affecté'),
@@ -358,9 +364,7 @@ def fee_config_view(request):
                 Department, institute=request.space.school, pk=request.POST.get('department')
             ),
             niveau_label=request.POST.get('niveau_label', ''),
-            droit_inscription=request.POST.get('droit_inscription') or 0,
-            scolarite_annuelle=request.POST.get('scolarite_annuelle') or 0,
-            autres_frais=request.POST.get('autres_frais') or 0,
+            **amounts,
         )
         messages.success(request, "Tarif d'inscription et de scolarité enregistré.")
         return redirect('school_modules:fee_config')
@@ -612,13 +616,15 @@ def fee_schedule_list(request):
     if status_filter and status_filter != 'all':
         qs = qs.filter(status=status_filter)
     if query:
-        qs = qs.filter(Q(level__icontains=query) | Q(batch__department__name__icontains=query))
+        qs = qs.filter(
+            Q(level__icontains=level_code(query)) | Q(batch__department__name__icontains=query)
+        )
 
     return render(
         request,
         'school_modules/fee_schedule_list.html',
         {
-            'fee_schedules': qs.select_related('batch', 'academic_session').all()[:100],
+            'fee_schedules': qs.select_related('batch__department', 'batch__year', 'academic_session'),
             'query': query,
             'status_filter': status_filter,
         },
@@ -675,6 +681,46 @@ def fee_schedule_update(request, pk):
 
 
 @finance_required
+@transaction.atomic
+def fee_schedule_issue(request, pk):
+    submitting = request.method == 'POST'
+    schedules = FeeSchedule.objects.filter(institute=request.space.school)
+    schedule = get_object_or_404(schedules.select_for_update() if submitting else schedules, pk=pk)
+    today = timezone.localdate()
+    try:
+        rows, token = preview(request.space, schedule, lock=submitting)
+    except ValidationError as exc:
+        messages.error(request, exc.messages[0])
+        return redirect('school_modules:fee_schedule_list')
+    count = sum(len(lines) for _, lines, _ in rows)
+    if submitting:
+        try:
+            due = forms.DateField().clean(request.POST.get('due_date'))
+            if due < today:
+                raise ValidationError("L’échéance ne peut pas précéder l’émission.")
+            if token != request.POST.get('preview') or not count:
+                raise ValidationError("La liste a changé. Vérifiez l’aperçu avant de confirmer.")
+        except ValidationError as exc:
+            messages.error(request, exc.messages[0])
+        else:
+            FeeInvoice.objects.bulk_create([
+                FeeInvoice(
+                    institute=request.space.school, student=student, fee_schedule=schedule,
+                    issue_date=today, due_date=due, status='issued', created_by=request.user,
+                    invoice_type=kind, total_amount=amount,
+                    invoice_number=f'FCT-{today.year}-{uuid.uuid4().hex[:14].upper()}',
+                )
+                for student, lines, _ in rows for kind, _, amount in lines
+            ], batch_size=250)
+            messages.success(request, f"{count} facture(s) émise(s).")
+            return redirect('school_modules:fee_invoice_list')
+    return render(request, 'school_modules/fee_schedule_issue.html', {
+        'schedule': schedule, 'rows': rows, 'count': count, 'preview': token,
+        'total': sum(total for _, _, total in rows), 'today': today,
+    })
+
+
+@finance_required
 def fee_invoice_list(request):
     """Liste des factures avec filtres avancés."""
     query = request.GET.get('q', '').strip()
@@ -711,9 +757,13 @@ def fee_invoice_list(request):
 
 
 @finance_required
+@transaction.atomic
 def fee_invoice_create(request):
     """Créer une nouvelle facture."""
     if request.method == 'POST':
+        student_id = request.POST.get('student', '')
+        if student_id.isdecimal() and len(student_id) < 19:
+            request.space.students.select_related(None).select_for_update().filter(pk=student_id).first()
         form = FeeInvoiceForm(request.POST, space=request.space)
         if form.is_valid():
             invoice = form.save(commit=False)
@@ -908,9 +958,7 @@ def cash_movement_create(request, pk):
     form.fields['related_payment'].queryset = PaymentAllocation.objects.filter(
         student__in=request.space.students
     )
-    form.fields['related_expense'].queryset = SchoolExpense.objects.filter(
-        recorded_by__institute=request.space.school
-    )
+    form.fields['related_expense'].queryset = school_expenses(request.space.school)
     if request.method == 'POST':
         if form.is_valid():
             movement = form.save(commit=False)
@@ -1053,6 +1101,8 @@ def finance_reports(request):
         'by_student': 'Par élève',
         'by_class': 'Par classe',
         'by_invoice_type': 'Par type de frais',
+        'by_status': 'Par affectation',
+        'by_level': 'Par niveau',
         'aging': 'Retards',
         'by_payment_method': 'Encaissements par mode',
         'cash_flow': 'Mouvements de caisse',
@@ -1070,6 +1120,10 @@ def finance_reports(request):
             key = label
         elif mode == 'by_class':
             key = str(student.batch) if student.batch else "Sans classe"
+        elif mode == 'by_status':
+            key = invoice.fee_schedule.get_assignment_status_display() if invoice.fee_schedule else 'Sans tarif'
+        elif mode == 'by_level':
+            key = invoice.fee_schedule.get_level_display() if invoice.fee_schedule else 'Sans tarif'
         elif mode == 'by_invoice_type':
             key = invoice.get_invoice_type_display()
         elif mode == 'aging':

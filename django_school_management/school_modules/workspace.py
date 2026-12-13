@@ -49,11 +49,42 @@ class Workspace:
 
     @cached_property
     def denied(self):
-        return set(
+        denied = set(
             UserMenuPermission.objects.filter(
                 Q(institute=self.school) | Q(institute=None), user=self.user, granted=False
             ).values_list('menu_item', flat=True)
         )
+
+        from .models import MON_ECOLE_MODULES
+        if self.permissions:
+            denied.update(key for key, _ in MON_ECOLE_MODULES if key not in self.permissions.allowed_modules)
+        return denied
+
+    @cached_property
+    def permissions(self):
+        from .models import UserModulePermission
+        return UserModulePermission.objects.filter(user=self.user).first()
+
+    @cached_property
+    def policy(self):
+        from .models import SchoolPolicy
+        return SchoolPolicy.objects.filter(institute=self.school).first() or SchoolPolicy(institute=self.school)
+
+    @property
+    def configure(self):
+        return (self.management or self.role == 'informaticien') and 'parametrage' not in self.denied
+
+    @property
+    def payroll(self):
+        return self.finance and (self.management or self.role in ('accountant', 'comptable', 'econome')) and 'payroll' not in self.denied
+
+    @property
+    def staff_time(self):
+        return (self.management or self.role == 'informaticien') and 'staff_time' not in self.denied
+
+    @property
+    def desps(self):
+        return (self.management or self.role in ('academic_officer', 'informaticien', 'directeur_etudes')) and 'controle_desps' not in self.denied
 
     @property
     def enrollment(self):
@@ -107,7 +138,7 @@ class Workspace:
             return self.for_assignments(self.assignments)
         if self.role == 'student' and identifier:
             return students.filter(registration_number=identifier)
-        if self.role != 'teacher' and (self.academic or self.finance or self.enrollment):
+        if self.role != 'teacher' and (self.academic or self.finance or self.enrollment or self.desps):
             return students
         return students.none()
 
@@ -147,7 +178,11 @@ class Workspace:
         today = timezone.localdate()
         data = {'today': today}
         if self.role == 'student':
-            from .models import DevoirMaison, TimetableSlot
+            from .models import AnnouncementReceipt, DevoirMaison, TimetableSlot
+
+            data['unread'] = AnnouncementReceipt.objects.filter(
+                student__in=self.students, announcement__institute=self.school, read_at__isnull=True
+            ).count()
 
             data['lessons'] = TimetableSlot.objects.filter(
                 department__in=self.departments, day_of_week=today.isoweekday()

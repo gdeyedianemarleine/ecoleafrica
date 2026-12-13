@@ -28,6 +28,7 @@ from .models import (
     StudentExtendedProfile,
 )
 from .services_reinscription import (
+    school_alumni,
     ReenrollmentRuleError,
     compute_and_sync_annual_results,
     evaluate_student_reenrollment,
@@ -40,16 +41,8 @@ from .views_stats_inscription import CLASS_INDICES
 
 
 def _get_current_institute(request):
-    """Récupère l'établissement actif vérifié côté serveur depuis la session/requête."""
-    inst = getattr(request, 'active_institute', None)
-    if inst:
-        return inst
-    inst_id = request.session.get('active_school_id') or request.session.get('active_institute_id')
-    if inst_id:
-        inst = InstituteProfile.objects.filter(pk=inst_id).first()
-        if inst:
-            return inst
-    return InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+    from .workspace import workspace
+    return workspace(request).school
 
 
 def _can_approve_derogation(user):
@@ -97,22 +90,10 @@ def reinscription_ancien_view(request, student_id=None):
     # ── ÉTAPE 1/2 : Recherche instantanée d'anciens élèves ──
     if student_id is None:
         q = (request.GET.get('q') or '').strip()
-        qs = Student._base_manager.select_related(
+        qs = school_alumni(institute).select_related(
             'admission_student', 'admission_student__choosen_department',
             'ac_session', 'semester', 'extended_profile'
         ).order_by('-id')
-
-        # Isolation par établissement si des inscriptions existent
-        if institute:
-            inst_student_ids = set(
-                Enrollment.objects.filter(institute=institute, student__isnull=False)
-                .values_list('student_id', flat=True)
-            )
-            if inst_student_ids:
-                qs = qs.filter(
-                    Q(pk__in=inst_student_ids)
-                    | Q(admission_student__choosen_department__institute=institute)
-                ).distinct()
 
         if q:
             qs = qs.filter(
@@ -144,7 +125,7 @@ def reinscription_ancien_view(request, student_id=None):
 
     # ── ÉTAPE 2/2 : Fiche récapitulative automatique & Validation sécurisée ──
     student = get_object_or_404(
-        Student._base_manager.select_related(
+        school_alumni(institute).select_related(
             'admission_student', 'admission_student__choosen_department', 'ac_session', 'semester'
         ),
         pk=student_id,
@@ -203,7 +184,7 @@ def reinscription_ancien_view(request, student_id=None):
 
         # Réinscription officielle (le backend ignore toute MGA/statut envoyé par le navigateur)
         dept_id = request.POST.get('target_department_id')
-        target_dept = Department.objects.filter(pk=dept_id).first() if dept_id else None
+        target_dept = Department.objects.filter(institute=institute, pk=dept_id).first() if dept_id else None
         if target_dept is None:
             # Formulaire de référence : le niveau demandé est envoyé via libelleniveau (+ indice)
             # et est résolu strictement parmi les classes compatibles de l'évaluation.
@@ -373,12 +354,12 @@ def reinscription_collective_view(request):
             if not str(raw_sid).isdigit():
                 continue
             sid = int(raw_sid)
-            st = Student._base_manager.select_related('admission_student').filter(pk=sid).first()
+            st = school_alumni(institute).select_related('admission_student').filter(pk=sid).first()
             if not st:
                 continue
             target_dept_id = request.POST.get(f'target_dept_{sid}')
             target_indice = (request.POST.get(f'target_indice_{sid}') or '').strip()
-            target_dept = Department.objects.filter(pk=target_dept_id).first() if target_dept_id else None
+            target_dept = Department.objects.filter(institute=institute, pk=target_dept_id).first() if target_dept_id else None
 
             try:
                 new_enr, audit, ev_done = execute_reenrollment(
@@ -423,9 +404,7 @@ def reinscription_collective_view(request):
         previous_session=previous_session,
     )
 
-    departments = Department.objects.filter(institute=institute) if institute else Department.objects.all()
-    if institute and not departments.exists():
-        departments = Department.objects.all()
+    departments = Department.objects.filter(institute=institute)
 
     return render(request, 'school_modules/reinscription_collective.html', {
         'active_session': active_session,
@@ -604,7 +583,7 @@ def reinscription_admin_view(request):
         'student__admission_student', 'performed_by', 'from_session', 'to_session', 'derogation'
     ).order_by('-created')[:100] if institute else []
 
-    students_list = Student._base_manager.select_related('admission_student').order_by('admission_student__name')[:200]
+    students_list = school_alumni(institute).select_related('admission_student').order_by('admission_student__name')[:200]
     sessions = AcademicSession.objects.all().order_by('-year')
 
     return render(request, 'school_modules/reinscription_admin.html', {

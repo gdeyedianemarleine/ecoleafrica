@@ -219,7 +219,7 @@ def user_access_management(request):
     users = list(users_qs.select_related('module_permission').order_by('-date_joined'))
     selected_uid = request.GET.get('edit_user')
     selected_user = users_qs.filter(pk=selected_uid).first() if selected_uid else (users[0] if users else None)
-    selected_perm = UserModulePermission.objects.get_or_create(user=selected_user)[0] if selected_user else None
+    selected_perm = (UserModulePermission.objects.filter(user=selected_user).first() or UserModulePermission(user=selected_user)) if selected_user else None
 
     return render(request, 'school_modules/user_access.html', {
         'users': users,
@@ -405,55 +405,38 @@ def inscription_hub(request):
 
 @management_required
 def profs_hub(request):
+    from django.db import transaction
+    from .planning import BulkAssignmentForm, assignment_in_use, school_assignments, school_subjects, selected
+
+    space = request.space
+    if 'profs' in space.denied:
+        raise PermissionDenied
+    assignments = school_assignments(space.school)
     if request.method == 'POST':
         action = request.POST.get('action')
+        if action in ('assign_bulk', 'delete_assignment'):
+            with transaction.atomic():
+                InstituteProfile.objects.select_for_update().get(pk=space.school.pk)
+                if action == 'assign_bulk':
+                    teacher = selected(space.teachers, request.POST.get('teacher'))
+                    form = BulkAssignmentForm(request.POST, space=space, teacher=teacher)
+                    if form.is_valid():
+                        count = form.save()
+                        messages.success(request, f"{count} nouvelle(s) affectation(s) pour {teacher.name}.")
+                    else:
+                        messages.error(request, ' '.join(error for errors in form.errors.values() for error in errors))
+                else:
+                    assignment = selected(assignments, request.POST.get('assignment_id'))
+                    if assignment_in_use(assignment):
+                        messages.error(request, 'Retirez les cours de cette affectation avant de la supprimer.')
+                    else:
+                        assignment.delete()
+                        messages.info(request, 'Attribution supprimée.')
+            return redirect('school_modules:profs_hub')
         if request.POST.get('teacher'):
-            get_object_or_404(request.space.teachers, pk=request.POST['teacher'])
+            selected(space.teachers, request.POST['teacher'])
         if request.POST.get('department'):
-            get_object_or_404(request.space.departments, pk=request.POST['department'])
-        if action == 'assign_bulk':
-            teacher_id = request.POST.get('teacher')
-            subject_ids = request.POST.getlist('subjects')
-            dept_id = request.POST.get('department') or None
-            sem_id = request.POST.get('semester') or None
-            cycle = request.POST.get('cycle', 'SECONDAIRE GENERAL')
-            created = 0
-            skipped = 0
-            teacher = get_object_or_404(request.space.teachers, pk=teacher_id)
-            for sid in subject_ids:
-                # Limite : max 2 matières distinctes par enseignant.
-                already = set(
-                    TeacherAssignment.objects.filter(teacher=teacher)
-                    .values_list('subject_id', flat=True)
-                )
-                if int(sid) not in already and len(already) >= 2:
-                    skipped += 1
-                    continue
-                try:
-                    _, is_new = TeacherAssignment.objects.get_or_create(
-                        teacher_id=teacher_id,
-                        subject_id=sid,
-                        department_id=dept_id,
-                        semester_id=sem_id,
-                        defaults={'cycle': cycle},
-                    )
-                    if is_new:
-                        created += 1
-                        already.add(int(sid))
-                except ValidationError:
-                    skipped += 1
-            if created:
-                messages.success(request, f"{created} attribution(s) enregistrée(s) pour l'enseignant.")
-            if skipped:
-                messages.warning(
-                    request,
-                    f"{skipped} matière(s) ignorée(s) : un enseignant ne peut enseigner au maximum 2 matières distinctes."
-                )
-            return redirect('school_modules:profs_hub')
-        if action == 'delete_assignment':
-            TeacherAssignment.objects.filter(teacher__institute=request.space.school).filter(pk=request.POST.get('assignment_id')).delete()
-            messages.info(request, 'Attribution supprimée.')
-            return redirect('school_modules:profs_hub')
+            selected(space.departments, request.POST['department'])
         if action == 'assign_pp':
             dept_id = request.POST.get('department')
             teacher_id = request.POST.get('teacher')
@@ -483,14 +466,14 @@ def profs_hub(request):
 
     return render(request, 'school_modules/profs_hub.html', {
         'teachers': request.space.teachers,
-        'subjects': Subject.objects.all(),
+        'subjects': school_subjects(space.school),
         'departments': request.space.departments,
         'semesters': Semester.objects.all(),
         'sessions': AcademicSession.objects.all().order_by('-year'),
         'indices': CLASS_INDICES,
         'cycles': CYCLE_CHOICES,
-        'assignments': TeacherAssignment.objects.filter(teacher__institute=request.space.school).select_related('teacher', 'subject', 'department', 'semester').all(),
-        'professeurs_principaux': ProfesseurPrincipal.objects.filter(department__institute=request.space.school).select_related('department', 'teacher', 'ac_session').all(),
+        'assignments': assignments,
+        'professeurs_principaux': ProfesseurPrincipal.objects.filter(department__institute=space.school, teacher__institute=space.school).select_related('department', 'teacher', 'ac_session').all(),
     })
 
 

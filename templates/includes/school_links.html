@@ -1,19 +1,21 @@
 {% if space.enrollment %}
   <a class="sidebar-link" href="{% url 'school_modules:inscription_hub' %}"><i class="fas fa-users"></i>Inscriptions</a>
 {% endif %}
-{% if space.management %}
+{% if space.management and 'statistiques' not in space.denied %}
   <a class="sidebar-link" href="{% url 'school_modules:statistiques_hub' %}"><i class="fas fa-chart-column"></i>Effectifs</a>
 {% endif %}
 {% if space.role == 'student' %}
-  <a class="sidebar-link" href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i>Emploi du temps</a>
+{% if 'emploi_du_temps' not in space.denied %}  <a class="sidebar-link" href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i>Emploi du temps</a>{% endif %}
 {% endif %}
 {% if space.role == 'teacher' %}
   <a class="sidebar-link" href="{% url 'school_modules:teacher_dashboard_ecolemedia' %}"><i class="fas fa-chalkboard-teacher"></i>Mes cours</a>
 {% endif %}
+{% if space.management and 'profs' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}"><i class="fas fa-chalkboard-teacher"></i>Affectations</a>{% endif %}
+{% if space.management and 'droits' not in space.denied %}<a class="sidebar-link" href="{% url 'school_modules:permission_matrix' %}"><i class="fas fa-user-shield"></i>Droits d’accès</a>{% endif %}
 {% if space.academic %}
   <a class="sidebar-link" href="{% url 'school_modules:notes_hub' %}"><i class="fas fa-pen"></i>Notes</a>
   <a class="sidebar-link" href="{% url 'school_modules:conduite_absences' %}"><i class="fas fa-calendar-check"></i>Absences</a>
-  <a class="sidebar-link" href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i>Emploi du temps</a>
+{% if 'emploi_du_temps' not in space.denied %}  <a class="sidebar-link" href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i>Emploi du temps</a>{% endif %}
   <a class="sidebar-link" href="{% url 'school_modules:cahier_de_texte' %}"><i class="fas fa-book-open"></i>Cahier de textes</a>
 {% endif %}
 {% if space.finance %}
@@ -22,3 +24,4 @@
 {% endif %}
 <a class="sidebar-link" href="{% url 'notices:notices' %}"><i class="fas fa-bullhorn"></i>Annonces</a>
 <a class="sidebar-link" href="{% url 'school_modules:espace_personnel' %}"><i class="fas fa-user-circle"></i>Mon profil</a>
+{% include "includes/operations.html" %}

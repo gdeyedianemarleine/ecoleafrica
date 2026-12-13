@@ -1,4 +1,5 @@
-from django.urls import path
+from django.urls import include, path
+from . import configuration, desps, views_personnel, grade_exports
 
 from django_school_management.accounts import views_school_auth
 from . import (
@@ -18,6 +19,12 @@ from django_school_management.accounts import views_school_auth
 app_name = 'school_modules'
 
 urlpatterns = [
+    path("desps/moyennes/", grade_exports.export_grades, name="export_grades"),
+    path('personnel-gestion/', include('django_school_management.school_modules.personnel_urls')),
+    path('vie/', include('django_school_management.school_modules.vie_urls')),
+    path('desps/', desps.desps_view, name='desps'),
+    path('configuration/', configuration.configure, name='configuration'),
+    path('frais/tarifs/<int:pk>/facturation/', views_finance.fee_schedule_issue, name='fee_schedule_issue'),
     # 1. Paramétrage
     path('parametrage/', views_academic.parametrage_hub, name='parametrage_hub'),
     path('parametrage/utilisateurs/', views_academic.user_access_management, name='user_access'),
@@ -62,7 +69,7 @@ urlpatterns = [
 
     # 8. Autres actions & pointage personnel
     path('autres-actions/', views_finance.autres_actions_hub, name='autres_actions_hub'),
-    path('autres-actions/pointage-personnel/', views_finance.staff_attendance_view, name='staff_attendance'),
+    path('autres-actions/pointage-personnel/', views_personnel.staff_attendance_view, name='staff_attendance'),
 
     # 9. Espace du personnel
     path('personnel/', views_finance.espace_personnel_hub, name='espace_personnel'),

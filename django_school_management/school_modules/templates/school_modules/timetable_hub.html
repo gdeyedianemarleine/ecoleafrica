@@ -392,6 +392,11 @@
       box-shadow: none !important;
     }
   }
+  .tt-fields, .tt-proposals {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 175px),1fr));gap:1rem;align-items:end;margin-top:1rem}
+  .tt-proposals {max-height:320px;overflow:auto;grid-template-columns:repeat(auto-fit,minmax(min(100%, 245px),1fr))}
+  .tt-hub .tt-select, .tt-hub .tt-field select {max-width:100%; min-width:0}
+  .tt-slot-card {overflow-wrap:anywhere}
+  @media print { #tt-week-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))} }
 </style>
 {% endblock %}
 
@@ -400,8 +405,8 @@
   {% if messages %}
     <div class="space-y-2 tt-no-print">
       {% for message in messages %}
-        <div class="rounded-xl px-4 py-3 text-sm font-semibold bg-ecole-emerald-soft text-ecole-emerald border border-teal-200 flex items-center gap-2">
-          <i class="fas fa-check-circle"></i>
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold {% if message.tags == "error" or message.tags == "warning" %}bg-amber-50 text-amber-800{% else %}bg-ecole-emerald-soft text-ecole-emerald{% endif %} flex items-center gap-2">
+          <i class="fas fa-info-circle"></i>
           <span>{{ message }}</span>
         </div>
       {% endfor %}
@@ -419,13 +424,15 @@
         <i class="fas fa-calendar-week text-amber-400 mr-2"></i>Emploi du Temps
       </h2>
       <p class="text-slate-200 text-sm mb-0">
-        Visualisez, organisez et imprimez les séances de cours du lundi au samedi par classe, matière, enseignant et salle.
+        {% if personal %}Mes cours de la semaine{% else %}Semaine du lundi au samedi{% endif %}
+        {% for d in departments %}{% if d.pk == selected_dept %} · {{ d.name }}{% endif %}{% endfor %}
+        {% for t in teachers %}{% if t.pk == selected_teacher %} · {{ t.name }}{% endif %}{% endfor %}
       </p>
     </div>
     <div class="relative z-10 flex flex-wrap items-center gap-2.5 tt-no-print">
-      {% if can_edit_schedule %}<button type="button" id="tt-toggle-add-hero" onclick="ttToggleAddPanel()" class="tt-btn tt-btn-amber">
+      {% if can_edit_schedule %}<button type="button" id="tt-toggle-add-hero" onclick="const panel=document.getElementById('planning'); panel.open=true; panel.scrollIntoView()" class="tt-btn tt-btn-amber">
         <i class="fas fa-plus-circle"></i>
-        <span>Nouveau créneau</span>
+        <span>Planifier les cours</span>
       </button>{% endif %}
       <button type="button" onclick="window.print()" class="tt-btn" style="background: rgba(255,255,255,0.14); color: #FFFFFF; border-color: rgba(255,255,255,0.24);">
         <i class="fas fa-print"></i>
@@ -440,149 +447,153 @@
       <div class="tt-kpi-icon"><i class="fas fa-clock"></i></div>
       <div>
         <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Séances planifiées</div>
-        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight" id="tt-kpi-slots-count">0</div>
+        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight" id="tt-kpi-slots-count">{{ slots_count }}</div>
       </div>
     </div>
     <div class="tt-kpi-card tt-kpi-green">
       <div class="tt-kpi-icon"><i class="fas fa-school"></i></div>
       <div>
         <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Classes</div>
-        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight">{{ departments|length }}</div>
+        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight">{{ class_count }}</div>
       </div>
     </div>
     <div class="tt-kpi-card tt-kpi-violet">
       <div class="tt-kpi-icon"><i class="fas fa-book-open"></i></div>
       <div>
-        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Matières</div>
-        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight">{{ subjects|length }}</div>
+        <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Volume hebdomadaire</div>
+        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight">{{ weekly_hours }}</div>
       </div>
     </div>
     <div class="tt-kpi-card tt-kpi-amber">
       <div class="tt-kpi-icon"><i class="fas fa-chalkboard-teacher"></i></div>
       <div>
         <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Enseignants</div>
-        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight">{{ teachers|length }}</div>
+        <div class="tt-font-display tt-kpi-val text-2xl font-extrabold leading-tight">{{ teacher_count }}</div>
       </div>
     </div>
   </div>
 
-  <!-- 2. Barre de filtres & actions -->
-  <div class="tt-toolbar flex flex-wrap items-center justify-between gap-3 tt-no-print">
-    <div class="flex flex-wrap items-center gap-3">
-      <div class="flex items-center gap-2 text-sm font-extrabold text-ecole-navy">
-        <i class="fas fa-filter text-blue-600"></i>
-        <span>Filtrer par classe :</span>
-      </div>
-      <form method="GET" class="flex items-center gap-2 mb-0">
-        <select name="department" class="tt-select" onchange="this.form.submit()" aria-label="Filtrer par classe">
-          <option value="">Toutes les classes</option>
-          {% for d in departments %}
-            <option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
-          {% endfor %}
-        </select>
-      </form>
-      {% if selected_dept %}
-        <a href="?" class="text-xs font-bold text-blue-600 hover:underline no-underline">
-          <i class="fas fa-undo-alt mr-1"></i>Réinitialiser
-        </a>
+  {% if departments or teachers %}
+    <form method="get" class="tt-toolbar flex flex-wrap items-center gap-3 tt-no-print">
+      {% if departments %}
+      <select class="tt-select" name="department" aria-label="Classe">
+        <option value="">Toutes les classes</option>
+        {% for d in departments %}<option value="{{ d.pk }}" {% if selected_dept == d.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+      </select>
       {% endif %}
-    </div>
+      {% if teachers %}
+      <select class="tt-select" name="teacher" aria-label="Professeur">
+        <option value="">Tous les professeurs</option>
+        {% for t in teachers %}<option value="{{ t.pk }}" {% if selected_teacher == t.pk %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+      </select>
+      {% endif %}
+      <button class="tt-btn tt-btn-primary">Afficher la semaine</button>
+      {% if selected_dept or selected_teacher %}<a class="tt-btn tt-btn-ghost" href="{% url 'school_modules:timetable_hub' %}">Réinitialiser</a>{% endif %}
+    </form>
+  {% endif %}
 
-    <div class="flex flex-wrap items-center gap-2">
-      <button type="button" onclick="window.print()" class="tt-btn tt-btn-ghost">
-        <i class="fas fa-print text-slate-600"></i>
-        <span>Imprimer</span>
-      </button>
-      {% if can_edit_schedule %}<button type="button" id="tt-toggle-add-btn" onclick="ttToggleAddPanel()" class="tt-btn tt-btn-primary" aria-expanded="false" aria-controls="tt-add-panel">
-        <i class="fas fa-plus" id="tt-toggle-add-icon"></i>
-        <span id="tt-toggle-add-label">Ajouter un créneau</span>
-      </button>{% endif %}
-    </div>
-  </div>
-
-  <!-- Panneau repliable : Ajout d'un créneau -->
-  <div id="tt-add-panel" class="tt-add-panel tt-hidden tt-no-print">
-    <div class="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-100">
-      <div class="flex items-center gap-2.5">
-        <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 inline-flex items-center justify-center">
-          <i class="fas fa-calendar-plus"></i>
-        </span>
-        <div>
-          <h3 class="tt-font-display font-bold text-ecole-navy text-base mb-0">Ajouter un créneau</h3>
-          <p class="text-xs text-slate-500 mb-0">Renseignez le jour, l'horaire, la classe, la matière, l'enseignant et la salle.</p>
-        </div>
-      </div>
-      <button type="button" onclick="ttToggleAddPanel(false)" class="tt-btn tt-btn-ghost" style="padding: 0.35rem 0.65rem;" aria-label="Fermer le panneau">
-        <i class="fas fa-times"></i>
-      </button>
-    </div>
-
-    <form method="POST" class="ecole-form grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3.5 items-end">
+  {% if can_edit_schedule %}
+  <details class="tt-add-panel tt-no-print" id="planning" {% if preview or not slots_count %}open{% endif %}>
+    <summary class="font-bold cursor-pointer">Planifier les cours</summary>
+    {% if courses %}
+    <p class="text-sm text-slate-600 my-3">
+      Complétez les affectations affichées sans déplacer de cours. Les propositions privilégient les jours les moins chargés,
+      de 8 h à 12 h et de 14 h à 17 h, le samedi matin si nécessaire.
+    </p>
+    <form method="post" class="tt-field">
       {% csrf_token %}
-      <input type="hidden" name="action" value="add_slot">
-
-      <div class="tt-field">
-        <label>Jour</label>
-        <select name="day_of_week">
-          {% for num, label in day_choices %}
-            <option value="{{ num }}">{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="tt-field">
-        <label>Début</label>
-        <input type="time" name="start_time" value="08:00" required>
-      </div>
-
-      <div class="tt-field">
-        <label>Fin</label>
-        <input type="time" name="end_time" value="09:00" required>
-      </div>
-
-      <div class="tt-field">
-        <label>Classe</label>
-        <select name="department" required>
-          {% for d in departments %}
-            <option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="tt-field">
-        <label>Matière</label>
-        <select name="subject" required>
-          {% for s in subjects %}
-            <option value="{{ s.pk }}">{{ s.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="tt-field">
-        <label>Professeur</label>
-        <select name="teacher">
-          <option value="">—</option>
-          {% for t in teachers %}
-            <option value="{{ t.pk }}">{{ t.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="tt-field">
-        <label>Salle</label>
-        <input type="text" name="room" placeholder="Salle A1">
-      </div>
-
-      <div class="sm:col-span-2 lg:col-span-4 xl:col-span-7 flex items-center justify-end gap-2 pt-2">
-        <button type="button" onclick="ttToggleAddPanel(false)" class="tt-btn tt-btn-ghost">Annuler</button>
-        <button type="submit" class="tt-btn tt-btn-primary">
-          <i class="fas fa-check"></i>
-          <span>Ajouter le créneau</span>
-        </button>
+      <label for="assignment">Classe · Matière · Professeur</label>
+      <select name="assignment" id="assignment">
+        <option value="">Toutes les affectations affichées ({{ courses|length }})</option>
+        {% for a in courses %}
+        <option value="{{ a.pk }}" {% if chosen == a.pk|stringformat:"s" %}selected{% endif %}>
+          {% firstof a.department.name a.batch.department.name %} · {{ a.subject.name }} · {{ a.teacher.name }}
+        </option>
+        {% endfor %}
+      </select>
+      <div class="tt-fields">
+        <div>
+          <label for="target">Séances par affectation / semaine</label>
+          <select name="target" id="target">
+            {% for n in '123456' %}<option {% if n == target %}selected{% endif %}>{{ n }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="duration">Durée des nouveaux cours</label>
+          <select name="duration" id="duration">
+            {% for n in durations %}<option value="{{ n }}" {% if n == duration %}selected{% endif %}>{{ n }} min</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="room">Salle commune (facultatif)</label>
+          <input id="room" name="room" maxlength="50" value="{{ room }}" placeholder="Ex. B12">
+        </div>
+        <button name="action" value="preview" class="tt-btn tt-btn-primary">Proposer des créneaux</button>
       </div>
     </form>
-  </div>
 
+    {% if preview %}
+      <hr>
+      {% if missing %}<p class="text-amber-800">{{ missing }} séance(s) sans créneau libre. Modifiez la durée ou la salle.</p>{% endif %}
+      {% if proposals %}
+        <h4 class="text-base font-bold">Aperçu · {{ proposals|length }} nouvelle(s) séance(s)</h4>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="assignment" value="{{ chosen }}">
+          <input type="hidden" name="target" value="{{ target }}">
+          <input type="hidden" name="duration" value="{{ duration }}">
+          <input type="hidden" name="room" value="{{ room }}">
+          <input type="hidden" name="digest" value="{{ digest }}">
+          <div class="tt-proposals">
+          {% for s in proposals %}
+            <div class="tt-slot-card tt-color-1">
+              <strong>{{ s.get_day_of_week_display }} · {{ s.start_time|time:"H:i" }} – {{ s.end_time|time:"H:i" }}</strong>
+              <div>{{ s.department.name }} · {{ s.subject.name }} · {{ s.teacher.name }} {% if s.room %}· {{ s.room }}{% endif %}</div>
+            </div>
+          {% endfor %}
+          </div>
+          <button class="tt-btn tt-btn-primary mt-3" name="action" value="publish">Publier ces séances</button>
+        </form>
+      {% elif not missing %}
+        <p>Le nombre de séances demandé est déjà atteint.</p>
+      {% endif %}
+    {% endif %}
+
+    <details class="mt-3" {% if chosen %}open{% endif %}>
+      <summary class="font-bold cursor-pointer">Ajouter une seule séance à un horaire personnalisé</summary>
+      <form method="post" class="tt-field mt-3">
+        {% csrf_token %}
+        <label for="manual">Affectation</label>
+        <select name="assignment" id="manual" required>
+          <option value="">Sélectionnez une affectation</option>
+          {% for a in courses %}
+          <option value="{{ a.pk }}" {% if chosen == a.pk|stringformat:"s" %}selected{% endif %}>
+            {% firstof a.department.name a.batch.department.name %} · {{ a.subject.name }} · {{ a.teacher.name }}
+          </option>
+          {% endfor %}
+        </select>
+        <div class="tt-fields">
+          <div>
+            <label for="day">Jour</label>
+            <select name="day_of_week" id="day">
+            {% for n, label in day_choices %}
+              <option value="{{ n }}" {% if n == proposals.0.day_of_week %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+            </select>
+          </div>
+          <div><label for="start">Début</label><input type="time" id="start" name="start_time" value="{{ proposals.0.start_time|time:'H:i'|default:'08:00' }}" required></div>
+          <div><label for="end">Fin</label><input type="time" id="end" name="end_time" value="{{ proposals.0.end_time|time:'H:i'|default:'09:00' }}" required></div>
+          <div><label for="manual-room">Salle</label><input id="manual-room" name="room" value="{{ room }}" maxlength="50"></div>
+          <button name="action" value="add_slot" class="tt-btn tt-btn-primary">Ajouter le cours</button>
+        </div>
+      </form>
+    </details>
+    {% else %}
+    <p class="my-3">Aucune affectation de professeur à une classe et à une matière pour cette sélection.</p>
+    {% endif %}
+    {% if management %}<a href="{% url 'school_modules:profs_hub' %}#affectations" class="tt-btn tt-btn-ghost mt-3">Gérer les affectations</a>{% endif %}
+  </details>
+  {% endif %}
   <!-- 3. Grille hebdomadaire Lundi -> Samedi -->
   <div>
     <div class="flex items-center justify-between mb-3">
@@ -612,7 +623,7 @@
                     {{ slot.start_time|time:"H:i" }} &ndash; {{ slot.end_time|time:"H:i" }}
                   </span>
 
-                  {% if can_edit_schedule %}<form method="POST" class="tt-delete-form mb-0">
+                  {% if can_edit_schedule %}<form method="POST" class="tt-delete-form mb-0" onsubmit="return confirm('Supprimer ce cours de la semaine ?')">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="delete_slot">
                     <input type="hidden" name="slot_id" value="{{ slot.pk }}">
@@ -732,27 +743,6 @@
       }
     };
 
-    // 4. Ouverture / fermeture du panneau d'ajout de créneau
-    window.ttToggleAddPanel = function (forceState) {
-      var panel = document.getElementById('tt-add-panel');
-      var btn = document.getElementById('tt-toggle-add-btn');
-      var icon = document.getElementById('tt-toggle-add-icon');
-      var label = document.getElementById('tt-toggle-add-label');
-      if (!panel) return;
-
-      var willOpen = (typeof forceState === 'boolean')
-        ? forceState
-        : panel.classList.contains('tt-hidden');
-
-      panel.classList.toggle('tt-hidden', !willOpen);
-      if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-      if (icon) icon.className = willOpen ? 'fas fa-times' : 'fas fa-plus';
-      if (label) label.textContent = willOpen ? 'Fermer le formulaire' : 'Ajouter un créneau';
-
-      if (willOpen) {
-        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-    };
   })();
 </script>
 {% endblock %}

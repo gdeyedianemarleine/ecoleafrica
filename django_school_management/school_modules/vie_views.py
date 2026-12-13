@@ -1,0 +1,215 @@
+from urllib.parse import urlencode
+
+from django import forms
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from .vie_models import AnnouncementReceipt, DailyAttendance, SchoolAnnouncement
+from .workspace import workspace
+
+
+def staff(request, allow_enrollment=False):
+    space = workspace(request)
+    if not space.school or not (space.academic or (allow_enrollment and space.enrollment)):
+        raise PermissionDenied
+    return space
+
+
+def classes(space):
+    return space.departments.filter(
+        pk__in=space.students.order_by().values('admission_student__choosen_department_id')
+    ).order_by('name')
+
+
+def page(request, objects):
+    return Paginator(objects, 25).get_page(request.GET.get('page'))
+
+
+@login_required
+def student_directory(request):
+    space = staff(request, allow_enrollment=True)
+    students = space.students.order_by('admission_student__name', 'pk')
+    query = request.GET.get('q', '').strip()[:100]
+    selected = request.GET.get('department')
+    departments = list(classes(space))
+    if selected:
+        department = next((d for d in departments if str(d.pk) == selected), None)
+        students = students.filter(admission_student__choosen_department=department)
+    if query:
+        students = students.filter(
+            Q(admission_student__name__icontains=query)
+            | Q(registration_number__icontains=query)
+            | Q(roll__icontains=query)
+        )
+    return render(request, 'school_modules/vie/directory.html', {
+        'space': space, 'page': page(request, students), 'classes': departments, 'query': query,
+    })
+
+
+@login_required
+def student_dossier(request, pk):
+    space = staff(request, allow_enrollment=True)
+    student = get_object_or_404(space.students.select_related('ac_session'), pk=pk)
+    context = {'space': space, 'student': student, 'info': student.admission_student}
+    if space.academic:
+        records = DailyAttendance.objects.filter(institute=space.school, student=student)
+        context.update(
+            page=page(request, records),
+            absent=records.filter(status__in=['absent', 'excused']).count(),
+            late=records.filter(status='late').count(),
+            conduct=student.conduct_absences.order_by('-month_label')[:6],
+        )
+    if space.finance:
+        context['invoices'] = space.invoices.filter(student=student).order_by('-issue_date')[:6]
+    return render(request, 'school_modules/vie/dossier.html', context)
+
+
+class RegisterForm(forms.Form):
+    day = forms.DateField(label='Date', input_formats=['%Y-%m-%d'], widget=forms.DateInput(
+        format='%Y-%m-%d', attrs={'type': 'date', 'class': 'form-control'}
+    ))
+    department = forms.ModelChoiceField(label='Classe', queryset=None, empty_label='Choisir une classe',
+                                        widget=forms.Select(attrs={'class': 'form-control'}))
+
+    def clean_day(self):
+        if self.cleaned_data['day'] > timezone.localdate():
+            raise forms.ValidationError('Choisissez une date passée ou celle du jour.')
+        return self.cleaned_data['day']
+
+
+@login_required
+def daily_attendance(request):
+    space = staff(request)
+    today = timezone.localdate()
+    saving = request.method == 'POST'
+    form = RegisterForm(request.POST if saving else request.GET or None, initial={'day': today})
+    form.fields['department'].queryset = classes(space)
+    form.fields['day'].widget.attrs['max'] = today.isoformat()
+    context = {'space': space, 'form': form, 'choices': DailyAttendance.Status.choices}
+    if form.is_valid():
+        department, day = form.cleaned_data['department'], form.cleaned_data['day']
+        roster = list(space.students.filter(
+            admission_student__choosen_department=department
+        ).order_by('admission_student__name', 'pk'))
+        records = {r.student_id: r for r in DailyAttendance.objects.filter(
+            institute=space.school, day=day, student__in=roster
+        )}
+        rows = []
+        for student in roster:
+            record = records.get(student.pk)
+            status = record.status if record else ''
+            note = record.note if record else ''
+            if saving:
+                status = request.POST.get(f'status_{student.pk}', '')
+                note = request.POST.get(f'note_{student.pk}', '').strip()
+            rows.append((student, status, note))
+        context.update(rows=rows, department=department, day=day, recorded=len(records))
+        if saving:
+            expected = {f'status_{s.pk}' for s in roster}
+            received = {key for key in request.POST if key.startswith('status_')}
+            if not rows or received != expected or any(
+                status not in DailyAttendance.Status.values or len(note) > 200 for _, status, note in rows
+            ):
+                messages.error(request, 'Appel non enregistré. Vérifiez les statuts et la liste des élèves.')
+            else:
+                with transaction.atomic():
+                    for student, status, note in rows:
+                        DailyAttendance.objects.update_or_create(
+                            institute=space.school, student=student, day=day,
+                            defaults=dict(department=department, recorded_by=request.user, status=status, note=note),
+                        )
+                messages.success(request, f'Appel enregistré pour {len(rows)} élève(s).')
+                params = urlencode({'department': department.pk, 'day': day.isoformat()})
+                return redirect(reverse('school_modules:daily_attendance') + '?' + params)
+    return render(request, 'school_modules/vie/register.html', context)
+
+
+class AnnouncementForm(forms.Form):
+    departments = forms.ModelMultipleChoiceField(
+        label='Classes destinataires', queryset=None, widget=forms.CheckboxSelectMultiple
+    )
+    title = forms.CharField(label='Objet', max_length=150, widget=forms.TextInput(attrs={'class': 'form-control'}))
+    body = forms.CharField(label='Message', max_length=4000,
+                           widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 5}))
+
+
+def sent(space):
+    items = SchoolAnnouncement.objects.filter(institute=space.school)
+    if not space.management:
+        items = items.filter(author=space.user)
+    return items.select_related('author').order_by('-pk')
+
+
+@login_required
+def announcements(request):
+    space = staff(request)
+    form = AnnouncementForm(request.POST if request.method == 'POST' else None)
+    form.fields['departments'].queryset = classes(space)
+    if form.is_valid():
+        departments = form.cleaned_data['departments']
+        recipients = list(space.students.filter(
+            admission_student__choosen_department__in=departments
+        ).values_list('pk', flat=True))
+        if recipients:
+            with transaction.atomic():
+                item = SchoolAnnouncement.objects.create(
+                    author=request.user, institute=space.school, title=form.cleaned_data['title'],
+                    body=form.cleaned_data['body'], audience=', '.join(d.name for d in departments),
+                )
+                AnnouncementReceipt.objects.bulk_create([
+                    AnnouncementReceipt(announcement=item, student_id=pk) for pk in recipients
+                ])
+            messages.success(request, 'Annonce publiée dans les boîtes de réception des élèves.')
+            return redirect('school_modules:announcement_detail', item.pk)
+        form.add_error('departments', 'Aucun élève dans cette sélection.')
+    items = sent(space).annotate(total=Count('receipts'), reads=Count('receipts__read_at'))
+    return render(request, 'school_modules/vie/announcements.html', {
+        'space': space, 'form': form, 'page': page(request, items),
+    })
+
+
+@login_required
+def announcement_detail(request, pk):
+    space = staff(request)
+    item = get_object_or_404(sent(space), pk=pk)
+    receipts = item.receipts.filter(student__in=space.students).select_related(
+        'student__admission_student'
+    ).order_by('student__admission_student__name', 'pk')
+    return render(request, 'school_modules/vie/detail.html', {
+        'space': space, 'item': item, 'page': page(request, receipts),
+        'reads': receipts.filter(read_at__isnull=False).count(),
+    })
+
+
+def inbox(space):
+    if not space.school or space.role != 'student':
+        raise PermissionDenied
+    return AnnouncementReceipt.objects.filter(
+        student__in=space.students, announcement__institute=space.school
+    ).select_related('announcement__author').order_by('-announcement__sent_at', '-pk')
+
+
+@login_required
+def student_inbox(request):
+    space = workspace(request)
+    receipts = inbox(space)
+    return render(request, 'school_modules/vie/inbox.html', {
+        'space': space, 'page': page(request, receipts), 'unread': receipts.filter(read_at__isnull=True).count(),
+    })
+
+
+@login_required
+@require_POST
+def mark_read(request, pk):
+    receipts = inbox(workspace(request))
+    receipt = get_object_or_404(receipts, pk=pk)
+    receipts.filter(pk=receipt.pk, read_at__isnull=True).update(read_at=timezone.now())
+    return redirect('school_modules:student_inbox')

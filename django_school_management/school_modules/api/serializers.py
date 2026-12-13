@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from ..fee_rules import TUITION_ERROR, student_terms
+
 from django_school_management.school_modules.models import (
     AnnualAcademicResult,
     AutoReminderSchedule,
@@ -43,6 +45,16 @@ class SchoolModuleSettingsSerializer(serializers.ModelSerializer):
 
 
 class FeeConfigSerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        status = attrs.get('statut', getattr(self.instance, 'statut', 'Affecté'))
+        amount = attrs.get('scolarite_annuelle', getattr(self.instance, 'scolarite_annuelle', 0))
+        if status == 'Affecté' and amount:
+            raise serializers.ValidationError({'scolarite_annuelle': TUITION_ERROR})
+        for field in ('droit_inscription', 'scolarite_annuelle', 'autres_frais'):
+            if attrs.get(field, 0) < 0:
+                raise serializers.ValidationError({field: 'Montant négatif interdit.'})
+        return attrs
+
     total_du = serializers.DecimalField(max_digits=10, decimal_places=0, read_only=True)
 
     class Meta:
@@ -50,7 +62,20 @@ class FeeConfigSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
-class TuitionPaymentSerializer(serializers.ModelSerializer):
+class StudentChargeSerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        student = attrs.get('student', getattr(self.instance, 'student', None))
+        field = self.type_field
+        kind = attrs.get(field, getattr(self.instance, field, 'scolarite'))
+        if student and kind == 'scolarite' and student_terms(student)[1] == 'assigned':
+            raise serializers.ValidationError({field: TUITION_ERROR})
+        if attrs.get('amount', 1) <= 0:
+            raise serializers.ValidationError({'amount': 'Montant positif obligatoire.'})
+        return attrs
+
+
+class TuitionPaymentSerializer(StudentChargeSerializer):
+    type_field = 'payment_type'
     student_name = serializers.CharField(source='student.admission_student.name', read_only=True)
 
     class Meta:
@@ -58,7 +83,8 @@ class TuitionPaymentSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
-class FeeReductionSerializer(serializers.ModelSerializer):
+class FeeReductionSerializer(StudentChargeSerializer):
+    type_field = 'reduction_type'
     student_name = serializers.CharField(source='student.admission_student.name', read_only=True)
 
     class Meta:

@@ -71,6 +71,7 @@
       {% if not space.management %}
         <li class="role-links">{% include "includes/school_links.html" %}</li>
       {% else %}
+      <li class="role-links">{% include "includes/operations.html" %}</li>
       <li class="nav-item">
         <a class="sidebar-link" href="{% url 'school_modules:teacher_dashboard_ecolemedia' %}">
           <span class="icon-holder"><i class="fas fa-chalkboard-teacher"></i></span>

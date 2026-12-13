@@ -26,3 +26,28 @@ Créez au besoin le premier administrateur avec `uv run --locked --no-dev python
 ## Limites
 
 Les médias locaux sont temporaires. Les tâches Celery sont synchrones et les courriels sont désactivés si le serveur SMTP n’est pas configuré. Avant un usage avec de vraies données scolaires, mettez Django à niveau vers une branche maintenue, configurez le stockage privé persistant, les sauvegardes et les contrôles d’accès, puis validez les services externes.
+
+## Importer une configuration Supabase privée
+
+Dans Vercel, ouvrez **Settings → Environment Variables → Import .env** pour le projet et sélectionnez uniquement **Production**. Utilisez un fichier local nommé `.env.vercel.production`. Il est exclu du dépôt et du paquet Vercel. Pour les variables séparées `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE`, ne définissez pas aussi `DATABASE_URL`, qui serait prioritaire. Choisissez le pooler Session sur le port 5432, `DB_SSLMODE=require` et `DB_SCHEMA=ecoleafrica`. Conservez le suffixe du projet dans le nom d’utilisateur du pooler.
+
+Le schéma privé doit exister avant le démarrage. Pour un nouveau projet, créez le rôle dédié dans Supabase et appliquez le script SQL indiqué plus haut. Remplacez les identifiants administrateur du pooler par ceux du rôle dédié avant mise en service. Si une base contient déjà des écoles dans un autre schéma, vérifiez son contenu et préparez une migration distincte avant de changer de schéma.
+
+Dans un terminal privé à la racine du dépôt, contrôlez les migrations puis appliquez-les sur la base prévue.
+
+```sh
+VERCEL=1 uv run --locked --no-dev --env-file .env.vercel.production python manage.py migrate --settings=config.settings.vercel --plan
+VERCEL=1 uv run --locked --no-dev --env-file .env.vercel.production python manage.py migrate --settings=config.settings.vercel --noinput
+```
+
+Le préfixe `VERCEL=1` ignore les fichiers locaux de développement. Relancez ensuite le déploiement de production. L’écran de connexion doit afficher une école configurée après sa création. Aucun compte de démonstration n’est créé dans PostgreSQL.
+
+## Paramétrer une école
+
+Le formulaire **Configuration** et la commande ci-dessous nécessitent un compte de direction ou d’informaticien habilité. Remplacez les identifiants fictifs par ceux de l’école.
+
+```sh
+python manage.py configurer_ecole --utilisateur direction --ecole 1 --sector prive --official-code 000000 --region Abidjan --finance-mode open
+```
+
+Consultez aussi les guides [DESPS](docs/DESPS.md) et [ZKTime](docs/ZKTIME.md).

@@ -16,6 +16,7 @@ from django.db.models import Avg, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
+from .workspace import workspace
 from django_school_management.academics.models import AcademicSession, Department, Subject
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.result.models import Result
@@ -134,7 +135,7 @@ def controle_desps_view(request):
         dept_id = request.POST.get('department') or ''
 
         ext_rows = _parse_tabular_upload(request.FILES['external_file'])
-        school_qs = Student.objects.select_related(
+        school_qs = workspace(request).students.select_related(
             'admission_student__choosen_department', 'extended_profile'
         )
         if dept_id:
@@ -256,7 +257,7 @@ def controle_desps_view(request):
     return render(request, 'school_modules/controle_desps.html', {
         'latest_run': latest_run,
         'recent_runs': DespsCrossCheckRun.objects.all()[:10],
-        'departments': Department.objects.all().order_by('name'),
+        'departments': workspace(request).departments.order_by('name'),
         'check_types': DespsCrossCheckRun.CHECK_TYPE_CHOICES,
     })
 
@@ -280,7 +281,7 @@ def recherche_globale_view(request):
     searched = bool(request.GET.get('searched'))
 
     if target == 'eleves':
-        qs = Student.objects.select_related(
+        qs = workspace(request).students.select_related(
             'admission_student__choosen_department', 'extended_profile', 'ac_session', 'semester'
         ).order_by('admission_student__name')
 
@@ -403,11 +404,11 @@ def recherche_globale_view(request):
         designation_id = request.GET.get('designation') or ''
 
         pp_by_teacher = {}
-        for pp in ProfesseurPrincipal.objects.select_related('department').all():
+        for pp in ProfesseurPrincipal.objects.filter(department__institute=workspace(request).school).select_related('department').all():
             pp_by_teacher.setdefault(pp.teacher_id, []).append(pp.class_label)
 
         if staff_type in ('tous', 'enseignants', 'pp'):
-            t_qs = Teacher.objects.select_related('designation').prefetch_related(
+            t_qs = workspace(request).teachers.select_related('designation').prefetch_related(
                 'class_assignments__subject', 'class_assignments__department'
             )
             if q_staff:
@@ -446,7 +447,7 @@ def recherche_globale_view(request):
                 })
 
         if staff_type in ('tous', 'administratifs') and not subject_id:
-            u_qs = User.objects.filter(is_active=True).exclude(requested_role__in=('student', 'subscriber'))
+            u_qs = User.objects.filter(is_active=True, institute=workspace(request).school, is_superuser=False).exclude(requested_role__in=('student', 'subscriber'))
             if q_staff:
                 u_qs = u_qs.filter(
                     Q(username__icontains=q_staff)
@@ -486,7 +487,7 @@ def recherche_globale_view(request):
         'searched': searched,
         'student_results': student_results,
         'staff_results': staff_results,
-        'departments': Department.objects.all().order_by('name'),
+        'departments': workspace(request).departments.order_by('name'),
         'subjects': Subject.objects.all().order_by('name'),
         'designations': Designation.objects.all().order_by('title'),
         'indices': CLASS_INDICES,
@@ -564,7 +565,7 @@ def fiches_examens_view(request):
             exam_type = request.POST.get('exam_type') or 'BEPC'
             center_obj = ExamCenter.objects.filter(pk=request.POST.get('center')).first()
             sess = AcademicSession.objects.order_by('-year').first()
-            students_qs = Student.objects.select_related(
+            students_qs = workspace(request).students.select_related(
                 'admission_student__choosen_department', 'extended_profile'
             )
             if exam_type in ('BEPC', 'TESTOR'):
@@ -711,7 +712,7 @@ def print_examen_doc_view(request, doc_kind, exam_type):
     des Étiquettes de table ('etiquettes') pour BEPC, TESTOR et BAC.
     """
     exam_upper = exam_type.upper()
-    institute = InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+    institute = workspace(request).school
     center_id = request.GET.get('center') or ''
     serie = (request.GET.get('serie') or '').strip().upper()
 
@@ -788,7 +789,7 @@ def remontee_moyennes_desps_view(request):
         (c.department_id, c.subject_id): float(c.coefficient)
         for c in SubjectCoefficient.objects.all()
     }
-    qs = Student.objects.select_related(
+    qs = workspace(request).students.select_related(
         'admission_student__choosen_department', 'extended_profile', 'ac_session'
     ).order_by('admission_student__name')
     if dept_id:
@@ -827,7 +828,7 @@ def remontee_moyennes_desps_view(request):
         action = request.POST.get('action')
         if action in ('export_desps', 'transmit_desps'):
             headers = ['CODE_ETAB', 'MATRICULE', 'NOM_PRENOMS', 'CLASSE', 'STATUT', 'NB_DISCIPLINES', 'MOYENNE_SUR_20']
-            inst = InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+            inst = workspace(request).school
             code_etab = getattr(inst, 'school_code', '') or 'EPA'
             rows = [
                 [code_etab, r['matricule'], r['name'], r['classe'], r['statut'], r['nb_notes'], r['average']]
@@ -842,7 +843,7 @@ def remontee_moyennes_desps_view(request):
             )
 
     return render(request, 'school_modules/remontee_desps.html', {
-        'departments': Department.objects.all().order_by('name'),
+        'departments': workspace(request).departments.order_by('name'),
         'semesters': semesters,
         'selected_dept': str(dept_id),
         'selected_sem': str(sem_id),
@@ -862,14 +863,14 @@ def diagnostic_images_pdf_view(request):
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'clear_photo':
-            st = get_object_or_404(Student.objects.select_related('admission_student'), pk=request.POST.get('student_id'))
+            st = get_object_or_404(workspace(request).students.select_related('admission_student'), pk=request.POST.get('student_id'))
             st.admission_student.photo = None
             st.admission_student.save(update_fields=['photo'])
             messages.info(request, f"Photo erronée réinitialisée pour {st.admission_student.name}.")
             return redirect('school_modules:diagnostic_images_pdf')
 
         if action == 'repair_photo':
-            st = get_object_or_404(Student.objects.select_related('admission_student'), pk=request.POST.get('student_id'))
+            st = get_object_or_404(workspace(request).students.select_related('admission_student'), pk=request.POST.get('student_id'))
             photo_field = st.admission_student.photo
             if photo_field:
                 try:
@@ -894,7 +895,7 @@ def diagnostic_images_pdf_view(request):
     valid_photos = 0
     no_photo_count = 0
 
-    for st in Student.objects.select_related('admission_student__choosen_department').all()[:300]:
+    for st in workspace(request).students.select_related('admission_student__choosen_department').all()[:300]:
         photo = st.admission_student.photo
         if not photo or not photo.name:
             no_photo_count += 1
@@ -953,7 +954,7 @@ def edition_rapide_lv2_matricules_view(request):
         student_ids = request.POST.getlist('student_ids')
         updated = 0
         for sid in student_ids:
-            st = Student.objects.filter(pk=sid).first()
+            st = workspace(request).students.filter(pk=sid).first()
             if not st:
                 continue
             ext, _ = StudentExtendedProfile.objects.get_or_create(student=st)
@@ -988,7 +989,7 @@ def edition_rapide_lv2_matricules_view(request):
     filter_mode = request.GET.get('mode') or 'tous'  # tous, sans_matricule, sans_lv2
     q = (request.GET.get('q') or '').strip()
 
-    qs = Student.objects.select_related(
+    qs = workspace(request).students.select_related(
         'admission_student__choosen_department', 'extended_profile'
     ).order_by('admission_student__name')
     if dept_id:
@@ -1008,7 +1009,7 @@ def edition_rapide_lv2_matricules_view(request):
 
     return render(request, 'school_modules/edition_rapide_lv2_matricules.html', {
         'students': list(qs[:100]),
-        'departments': Department.objects.all().order_by('name'),
+        'departments': workspace(request).departments.order_by('name'),
         'indices': CLASS_INDICES,
         'lv2_choices': ['', 'Espagnol', 'Allemand', 'Anglais', 'Latin'],
         'selected_dept': dept_id,
@@ -1034,7 +1035,7 @@ def fiche_preparametrage_view(request):
         SubjectCoefficient,
     )
 
-    institute = InstituteProfile.objects.filter(active=True).first() or InstituteProfile.objects.first()
+    institute = workspace(request).school
     access_code = SchoolAccessCode.objects.filter(institute=institute).first() if institute else None
     return render(request, 'school_modules/fiche_preparametrage.html', {
         'institute': institute,
@@ -1043,10 +1044,10 @@ def fiche_preparametrage_view(request):
         'fee_configs': FeeConfig.objects.select_related('department').all(),
         'capacities': ClassCapacity.objects.select_related('department', 'ac_session').all(),
         'deadlines': GradeDeadline.objects.all(),
-        'professeurs_principaux': ProfesseurPrincipal.objects.select_related('department', 'teacher').all(),
+        'professeurs_principaux': ProfesseurPrincipal.objects.filter(department__institute=workspace(request).school).select_related('department', 'teacher').all(),
         'reminders': AutoReminderSchedule.objects.all(),
-        'total_students': Student.objects.count(),
-        'total_teachers': Teacher.objects.count(),
+        'total_students': workspace(request).students.count(),
+        'total_teachers': workspace(request).teachers.count(),
         'total_coeffs': SubjectCoefficient.objects.count(),
     })
 

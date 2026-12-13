@@ -4,9 +4,10 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.db import transaction
 from .workspace import management_required
+from .planning import courses_for, school_assignments, school_subjects, selected, suggest, visible_slots
 from django.shortcuts import get_object_or_404, redirect, render
 
-from django_school_management.academics.models import AcademicSession, Semester, Subject
+from django_school_management.academics.models import AcademicSession, Semester
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.students.models import Student
 from django_school_management.teachers.models import Designation, Teacher
@@ -103,7 +104,7 @@ def create_teacher_account_view(request):
             return redirect('school_modules:create_teacher_account')
 
         if subject_id:
-            get_object_or_404(Subject, pk=subject_id)
+            selected(school_subjects(request.space.school), subject_id)
         user = User.objects.create_user(
             institute=request.space.school,
             username=login_name,
@@ -138,7 +139,7 @@ def create_teacher_account_view(request):
         return redirect('school_modules:profs_hub')
 
     return render(request, 'school_modules/create_teacher_account.html', {
-        'subjects': Subject.objects.all(),
+        'subjects': school_subjects(request.space.school),
         'designations': Designation.objects.all(),
     })
 
@@ -374,9 +375,10 @@ def super_admin_hub_view(request):
 
 @login_required
 def timetable_hub_view(request):
-    """Gestion de l'emploi du temps hebdomadaire (Lundi - Samedi)."""
+    """Emploi du temps hebdomadaire partagé entre enseignants et élèves."""
     from django.core.exceptions import PermissionDenied
-    from django.db import transaction
+    from django.urls import reverse
+    from urllib.parse import urlencode
     from .forms import TimetableForm
     from .models import TimetableSlot
     from .workspace import workspace
@@ -385,40 +387,83 @@ def timetable_hub_view(request):
     if not (space.academic or space.role == 'student') or 'emploi_du_temps' in space.denied:
         raise PermissionDenied
     can_edit = space.management or space.role in ('academic_officer', 'directeur_etudes')
-    slots = TimetableSlot.objects.filter(department__in=space.departments).select_related(
-        'department', 'subject', 'teacher'
-    )
-    if request.method == 'POST':
-        if not can_edit:
-            raise PermissionDenied
+    personal = space.role in ('teacher', 'student')
+    if request.method == 'POST' and not can_edit:
+        raise PermissionDenied
+
+    departments = space.departments.order_by('name')
+    teachers = space.teachers.order_by('name')
+    school_slots = TimetableSlot.objects.filter(department__institute=space.school)
+    slots = visible_slots(space)
+    filters = {}
+    if request.GET.get('department') and space.role != 'student':
+        filters['department'] = selected(departments, request.GET['department']).pk
+    if request.GET.get('teacher') and not personal:
+        filters['teacher'] = selected(teachers, request.GET['teacher']).pk
+    destination = reverse('school_modules:timetable_hub')
+    if filters:
+        destination += '?' + urlencode(filters)
+    visible = slots.filter(**filters).select_related('department', 'teacher', 'subject')
+    context = {}
+    if can_edit:
+        action = request.POST.get('action')
+        params = request.POST if request.method == 'POST' else request.GET
         with transaction.atomic():
-            InstituteProfile.objects.select_for_update().get(pk=space.school.pk)
-            if request.POST.get('action') == 'add_slot':
-                form = TimetableForm(request.POST, school=space.school)
+            if request.method == 'POST':
+                InstituteProfile.objects.select_for_update().get(pk=space.school.pk)
+            if action == 'delete_slot':
+                selected(visible, request.POST.get('slot_id')).delete()
+                messages.info(request, 'Créneau supprimé.')
+                return redirect(destination)
+            if action == 'add_slot':
+                data = request.POST.copy()
+                if data.get('assignment'):
+                    course = selected(school_assignments(space.school), data['assignment'])
+                    data['department'] = course.department_id or (course.batch and course.batch.department_id)
+                    data['teacher'] = course.teacher_id
+                    data['subject'] = course.subject_id
+                form = TimetableForm(data, school=space.school)
                 if form.is_valid():
                     form.save()
-                    messages.success(request, "Créneau ajouté.")
+                    messages.success(request, 'Créneau ajouté.')
+                    return redirect(destination)
+                messages.error(request, ' '.join(error for errors in form.errors.values() for error in errors))
+
+            courses = courses_for(school_assignments(space.school))
+            if filters.get('teacher'):
+                courses = [a for a in courses if a.teacher_id == filters['teacher']]
+            if filters.get('department'):
+                courses = [a for a in courses if (a.department_id or a.batch.department_id) == filters['department']]
+            chosen = params.get('assignment', '')
+            target = params.get('target', '1')
+            duration = params.get('duration', '60')
+            room = params.get('room', '').strip()
+            context.update(durations=('45', '60', '90', '120'), courses=courses, chosen=chosen, target=target, duration=duration, room=room)
+            if chosen or action in ('preview', 'publish', 'add_slot'):
+                batch = [a for a in courses if str(a.pk) == chosen] if chosen else courses
+                if not batch:
+                    messages.error(request, 'Sélectionnez une affectation disponible.')
+                elif target not in ('1', '2', '3', '4', '5', '6') or duration not in ('45', '60', '90', '120') or len(room) > 50:
+                    messages.error(request, 'Vérifiez la durée, le nombre de séances et la salle.')
                 else:
-                    messages.error(request, form.non_field_errors().as_text() or "Vérifiez les champs du créneau.")
-            elif request.POST.get('action') == 'delete_slot':
-                get_object_or_404(slots, pk=request.POST.get('slot_id')).delete()
-                messages.info(request, 'Créneau supprimé.')
-        return redirect('school_modules:timetable_hub')
+                    proposals, missing, digest = suggest(batch, school_slots, int(target), int(duration), room)
+                    if action == 'publish':
+                        if proposals and request.POST.get('digest') == digest:
+                            TimetableSlot.objects.bulk_create(proposals)
+                            messages.success(request, f'{len(proposals)} séance(s) publiée(s).')
+                            return redirect(destination)
+                        messages.warning(request, 'Le planning a changé. Vérifiez le nouvel aperçu.')
+                    context.update(proposals=proposals, missing=missing, digest=digest, preview=True)
 
-    selected_dept = request.GET.get('department') or ''
-    if selected_dept.isdecimal() and len(selected_dept) < 19:
-        slots = slots.filter(department_id=selected_dept)
-
-    days_grouped = [
-        (day_num, day_label, [s for s in slots if s.day_of_week == day_num])
-        for day_num, day_label in TimetableSlot.DAY_CHOICES
-    ]
-
-    return render(request, 'school_modules/timetable_hub.html', {
-        'days_grouped': days_grouped,
-        'day_choices': TimetableSlot.DAY_CHOICES,
-        'departments': space.departments, 'can_edit_schedule': can_edit,
-        'subjects': Subject.objects.all(),
-        'teachers': space.teachers,
-        'selected_dept': selected_dept,
-    })
+    week = list(visible)
+    minutes = sum((s.end_time.hour - s.start_time.hour) * 60 + s.end_time.minute - s.start_time.minute for s in week)
+    context.update(
+        days_grouped=[(n, label, [s for s in week if s.day_of_week == n]) for n, label in TimetableSlot.DAY_CHOICES],
+        day_choices=TimetableSlot.DAY_CHOICES, can_edit_schedule=can_edit, personal=personal,
+        departments=departments if space.role != 'student' else [],
+        teachers=teachers if not personal else [], selected_dept=filters.get('department'),
+        selected_teacher=filters.get('teacher'), slots_count=len(week), weekly_hours=f'{minutes // 60} h {minutes % 60:02}',
+        subjects={s.subject_id: s.subject for s in week}.values(), teacher_count=len({s.teacher_id for s in week if s.teacher_id}),
+        class_count=len({s.department_id for s in week}), management=space.management,
+    )
+    return render(request, 'school_modules/timetable_hub.html', context)

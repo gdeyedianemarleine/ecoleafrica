@@ -141,3 +141,6 @@ docs/
 
 .vercel/
 /config/demo.sqlite3
+
+# Paramètres privés Vercel
+.env.vercel*

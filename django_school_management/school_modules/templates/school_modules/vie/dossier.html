@@ -1,0 +1,46 @@
+{% extends "school_modules/vie/base.html" %}
+{% block heading %}{{ info.name }}{% endblock %}
+{% block action %}<a class="btn" href="{% url 'school_modules:student_directory' %}">Retour à l’annuaire</a>{% endblock %}
+{% block body %}
+<div class="school-feed">
+  <section class="school-panel">
+    <h2>Scolarité</h2>
+    <div class="school-line">Matricule <strong>{{ student.registration_number|default:"—" }}</strong></div>
+    <div class="school-line">Classe <strong>{{ info.choosen_department }}</strong></div>
+    <div class="school-line">Année scolaire <strong>{{ student.ac_session|default:"—" }}</strong></div>
+    <div class="school-line">Admission <strong>{{ info.admission_date|date:"d/m/Y"|default:"—" }}</strong></div>
+  </section>
+  <section class="school-panel">
+    <h2>Identité et contacts</h2>
+    <div class="school-line">Naissance <strong>{{ info.date_of_birth|date:"d/m/Y"|default:"—" }}</strong></div>
+    <div class="school-line">Parents <strong>{{ info.fathers_name|default:"—" }} · {{ info.mothers_name|default:"—" }}</strong></div>
+    <div class="school-line">Téléphone du responsable <strong>{{ student.guardian_mobile|default:info.guardian_mobile_number|default:"—" }}</strong></div>
+    <div class="school-line">Courriel <strong>{{ info.email|default:"—" }}</strong></div>
+  </section>
+</div>
+{% if space.finance %}
+  <section class="school-panel">
+    <h2>Dernières factures</h2>
+    {% for invoice in invoices %}
+      <div class="school-line"><span>{{ invoice.invoice_number }}<small>{{ invoice.get_status_display }}</small></span><strong>Solde de {{ invoice.remaining_balance|floatformat:"0g" }} FCFA</strong></div>
+    {% empty %}<p>Aucune facture.</p>{% endfor %}
+  </section>
+{% endif %}
+{% if space.academic %}
+  <div class="school-feed">
+    <section class="school-panel">
+      <h2>Appels quotidiens</h2>
+      <p>{{ absent }} jour{{ absent|pluralize }} d’absence · {{ late }} retard{{ late|pluralize }}</p>
+      {% for record in page %}
+        <div class="school-line"><span>{{ record.day|date:"d/m/Y" }}<small>{{ record.note }}</small></span><strong>{{ record.get_status_display }}</strong></div>
+      {% empty %}<p>Aucun appel enregistré.</p>{% endfor %}
+    </section>
+    <section class="school-panel">
+      <h2>Derniers bilans de conduite</h2>
+      {% for c in conduct %}
+        <div class="school-line"><span>{{ c.month_label }} · T{{ c.trimestre }}<small>{{ c.appreciation }}</small></span><strong>{{ c.absence_hours }} h d’absence · {{ c.conduct_score|default_if_none:"—" }}/20</strong></div>
+      {% empty %}<p>Aucun bilan enregistré.</p>{% endfor %}
+    </section>
+  </div>
+{% endif %}
+{% endblock %}

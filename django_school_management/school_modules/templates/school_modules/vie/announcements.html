@@ -1,0 +1,33 @@
+{% extends "school_modules/vie/base.html" %}
+{% block heading %}Annonces aux élèves{% endblock %}
+{% block body %}
+<div class="school-feed">
+  <section class="school-panel">
+    <h2>Nouvelle annonce</h2>
+    <p>Chaque élève des classes sélectionnées recevra le message dans sa boîte de réception scolaire.</p>
+    <form method="post">
+      {% csrf_token %}
+      <fieldset class="mb-3">
+        <legend class="h6">{{ form.departments.label }}</legend>
+        {{ form.departments.errors }}
+        <div style="max-height:14rem;overflow:auto">
+          {% for option in form.departments %}<div>{{ option }}</div>
+          {% empty %}Aucune classe avec des élèves à votre disposition.{% endfor %}
+        </div>
+      </fieldset>
+      <p>{{ form.title.label_tag }}{{ form.title }}{{ form.title.errors }}</p>
+      <p>{{ form.body.label_tag }}{{ form.body }}{{ form.body.errors }}</p>
+      <button class="btn btn-primary" {% if not form.fields.departments.queryset %}disabled{% endif %}>Publier l’annonce</button>
+    </form>
+  </section>
+  <section class="school-panel">
+    <h2>Publications {% if space.management %}de l’établissement{% endif %}</h2>
+    {% for item in page %}
+      <a class="school-line" href="{% url 'school_modules:announcement_detail' item.pk %}">
+        <span><strong>{{ item.title }}</strong><small>{{ item.audience }} · {{ item.sent_at|date:"d/m/Y H:i" }}</small></span>
+        <b>{{ item.reads }}/{{ item.total }} lus</b>
+      </a>
+    {% empty %}<p>Aucune annonce publiée.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}
