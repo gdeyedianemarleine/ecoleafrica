@@ -63,7 +63,8 @@ def _age_bucket(age):
 # Les niveaux du secondaire restent disponibles avant la première inscription.
 _SECONDARY = ('6ème', '5ème', '4ème', '3ème', '2nde A', '2nde C', '1ère A',
               '1ère C', '1ère D', 'Tle A', 'Tle C', 'Tle D')
-_LEVEL_CODES = {level_code(name): name for name in _SECONDARY}
+# La variante locale 2nde D apparaît dans les effectifs si l’école l’a ouverte.
+_LEVEL_CODES = {level_code(name): name for name in (*_SECONDARY, '2nde D')}
 
 
 def _division(department, profile=None):

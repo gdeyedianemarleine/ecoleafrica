@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="{% static 'css/fontello/fontello-codes.css' %}">
   <link rel="stylesheet" href="{% static 'css/fontello/fontello-embedded.css' %}">
   <link rel="stylesheet" href="{% static 'css/fontello/fontello.css' %}">
-  {% if request.resolver_match.url_name == 'profs_hub' or request.resolver_match.url_name == 'classes' or request.resolver_match.url_name == 'matieres' or request.resolver_match.url_name == 'enseignants' %}
+  {% if request.resolver_match.url_name == 'profs_hub' or request.resolver_match.url_name == 'classes' or request.resolver_match.url_name == 'matieres' or request.resolver_match.url_name == 'programme_lycee' or request.resolver_match.url_name == 'enseignants' %}
   <link rel="stylesheet" href="{% static 'css/pedagogie.css' %}">
   {% endif %}
   {% block extra_header %}{% endblock %}

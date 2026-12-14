@@ -104,35 +104,48 @@ def _apply_programme(space, data):
     classes = list(space.departments.select_for_update().filter(pk__in=[item.pk for item in requested]))
     if not classes or len(classes) != len(requested):
         raise ValidationError('Sélectionnez au moins une classe de votre école.')
+    added = add_subjects(space, classes, [subject], data['trimestres'])
+    if data.get('coefficient') is not None:
+        SubjectCoefficient.objects.bulk_create(
+            [SubjectCoefficient(subject=subject, department=d, coefficient=data['coefficient']) for d in classes],
+            update_conflicts=True, unique_fields=['department', 'subject'], update_fields=['coefficient', 'modified'],
+        )
+    return f'{subject.name} · {len(classes)} classe(s) vérifiée(s), {added} ajout(s) au programme.'
+
+
+def add_subjects(space, classes, subjects, numbers, *, preserve_aliases=False):
+    """Les deux formulaires verrouillent l’école et les classes avant cet ajout en lot."""
     terms = [Semester.objects.get_or_create(number=number, defaults={'created_by': space.user})[0]
-             for number in sorted(set(data['trimestres']))]
+             for number in sorted(set(numbers))]
     # Traiter tout le niveau en lot pour éviter plusieurs allers-retours par classe et trimestre.
     groups = SubjectGroup.objects.filter(department__in=classes, semester__in=terms).order_by('pk')
     targets = {(dept.pk, term.pk): (dept, term) for dept in classes for term in terms}
-    groups_by_pair, present = {}, set()
+    groups_by_pair = {}
+    present = defaultdict(set)
+    wanted = {discipline_name(s.name): s.pk for s in subjects}
+    if len(wanted) != len(subjects):
+        raise ValidationError('Deux matières sélectionnées désignent la même discipline.')
     for group_id, dept_id, term_id, pk, name in groups.values_list(
             'pk', 'department_id', 'semester_id', 'subjects__pk', 'subjects__name'):
         pair = (dept_id, term_id)
         groups_by_pair.setdefault(pair, group_id)
-        if pk == subject.pk:
-            present.add(pair)
-        elif name and discipline_name(name) == discipline_name(subject.name):
+        if not name:
+            continue
+        expected = wanted.get(discipline_name(name))
+        if expected is not None and expected != pk and not preserve_aliases:
             dept, term = targets[pair]
             raise ValidationError(f'{dept.name} possède déjà une matière de même nom au trimestre {term.number}.')
+        if expected is not None:
+            present[pair].add(expected)
     missing = [SubjectGroup(department=d, semester=t) for pair, (d, t) in targets.items()
                if pair not in groups_by_pair]
     for group in SubjectGroup.objects.bulk_create(missing):
         groups_by_pair[group.department_id, group.semester_id] = group.pk
     through = SubjectGroup.subjects.through
     links = [through(subjectgroup_id=pk, subject_id=subject.pk)
-             for pair, pk in groups_by_pair.items() if pair not in present]
+             for pair, pk in groups_by_pair.items() for subject in subjects if subject.pk not in present[pair]]
     through.objects.bulk_create(links)
-    if data.get('coefficient') is not None:
-        SubjectCoefficient.objects.bulk_create(
-            [SubjectCoefficient(subject=subject, department=d, coefficient=data['coefficient']) for d in classes],
-            update_conflicts=True, unique_fields=['department', 'subject'], update_fields=['coefficient', 'modified'],
-        )
-    return f'{subject.name} · {len(classes)} classe(s) vérifiée(s), {len(links)} ajout(s) au programme.'
+    return len(links)
 
 
 CSV_HEADER = ['nom', 'theorie', 'pratique']

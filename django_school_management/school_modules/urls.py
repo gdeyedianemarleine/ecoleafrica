@@ -1,4 +1,4 @@
-from . import affectations, catalogue_classes, catalogue_matieres, catalogue_enseignants
+from . import programme_lycee, affectations, catalogue_classes, catalogue_matieres, catalogue_enseignants
 from .family_alerts import retry_sms
 from django.views.generic import RedirectView
 from . import family, family_talk
@@ -67,6 +67,7 @@ urlpatterns = [
     # 3. Gestion des profs
     path('profs/', affectations.profs_hub, name='profs_hub'),
     path('profs/classes/', catalogue_classes.classes, name='classes'),
+    path('profs/matieres/lycee/', programme_lycee.lycee, name='programme_lycee'),
     path('profs/matieres/', catalogue_matieres.matieres, name='matieres'),
     path('profs/enseignants/', catalogue_enseignants.enseignants, name='enseignants'),
     path('profs/creer-compte/', views_extra.create_teacher_account_view, name='create_teacher_account'),

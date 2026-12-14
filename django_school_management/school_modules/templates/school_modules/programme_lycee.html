@@ -1,0 +1,82 @@
+{% extends 'dashboard.html' %}
+{% block title %}Programmes du lycée · {{ level }}{% endblock %}
+{% block extra_header %}
+<style>
+#lycee{max-width:1060px;margin:auto;color:#12385b;overflow-wrap:anywhere}
+#lycee .panel{min-width:0;background:white;border:1px solid #dae5ef;border-radius:18px;margin:14px 0;padding:clamp(12px,2.5vw,24px)}
+#lycee nav,#lycee .choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#lycee nav a,#lycee label{border-radius:12px;display:flex;gap:9px;align-items:center;padding:11px;background:#f1f6fc;color:#124c86;font-weight:650;min-height:46px}
+#lycee nav a{flex-wrap:wrap;justify-content:space-between;text-decoration:none}
+#lycee nav a[aria-current],#lycee nav a:hover{background:#134a97;color:white}
+#lycee nav small{font-weight:400}
+#lycee .choices{grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));margin:6px 0 16px}
+#lycee .periods{grid-template-columns:repeat(3,minmax(0,1fr))}
+#lycee fieldset{min-width:0;border:none;padding:0;margin:0}
+#lycee label{margin:0;font-size:15px;cursor:pointer}
+#lycee label:has(:checked){background:#e7f6f1;color:#065b52;box-shadow:inset 0 0 0 1px #78bcb0}
+#lycee input{width:18px;height:18px;flex-shrink:0;accent-color:#067164}
+#lycee h2,#lycee legend{float:none;font-size:18px;font-weight:750;margin-bottom:6px}
+#lycee .errorlist{color:#ad2833}
+#lycee .btn{white-space:normal;min-height:44px}
+#lycee summary{cursor:pointer;padding:10px 0;font-weight:700}
+#lycee details{border-top:1px solid #dae5ef;margin-top:10px}
+@media(max-width:540px){#lycee nav a{font-size:14px;gap:3px;padding:9px;flex-direction:column}#lycee nav small{font-size:12px}}
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<article id="lycee" class="school-home">
+  {% for message in messages %}<div class="alert alert-info" role="status">{{ message }}</div>{% endfor %}
+  <section class="school-banner"><div>
+    <p>Organisation pédagogique</p><h1>Programmes du lycée</h1>
+    <a class="btn btn-light" href="{% url 'school_modules:matieres' %}">Catalogue des matières</a>
+  </div></section>
+  <section class="panel">
+    <h2>Niveau et série</h2>
+    <nav aria-label="Niveaux du lycée">{% for code,label,count in levels %}
+      <a href="?niveau={{ code }}" {% if code == key %}aria-current="page"{% endif %}>{{ label }} <small>{{ count }} classe{{ count|pluralize }}</small></a>
+    {% endfor %}</nav>
+  </section>
+  <form class="panel" method="post" action="?niveau={{ key }}">
+    {% csrf_token %}
+    <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+    <input type="hidden" name="action" value="add_lycee">
+    <input type="hidden" name="niveau" value="{{ key }}">
+    <h2>{{ level }} · Programme proposé</h2>
+    {% if key == '2ndeD' %}<p class="alert alert-warning">La 2nde D est une variante locale proposée sur la base de la 2nde C.</p>{% endif %}
+    <p>Les matières cochées seront ajoutées aux classes choisies. Décocher une matière conserve les inscriptions existantes au programme.</p>
+    {% if incomplete %}<p class="alert alert-warning">Certaines matières du modèle sont absentes du catalogue de l’école.</p>{% endif %}
+    {{ form.non_field_errors }}
+    <fieldset {% if not space.can_create %}disabled{% endif %}>
+      <legend>Matières de la série</legend>
+      {{ form.matieres.errors }}
+      <div class="choices">{% for item in core %}<label>{{ item.tag }}{{ item.choice_label }}</label>{% endfor %}</div>
+      {% if options %}
+      <h2>Langues, arts et compléments</h2>
+      <p>{% if lv2 %}Choisissez la deuxième langue proposée à vos élèves.{% else %}Ajoutez une deuxième langue si elle est proposée en option.{% endif %} Sélectionnez les enseignements artistiques et les autres rubriques de l’école.</p>
+      <div class="choices">{% for item in options %}<label>{{ item.tag }}{{ item.choice_label }}</label>{% endfor %}</div>
+      {% endif %}
+    </fieldset>
+    {% if not space.can_create %}<p>Consultation seule.</p>
+    {% elif not classes %}<p>Aucune classe de {{ level }} dans cette école. <a href="{% url 'school_modules:classes' %}">Gérer les classes</a></p>
+    {% else %}
+      <fieldset><legend>Classes de {{ level }}</legend>{{ form.classes.errors }}
+      <div class="choices">{% for item in form.classes %}<label>{{ item.tag }}{{ item.choice_label }}</label>{% endfor %}</div></fieldset>
+      <fieldset><legend>Trimestres</legend>{{ form.trimestres.errors }}
+      <div class="choices periods">{% for item in form.trimestres %}<label>{{ item.tag }}{{ item.choice_label }}</label>{% endfor %}</div></fieldset>
+      <p>Les coefficients, les notes et les affectations des enseignants restent inchangés.</p>
+      <button class="btn btn-primary" type="submit">Ajouter les matières sélectionnées</button>
+    {% endif %}
+  </form>
+  {% if classes %}
+  <section class="panel">
+    <h2>Programmes enregistrés · {{ level }}</h2>
+    {% for department in classes %}
+    <details {% if forloop.first %}open{% endif %}><summary>{{ department.name }}</summary>
+      {% for names in department.terms %}<p><strong>T{{ forloop.counter }}</strong> · {{ names|join:", "|default:"Aucune matière" }}</p>{% endfor %}
+      <a href="{% url 'school_modules:matieres' %}?classe={{ department.pk }}#catalogue">Voir les matières et les enseignants</a>
+    </details>
+    {% endfor %}
+  </section>
+  {% endif %}
+</article>
+{% endblock %}

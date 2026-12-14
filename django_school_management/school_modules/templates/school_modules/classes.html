@@ -91,6 +91,7 @@
         <p class="mt-2">Professeur principal<br><strong>{{ row.principals|join:", "|default:"Non attribué" }}</strong></p>
         <div class="cc-line">
           {% if space.statistics %}<a href="{% url 'school_modules:statistiques_hub' %}?niveau={{ row.level|urlencode }}{% if row.division != row.level %}&amp;classe={{ row.division|urlencode }}{% endif %}#liste">Élèves</a>{% endif %}
+          {% if row.lycee %}<a href="{% url 'school_modules:programme_lycee' %}?niveau={{ row.lycee }}">Programme de {{ row.level }}</a>{% endif %}
           <a href="{% url 'school_modules:matieres' %}?classe={{ row.department.pk }}#catalogue">Matières</a>
           <a href="{% url 'school_modules:enseignants' %}?classe={{ row.department.pk }}#annuaire">Enseignants</a>
           <a href="{% url 'school_modules:profs_hub' %}?department={{ row.department.pk }}#registre">Affectations</a>

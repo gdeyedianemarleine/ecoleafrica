@@ -40,6 +40,7 @@
   {% for message in messages %}<div class="alert alert-info" role="status">{{ message }}</div>{% endfor %}
   <section class="school-banner"><div>
     <p>Organisation pédagogique</p><h1>Liste des matières</h1>
+    <a class="btn btn-warning" href="{% url 'school_modules:programme_lycee' %}">Programmes du lycée</a>
     {% if can_create_subject and not current %}<a class="btn btn-light" href="#edition">Nouvelle matière</a>{% endif %}
     {% if space.can_create %}<a class="btn btn-light" href="#programme">Ajouter au programme</a>{% endif %}
     {% if can_create_subject %}<a class="btn btn-light" href="#import-csv">Importer un CSV</a>{% endif %}

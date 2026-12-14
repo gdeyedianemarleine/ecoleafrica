@@ -21,10 +21,11 @@ CYCLES = {
     'Préscolaire': ['PS', 'MS', 'GS'],
     'Primaire': ['CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2'],
     'Collège': ['6ème', '5ème', '4ème', '3ème'],
-    'Lycée': ['2nde A', '2nde C', '2nde AB', '1ère A', '1ère B', '1ère C', '1ère D',
+    'Lycée': ['2nde A', '2nde C', '2nde D', '2nde AB', '1ère A', '1ère B', '1ère C', '1ère D',
               'Tle A', 'Tle B', 'Tle C', 'Tle D'],
 }
-LEVELS = [level for values in CYCLES.values() for level in values]
+# Conserver les identifiants classe_N déjà utilisés par les formulaires de configuration.
+LEVELS = [level for values in CYCLES.values() for level in values if level != '2nde D'] + ['2nde D']
 SECTIONS = [
     ('Identité', 'Établissement et administration',
      'nom logo devise titre_portail entete creation type_etablissement enseignement secteur code_desps drena inspection directeur fondateur'),

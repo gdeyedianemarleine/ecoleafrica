@@ -13,7 +13,7 @@ GROUPS = {
     'historique_connexions': 'login_history',
     'mots_passe': 'password_activation',
     'inscription': 'inscription_hub inscription_complete reinscription_ancien reinscription_ancien_detail reinscription_collective reinscription_admin modif_inscription class_capacity transferts_eleves repartition_auto actualisation_eleves edition_rapide_lv2_matricules',
-    'profs': 'profs_hub create_teacher_account classes enseignants matieres',
+    'profs': 'profs_hub create_teacher_account classes enseignants matieres programme_lycee',
     'statistiques': 'statistiques_hub',
     'notes': 'notes_hub conduite_absences cahier_de_texte devoirs_notifications daily_attendance attendance_report excuse_absence toggle_conduite_moyenne',
     'impressions': 'impressions_hub print_document',

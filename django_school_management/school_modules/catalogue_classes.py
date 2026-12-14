@@ -157,9 +157,11 @@ def classes(request):
     rows = _rows(space)
     query = request.GET.get('q', '').strip()[:100]
     from .views_stats_inscription import _division
+    from .programme_lycee import LEVEL_KEYS
     level = request.GET.get('niveau', '')
     for row in rows:
         row['level'], row['division'] = _division(row['department'].name)
+        row['lycee'] = LEVEL_KEYS.get(row['level'])
     levels = {row['level'] for row in rows}
     choices = [name for name in LEVELS if name in levels] + sorted(levels.difference(LEVELS))
     state = request.GET.get('etat', '')
