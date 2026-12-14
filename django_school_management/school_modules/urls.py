@@ -1,4 +1,5 @@
 from . import planning_enseignant, programme_lycee, affectations, catalogue_classes, catalogue_matieres, catalogue_enseignants
+from .timetable_pdf import timetable_pdf
 from .family_alerts import retry_sms
 from django.views.generic import RedirectView
 from . import family, family_talk
@@ -108,6 +109,7 @@ urlpatterns = [
     path('archives/', views_finance.archives_hub, name='archives_hub'),
 
     # 14. Emploi du temps & Console Super-Admin Multi-Établissements
+    path('emploi-du-temps/pdf/', timetable_pdf, name='timetable_pdf'),
     path('emploi-du-temps/enseignant/', planning_enseignant.teacher_schedule, name='teacher_schedule'),
     path('emploi-du-temps/', views_extra.timetable_hub_view, name='timetable_hub'),
     path('super-admin/', views_extra.super_admin_hub_view, name='super_admin_hub'),

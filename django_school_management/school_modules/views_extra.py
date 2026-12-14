@@ -369,6 +369,12 @@ def timetable_hub_view(request):
                    can_delete_schedule=can_edit and can_delete, can_print_schedule=space.can_print,
                    can_delete_block=can_delete, can_edit_block=space.can_edit,
                    filter_subjects=filter_subjects, subject_filter=subject_filter)
+    if space.can_print:
+        from .planning import pdf_targets
+        if personal:
+            context['pdf_classes'], context['pdf_teachers'] = pdf_targets(space)
+        else:
+            context.update(pdf_classes=departments, pdf_teachers=teachers)
     if managing_blocks:
         blocked = teacher_blocks(space)
         if filters.get('teacher'):

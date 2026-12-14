@@ -97,6 +97,7 @@
         {% for subject, client_class in teacher.groups %}<div><span>{{ subject }}</span><b>{{ client_class }}</b></div>{% empty %}<small>Aucune matière attribuée.</small>{% endfor %}
       </div>
       {% if space.can_create_schedule %}<a class="btn btn-outline-primary" href="{% url 'school_modules:teacher_schedule' %}?teacher={{ teacher.pk }}">Créer son emploi du temps</a>{% endif %}
+      {% if space.can_plan and space.can_print %}<a href="{% url 'school_modules:timetable_pdf' %}?teacher={{ teacher.pk }}" target="_blank" rel="noopener">Emploi du temps PDF</a>{% endif %}
       {% if teacher.has_account %}<small>Compte actif rattaché</small>
       {% elif can_link and accounts %}
       <details>

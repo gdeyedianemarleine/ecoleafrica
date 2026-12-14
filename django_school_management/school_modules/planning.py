@@ -261,3 +261,15 @@ def assignment_in_use(assignment):
     return TimetableSlot.objects.filter(
         department=dept, teacher=assignment.teacher, subject=assignment.subject
     ).exists() and not for_class(related, dept).exists()
+
+
+def pdf_targets(space):
+    """Ne jamais présenter un planning personnel filtré comme une classe entière."""
+    departments = space.departments.order_by('name')
+    teachers = space.teachers.order_by('name')
+    if space.role == 'teacher':
+        return departments.none(), teachers if space.user.employee_or_student_id else teachers.none()
+    if space.role == 'student':
+        ids = space.current_students.values('admission_student__choosen_department_id')
+        return departments.filter(pk__in=ids), teachers.none()
+    return departments, teachers

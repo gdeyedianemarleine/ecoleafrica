@@ -26,7 +26,7 @@ GROUPS = {
     'sms': 'sms_hub sms_notification_list sms_bulk_send',
     'photos': 'photos_hub photo_batch diagnostic_images_pdf',
     'archives': 'archives_hub',
-    'emploi_du_temps': 'timetable_hub teacher_schedule',
+    'emploi_du_temps': 'timetable_hub teacher_schedule timetable_pdf',
     'controle_desps': 'desps preinscriptions controle_desps remontee_desps',
     'recherche': 'recherche_globale',
     'fiches_examens': 'fiches_examens print_examen_doc print_examen_etiquettes',
