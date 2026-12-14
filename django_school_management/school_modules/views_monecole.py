@@ -804,7 +804,6 @@ def _compute_weighted_student_avg(student, coeff_map):
 def remontee_moyennes_desps_view(request):
     """Prépare toutes les moyennes de la sélection sans envoi à la DESPS."""
     from django_school_management.academics.models import Semester
-    from .models import SubjectCoefficient
     from .services import export_tabular_response
 
     exporting = request.POST.get('action') == 'export_desps'
@@ -820,10 +819,8 @@ def remontee_moyennes_desps_view(request):
     if not sem_id and semesters:
         sem_id = str(semesters[0].pk)
 
-    coeff_map = {
-        (c.department_id, c.subject_id): float(c.coefficient)
-        for c in SubjectCoefficient.objects.filter(department__institute=space.school)
-    }
+    from .coefficients import weights_for
+    coeff_map = {pair: float(value) for pair, value in weights_for(space.school).items()}
     period_results = Result.objects.filter(semester_id=sem_id or None).select_related('scale_record')
     qs = space.students.select_related('extended_profile').prefetch_related(
         Prefetch('results', queryset=period_results, to_attr='period_results')
@@ -1068,9 +1065,9 @@ def fiche_preparametrage_view(request):
         GradeDeadline,
         SchoolAccessCode,
         SchoolModuleSettings,
-        SubjectCoefficient,
     )
 
+    from .coefficients import count_levels
     institute = workspace(request).school
     access_code = SchoolAccessCode.objects.filter(institute=institute).first() if institute else None
     return render(request, 'school_modules/fiche_preparametrage.html', {
@@ -1084,6 +1081,6 @@ def fiche_preparametrage_view(request):
         'reminders': AutoReminderSchedule.objects.all(),
         'total_students': workspace(request).students.count(),
         'total_teachers': workspace(request).teachers.count(),
-        'total_coeffs': SubjectCoefficient.objects.count(),
+        'total_coeffs': count_levels(institute),
     })
 

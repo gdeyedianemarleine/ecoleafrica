@@ -19,7 +19,8 @@ from django_school_management.academics.models import Semester, Subject
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.result.models import Result, SubjectGroup
 
-from .models import CahierDeTexteEntry, DevoirMaison, SubjectCoefficient, TeacherAssignment, TimetableSlot
+from .models import CahierDeTexteEntry, DevoirMaison, TeacherAssignment, TimetableSlot
+from .coefficients import level_of, store_levels, weights_for
 from .planning import school_assignments, school_subjects, selected
 from .disciplines import compact, discipline_name, identify
 from .workspace import management_required
@@ -106,10 +107,7 @@ def _apply_programme(space, data):
         raise ValidationError('Sélectionnez au moins une classe de votre école.')
     added = add_subjects(space, classes, [subject], data['trimestres'])
     if data.get('coefficient') is not None:
-        SubjectCoefficient.objects.bulk_create(
-            [SubjectCoefficient(subject=subject, department=d, coefficient=data['coefficient']) for d in classes],
-            update_conflicts=True, unique_fields=['department', 'subject'], update_fields=['coefficient', 'modified'],
-        )
+        store_levels(space.school, {(level_of(d.name), subject.pk): data['coefficient'] for d in classes})
     return f'{subject.name} · {len(classes)} classe(s) vérifiée(s), {added} ajout(s) au programme.'
 
 
@@ -305,12 +303,10 @@ def matieres(request):
             by_subject[link.subject_id].setdefault(
                 dept.pk, {'name': dept.name, 'terms': [], 'teachers': set()})['teachers'].add(link.teacher.name)
     if 'coefficients' not in space.denied:
-        coefficients = SubjectCoefficient.objects.filter(
-            department__in=space.departments, subject__in=catalog).select_related('department')
-        for coeff in coefficients:
-            row = by_subject[coeff.subject_id].setdefault(
-                coeff.department_id, {'name': coeff.department.name, 'terms': [], 'teachers': set()})
-            row['coefficient'] = coeff.coefficient
+        weights = weights_for(space.school)
+        for subject_id, classes in by_subject.items():
+            for dept_id, row in classes.items():
+                row['coefficient'] = weights.get((dept_id, subject_id))
     needle = compact(query)
     family = request.GET.get('famille', '').strip()
     subjects, families = [], set()

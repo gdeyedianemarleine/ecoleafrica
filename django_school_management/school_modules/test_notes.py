@@ -8,7 +8,7 @@ from django.utils import timezone
 from django_school_management.academics.models import Department, Semester, Subject
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.result.models import Result
-from .models import GradeDeadline, SubjectCoefficient, TeacherAssignment, TeacherGradeDeadline
+from .models import GradeDeadline, LevelCoefficient, SubjectCoefficient, TeacherAssignment, TeacherGradeDeadline
 from .tests import SchoolModulesFixtureMixin
 
 
@@ -34,7 +34,7 @@ class GradeScopeTests(SchoolModulesFixtureMixin, TestCase):
         self.client.post(self.coeffs, {'action': 'apply_mena_defaults'})
         outside.refresh_from_db()
         self.assertEqual(outside.coefficient, 9)
-        self.assertEqual(SubjectCoefficient.objects.get(department=self.department, subject=self.subject).coefficient, 3)
+        self.assertEqual(LevelCoefficient.objects.get(institute=self.institute, level="6ème", subject=self.subject).coefficient, 3)
 
     def test_teacher_scope_and_deadline(self):
         self.other_user.institute = self.institute

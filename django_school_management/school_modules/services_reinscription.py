@@ -27,7 +27,6 @@ from .models import (
     ReenrollmentDerogation,
     StudentExtendedProfile,
     StudentTransferRequest,
-    SubjectCoefficient,
     TERMINAL_CYCLE_LEVELS,
 )
 
@@ -120,13 +119,14 @@ def get_active_and_previous_sessions(institute=None):
     return active, prev
 
 
-def compute_student_trimester_averages(student, academic_session=None):
-    """Calcule T1, T2, T3 et MGA pondérée à partir des Result + GradeScaleRecord + SubjectCoefficient."""
-    dept_id = getattr(student.admission_student, 'choosen_department_id', None)
-    coeff_map = {
-        (c.department_id, c.subject_id): float(c.coefficient)
-        for c in SubjectCoefficient.objects.filter(department_id=dept_id)
-    } if dept_id else {}
+def compute_student_trimester_averages(student, academic_session=None, coeff_map=None):
+    """Calcule les moyennes avec le même barème de niveau que les bulletins."""
+    from .coefficients import weights_for
+
+    department = student.admission_student.choosen_department
+    dept_id = department.pk if department else None
+    if coeff_map is None:
+        coeff_map = weights_for(department.institute) if department and department.institute_id else {}
 
     res_qs = Result.objects.filter(student=student).select_related('semester', 'scale_record')
     by_trim = {1: [], 2: [], 3: []}
@@ -135,7 +135,7 @@ def compute_student_trimester_averages(student, academic_session=None):
         if t_num not in by_trim:
             t_num = 1
         val_20 = float(r.scale_record.normalized_20) if hasattr(r, 'scale_record') else float(r.total_marks or 0)
-        c_val = coeff_map.get((dept_id, r.subject_id), 1.0)
+        c_val = float(coeff_map.get((dept_id, r.subject_id), 1))
         by_trim[t_num].append((val_20, c_val))
 
     avgs = {}
@@ -170,6 +170,8 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
             or st.admission_student.choosen_department.institute_id == institute.pk
         ]
 
+    from .coefficients import weights_for
+    coeff_map = weights_for(institute) if institute else None
     created_or_updated = []
     by_level = {}
     for st in students:
@@ -179,7 +181,7 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
         canon_lvl, serie = normalize_level_and_serie(raw_lvl)
         if canon_lvl not in LEVEL_PROGRESSION_MAP:
             canon_lvl = '6ème'
-        t1, t2, t3, mga = compute_student_trimester_averages(st, academic_session)
+        t1, t2, t3, mga = compute_student_trimester_averages(st, academic_session, coeff_map)
         classe_lbl = f"{dept.name if dept else canon_lvl} {ext.classe_indice if ext else ''}".strip()
 
         if mga is None:

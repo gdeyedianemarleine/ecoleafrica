@@ -43,7 +43,7 @@ from django_school_management.school_modules.models import (
     StaffAttendance,
     StudentConductAbsence,
     StudentExtendedProfile,
-    SubjectCoefficient,
+    LevelCoefficient,
     TeacherAssignment,
     TeacherGradeDeadline,
     TimetableSlot,
@@ -260,11 +260,14 @@ class SubjectCoefficientViewSet(SchoolResource, viewsets.ModelViewSet):
         from ..planning import school_subjects
         return super().get_queryset().filter(subject__in=school_subjects(workspace(self.request).school))
 
-    school_path = 'department__institute'
-    queryset = SubjectCoefficient.objects.select_related('department', 'subject').all()
+    school_path = 'institute'
+    queryset = LevelCoefficient.objects.select_related('subject')
     serializer_class = SubjectCoefficientSerializer
     permission_classes = [permissions.IsAuthenticated]
-    filterset_fields = ['department', 'subject']
+    filterset_fields = ['level', 'subject']
+
+    def perform_create(self, serializer):
+        serializer.save(institute=workspace(self.request).school)
 
 
 class StudentConductAbsenceViewSet(SchoolResource, viewsets.ModelViewSet):

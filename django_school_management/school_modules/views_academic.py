@@ -29,6 +29,7 @@ from django_school_management.school_modules.models import UserSchoolMembership
 from django_school_management.students.models import AdmissionStudent, Student
 from django_school_management.teachers.models import Teacher
 
+from .coefficients import count_levels, weights_for
 from .role_policy import DIRECTION as _DIRECTION_ROLES, LIMITS, canonical, module_names
 from .workspace import workspace, management_required
 from .models import (
@@ -45,7 +46,6 @@ from .models import (
     ProfesseurPrincipal,
     SchoolModuleSettings,
     StudentConductAbsence,
-    SubjectCoefficient,
     TeacherAssignment,
     UserModulePermission,
 )
@@ -88,7 +88,7 @@ def parametrage_hub(request):
         'users_count': User.objects.filter(institute=institute, is_superuser=False).count(),
         'active_users_count': User.objects.filter(is_active=True, institute=institute, is_superuser=False).count(),
         'deadlines_count': GradeDeadline.objects.count(),
-        'coefficients_count': SubjectCoefficient.objects.count(),
+        'coefficients_count': count_levels(institute),
         'permissions_count': permissions_count,
     })
 
@@ -379,58 +379,6 @@ def _pk(value):
     if not value or not value.isdecimal() or len(value) > 18:
         raise PermissionDenied
     return int(value)
-
-
-@management_required
-@transaction.atomic
-def subject_coefficients_view(request):
-    from .planning import school_subjects
-    space = request.space
-    departments = space.departments.order_by('name')
-    subjects = school_subjects(space.school)
-    coefficients = SubjectCoefficient.objects.filter(department__in=departments, subject__in=subjects)
-    if request.method == 'POST':
-        action = request.POST.get('action') or 'save_one'
-        if action == 'apply_mena_defaults':
-            from .management.commands.seed_ecole_referentiel import COEFFICIENTS_BY_LEVEL
-            from .fee_rules import level_code
-            from .teaching_rules import discipline_name
-
-            defaults = {level_code(level): {discipline_name(k): v for k, v in mapping.items()}
-                        for level, mapping in COEFFICIENTS_BY_LEVEL.items()}
-            existing = set(coefficients.values_list('department_id', 'subject_id'))
-            additions = []
-            for department in departments:
-                mapping = defaults.get(level_code(department.name), {})
-                for subject in subjects:
-                    value = mapping.get(discipline_name(subject.name))
-                    if value is not None and (department.pk, subject.pk) not in existing:
-                        additions.append(SubjectCoefficient(department=department, subject=subject, coefficient=value))
-            SubjectCoefficient.objects.bulk_create(additions, ignore_conflicts=True)
-            messages.success(request, f'Barème appliqué aux classes de votre école. {len(additions)} coefficient(s) manquant(s).')
-        elif action == 'delete_one':
-            get_object_or_404(coefficients, pk=_pk(request.POST.get('coeff_id'))).delete()
-            messages.info(request, 'Coefficient supprimé.')
-        elif action == 'save_one':
-            department = get_object_or_404(departments, pk=_pk(request.POST.get('department')))
-            subject = get_object_or_404(subjects, pk=_pk(request.POST.get('subject')))
-            try:
-                coeff = forms.DecimalField(min_value=0, max_digits=4, decimal_places=1).clean(
-                    request.POST.get('coefficient', '').replace(',', '.'))
-            except ValidationError:
-                messages.error(request, 'Saisissez un coefficient positif ou nul avec au plus une décimale.')
-            else:
-                SubjectCoefficient.objects.update_or_create(
-                    department=department, subject=subject, defaults={'coefficient': coeff})
-                messages.success(request, 'Coefficient enregistré.')
-        else:
-            raise PermissionDenied
-        return redirect('school_modules:subject_coefficients')
-
-    return render(request, 'school_modules/subject_coefficients.html', {
-        'coefficients': coefficients.select_related('department', 'subject').order_by('department__name', 'subject__name'),
-        'departments': departments, 'subjects': subjects, 'mena_horaires': MENA_HORAIRES_TABLE,
-    })
 
 
 # =====================================================================
@@ -857,8 +805,7 @@ def notes_hub(request):
         ungraded_students = eligible.exclude(pk__in=graded_ids).order_by('admission_student__name')
 
     from .family_study import _average
-    weights = {(dept, sub): coef for dept, sub, coef in SubjectCoefficient.objects.filter(
-        department__in=space.departments).values_list('department_id', 'subject_id', 'coefficient')}
+    weights = weights_for(space.school)
     by_term = {}
     for r in results.filter(student__in=class_students_qs).select_related(
         'semester', 'scale_record', 'student__admission_student'

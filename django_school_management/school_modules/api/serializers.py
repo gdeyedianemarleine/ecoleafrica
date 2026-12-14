@@ -30,7 +30,7 @@ from django_school_management.school_modules.models import (
     StaffAttendance,
     StudentConductAbsence,
     StudentExtendedProfile,
-    SubjectCoefficient,
+    LevelCoefficient,
     TeacherAssignment,
     TeacherGradeDeadline,
     TimetableSlot,
@@ -119,12 +119,35 @@ class SubjectCoefficientSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Un coefficient doit être positif ou nul.')
         return value
 
-    department_name = serializers.CharField(source='department.name', read_only=True)
+    level = serializers.CharField(max_length=255, required=False)
     subject_name = serializers.CharField(source='subject.name', read_only=True)
 
     class Meta:
-        model = SubjectCoefficient
-        fields = '__all__'
+        model = LevelCoefficient
+        fields = ('id', 'level', 'subject', 'subject_name', 'coefficient')
+
+    def validate(self, attrs):
+        from ..coefficients import available_levels, groups_for, level_of
+        from ..workspace import workspace
+
+        space = workspace(self.context['request'])
+        # Les anciens clients transmettent encore un identifiant de classe.
+        if 'department' in self.initial_data:
+            pk = str(self.initial_data['department'])
+            dept = space.departments.filter(pk=pk).first() if pk.isdecimal() and len(pk) <= 18 else None
+            if not dept or attrs.get('level', level_of(dept.name)) != level_of(dept.name):
+                raise serializers.ValidationError('Classe ou niveau invalide.')
+            attrs['level'] = level_of(dept.name)
+        level = attrs.get('level', getattr(self.instance, 'level', None))
+        subject = attrs.get('subject', getattr(self.instance, 'subject', None))
+        if level not in available_levels(groups_for(space.school)):
+            raise serializers.ValidationError({'level': 'Sélectionnez un niveau disponible.'})
+        if self.instance:
+            if self.instance.level != level or self.instance.subject != subject:
+                raise serializers.ValidationError('Le niveau et la matière sont fixes.')
+        elif LevelCoefficient.objects.filter(institute=space.school, level=level, subject=subject).exists():
+            raise serializers.ValidationError('Ce niveau possède déjà ce coefficient.')
+        return attrs
 
 
 class StudentConductAbsenceSerializer(serializers.ModelSerializer):

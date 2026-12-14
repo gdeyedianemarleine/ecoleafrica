@@ -3,7 +3,7 @@ from rest_framework.test import APITestCase
 from django_school_management.academics.models import Department, Subject
 from django_school_management.institute.models import InstituteProfile
 
-from .models import GradeDeadline, SubjectCoefficient
+from .models import GradeDeadline, LevelCoefficient
 from .tests import SchoolModulesFixtureMixin
 
 
@@ -39,7 +39,7 @@ class PedagogyAPITests(SchoolModulesFixtureMixin, APITestCase):
         self.assertEqual(response.status_code, 201)
         detail = f"{self.coefficients}{response.data['id']}/"
         self.assertEqual(self.client.patch(detail, {'coefficient': -1}).status_code, 400)
-        self.assertEqual(SubjectCoefficient.objects.get(**payload).coefficient, 2)
+        self.assertEqual(LevelCoefficient.objects.get(institute=self.institute, level="6ème", subject=self.subject).coefficient, 2)
         self.assertEqual(self.client.patch(detail, {'coefficient': 0}).status_code, 200)
 
     def test_foreign_subject_and_department_excluded(self):
@@ -55,7 +55,17 @@ class PedagogyAPITests(SchoolModulesFixtureMixin, APITestCase):
             with self.subTest(department=dept.pk, subject=discipline.pk):
                 payload = {'department': dept.pk, 'subject': discipline.pk, 'coefficient': 2}
                 self.assertEqual(self.client.post(self.coefficients, payload).status_code, 400)
-                record = SubjectCoefficient.objects.create(department=dept, subject=discipline)
+                record = LevelCoefficient.objects.create(
+                    institute=dept.institute, level='6ème', subject=discipline, coefficient=2)
                 detail = f'{self.coefficients}{record.pk}/'
                 self.assertEqual(self.client.get(detail).status_code, 404)
                 self.assertEqual(self.client.delete(detail).status_code, 404)
+
+    def test_level_before_class_creation(self):
+        data = {'level': 'Tle C', 'subject': self.subject.pk, 'coefficient': '4.5'}
+        response = self.client.post(self.coefficients, data)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data['level'], 'Tle C')
+        self.assertEqual(self.client.post(self.coefficients, data).status_code, 400)
+        self.assertEqual(self.client.post(self.coefficients, dict(data, level='Tle D')).status_code, 201)
+        self.assertEqual(self.client.post(self.coefficients, dict(data, level='Tle C 1')).status_code, 400)

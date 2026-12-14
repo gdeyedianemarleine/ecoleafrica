@@ -291,6 +291,21 @@ def apply_default_trimestres():
         obj.save()
 
 
+class LevelCoefficient(TimeStampedModel):
+    """Barème de l’école pour toutes les divisions d’un niveau, série comprise."""
+    institute = models.ForeignKey('institute.InstituteProfile', on_delete=models.CASCADE)
+    level = models.CharField(max_length=255)
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE)
+    coefficient = models.DecimalField(max_digits=4, decimal_places=1)
+
+    class Meta:
+        ordering = ['level', 'subject_id']
+        constraints = [
+            models.UniqueConstraint(fields=['institute', 'level', 'subject'], name='unique_school_level_weight'),
+            models.CheckConstraint(check=models.Q(coefficient__gte=0), name='nonnegative_level_weight'),
+        ]
+
+
 class SubjectCoefficient(TimeStampedModel):
     """Coefficient affecté à une matière pour un département/niveau."""
     department = models.ForeignKey(Department, on_delete=models.CASCADE, related_name='subject_coefficients')

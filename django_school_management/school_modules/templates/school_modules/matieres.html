@@ -122,8 +122,8 @@
           <fieldset><legend>Trimestres</legend><div class="catalog-checks">
             {% for item in programme.trimestres %}<label>{{ item.tag }}{{ item.choice_label }}</label>{% endfor %}
           </div>{{ programme.trimestres.errors }}</fieldset>
-          {% if programme.coefficient %}{{ programme.coefficient.label_tag }}{{ programme.coefficient }}{{ programme.coefficient.errors }}
-          <small>Laissez vide pour conserver les coefficients actuels. Une valeur saisie remplace le coefficient des classes cochées pour tous les trimestres. Zéro exclut la matière de la moyenne.</small>{% endif %}
+          {% if programme.coefficient %}{{ programme.coefficient.errors }}
+          <p>Les coefficients sont communs à toutes les classes d’un niveau. <a href="{% url 'school_modules:subject_coefficients' %}">Régler les coefficients par niveau</a></p>{% endif %}
           <button class="btn btn-primary mt-3" type="submit">Ajouter aux classes</button>
         </form>
       </section>

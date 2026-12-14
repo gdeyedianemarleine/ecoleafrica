@@ -5,7 +5,7 @@ Commande de gestion Django idempotente pour initialiser les référentiels offic
 - 10 fonctions officielles (`Designation`)
 - 12 niveaux (`Department`) : 6ème à Tle D
 - Rôles / Groupes Django officiels
-- Coefficients officiels par niveau (`SubjectCoefficient`)
+- Coefficients officiels par niveau (`LevelCoefficient`)
 - Synchronisation d'un `SchoolAccessCode` (code 4 chiffres + UUID) pour chaque `InstituteProfile` existant.
 """
 
@@ -14,7 +14,7 @@ from django.core.management.base import BaseCommand
 
 from django_school_management.academics.models import Department
 from django_school_management.institute.models import InstituteProfile
-from django_school_management.school_modules.models import SchoolAccessCode, SubjectCoefficient
+from django_school_management.school_modules.models import SchoolAccessCode, LevelCoefficient
 from django_school_management.teachers.models import Designation
 
 from ...shared_subjects import populate_subjects
@@ -170,14 +170,14 @@ class Command(BaseCommand):
         coeff_created = 0
         for level_name, mapping in COEFFICIENTS_BY_LEVEL.items():
             dept = levels_map.get(level_name)
-            if not dept:
+            if not dept or not dept.institute_id:
                 continue
             for subj_name, coeff in mapping.items():
                 subj = subjects_map.get(subj_name)
                 if not subj:
                     continue
-                _, created = SubjectCoefficient.objects.get_or_create(
-                    department=dept,
+                _, created = LevelCoefficient.objects.get_or_create(
+                    institute_id=dept.institute_id, level=level_name,
                     subject=subj,
                     defaults={"coefficient": coeff},
                 )

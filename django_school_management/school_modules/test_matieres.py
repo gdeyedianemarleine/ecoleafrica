@@ -4,7 +4,7 @@ from django.urls import reverse
 from django_school_management.academics.models import Department, Subject
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.result.models import SubjectGroup
-from .models import SubjectCoefficient, TeacherAssignment, UserModulePermission
+from .models import LevelCoefficient, TeacherAssignment, UserModulePermission
 from .tests import SchoolModulesFixtureMixin
 
 
@@ -60,7 +60,7 @@ class CatalogueMatieresTests(SchoolModulesFixtureMixin, TestCase):
             self.assertRedirects(self.client.post(self.url, post), self.url)
         groups = SubjectGroup.objects.filter(subjects=self.subject, department=self.department)
         self.assertEqual(set(groups.values_list('semester__number', flat=True)), {1, 2})
-        self.assertEqual(SubjectCoefficient.objects.get(subject=self.subject, department=self.department).coefficient, 2.5)
+        self.assertEqual(LevelCoefficient.objects.get(subject=self.subject, institute=self.institute, level="6ème").coefficient, 2.5)
         self.assertContains(self.client.get(self.url), 'T2')
 
     def test_multiple_classes_and_coefficient_update(self):
@@ -69,7 +69,7 @@ class CatalogueMatieresTests(SchoolModulesFixtureMixin, TestCase):
         self.assertRedirects(self.client.post(self.url, data), self.url)
         self.assertRedirects(self.client.post(self.url, dict(data, coefficient='3')), self.url)
         self.assertEqual(SubjectGroup.objects.filter(subjects=self.subject).count(), 6)
-        self.assertEqual(SubjectCoefficient.objects.filter(subject=self.subject, coefficient=3).count(), 2)
+        self.assertEqual(LevelCoefficient.objects.filter(subject=self.subject, coefficient=3).count(), 1)
 
     def test_scope_and_rejected_programme(self):
         other = InstituteProfile.objects.create(name='Autre', active=True)
@@ -83,7 +83,7 @@ class CatalogueMatieresTests(SchoolModulesFixtureMixin, TestCase):
                        dict(trimestres=[1, 8]), dict(coefficient='-1')]:
             self.assertEqual(self.client.post(self.url, dict(self.programme, **values)).status_code, 200)
         self.assertFalse(SubjectGroup.objects.exists())
-        self.assertFalse(SubjectCoefficient.objects.exists())
+        self.assertFalse(LevelCoefficient.objects.exists())
         self.assertEqual(self.client.post(self.url, dict(self.create, ecole=other.pk)).status_code, 403)
 
     def test_programme_rolls_back_if_duplicate_discipline_later_in_batch(self):
@@ -95,7 +95,7 @@ class CatalogueMatieresTests(SchoolModulesFixtureMixin, TestCase):
         group.subjects.add(alias)
         self.assertContains(self.client.post(self.url, self.programme), 'de même nom')
         self.assertFalse(SubjectGroup.objects.filter(subjects=self.subject).exists())
-        self.assertFalse(SubjectCoefficient.objects.exists())
+        self.assertFalse(LevelCoefficient.objects.exists())
 
     def test_rights(self):
         perms = UserModulePermission.objects.create(user=self.user, allowed_modules=['profs'], can_create=False)

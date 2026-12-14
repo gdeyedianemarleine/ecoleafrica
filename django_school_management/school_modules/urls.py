@@ -1,4 +1,4 @@
-from . import planning_enseignant, programme_lycee, affectations, catalogue_classes, catalogue_matieres, catalogue_enseignants
+from . import coefficients, planning_enseignant, programme_lycee, affectations, catalogue_classes, catalogue_matieres, catalogue_enseignants
 from .timetable_pdf import timetable_pdf
 from .family_alerts import retry_sms
 from django.views.generic import RedirectView
@@ -49,7 +49,7 @@ urlpatterns = [
     path('parametrage/droits/', views_rights.permission_matrix_view, name='permission_matrix'),
     path('parametrage/trimestres/', views_academic.grade_deadlines_view, name='grade_deadlines'),
     path('parametrage/dates-profs/', views_extra.teacher_deadlines_view, name='teacher_deadlines'),
-    path('parametrage/coefficients/', views_academic.subject_coefficients_view, name='subject_coefficients'),
+    path('parametrage/coefficients/', coefficients.subject_coefficients_view, name='subject_coefficients'),
     path('parametrage/caisse/', views_finance.fee_config_view, name='fee_config'),
     path('parametrage/etablissement/', views_extra.institute_info_view, name='institute_info'),
     path('parametrage/historique-connexions/', views_extra.login_history_view, name='login_history'),

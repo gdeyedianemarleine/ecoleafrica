@@ -131,7 +131,7 @@ class AffectationsTests(SchoolModulesFixtureMixin, TestCase):
 
     def test_full_school_workflow(self):
         from django_school_management.academics.models import Subject
-        from .models import SchoolConfiguration, SubjectCoefficient, ProfesseurPrincipal
+        from .models import SchoolConfiguration, LevelCoefficient, ProfesseurPrincipal
 
         self.institute.current_session = self.session
         self.institute.save()
@@ -149,8 +149,9 @@ class AffectationsTests(SchoolModulesFixtureMixin, TestCase):
         submit('matieres', 'create_subject', nom='Allemand', theorie=15, pratique=5)
         subject = Subject.objects.get(name='Allemand')
         submit('matieres', 'add_programme', matiere=subject.pk, classes=[dept.pk],
-               trimestres=[1, 2, 3], coefficient='2,5')
-        self.assertEqual(SubjectCoefficient.objects.get(subject=subject, department=dept).coefficient, 2.5)
+               trimestres=[1, 2, 3])
+        submit('subject_coefficients', 'save_grid', level='6ème', **{f'coef_{subject.pk}': '2,5'})
+        self.assertEqual(LevelCoefficient.objects.get(subject=subject, institute=self.institute, level='6ème').coefficient, 2.5)
         submit('enseignants', 'create_teacher', employee_id='ENS-6B', name='Awa Test',
                designation_title='Professeur', mobile='0700000000')
         teacher = self.institute.teachers.get(employee_id='ENS-6B')

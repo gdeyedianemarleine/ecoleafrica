@@ -12,7 +12,7 @@ from django.views.decorators.cache import never_cache
 from django_school_management.academics.models import AcademicSession
 from django_school_management.result.models import Result
 from .models import (ProfesseurPrincipal, SchoolModuleSettings, StudentConductAbsence,
-                     SubjectCoefficient, TRIMESTRE_CHOICES)
+                     TRIMESTRE_CHOICES)
 from .planning import school_assignments, school_subjects
 from .services_reinscription import normalize_level_and_serie
 from .workspace import workspace
@@ -118,7 +118,8 @@ def cards_for(space, students, term):
         teacher__institute=space.school, classe_indice__in=['', first.section],
     ).select_related('teacher')
     pp = max(principals, key=lambda p: (p.ac_session_id is not None, bool(p.classe_indice)), default=None)
-    coeffs = dict(SubjectCoefficient.objects.filter(department=dept).values_list('subject_id', 'coefficient'))
+    from .coefficients import weights_for
+    coeffs = weights_for(space.school, dept.pk)
     teachers = {}
     for a in school_assignments(space.school).filter(
             Q(department=dept) | Q(batch__department=dept), Q(semester=None) | Q(semester__number=term)):

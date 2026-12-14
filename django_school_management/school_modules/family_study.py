@@ -11,7 +11,7 @@ from django.utils import timezone
 from django_school_management.result.models import Result
 from .models import (
     AnnualAcademicResult, DailyAttendance, DevoirMaison, StudentConductAbsence,
-    SubjectCoefficient, TimetableSlot,
+    TimetableSlot,
 )
 from .planning import school_subjects
 from .school_setup import school_session
@@ -27,9 +27,8 @@ def _average(values):
 
 
 def _grades(school, student, department_id, details):
-    weights = dict(SubjectCoefficient.objects.filter(
-        department_id=department_id
-    ).values_list('subject_id', 'coefficient'))
+    from .coefficients import weights_for
+    weights = weights_for(school, department_id)
     results = Result.objects.filter(
         student=student, subject__in=school_subjects(school),
     ).select_related('semester', 'subject', 'scale_record').order_by('semester__number', 'subject__name', 'pk')

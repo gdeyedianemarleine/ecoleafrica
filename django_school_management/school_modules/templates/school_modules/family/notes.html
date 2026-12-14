@@ -5,7 +5,7 @@
       {% if study_average != None %}<span class="family-badge">Moyenne indicative · {{ study_average|floatformat:2 }}/20</span>{% endif %}
     </div>
     {% if study_grade_count %}
-      <p class="family-muted">Les notes sont ramenées sur 20 et pondérées par les coefficients de la classe. Chaque trimestre renseigné compte autant dans la moyenne indicative.</p>
+      <p class="family-muted">Les notes sont ramenées sur 20 et pondérées par les coefficients du niveau et de la série. Chaque trimestre renseigné compte autant dans la moyenne indicative.</p>
       <nav class="family-row" aria-label="Accéder aux notes d’un trimestre">
         {% for term in study_terms %}
           <a href="#trimestre-{{ term.number }}" class="family-btn">T{{ term.number }}{% if term.average != None %} · {{ term.average|floatformat:2 }}/20{% endif %}</a>

@@ -19,7 +19,6 @@ from .models import (
     ProfesseurPrincipal,
     SMSMessage,
     StudentConductAbsence,
-    SubjectCoefficient,
     TRIMESTRE_CHOICES,
 )
 from .services import (
@@ -130,10 +129,8 @@ def exports_excel_hub(request):
         if date_end:
             students = students.filter(created__date__lte=date_end)
 
-        coeff_map = {
-            (c.department_id, c.subject_id): float(c.coefficient)
-            for c in SubjectCoefficient.objects.filter(department__institute=space.school)
-        }
+        from .coefficients import weights_for
+        coeff_map = {pair: float(value) for pair, value in weights_for(space.school).items()}
 
         if export_type == 'contacts_whatsapp':
             headers = ['Matricule', 'Nom Élève', 'Classe', 'Téléphone Élève', 'WhatsApp / Tuteur']
