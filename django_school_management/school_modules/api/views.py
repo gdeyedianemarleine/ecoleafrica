@@ -63,7 +63,7 @@ from django_school_management.teachers.models import Teacher
 
 from ..planning_api import PlanningAccess
 from ..workspace import workspace
-from .scope import SchoolResource
+from .scope import SchoolResource, action_allowed
 from .serializers import (
     AnnualAcademicResultSerializer,
     AutoReminderScheduleSerializer,
@@ -120,10 +120,8 @@ class FeeConfigViewSet(SchoolResource, viewsets.ModelViewSet):
 class OpenFinancePermission(permissions.BasePermission):
     def has_permission(self, request, view):
         space = workspace(request)
-        if space.permissions and request.method not in permissions.SAFE_METHODS:
-            needed = {'create': 'can_create', 'destroy': 'can_delete', 'soft_delete': 'can_delete'}.get(view.action, 'can_edit')
-            if not getattr(space.permissions, needed):
-                return False
+        if not action_allowed(space, request, view):
+            return False
         return bool(space.school and space.finance and (
             request.method in permissions.SAFE_METHODS or space.policy.finance_mode == 'open'
         ))
@@ -295,7 +293,8 @@ class TeacherAssignmentViewSet(PlanningAccess, viewsets.ModelViewSet):
 
 class StaffTimePermission(permissions.BasePermission):
     def has_permission(self, request, view):
-        return workspace(request).staff_time
+        space = workspace(request)
+        return space.staff_time and action_allowed(space, request, view)
 
 
 def attendance_users(request):
@@ -377,10 +376,15 @@ class SMSMessageViewSet(SchoolResource, viewsets.ModelViewSet):
 
 class AutoReminderScheduleViewSet(SchoolResource, viewsets.ModelViewSet):
     module = 'parametrage'
-    school_path = ''
+    school_path = 'created_by__institute'
     queryset = AutoReminderSchedule.objects.all()
     serializer_class = AutoReminderScheduleSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    def perform_create(self, serializer):
+        if self.request.user.institute_id != workspace(self.request).school.pk:
+            raise PermissionDenied()
+        serializer.save(created_by=self.request.user)
 
 
 class ClassCapacityViewSet(SchoolResource, viewsets.ModelViewSet):
@@ -392,6 +396,7 @@ class ClassCapacityViewSet(SchoolResource, viewsets.ModelViewSet):
 
 
 class LoginAuditLogViewSet(SchoolResource, viewsets.ReadOnlyModelViewSet):
+    required_modules = ('historique_connexions',)
     module = 'droits'
     school_path = 'user__institute'
     queryset = LoginAuditLog.objects.select_related('user').all()
@@ -400,6 +405,7 @@ class LoginAuditLogViewSet(SchoolResource, viewsets.ReadOnlyModelViewSet):
 
 
 class TeacherGradeDeadlineViewSet(SchoolResource, viewsets.ModelViewSet):
+    required_modules = ('dates_profs',)
     module = 'profs'
     school_path = 'teacher__institute'
     queryset = TeacherGradeDeadline.objects.select_related('teacher').all()
@@ -434,7 +440,7 @@ class TimetableSlotViewSet(PlanningAccess, viewsets.ModelViewSet):
 class SchoolManagementPermission(permissions.BasePermission):
     def has_permission(self, request, view):
         space = workspace(request)
-        return space.management and view.module not in space.denied
+        return space.management and view.module not in space.denied and action_allowed(space, request, view)
 
 
 class SchoolManagementViewSet(viewsets.ModelViewSet):
@@ -617,7 +623,7 @@ class StudentStatisticsAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        if not workspace(request).management or 'statistiques' in workspace(request).denied:
+        if not workspace(request).statistics:
             raise PermissionDenied()
         students = workspace(request).students.select_related(
             'admission_student__choosen_department', 'semester', 'ac_session'
@@ -797,7 +803,7 @@ class MultiCriteriaSearchAPIView(APIView):
 def _api_resolve_institute(request):
     """Les réinscriptions sont réservées à l'équipe habilitée de l'école active."""
     space = workspace(request)
-    if not space.enrollment:
+    if not space.enrollment or (request.method == 'POST' and not space.can_create):
         raise PermissionDenied()
     return space.school
 
@@ -811,18 +817,23 @@ class PromotionRuleConfigViewSet(SchoolResource, viewsets.ModelViewSet):
     filterset_fields = ['institute']
 
 
-class AnnualAcademicResultViewSet(SchoolResource, viewsets.ModelViewSet):
+class EnrollmentResource(SchoolResource):
     module = 'inscription'
     school_path = 'institute'
+
+    def get_queryset(self):
+        return super().get_queryset().filter(student__in=school_alumni(workspace(self.request).school))
+
+
+class AnnualAcademicResultViewSet(EnrollmentResource, viewsets.ModelViewSet):
+    required_modules = ('notes',)
     queryset = AnnualAcademicResult.objects.select_related('institute', 'student__admission_student', 'academic_session').all()
     serializer_class = AnnualAcademicResultSerializer
     permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ['institute', 'academic_session', 'level_code', 'validation_status', 'council_decision']
 
 
-class ReenrollmentDerogationViewSet(SchoolResource, viewsets.ModelViewSet):
-    module = 'inscription'
-    school_path = 'institute'
+class ReenrollmentDerogationViewSet(EnrollmentResource, viewsets.ModelViewSet):
     queryset = ReenrollmentDerogation.objects.select_related('institute', 'student__admission_student').all()
     serializer_class = ReenrollmentDerogationSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -832,9 +843,7 @@ class ReenrollmentDerogationViewSet(SchoolResource, viewsets.ModelViewSet):
         serializer.save(requested_by=self.request.user)
 
 
-class ReenrollmentAuditLogViewSet(SchoolResource, viewsets.ReadOnlyModelViewSet):
-    module = 'inscription'
-    school_path = 'institute'
+class ReenrollmentAuditLogViewSet(EnrollmentResource, viewsets.ReadOnlyModelViewSet):
     queryset = ReenrollmentAuditLog.objects.select_related('institute', 'student__admission_student', 'performed_by').all()
     serializer_class = ReenrollmentAuditLogSerializer
     permission_classes = [permissions.IsAuthenticated]

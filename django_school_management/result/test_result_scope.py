@@ -4,7 +4,7 @@ from django.urls import reverse
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.academics.models import Department, Subject
 from django_school_management.school_modules.tests import SchoolModulesFixtureMixin
-from django_school_management.school_modules.models import GradeDeadline, TeacherAssignment
+from django_school_management.school_modules.models import GradeDeadline, TeacherAssignment, UserSchoolMembership
 from .models import Result, SubjectGroup
 
 
@@ -26,11 +26,34 @@ class ResultScopeTests(SchoolModulesFixtureMixin, TestCase):
 
     def test_result_pages(self):
         for url in (self.home, self.detail, self.lookup, self.entry,
+                    reverse('students:student_sis', args=[self.student.pk]),
                     reverse('result:subject_groups'), reverse('result:create_subject_group')):
             with self.subTest(url=url):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
                 self.assertNotContains(response, self.other_dept.name)
+
+    def test_educator_membership_blocks_grade_routes_even_for_global_admin(self):
+        membership = UserSchoolMembership.objects.create(user=self.user, institute=self.institute, role='educator')
+        urls = [
+            self.home, self.detail, self.lookup, self.entry,
+            reverse('students:student_sis', args=[self.student.pk]),
+            reverse('school_modules:export_grades'),
+            reverse('school_modules:excel_students') + '?type=moyennes_annuelles',
+            *(reverse('school_modules:print_document', args=[doc])
+              for doc in ('bulletin', 'resultats_trimestriels', 'tableau_honneur')),
+        ]
+        for role in ('educateur', 'educator'):
+            membership.role = role
+            membership.save(update_fields=['role'])
+            for url in urls:
+                with self.subTest(role=role, url=url):
+                    self.assertEqual(self.client.get(url).status_code, 403)
+            self.assertEqual(self.client.post(self.entry, self.data).status_code, 403)
+            self.assertEqual(self.client.post(reverse('school_modules:exports_excel_hub'), {
+                'export_type': 'rapport_trimestriel',
+            }).status_code, 403)
+        self.assertFalse(Result.objects.exists())
 
     def test_lookup_is_private(self):
         self.client.logout()

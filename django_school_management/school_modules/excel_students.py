@@ -65,7 +65,9 @@ HEADERS = {
 def permitted(space, slug):
     if slug in DESPS and not space.desps:
         return False
-    if slug in ANNUAL | TERMS | {'saisie_moyenne', 'abs_pointeuse'} and not space.academic:
+    if slug == 'abs_pointeuse' and not space.academic:
+        return False
+    if slug in ANNUAL | TERMS | {'saisie_moyenne'} and not space.can_grade:
         return False
     return True
 

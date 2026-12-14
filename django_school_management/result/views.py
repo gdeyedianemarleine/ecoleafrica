@@ -20,10 +20,10 @@ from .models import Result, SubjectGroup
 from .filters import ResultFilter, SubjectGroupFilter
 
 
-def _scope(request, personal=False):
+def result_scope(request, personal=False):
     space = workspace(request)
     if not space.school or 'notes' in space.denied or not (
-        space.academic or (personal and space.role == 'student')
+        space.can_grade or (personal and space.role == 'student')
     ):
         raise PermissionDenied
     if space.role == 'teacher' and (not space.user.employee_or_student_id or space.teachers.count() != 1):
@@ -45,7 +45,7 @@ def _subjects(space):
     return subjects
 
 
-def _results(space):
+def visible_results(space):
     results = Result.objects.filter(student__in=space.current_students, subject__in=_subjects(space))
     if space.role == 'teacher':
         matches = _assignments(space).filter(
@@ -83,8 +83,8 @@ def _filters(cls, request, space, queryset):
 @never_cache
 @require_GET
 def result_view(request):
-    space = _scope(request, personal=True)
-    results = _results(space)
+    space = result_scope(request, personal=True)
+    results = visible_results(space)
     if not request.GET and space.role != 'student':
         results = results.none()
     filters = _filters(ResultFilter, request, space, results)
@@ -95,10 +95,10 @@ def result_view(request):
 @never_cache
 @require_GET
 def result_detail_view(request, student_pk):
-    space = _scope(request, personal=True)
+    space = result_scope(request, personal=True)
     student = get_object_or_404(space.current_students, pk=student_pk)
     by_semester = {}
-    for row in _results(space).filter(student=student).order_by('semester__number', 'subject__name'):
+    for row in visible_results(space).filter(student=student).order_by('semester__number', 'subject__name'):
         by_semester.setdefault(row.semester, []).append(row)
     return render(request, 'result/result_detail.html', {
         'student': student,
@@ -111,7 +111,7 @@ def result_detail_view(request, student_pk):
 @never_cache
 @require_GET
 def find_student(request, student_id):
-    space = _scope(request)
+    space = result_scope(request)
     matches = list(space.current_students.filter(temporary_id=student_id)[:2])
     if len(matches) > 1:
         return JsonResponse({'error': 'Identifiant ambigu.'}, status=409)
@@ -183,7 +183,7 @@ def _save_results(request, space):
 @login_required
 @never_cache
 def result_entry(request):
-    space = _scope(request)
+    space = result_scope(request)
     if request.method == 'POST':
         try:
             _save_results(request, space)
@@ -213,7 +213,7 @@ def result_entry(request):
 @login_required
 @transaction.atomic
 def create_subject_group(request):
-    space = _scope(request)
+    space = result_scope(request)
     if not (space.management or space.role in ('academic_officer', 'directeur_etudes')) or not space.can_create:
         raise PermissionDenied
     departments = space.departments
@@ -246,5 +246,5 @@ def create_subject_group(request):
 @never_cache
 @require_GET
 def subject_group_list(request):
-    space = _scope(request)
+    space = result_scope(request)
     return render(request, 'result/subject_group_list.html', {'subject_groups': _groups(space)})

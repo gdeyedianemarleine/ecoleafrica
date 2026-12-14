@@ -1,6 +1,7 @@
 """Même périmètre et mêmes contrôles pour les écritures du planning par API."""
 from django.core.exceptions import ValidationError as ModelError
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 from rest_framework import permissions, serializers, viewsets
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.renderers import JSONRenderer
@@ -118,7 +119,15 @@ class PlanningAccess(PlanningWriteLock):
         space = workspace(self.request)
         if self.queryset.model is TeacherAssignment:
             return school_assignments(space.school)
-        return visible_slots(space).select_related('department', 'teacher', 'subject')
+        slots = visible_slots(space).select_related('department', 'teacher', 'subject')
+        if space.role == 'teacher':
+            assigned = school_assignments(space.school).filter(
+                Q(department_id=OuterRef('department_id'), batch=None)
+                | Q(batch__department_id=OuterRef('department_id')),
+                teacher_id=OuterRef('teacher_id'), subject_id=OuterRef('subject_id'),
+            )
+            slots = slots.filter(Exists(assigned))
+        return slots
 
     def get_serializer(self, *args, **kwargs):
         serializer = super().get_serializer(*args, **kwargs)

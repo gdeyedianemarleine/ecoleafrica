@@ -116,7 +116,7 @@ def prepare(space, rows, semester, subject):
 @never_cache
 def export_grades(request):
     space = workspace(request)
-    if not space.desps or not space.academic or 'exports_excel' in space.denied or (
+    if not space.desps or not space.can_grade or 'exports_excel' in space.denied or (
         space.permissions and not space.permissions.can_export
     ):
         raise PermissionDenied

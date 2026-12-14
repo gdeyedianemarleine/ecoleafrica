@@ -31,6 +31,8 @@ class SchoolAgentAccessTests(TestCase):
         self.assertEqual(agent.institute, self.school)
         self.assertEqual(agent.module_permission.user_type, 'enseignant')
         self.assertEqual(agent.requested_role, 'teacher')
+        self.assertIn('notes', agent.module_permission.allowed_modules)
+        self.assertNotIn('payroll', agent.module_permission.allowed_modules)
         self.assertContains(self.client.get(self.url), 'Rôle de agent_fictif')
 
     @override_settings(AUTH_PASSWORD_VALIDATORS=[

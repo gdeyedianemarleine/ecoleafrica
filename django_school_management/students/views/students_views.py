@@ -572,10 +572,18 @@ class StudentSISView(
     template_name = "students/student_sis.html"
 
     def test_func(self):
+        from django_school_management.result.views import result_scope
+
         user = self.request.user
+        self.space = result_scope(self.request)
         return user_is_admin_su_or_ac_officer(user) or user_is_teacher(user)
 
+    def get_queryset(self):
+        return self.space.students
+
     def get_context_data(self, **kwargs):
+        from django_school_management.result.views import visible_results
+
         context = super().get_context_data(**kwargs)
         student = context["student"]
         sg = SubjectGroup.objects.filter(
@@ -584,7 +592,7 @@ class StudentSISView(
         ).first()
         context["subjects"] = sg
         context["subjects_list"] = sg.subjects.all() if sg else []
-        context["results"] = student.results.select_related(
+        context["results"] = visible_results(self.space).filter(student=student).select_related(
             "subject", "semester", "exam"
         ).order_by("-semester__number", "subject__name")
         context["is_teacher_view"] = user_is_teacher(self.request.user)

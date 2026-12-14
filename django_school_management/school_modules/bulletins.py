@@ -22,7 +22,7 @@ CYCLES = {'1': {'6ème', '5ème', '4ème', '3ème'}, '2': {'2nde', '1ère', 'Ter
 
 
 def can_issue(space):
-    return (space.school and space.academic and 'impressions' not in space.denied
+    return (space.school and space.can_grade and 'impressions' not in space.denied
             and (space.management or space.role in ('directeur_etudes', 'academic_officer'))
             and (not space.permissions or space.permissions.can_print))
 

@@ -1,236 +1,86 @@
-{% extends 'dashboard.html' %}
-{% load user_perm_tags %}
-{% block title %}Droits & Utilisateurs | ECOLE PRO AFRICA{% endblock %}
-
+{% extends "dashboard.html" %}
+{% block title %}Droits par rôle · École Africa{% endblock %}
 {% block dashboard-body %}
-<div class="space-y-6">
-  {% if messages %}
-    <div class="space-y-2">
-      {% for message in messages %}
-        <div class="rounded-2xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border shadow-soft {% if 'error' in message.tags %}bg-rose-50 text-rose-700 border-rose-200{% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
-          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
-          <span>{{ message }}</span>
-        </div>
-      {% endfor %}
-    </div>
-  {% endif %}
-
-  <!-- Bannière Droits & Utilisateurs -->
-  <div class="welcome-banner fade-in-up">
-    <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-      <div>
-        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-2.5">
-          <i class="fas fa-shield-alt"></i> Administration &amp; Gouvernance
-        </span>
-        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
-          <i class="fas fa-user-shield text-amber-300 mr-2"></i>Droits &amp; Utilisateurs
-        </h2>
-        <p class="text-blue-100/90 text-sm max-w-2xl mb-0">
-          Gérez les permissions d'accès aux modules de l'établissement pour chaque utilisateur.
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-2.5 shrink-0">
-        <a href="{% url 'school_modules:user_access' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold no-underline transition">
-          <i class="fas fa-user-times text-amber-300"></i> Gestion des comptes
-        </a>
-        <a href="{% url 'school_modules:parametrage_hub' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-ecole-navy hover:bg-blue-50 text-xs font-bold no-underline shadow-sm transition">
-          <i class="fas fa-arrow-left text-[11px]"></i> Retour Paramétrage
-        </a>
-      </div>
-    </div>
-  </div>
-
-  <!-- Matrice des permissions -->
-  <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
-    <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2" style="background:linear-gradient(135deg,#F8FAFF 0%,#EFF6FF 100%);">
-      <div class="flex items-center gap-2.5">
-        <span class="w-1.5 h-5 rounded-full inline-block" style="background:#1D63ED;"></span>
-        <span class="font-display font-bold text-ecole-navy text-base">Matrice des Permissions</span>
-      </div>
-      <span class="text-xs font-semibold text-slate-500">{{ institute.name|default:"Établissement" }}</span>
-    </div>
-
-    <div class="p-5">
-      <form method="get" class="d-flex flex-wrap gap-2 mb-3">
-        <input type="search" name="q" value="{{ q }}" placeholder="Nom ou identifiant" aria-label="Rechercher un utilisateur">
-        <button type="submit" class="btn btn-primary">Rechercher</button>
-        {% if q %}<a class="btn" href="?">Réinitialiser</a>{% endif %}
-      </form>
-      <div class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-slate-200">
-          <thead class="bg-slate-50">
-            <tr>
-              <th class="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-ecole-navy">Utilisateur</th>
-              <th class="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider text-ecole-navy">Rôle</th>
-              {% for item_key, item_label in menu_items %}
-                <th class="px-4 py-3 text-center text-xs font-bold uppercase tracking-wider text-ecole-navy">{{ item_label }}</th>
-              {% endfor %}
-            </tr>
-          </thead>
-          <tbody class="bg-white divide-y divide-slate-100">
-            {% for row in permission_matrix %}
-            <tr class="user-row" data-user-id="{{ row.user.pk }}">
-              <td class="px-4 py-3">
-                <div class="font-medium text-ecole-navy">{{ row.user.username }}</div>
-                <div class="text-xs text-slate-500">{{ row.user.get_full_name|default:"—" }}</div>
-              </td>
-              <td class="px-4 py-3">
-                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold {% if row.role == 'admin' %}bg-blue-100 text-blue-700{% elif row.role == 'director' %}bg-green-100 text-green-700{% elif row.role == 'teacher' %}bg-purple-100 text-purple-700{% elif row.role == 'student' %}bg-amber-100 text-amber-700{% else %}bg-slate-100 text-slate-700{% endif %}">
-                  {{ row.role|title }}
-                </span>
-              </td>
-              {% for item_key, item_label in menu_items %}
-                <td class="px-4 py-3 text-center">
-                  {% if row.protected %}
-                  <span title="Compte protégé" aria-label="Compte protégé"><i class="fas fa-lock"></i></span>
-                  {% else %}
-                  <form method="POST" data-module="{{ item_label }}" class="inline-block">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="toggle_permission">
-                    <input type="hidden" name="user_id" value="{{ row.user.pk }}">
-                    <input type="hidden" name="menu_item" value="{{ item_key }}">
-                    {% with row.permissions|get_item:item_key as granted %}
-                    <input type="hidden" name="granted" value="{% if granted %}false{% else %}true{% endif %}">
-                    <button type="submit"
-                            class="w-7 h-7 rounded-full transition-all duration-200 flex items-center justify-center {% if granted %}bg-emerald-100 text-emerald-600 hover:bg-emerald-200{% else %}bg-rose-100 text-rose-600 hover:bg-rose-200{% endif %}"
-                            title="{% if granted %}Accès autorisé{% else %}Accès refusé{% endif %}">
-                      {% if granted %}
-                        <i class="fas fa-check text-sm"></i>
-                      {% else %}
-                        <i class="fas fa-times text-sm"></i>
-                      {% endif %}
-                    </button>
-                    {% endwith %}
-                  </form>
-                  {% endif %}
-                </td>
-              {% endfor %}
-            </tr>
-            {% empty %}
-            <tr>
-              <td colspan="{{ menu_items|length|add:2 }}" class="px-4 py-10 text-center">
-                <div class="text-slate-300 mb-2"><i class="fas fa-user-lock text-3xl"></i></div>
-                <div class="font-display font-bold text-ecole-navy text-sm">Aucun utilisateur trouvé</div>
-                <div class="text-xs text-slate-500 mt-0.5">L'utilisateur n'a aucun utilisateur actif dans cette école.</div>
-              </td>
-            </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      <nav class="d-flex flex-wrap gap-3 mt-3" aria-label="Utilisateurs">
-        {% if page.has_previous %}<a href="?q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">Précédent</a>{% endif %}
-        <span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
-        {% if page.has_next %}<a href="?q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Suivant</a>{% endif %}
-      </nav>
-    </div>
-  </div>
-
-  <details class="card p-3">
-    <summary>Journal des 15 derniers changements de droits</summary>
-    {% for log in audit %}
-      <div class="border-bottom py-2">
-        <small>{{ log.performed_at|date:"d/m/Y H:i" }}</small>
-        <div>{{ log.user.username }} a {% if log.granted %}autorisé{% else %}refusé{% endif %} le menu
-        <strong>{{ log.get_menu_item_display }}</strong> pour {{ log.target_user.username }}.</div>
-      </div>
-    {% empty %}<p>Aucun changement enregistré pour cet établissement.</p>{% endfor %}
-  </details>
-
-  <!-- Légende des permissions -->
-  <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft p-5">
-    <h3 class="font-display text-base font-bold text-ecole-navy mb-3 flex items-center gap-2.5">
-      <i class="fas fa-info-circle text-xs"></i>
-      Légende des permissions
-    </h3>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-600">
-      <div>
-        <p>La coche permet le menu dans la limite du rôle et des privilèges du compte. La croix indique un refus.</p>
-        <p>Le cadenas protège votre compte et les comptes de direction ou d’administration.</p>
-      </div>
-    </div>
-  </div>
+<style>
+#rights{max-width:1100px;margin:auto;color:#18344d;overflow-wrap:anywhere}
+#rights header,#rights details,#rights .filters{padding:clamp(12px,3vw,24px);background:white;border:1px solid #dbe5ee;border-radius:18px;margin-bottom:12px}
+#rights header{background:linear-gradient(115deg,#102f59,#076865);color:white}
+#rights h1{font-size:clamp(22px,4vw,32px);font-weight:750;color:white}
+#rights .line,#rights summary{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#rights .grow{flex:1 1 175px;min-width:0}
+#rights summary{cursor:pointer}
+#rights summary:after{content:'＋';font-size:20px}
+#rights details[open]>summary:after{content:'−'}
+#rights .pill{padding:5px 11px;border-radius:16px;background:#edf4ff;color:#154d89;font-weight:650;font-size:13px}
+#rights .ok{color:#086755}
+#rights .off{color:#97431b}
+#rights .entry{border-top:1px solid #dfebf2;padding:12px 0}
+#rights .info{margin:14px 0;color:#51657c;font-size:14px}
+#rights input,#rights select,#rights button,#rights .link{border-radius:10px;padding:9px 14px;min-height:44px;max-width:100%;border:1px solid #c7d5e2;background:white;color:#174571}
+#rights .main{background:#17559b;color:white;border-color:transparent}
+#rights .link{background:#ffda80;color:#153357;border-color:transparent;font-weight:700}
+#rights button:hover{box-shadow:0 0 0 2px #91badc}
+</style>
+<section id="rights">
+<header>
+<h1>Droits par rôle</h1>
+<p>{{ institute.name }} · {% if readonly %}Consultation des accès{% else %}Gestion des accès{% endif %}</p>
+<div class="line">
+<a class="link" href="{% url 'school_modules:user_access' %}">Comptes et profils</a>
+{% if readonly %}<a class="text-white" href="{% url 'school_modules:permission_matrix' %}">Gérer les droits</a>{% else %}<a class="text-white" href="{% url 'school_modules:user_privileges' %}">Vue en lecture seule</a>{% endif %}
 </div>
-
-<!-- Modale de confirmation de changement de permission -->
-<div id="permissionConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" aria-modal="true" role="dialog">
-  <div class="bg-white rounded-2xl border border-slate-200 shadow-elevated max-w-md w-full overflow-hidden">
-    <div class="p-5 bg-amber-50 border-b border-amber-100 flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-        <i class="fas fa-question-circle"></i>
-      </div>
-      <div>
-        <h3 class="font-display font-bold text-ecole-navy text-base m-0">Modifier une permission</h3>
-        <p class="text-xs text-amber-700 m-0">La modification sera journalisée.</p>
-      </div>
-    </div>
-    <div class="p-5 text-sm text-slate-600 space-y-2">
-      <p class="m-0" id="permissionModalMessage">
-        Êtes-vous sûr de vouloir modifier cette permission ?
-      </p>
-    </div>
-    <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
-      <button type="button" id="cancelPermissionBtn" class="btn btn-sm btn-outline-secondary rounded-xl">Annuler</button>
-      <button type="button" id="confirmPermissionBtn" class="btn btn-sm rounded-xl" style="background:#1D63ED;color:white;">
-        Confirmer
-      </button>
-    </div>
-  </div>
+</header>
+{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+<form class="filters line" method="get">
+<input class="grow" name="q" value="{{ q }}" placeholder="Nom ou identifiant" aria-label="Nom ou identifiant">
+<select class="grow" name="role" aria-label="Rôle">
+<option value="">Tous les rôles</option>
+{% for key,label in role_choices %}<option value="{{ key }}" {% if role == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+</select>
+<button class="main">Filtrer</button><a href="{{ request.path }}">Réinitialiser</a>
+</form>
+<p class="info">{{ page_obj.paginator.count }} compte{{ page_obj.paginator.count|pluralize }} · Ouvrez une fiche pour consulter les modules. Les droits restent limités aux affectations et aux règles de chaque service.</p>
+{% for row in permission_matrix %}
+<details id="user-{{ row.user.pk }}">
+<summary>
+<strong class="grow">{{ row.user.get_full_name|default:row.user.username }} <small>· {{ row.user.username }}</small></strong>
+<span class="pill">{{ row.label }}</span>
+{% if not row.active %}<b class="off">Compte inactif ou en attente</b>{% else %}<span>{{ row.allowed }}/{{ row.items|length }} modules</span>{% endif %}
+{% if row.protected %}<small>Compte protégé</small>{% endif %}
+</summary>
+<div class="info">
+{{ row.description }}
+<p>Actions du profil selon le module · {{ row.actions|join:" · "|default:"Lecture seule" }}</p>
+{% if editable and not row.protected and row.primary %}<a href="{% url 'school_modules:user_access' %}?edit_user={{ row.user.pk }}">Modifier le profil et les actions</a>{% endif %}
 </div>
-{% endblock %}
-
-{% block extrajs %}
+{% for key,label,allowed,reason in row.items %}
+<div class="line entry">
+<strong class="grow">{{ label }}</strong>
+{% if allowed %}<span class="ok">Autorisé</span>{% else %}<span class="off">Refusé</span>{% endif %}
+{% if reason %}<small>{{ reason }}</small>{% elif editable and not row.protected %}
+<form method="post" action="#user-{{ row.user.pk }}">
+{% csrf_token %}
+<input type="hidden" name="action" value="toggle_permission">
+<input type="hidden" name="role" value="{{ row.role }}">
+<input type="hidden" name="ecole" value="{{ institute.pk }}">
+<input type="hidden" name="user_id" value="{{ row.user.pk }}">
+<input type="hidden" name="menu_item" value="{{ key }}">
+<button name="granted" value="{{ allowed|yesno:'false,true' }}" aria-label="{{ allowed|yesno:'Retirer,Autoriser' }} · {{ label }} · {{ row.user.username }}">{{ allowed|yesno:"Retirer,Autoriser" }}</button>
+</form>
+{% endif %}
+</div>
+{% endfor %}
+</details>
+{% empty %}<p>Aucun compte ne correspond à cette recherche.</p>{% endfor %}
+{% include "includes/pager.html" %}
+<details><summary><strong class="grow">Dernières modifications des menus</strong></summary>
+{% for log in audit %}<div class="entry">{{ log.performed_at|date:"d/m/Y H:i" }} · {{ log.user.username }} a {% if log.granted %}autorisé{% else %}refusé{% endif %} le menu {{ log.get_menu_item_display }} pour {{ log.target_user.username }}.</div>{% empty %}<p>Aucune modification enregistrée.</p>{% endfor %}
+</details>
+</section>
 <script>
-(function () {
-  // Gestion des modals
-  const modal = document.getElementById('permissionConfirmModal');
-  const modalMessage = document.getElementById('permissionModalMessage');
-  const cancelBtn = document.getElementById('cancelPermissionBtn');
-  const confirmBtn = document.getElementById('confirmPermissionBtn');
-  let pendingForm = null;
-
-  function closeModal() {
-    modal.classList.add('hidden');
-    pendingForm = null;
-  }
-
-  // Confirmation avant changement de permission
-  document.querySelectorAll('form[data-module]').forEach(form => {
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      if (pendingForm && pendingForm !== form) {
-        // Si un autre form est déjà en attente
-        e.preventDefault();
-        return;
-      }
-      pendingForm = form;
-      const granted = form.querySelector('input[name="granted"]').value === 'true';
-      const menuLabel = form.dataset.module;
-      const userName = form.closest('tr').querySelector('td:first-child .font-medium').textContent;
-
-      modalMessage.textContent = "L'utilisateur \"" + userName + "\" va avoir son accès au module \"" + menuLabel + "\" " + (granted ? 'AUTORISÉ' : 'REFUSÉ') + ".";
-      modal.classList.remove('hidden');
-    });
-  });
-
-  if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
-  if (confirmBtn) {
-    confirmBtn.addEventListener('click', function () {
-      if (pendingForm) {
-        pendingForm.submit();
-      }
-    });
-  }
-  if (modal) {
-    modal.addEventListener('click', function (e) {
-      if (e.target === modal) closeModal();
-    });
-  }
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && modal && !modal.classList.contains('hidden')) {
-      closeModal();
-    }
-  });
-})();
+if (/^#user-\d+$/.test(location.hash)) {
+  const account = document.getElementById(location.hash.slice(1));
+  if (account) account.open = true;
+}
 </script>
 {% endblock %}

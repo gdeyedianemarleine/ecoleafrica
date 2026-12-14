@@ -1,3 +1,6 @@
+"""Droits locaux par rôle effectif dans l’établissement sélectionné."""
+from collections import defaultdict
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
@@ -5,77 +8,140 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods
 
 from .models import PermissionAuditLog, UserMenuPermission, UserSchoolMembership
+from .role_policy import DESCRIPTIONS, DIRECTION, canonical, module_names, restrictions
 from .workspace import management_required
 
 User = get_user_model()
-PROTECTED = {'admin', 'director', 'directeur_general', 'fondateur'}
+ROLE_LABELS = dict(User.REQUESTED_ACCOUNT_TYPE_CHOICES)
+ROLE_LABELS['teacher'] = 'Enseignant'
 
 
 def protected(actor, user, roles):
-    return (user.pk == actor.pk or user.is_staff or user.requested_role in PROTECTED
-            or roles.get(user.pk) in PROTECTED)
+    return (user.pk == actor.pk or user.is_staff or user.requested_role in DIRECTION
+            or roles.get(user.pk) in DIRECTION)
+
+
+def members(institute):
+    memberships = UserSchoolMembership.objects.filter(institute=institute)
+    roles = dict(memberships.filter(is_active=True).values_list('user_id', 'role'))
+    users = User.objects.filter(
+        Q(pk__in=roles) | (Q(institute=institute) & ~Q(pk__in=memberships.values('user_id'))), is_superuser=False
+    ).order_by('username')
+    return roles, users
+
+
+def rights_rows(actor, institute, users, roles):
+    local, global_denials = defaultdict(set), defaultdict(set)
+    for uid, school, key in UserMenuPermission.objects.filter(
+        Q(institute=institute) | Q(institute=None), user__in=users, granted=False
+    ).values_list('user_id', 'institute_id', 'menu_item'):
+        (local if school else global_denials)[uid].add(key)
+    shared = set(UserSchoolMembership.objects.filter(user__in=users, is_active=True)
+                 .exclude(institute=institute).values_list('user_id', flat=True))
+    for user in users:
+        role = roles.get(user.pk, user.requested_role)
+        profile = getattr(user, 'module_permission', None)
+        locked = restrictions(role, profile, global_denials[user.pk])
+        denied = restrictions(role, profile, global_denials[user.pk] | local[user.pk])
+        active = user.is_active and user.approval_status == 'a'
+        labels = module_names(role)
+        items = []
+        for key, label in labels.items():
+            reason = ''
+            if key in locked:
+                reason = 'Limité par le profil'
+            elif key in denied and key not in local[user.pk]:
+                reason = 'Module parent désactivé'
+            items.append((key, label, key not in denied, reason))
+        actions = [(name, label) for name, label in (
+            ('can_create', 'Créer'), ('can_edit', 'Modifier'), ('can_delete', 'Supprimer'),
+            ('can_print', 'Imprimer'), ('can_export', 'Exporter')
+        ) if not profile or getattr(profile, name)]
+        yield {
+            'user': user, 'active': active, 'role': role, 'label': ROLE_LABELS.get(role, role),
+            'description': DESCRIPTIONS.get(canonical(role), ''), 'items': items,
+            'protected': protected(actor, user, roles), 'primary': user.institute_id == institute.pk and user.pk not in shared,
+            'allowed': sum(item[2] for item in items), 'actions': [label for _, label in actions],
+        }
+
+
+@transaction.atomic
+def change_rights(request, institute, users):
+    data = request.POST
+    raw_id = data.get('user_id', '')
+    if not request.space.can_edit or not raw_id.isdecimal() or len(raw_id) > 18:
+        raise PermissionDenied
+    target = get_object_or_404(users.select_for_update(), pk=int(raw_id))
+    membership = UserSchoolMembership.objects.select_for_update().filter(user=target, institute=institute).first()
+    if membership and not membership.is_active or not membership and target.institute_id != institute.pk:
+        raise PermissionDenied
+    role = membership.role if membership else target.requested_role
+    if protected(request.user, target, {target.pk: role}) or data.get('role', role) != role:
+        raise PermissionDenied
+    if data.get('ecole', str(institute.pk)) != str(institute.pk):
+        raise PermissionDenied
+    action = data.get('action')
+    if action == 'toggle_permission' and data.get('granted') in ('true', 'false'):
+        items = [data.get('menu_item')]
+        grant = data['granted'] == 'true'
+        event = 'toggle'
+    elif action == 'bulk_toggle' and data.get('bulk_action') in ('grant', 'revoke'):
+        items = list(dict.fromkeys(data.getlist('menu_items')))
+        grant = data['bulk_action'] == 'grant'
+        event = 'bulk_grant' if grant else 'bulk_revoke'
+    else:
+        raise PermissionDenied
+    if not items or not set(items) <= module_names(role).keys():
+        raise PermissionDenied
+    if grant:
+        global_denials = UserMenuPermission.objects.filter(
+            user=target, institute=None, granted=False).values_list('menu_item', flat=True)
+        locked = restrictions(role, getattr(target, 'module_permission', None), global_denials)
+        if set(items) & locked:
+            raise PermissionDenied
+    for key in items:
+        UserMenuPermission.objects.update_or_create(
+            user=target, menu_item=key, institute=institute, defaults={'granted': grant}
+        )
+        PermissionAuditLog.objects.create(
+            institute=institute, user=request.user, target_user=target, menu_item=key, action=event, granted=grant,
+            ip_address=request.META.get('REMOTE_ADDR', '')[:45], user_agent=request.META.get('HTTP_USER_AGENT', '')[:255],
+        )
+    messages.success(request, f"Droits mis à jour pour {target.username}.")
 
 
 @management_required
-def permission_matrix_view(request):
+@never_cache
+@require_http_methods(['GET', 'POST'])
+def permission_matrix_view(request, readonly=False):
     institute = request.space.school
-    roles = dict(UserSchoolMembership.objects.filter(
-        institute=institute, is_active=True
-    ).values_list('user_id', 'role'))
-    users = User.objects.filter(
-        Q(pk__in=roles.keys()) | Q(institute=institute), is_superuser=False
-    ).order_by('username')
-    labels = dict(UserMenuPermission.MENU_ITEMS)
+    if 'droits' in request.space.denied:
+        raise PermissionDenied
+    roles, users = members(institute)
     if request.method == 'POST':
-        action = request.POST.get('action')
-        raw_id = request.POST.get('user_id', '')
-        if not raw_id.isdecimal() or len(raw_id) > 18:
+        if readonly:
             raise PermissionDenied
-        if action == 'toggle_permission' and request.POST.get('granted') in ('true', 'false'):
-            items = [request.POST.get('menu_item')]
-            grant = request.POST['granted'] == 'true'
-            event = 'toggle'
-        elif action == 'bulk_toggle' and request.POST.get('bulk_action') in ('grant', 'revoke'):
-            items = list(dict.fromkeys(request.POST.getlist('menu_items')))
-            grant = request.POST['bulk_action'] == 'grant'
-            event = 'bulk_grant' if grant else 'bulk_revoke'
-        else:
-            raise PermissionDenied
-        if not items or not all(key in labels for key in items):
-            raise PermissionDenied
-        with transaction.atomic():
-            target = get_object_or_404(users.select_for_update(), pk=int(raw_id))
-            if protected(request.user, target, roles):
-                raise PermissionDenied
-            for key in items:
-                UserMenuPermission.objects.update_or_create(
-                    user=target, menu_item=key, institute=institute, defaults={'granted': grant}
-                )
-                PermissionAuditLog.objects.create(
-                    institute=institute, user=request.user, target_user=target, menu_item=key, action=event, granted=grant,
-                    ip_address=request.META.get('REMOTE_ADDR', '')[:45], user_agent=request.META.get('HTTP_USER_AGENT', '')[:255],
-                )
-        messages.success(request, f"Droits mis à jour pour {target.username}.")
+        change_rights(request, institute, users)
         return redirect(request.get_full_path())
-
     query = request.GET.get('q', '').strip()[:100]
+    role = canonical(request.GET.get('role', ''))
+    if role:
+        keys = [k for k in ROLE_LABELS if canonical(k) == role]
+        ids = [uid for uid, value in roles.items() if value in keys]
+        users = users.filter(Q(pk__in=ids) | (Q(requested_role__in=keys) & ~Q(pk__in=roles)))
     if query:
         users = users.filter(Q(username__icontains=query) | Q(first_name__icontains=query) | Q(last_name__icontains=query))
-    page = Paginator(users, 15).get_page(request.GET.get('page'))
-    denied = set(UserMenuPermission.objects.filter(
-        Q(institute=institute) | Q(institute=None), user__in=page.object_list, granted=False
-    ).values_list('user_id', 'menu_item'))
-    matrix = [{
-        'user': user, 'role': roles.get(user.pk, user.requested_role),
-        'protected': protected(request.user, user, roles),
-        'permissions': {key: (user.pk, key) not in denied for key in labels},
-    } for user in page]
+    page = Paginator(users.select_related('module_permission'), 15).get_page(request.GET.get('page'))
     return render(request, 'school_modules/permission_matrix.html', {
         'audit': PermissionAuditLog.objects.filter(institute=institute).select_related(
             'user', 'target_user'
         ).order_by('-performed_at', '-pk')[:15],
-        'permission_matrix': matrix, 'menu_items': UserMenuPermission.MENU_ITEMS,
-        'institute': institute, 'page': page, 'q': query,
+        'permission_matrix': list(rights_rows(request.user, institute, page.object_list, roles)),
+        'institute': institute, 'page_obj': page, 'q': query, 'role': role,
+        'role_choices': [(key, name) for key, name in ROLE_LABELS.items() if canonical(key) == key],
+        'editable': request.space.can_edit and not readonly, 'readonly': readonly,
     })

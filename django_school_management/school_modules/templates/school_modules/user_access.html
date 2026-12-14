@@ -95,9 +95,9 @@
       <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
         <div>
           <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">
-            <i class="fas fa-user-lock text-blue-600 mr-1.5"></i>Droits d’accès aux {{ module_choices|length }} modules
+            <i class="fas fa-user-lock text-blue-600 mr-1.5"></i>Modules du rôle · {{ selected_role_label }}
           </h3>
-          <p class="text-xs text-slate-500 mb-0">Sélectionnez un utilisateur puis cochez les modules et actions autorisés (Saisie, Modification, Suppression, Impression, Export).</p>
+          <p class="text-xs text-slate-500 mb-0">Le rôle fixe les accès possibles. Les refus individuels restent prioritaires. Les comptes partagés entre écoles se gèrent dans la matrice des droits.</p>
         </div>
         {% if editable_users %}
         <form method="GET" class="flex items-center gap-2">
@@ -116,11 +116,12 @@
         <form method="POST" data-no-double-submit class="ecole-form space-y-4">
           {% csrf_token %}
           <input type="hidden" name="action" value="save_privileges">
+          <input type="hidden" name="school_role" value="{{ selected_user.school_role }}">
           <input type="hidden" name="user_id" value="{{ selected_user.pk }}">
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
             <div>
-              <label>Profil d’accès</label>
+              <label>Libellé du profil (ne modifie pas le rôle)</label>
               <select name="user_type">
                 {% for code, label in user_type_choices %}
                   <option value="{{ code }}" {% if selected_perm and selected_perm.user_type == code %}selected{% endif %}>{{ label }}</option>
@@ -131,7 +132,7 @@
               <label class="inline-flex items-center gap-2 !mb-0 text-xs font-bold text-emerald-700 cursor-pointer">
                 <input type="checkbox" name="activate_user" {% if selected_user.is_active %}checked{% endif %}> Compte actif
               </label>
-              <button type="button" onclick="document.querySelectorAll('.mod-perm-cb').forEach(c=>c.checked=true)" class="btn btn-outline-primary btn-sm">Tout cocher</button>
+              <button type="button" onclick="document.querySelectorAll('.mod-perm-cb').forEach(c=>c.checked=true)" class="btn btn-outline-primary btn-sm">Sélectionner les modules du rôle</button>
               <button type="button" onclick="document.querySelectorAll('.mod-perm-cb').forEach(c=>c.checked=false)" class="btn btn-outline-secondary btn-sm">Tout décocher</button>
             </div>
           </div>
@@ -144,7 +145,7 @@
                 <label class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-blue-300 cursor-pointer !mb-0 text-xs font-semibold text-ecole-navy">
                   <input type="checkbox" class="mod-perm-cb" name="modules" value="{{ m_code }}"
                          {% if selected_perm and m_code in selected_perm.allowed_modules %}checked{% endif %}>
-                  <span class="truncate">{{ m_label }}</span>
+                  <span>{{ m_label }}</span>
                 </label>
               {% endfor %}
             </div>
@@ -231,14 +232,7 @@
               {% endfor %}
             </select>
           </div>
-          <div>
-            <label for="agent-type">Profil d’accès *</label>
-            <select id="agent-type" name="user_type" required>
-              {% for code, label in user_type_choices %}
-                <option value="{{ code }}" {% if code == 'utilisateur' %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-          </div>
+          <p class="text-xs text-slate-600">Les nouveaux enseignants, éducateurs et informaticiens reçoivent les modules de leur rôle. Vous pouvez ensuite en restreindre l’accès.</p>
           <button type="submit" class="btn btn-success w-full">
             <i class="fas fa-check-circle mr-1.5"></i>Créer &amp; Activer le compte
           </button>
@@ -346,9 +340,9 @@
           {% for u in users %}
           <tr
             class="user-row"
-            data-search="{{ u.username|lower }} {{ u.get_full_name|lower }} {{ u.email|default:''|lower }} {{ u.requested_role|default:''|lower }} {{ u.get_requested_role_display|default:''|lower }}"
+            data-search="{{ u.username|lower }} {{ u.get_full_name|lower }} {{ u.email|default:''|lower }} {{ u.school_role|default:''|lower }} {{ u.school_role_label|default:''|lower }}"
             data-status="{% if u.is_active %}active{% else %}revoked{% endif %}"
-            data-role="{{ u.requested_role|default:'' }}"
+            data-role="{{ u.school_role|default:'' }}"
           >
             <td>
               <div class="flex items-center gap-3">
@@ -372,14 +366,14 @@
                 <input type="hidden" name="action" value="update_role">
                 <select aria-label="Rôle de {{ u.username }}" name="requested_role" class="form-control form-control-sm rounded-xl text-xs font-semibold" style="max-width: 190px;">
                   {% for code, label in role_choices %}
-                    <option value="{{ code }}" {% if u.requested_role == code %}selected{% endif %}>{{ label }}</option>
+                    <option value="{{ code }}" {% if u.school_role == code %}selected{% endif %}>{{ label }}</option>
                   {% endfor %}
                 </select>
                 <button type="submit" class="btn btn-sm btn-outline-primary rounded-xl" title="Enregistrer le rôle">
                   <i class="fas fa-check"></i>
                 </button>
               </form>
-              {% else %}{{ u.get_requested_role_display }}{% endif %}
+              {% else %}{{ u.school_role_label }}{% endif %}
             </td>
             <td class="align-middle">
               {% if u.is_active %}

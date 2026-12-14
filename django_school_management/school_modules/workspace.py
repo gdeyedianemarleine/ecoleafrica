@@ -28,7 +28,7 @@ class Workspace:
         selected = request.session.get(SESSION_SCHOOL_ID_KEY)
         self.school = get_selected_school_from_session(request) if selected else user.institute
         self.role = ''
-        if not self.school or not self.school.active or user.approval_status != 'a':
+        if not self.school or not self.school.active or not user.is_active or user.approval_status != 'a':
             self.school = None
             return
         membership = UserSchoolMembership.objects.filter(user=user, institute=self.school).first()
@@ -57,13 +57,13 @@ class Workspace:
             ).values_list('menu_item', flat=True)
         )
 
-        from .models import MON_ECOLE_MODULES
-        if self.permissions:
-            denied.update(key for key, _ in MON_ECOLE_MODULES if key not in self.permissions.allowed_modules)
-        if 'parametrage' in denied:
-            denied.update(('droits', 'etablissement', 'trimestres', 'coefficients', 'dates_profs',
-                           'historique_connexions', 'mots_passe'))
-        return denied
+        from .role_policy import restrictions
+        return restrictions(self.role, self.permissions, denied)
+
+    @property
+    def can_grade(self):
+        from .role_policy import EDUCATORS
+        return self.academic and self.role not in EDUCATORS
 
     @cached_property
     def permissions(self):

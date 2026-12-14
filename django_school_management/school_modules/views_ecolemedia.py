@@ -164,7 +164,7 @@ def _prepare_notifications(request, space, homework, options):
 
 def _teaching_page(request, model, form_type, route):
     space = workspace(request)
-    if not space.academic:
+    if not space.can_grade:
         raise PermissionDenied
     writing = request.method == 'POST'
     if writing:
@@ -477,7 +477,7 @@ def teacher_dashboard_ecolemedia_view(request):
     space = workspace(request)
     if not space.school and request.user.requested_role == 'teacher' and request.user.approval_status == 'a':
         return render(request, 'school_modules/teacher_dashboard_ecolemedia.html')
-    if not space.academic:
+    if not space.can_grade:
         raise PermissionDenied
     options = _assignments(space)
     entries = _records(space, options, CahierDeTexteEntry)

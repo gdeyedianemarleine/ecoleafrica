@@ -12,7 +12,6 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.utils import timezone
-from .workspace import workspace, management_required
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -30,11 +29,12 @@ from django_school_management.school_modules.models import UserSchoolMembership
 from django_school_management.students.models import AdmissionStudent, Student
 from django_school_management.teachers.models import Teacher
 
+from .role_policy import DIRECTION as _DIRECTION_ROLES, LIMITS, canonical, module_names
+from .workspace import workspace, management_required
 from .models import (
     CLASS_INDICES,
     CYCLE_CHOICES,
     GRADE_SCALE_CHOICES,
-    MON_ECOLE_MODULES,
     TRIMESTRE_CALENDAR_INFO,
     TRIMESTRE_CHOICES,
     DeletedGradeLog,
@@ -94,7 +94,7 @@ def parametrage_hub(request):
 
 
 # Les comptes de direction relèvent du circuit de gestion des responsables.
-_DIRECTION_ROLES = {'admin', 'director', 'directeur_general', 'fondateur'}
+
 _AGENT_ROLES = {
     code: label for code, label in User.REQUESTED_ACCOUNT_TYPE_CHOICES if code not in _DIRECTION_ROLES
 }
@@ -141,26 +141,39 @@ class SchoolAgentForm(forms.Form):
         return data
 
 
+def _agent_role(user, institute):
+    return (UserSchoolMembership.objects.filter(user=user, institute=institute, is_active=True)
+            .values_list('role', flat=True).first() or user.requested_role)
+
+
 @management_required
 @transaction.atomic
 def user_access_management(request):
     """Gestion des agents et de leurs autorisations dans l'école active."""
     institute = request.space.school
-    users_qs = User.objects.filter(institute=institute, is_superuser=False)
+    if 'droits' in request.space.denied:
+        raise PermissionDenied
+    from .views_rights import ROLE_LABELS, members
+    school_roles, users_qs = members(institute)
     # Un rattachement explicite peut accorder plus de droits que le rôle principal.
     protected = UserSchoolMembership.objects.filter(
-        institute=institute, role__in=_DIRECTION_ROLES
+        Q(institute=institute, role__in=_DIRECTION_ROLES) | Q(institute=institute, is_active=False)
+        | (~Q(institute=institute) & Q(is_active=True))
     ).values('user_id')
-    agents = users_qs.exclude(
+    agents = users_qs.filter(institute=institute).exclude(
         Q(pk=request.user.pk) | Q(is_staff=True) | Q(requested_role__in=_DIRECTION_ROLES) | Q(pk__in=protected)
     )
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'create_user':
+            if not request.space.can_create:
+                raise PermissionDenied
             data = request.POST.copy()
             data.setdefault('requested_role', 'academic_officer')
-            data.setdefault('user_type', 'utilisateur')
+            defaults = {'teacher': 'enseignant', 'educateur': 'educateur', 'academic_officer': 'censeur',
+                        'secretaire': 'secretaire', 'econome': 'econome', 'comptable': 'econome'}
+            data.setdefault('user_type', defaults.get(canonical(data['requested_role']), 'utilisateur'))
             form = SchoolAgentForm(data)
             if form.is_valid():
                 agent = form.agent
@@ -170,7 +183,8 @@ def user_access_management(request):
                 UserModulePermission.objects.create(
                     user=agent,
                     user_type=form.cleaned_data['user_type'],
-                    allowed_modules=['recherche', 'personnel'],
+                    allowed_modules=(list(module_names(agent.requested_role, core=True))
+                                     if agent.requested_role in LIMITS else ['recherche', 'personnel']),
                     updated_by=request.user,
                 )
                 messages.success(request, f"Compte « {agent.username} » créé et activé avec succès.")
@@ -186,6 +200,11 @@ def user_access_management(request):
             raise PermissionDenied
         target = get_object_or_404(agents.select_for_update(), pk=target_id)
 
+        if action == 'delete_user':
+            if request.space.permissions and not request.space.permissions.can_delete:
+                raise PermissionDenied
+        elif not request.space.can_edit:
+            raise PermissionDenied
         if action == 'toggle_active':
             target.is_active = not target.is_active
             target.save(update_fields=['is_active'])
@@ -203,8 +222,11 @@ def user_access_management(request):
             user_type = request.POST.get('user_type', 'utilisateur')
             if user_type not in _AGENT_TYPES:
                 raise PermissionDenied
+            current_role = canonical(_agent_role(target, institute))
+            if request.POST.get('school_role', current_role) != current_role:
+                raise PermissionDenied
             selected_mods = request.POST.getlist('modules')
-            valid_mod_keys = {m[0] for m in MON_ECOLE_MODULES}
+            valid_mod_keys = module_names(current_role, core=True)
             clean_mods = [m for m in selected_mods if m in valid_mod_keys]
             archive_years = request.POST.getlist('archive_sessions')
             perm, _ = UserModulePermission.objects.get_or_create(user=target)
@@ -253,6 +275,9 @@ def user_access_management(request):
         return redirect('school_modules:user_access')
 
     users = list(users_qs.select_related('module_permission').order_by('-date_joined'))
+    for account in users:
+        account.school_role = canonical(school_roles.get(account.pk, account.requested_role))
+        account.school_role_label = ROLE_LABELS.get(account.school_role, account.school_role)
     agent_ids = set(agents.values_list('pk', flat=True))
     editable_users = [user for user in users if user.pk in agent_ids]
     selected_uid = request.GET.get('edit_user')
@@ -260,17 +285,24 @@ def user_access_management(request):
         (user for user in editable_users if str(user.pk) == selected_uid),
         editable_users[0] if editable_users else None,
     )
-    selected_perm = (UserModulePermission.objects.filter(user=selected_user).first() or UserModulePermission(user=selected_user)) if selected_user else None
+    selected_role = selected_user.school_role if selected_user else ''
+    choices = module_names(selected_role, core=True)
+    selected_perm = None
+    if selected_user:
+        selected_perm = getattr(selected_user, 'module_permission', None) or UserModulePermission(
+            user=selected_user, allowed_modules=list(choices), can_delete=True
+        )
 
     return render(request, 'school_modules/user_access.html', {
         'users': users,
         'editable_users': editable_users,
         'agent_ids': agent_ids,
-        'role_choices': tuple(_AGENT_ROLES.items()),
-        'filter_roles': User.REQUESTED_ACCOUNT_TYPE_CHOICES,
+        'role_choices': [(key, ROLE_LABELS[key]) for key in _AGENT_ROLES if canonical(key) == key],
+        'filter_roles': [(key, label) for key, label in ROLE_LABELS.items() if canonical(key) == key],
         'user_type_choices': tuple(_AGENT_TYPES.items()),
         'password_hints': password_validators_help_texts(),
-        'module_choices': MON_ECOLE_MODULES,
+        'module_choices': tuple(choices.items()),
+        'selected_role_label': ROLE_LABELS.get(selected_role, ''),
         'sessions': AcademicSession.objects.all().order_by('-year'),
         'selected_user': selected_user,
         'selected_perm': selected_perm,
@@ -278,30 +310,9 @@ def user_access_management(request):
     })
 
 
-@management_required
 def user_privileges_matrix_view(request):
-    """Tableau récapitulatif des privilèges attribués aux utilisateurs (voir_droits_privileges.php)."""
-    users = list(User.objects.filter(institute=request.space.school, is_superuser=False).select_related('module_permission').order_by('username'))
-    mod_labels = dict(MON_ECOLE_MODULES)
-    rows = []
-    for u in users:
-        perm = getattr(u, 'module_permission', None)
-        if perm:
-            allowed_names = [mod_labels.get(k, k) for k in (perm.allowed_modules or [])]
-        elif u.is_superuser:
-            allowed_names = [label for _, label in MON_ECOLE_MODULES]
-        else:
-            allowed_names = []
-        rows.append({
-            'user': u,
-            'perm': perm,
-            'allowed_names': allowed_names,
-            'is_full_access': u.is_superuser or len(allowed_names) == len(MON_ECOLE_MODULES),
-        })
-    return render(request, 'school_modules/user_privileges.html', {
-        'rows': rows,
-        'module_choices': MON_ECOLE_MODULES,
-    })
+    from .views_rights import permission_matrix_view
+    return permission_matrix_view(request, readonly=True)
 
 
 def _shared_calendar_editable(space):
@@ -615,7 +626,7 @@ def notes_hub(request):
     from django.db.models import Exists, OuterRef
     from .planning import school_subjects, school_assignments
     space = workspace(request)
-    if not space.academic:
+    if not space.can_grade:
         raise PermissionDenied
     if request.method == 'POST':
         # Sérialiser la vérification des droits avec un éventuel changement de professeur.

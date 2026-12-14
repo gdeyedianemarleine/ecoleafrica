@@ -177,7 +177,7 @@
       {% endif %}
 
       <!-- Pédagogie & Cours -->
-      {% if space.academic or 'coefficients' not in space.denied or 'trimestres' not in space.denied or 'dates_profs' not in space.denied %}
+      {% if space.can_plan or space.can_grade or 'coefficients' not in space.denied or 'trimestres' not in space.denied or 'dates_profs' not in space.denied %}
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-book-open"></i></span>
@@ -185,7 +185,7 @@
           <span class="arrow"><i class="ti-angle-right"></i></span>
         </a>
         <ul class="dropdown-menu">
-      {% if space.academic %}
+      {% if space.can_grade %}
           <li><a class="sidebar-link" href="{% url 'school_modules:cahier_de_texte' %}"><i class="fas fa-book fa-fw mr-2"></i>Cahier de texte numérique</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:devoirs_notifications' %}"><i class="fas fa-clipboard-list fa-fw mr-2"></i>Devoirs &amp; Notifications</a></li>
       {% endif %}
@@ -206,7 +206,10 @@
       {% endif %}
 
       <!-- Notes & Évaluations -->
-      {% if space.academic %}
+      {% if space.academic and not space.can_grade %}
+        <li><a class="sidebar-link" href="{% url 'school_modules:conduite_absences' %}">Absences et conduite</a></li>
+      {% endif %}
+      {% if space.can_grade %}
       <li class="nav-item dropdown">
         <a class="dropdown-toggle" href="#" role="button" aria-expanded="false">
           <span class="icon-holder"><i class="fas fa-pen-alt"></i></span>
