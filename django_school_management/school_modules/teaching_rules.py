@@ -1,12 +1,12 @@
 """Règles partagées par les formulaires, l'API et les publications du planning."""
 import re
-import unicodedata
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import Q
 
 from django_school_management.institute.models import InstituteProfile
+from .disciplines import discipline_name
 
 
 class TeachingWrite:
@@ -91,12 +91,6 @@ def check_principal(pp):
                               "Retirez la désignation existante avant de la remplacer.")
     if others.filter(teacher_id=pp.teacher_id).exists():
         raise ValidationError("Ce professeur est déjà professeur principal d’une autre classe cette année.")
-
-
-def discipline_name(name):
-    # « MATHEMATIQUES » et « Mathématiques » désignent la même discipline.
-    flat = unicodedata.normalize('NFKD', name.casefold())
-    return ' '.join(''.join(c for c in flat if not unicodedata.combining(c)).split())
 
 
 def check_discipline(entry, department, *, slot=False):

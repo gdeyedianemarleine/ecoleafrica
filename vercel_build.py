@@ -25,6 +25,13 @@ def initialize_production():
         raise RuntimeError('Échec de l’initialisation. Vérifiez la configuration privée.') from None
 
 
+def complete_catalogue():
+    from django_school_management.school_modules.shared_subjects import populate_subjects
+
+    catalogue, created = populate_subjects()
+    print(f"Catalogue du secondaire · {len(catalogue)} rubriques, {created} ajouts.")
+
+
 def migrate_private_tables():
     """Seules les tables de portraits, du portail familial, de la configuration et des évaluations sont autorisées."""
     if os.environ.get('VERCEL_ENV') != 'production' or os.environ.get('VERCEL_GIT_COMMIT_REF') != 'main':
@@ -60,6 +67,9 @@ def migrate_private_tables():
             cursor.execute('SELECT result_id, evaluated_on, scale, score FROM ecoleafrica.school_modules_evaluationmark LIMIT 0')
             cursor.execute('SELECT institute_id, nommage, logo_key FROM ecoleafrica.school_modules_schoolconfiguration LIMIT 0')
 
+        # Même verrou et même schéma privé. Aucun changement aux programmes ni aux notes.
+        complete_catalogue()
+
 
 def main():
     if os.environ.get("DATABASE_URL") or os.environ.get("DB_HOST"):
@@ -76,6 +86,7 @@ def main():
     if demo.exists():
         raise RuntimeError("La base de démonstration doit être générée dans un dossier propre.")
     call_command("migrate", interactive=False, verbosity=0)
+    complete_catalogue()
     password = os.environ.get("ECOLE_DEMO_PASSWORD")
     if not password:
         return

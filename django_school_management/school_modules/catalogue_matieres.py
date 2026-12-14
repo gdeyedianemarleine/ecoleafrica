@@ -1,6 +1,5 @@
 """Catalogue visible et programmes trimestriels de l’établissement sélectionné."""
 import csv
-import unicodedata
 from collections import defaultdict
 from io import StringIO
 from decimal import Decimal
@@ -22,13 +21,8 @@ from django_school_management.result.models import Result, SubjectGroup
 
 from .models import CahierDeTexteEntry, DevoirMaison, SubjectCoefficient, TeacherAssignment, TimetableSlot
 from .planning import school_assignments, school_subjects, selected
-from .teaching_rules import discipline_name
+from .disciplines import compact, discipline_name, identify
 from .workspace import management_required
-
-
-def _search_key(value):
-    return ''.join(c for c in unicodedata.normalize('NFKD', discipline_name(value))
-                   if c.isalnum())
 
 
 class MatiereForm(forms.Form):
@@ -304,11 +298,25 @@ def matieres(request):
             row = by_subject[coeff.subject_id].setdefault(
                 coeff.department_id, {'name': coeff.department.name, 'terms': [], 'teachers': set()})
             row['coefficient'] = coeff.coefficient
-    needle = _search_key(query)
-    subjects = [s for s in catalog if (
-        not query or (needle and (needle in _search_key(s.name) or needle in str(s.subject_code)))
-    ) and (not chosen or chosen.pk in by_subject[s.pk])]
-    subjects.sort(key=lambda s: (_search_key(s.name), s.pk))
+    needle = compact(query)
+    family = request.GET.get('famille', '').strip()
+    subjects, families = [], set()
+    for subject in catalog:
+        entry = identify(subject.name)
+        subject.family = entry.family if entry else 'Autres matières'
+        subject.long_name = (entry.full or entry.name) if entry else ''
+        if subject.long_name == subject.name:
+            subject.long_name = ''
+        families.add(subject.family)
+        if family and family != subject.family or chosen and chosen.pk not in by_subject[subject.pk]:
+            continue
+        names = (subject.name, str(subject.subject_code))
+        if entry:
+            names += (entry.name, entry.full, *entry.aliases)
+        if query and (not needle or not any(needle in compact(name) for name in names)):
+            continue
+        subjects.append(subject)
+    subjects.sort(key=lambda s: (compact(s.name), s.pk))
     editable = set(_editable_catalog(space).values_list('pk', flat=True)) if space.can_edit else set()
     for subject in subjects:
         subject.editable = subject.pk in editable
@@ -321,6 +329,6 @@ def matieres(request):
             row['terms'] = sorted(set(row['terms']))
     return render(request, 'school_modules/matieres.html', {
         'form': form, 'programme': programme, 'current': current, 'space': space,
-        'class_filter': chosen, 'departments': departments,
+        'families': sorted(families), 'family': family, 'class_filter': chosen, 'departments': departments,
         'can_create_subject': can_create, 'subjects': subjects, 'query': query, **csv_context,
     })

@@ -1,9 +1,9 @@
 """
 Commande de gestion Django idempotente pour initialiser les référentiels officiels
 ÉCOLE PRO AFRICA (Côte d'Ivoire / MENETFP) SANS créer de données fictives d'élèves ou de comptes :
-- 19 disciplines officielles (`Subject`)
+- 14 disciplines et 5 rubriques complémentaires (`Subject`)
 - 10 fonctions officielles (`Designation`)
-- 10 niveaux officiels (`Department`) : 6ème à Tle D
+- 12 niveaux (`Department`) : 6ème à Tle D
 - Rôles / Groupes Django officiels
 - Coefficients officiels par niveau (`SubjectCoefficient`)
 - Synchronisation d'un `SchoolAccessCode` (code 4 chiffres + UUID) pour chaque `InstituteProfile` existant.
@@ -12,32 +12,12 @@ Commande de gestion Django idempotente pour initialiser les référentiels offic
 from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand
 
-from django_school_management.academics.models import Department, Subject
+from django_school_management.academics.models import Department
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.school_modules.models import SchoolAccessCode, SubjectCoefficient
 from django_school_management.teachers.models import Designation
 
-OFFICIAL_DISCIPLINES = [
-    (101, "Français"),
-    (102, "Composition Française"),
-    (103, "Orthographe/Grammaire"),
-    (104, "Expression Orale"),
-    (105, "Mathématiques"),
-    (106, "Physique-Chimie"),
-    (107, "SVT"),
-    (108, "Histoire-Géographie"),
-    (109, "Anglais"),
-    (110, "Allemand"),
-    (111, "Espagnol"),
-    (112, "Philosophie"),
-    (113, "EDHC"),
-    (114, "EPS"),
-    (115, "Arts Plastiques"),
-    (116, "Éducation Musicale"),
-    (117, "Informatique"),
-    (118, "Entrepreneuriat"),
-    (119, "Conduite"),
-]
+from ...shared_subjects import populate_subjects
 
 OFFICIAL_DESIGNATIONS = [
     "Chef d'Établissement",
@@ -152,26 +132,11 @@ COEFFICIENTS_BY_LEVEL = {
 
 
 class Command(BaseCommand):
-    help = "Initialise les référentiels officiels (19 disciplines, fonctions, rôles, niveaux, coefficients et codes d'accès)."
+    help = "Initialise les référentiels officiels (19 rubriques, fonctions, rôles, niveaux, coefficients et codes d'accès)."
 
     def handle(self, *args, **options):
         # 1. Disciplines
-        subjects_map = {}
-        subj_created = 0
-        for code, name in OFFICIAL_DISCIPLINES:
-            obj = Subject.objects.filter(name__iexact=name).first()
-            if obj is None:
-                # Éviter collision de subject_code si déjà utilisé
-                while Subject.objects.filter(subject_code=code).exists():
-                    code += 100
-                obj = Subject.objects.create(
-                    name=name,
-                    subject_code=code,
-                    theory_marks=20,
-                    practical_marks=0,
-                )
-                subj_created += 1
-            subjects_map[name] = obj
+        subjects_map, subj_created = populate_subjects()
 
         # 2. Fonctions (Designation)
         desig_created = 0

@@ -8,6 +8,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 
 from django_school_management.accounts.models import User
+from django_school_management.school_modules.disciplines import DISCIPLINES, discipline_name
 
 FONCTIONS = [
     ('caissiere', 'CAISSIERE'),
@@ -37,13 +38,7 @@ FONCTION_TO_ROLE = {
 
 FONCTIONS_PRIVILEGIEES = {'directeur_general', 'fondateur'}
 
-MATIERES = [
-    'Allemand', 'Anglais', 'Arts Plastiques', 'Composition Française',
-    'Conduite', 'EDHC', 'Education Musicale', 'Entrepreneuriat', 'EPS',
-    'Espagnol', 'Expression Orale', 'Français', 'Histoire Géographie',
-    'Informatique', 'Mathématiques', 'NEANT', 'Orthographe/Grammaire',
-    'Philosophie', 'Physique Chimie', 'SVT',
-]
+MATIERES = sorted([d.name for d in DISCIPLINES] + ['NEANT'], key=discipline_name)
 
 NATIONALITES = [
     'IVOIRIENNE', 'AUTRE', 'BENINOISE', 'BURKINABE', 'FRANCAISE',
@@ -212,9 +207,9 @@ def create_staff_account(actor, data, institute=None):
         erreur('matiere', 'La matière est obligatoire.')
     else:
         correspondance = {
-            _sans_accents(m).upper(): m for m in MATIERES
+            discipline_name(m): m for m in MATIERES
         }
-        matiere = correspondance.get(_sans_accents(matiere_brute).upper(), '')
+        matiere = correspondance.get(discipline_name(matiere_brute), '')
         if not matiere:
             erreur('matiere', 'Matière invalide.')
         elif matiere == 'NEANT':

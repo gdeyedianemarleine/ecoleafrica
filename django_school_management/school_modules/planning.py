@@ -11,14 +11,24 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 
 from django_school_management.academics.models import Semester, Subject
+from .disciplines import identify
 from .models import CYCLE_CHOICES, TeacherAssignment, TeacherUnavailability, TimetableSlot
 
 
 def school_subjects(school):
     # Le catalogue national est partagé, les matières créées localement restent privées.
-    return Subject.objects.filter(
+    subjects = Subject.objects.filter(
         Q(created_by__institute=school) | Q(created_by__institute=None) | Q(subject_template__isnull=False)
     ).filter(Q(instructor__institute=school) | Q(instructor=None)).order_by('name', 'pk')
+    # Une variante locale antérieure prime sur le modèle prérempli, sans changer sa clé.
+    if school:
+        local = subjects.filter(
+            Q(created_by__institute=school) | Q(instructor__institute=school), subject_template=None,
+        ).values_list('name', flat=True)
+        replaced = {entry.template_code for name in local if (entry := identify(name))}
+        if replaced:
+            subjects = subjects.exclude(subject_template__code__in=replaced, created_by=None, instructor=None)
+    return subjects
 
 
 def school_assignments(school):

@@ -26,6 +26,9 @@
 #disciplines #catalogue{margin-top:16px}
 #disciplines #catalogue select{flex:1 1 180px}
 #disciplines .catalog-entry strong{font-size:1.05rem}
+#disciplines .subject-family{display:inline-block;max-width:100%;vertical-align:middle;padding:3px 9px;border-radius:10px;background:#e4f4f0;color:#075849;font-size:.81rem;font-weight:650}
+#disciplines .catalog-entry .subject-name{flex-basis:270px}
+#disciplines .subject-full{color:#264c70;font-size:.95rem;margin:3px 0}
 @media(max-width:580px){
  #disciplines #catalogue form>*{flex:1 1 100%}
  #disciplines .catalog-entry .catalog-row>div{flex-basis:100%}
@@ -43,18 +46,27 @@
   </div></section>
   <section class="school-panel" id="catalogue">
     <h2>{{ subjects|length }} matière{{ subjects|length|pluralize }} · {% if class_filter %}{{ class_filter.name }}{% else %}Toutes les classes{% endif %}</h2>
+    <p>Le catalogue réunit les matières partagées entre écoles et celles de votre établissement.
+      {% if space.can_create %}Pour inscrire une matière au programme, <a href="#programme">choisissez les classes et les trimestres</a>.{% else %}Chaque école choisit les matières de ses classes par trimestre.{% endif %}
+    </p>
     <form method="get" action="#catalogue" class="catalog-row mb-3">
-      <input type="search" name="q" value="{{ query }}" aria-label="Rechercher une matière" placeholder="Nom ou code interne">
+      <input type="search" name="q" value="{{ query }}" aria-label="Rechercher une matière par nom, sigle ou code" placeholder="Nom, sigle ou code">
+      <select name="famille" aria-label="Filtrer par famille de matières">
+        <option value="">Toutes les familles</option>
+        {% for label in families %}<option value="{{ label }}" {% if label == family %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
       <select name="classe" aria-label="Filtrer par classe">
         <option value="">Toutes les classes</option>
         {% for d in departments %}<option value="{{ d.pk }}" {% if d.pk == class_filter.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
       </select>
       <button class="btn btn-outline-primary">Rechercher</button>
-      {% if query or class_filter %}<a href="{% url 'school_modules:matieres' %}#catalogue">Tout afficher</a>{% endif %}
+      {% if query or class_filter or family %}<a href="{% url 'school_modules:matieres' %}#catalogue">Tout afficher</a>{% endif %}
     </form>
     {% for subject in subjects %}
       <div class="catalog-entry">
-        <div class="catalog-row"><div><strong>{{ subject.name }}</strong>
+        <div class="catalog-row"><div class="subject-name"><strong>{{ subject.name }}</strong>
+          {% if subject.family %}<span class="subject-family">{{ subject.family }}</span>{% endif %}
+          {% if subject.long_name %}<div class="subject-full">{{ subject.long_name }}</div>{% endif %}
           <small>Code {{ subject.subject_code }} · {% if subject.local %}Locale{% else %}Partagée{% endif %} · Théorie {{ subject.theory_marks }} · Pratique {{ subject.practical_marks }}</small>
         </div>
         <a class="btn btn-outline-primary" href="{% url 'school_modules:profs_hub' %}?subject={{ subject.pk }}{% if class_filter %}&amp;department={{ class_filter.pk }}{% endif %}#registre" aria-label="Affectations de la matière {{ subject.name }}">Affectations</a>
@@ -71,6 +83,7 @@
       </div>
     {% empty %}
       {% if query %}<p>Aucune matière trouvée pour « {{ query }} ».</p>
+      {% elif family %}<p>Aucune matière de la famille « {{ family }} »{% if class_filter %} pour cette classe{% endif %}.</p>
       {% elif class_filter %}<p>Aucune matière associée à cette classe.</p>
       {% else %}<p>Aucune matière enregistrée dans le catalogue de cette école.{% if can_create_subject %} <a href="#edition">Créer la première matière</a> ou <a href="#import-csv">importer un fichier CSV</a>.{% endif %}</p>{% endif %}
     {% endfor %}
