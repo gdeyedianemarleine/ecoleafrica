@@ -810,9 +810,9 @@ def remontee_moyennes_desps_view(request):
     space = _management_space(request, 'controle_desps', exporting=exporting)
     dept_id = request.POST.get('department', request.GET.get('department', ''))
     sem_id = request.POST.get('semester', request.GET.get('semester', ''))
-    departments = list(space.departments.order_by('name'))
+    departments = list(space.populated_departments(space.students))
     semesters = list(Semester.objects.order_by('number'))
-    if dept_id and dept_id not in {str(d.pk) for d in departments}:
+    if dept_id and dept_id not in {str(d.pk) for d in space.departments}:
         raise Http404("Classe indisponible dans cet établissement.")
     if sem_id and sem_id not in {str(s.pk) for s in semesters}:
         raise Http404("Période indisponible.")
@@ -987,7 +987,7 @@ def edition_rapide_lv2_matricules_view(request):
         student_ids = request.POST.getlist('student_ids')
         updated = 0
         for sid in student_ids:
-            st = workspace(request).students.filter(pk=sid).first()
+            st = workspace(request).current_students.filter(pk=sid).first()
             if not st:
                 continue
             ext, _ = StudentExtendedProfile.objects.get_or_create(student=st)
@@ -1022,7 +1022,7 @@ def edition_rapide_lv2_matricules_view(request):
     filter_mode = request.GET.get('mode') or 'tous'  # tous, sans_matricule, sans_lv2
     q = (request.GET.get('q') or '').strip()
 
-    qs = workspace(request).students.select_related(
+    qs = workspace(request).current_students.select_related(
         'admission_student__choosen_department', 'extended_profile'
     ).order_by('admission_student__name')
     if dept_id:
@@ -1042,7 +1042,7 @@ def edition_rapide_lv2_matricules_view(request):
 
     return render(request, 'school_modules/edition_rapide_lv2_matricules.html', {
         'students': list(qs[:100]),
-        'departments': workspace(request).departments.order_by('name'),
+        'departments': workspace(request).populated_departments(),
         'indices': CLASS_INDICES,
         'lv2_choices': ['', 'Espagnol', 'Allemand', 'Anglais', 'Latin'],
         'selected_dept': dept_id,
@@ -1079,7 +1079,7 @@ def fiche_preparametrage_view(request):
         'deadlines': GradeDeadline.objects.all(),
         'professeurs_principaux': current_principals(institute).select_related('department', 'teacher'),
         'reminders': AutoReminderSchedule.objects.all(),
-        'total_students': workspace(request).students.count(),
+        'total_students': workspace(request).current_students.count(),
         'total_teachers': workspace(request).teachers.count(),
         'total_coeffs': count_levels(institute),
     })

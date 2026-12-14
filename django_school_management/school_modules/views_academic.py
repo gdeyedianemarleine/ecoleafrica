@@ -395,45 +395,88 @@ def inscription_hub(request):
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'update_matricule':
-            student = get_object_or_404(space.students, pk=request.POST.get('student_id'))
-            new_reg = request.POST.get('registration_number', '').strip()
-            new_roll = request.POST.get('roll', '').strip()
-            if new_reg:
-                student.registration_number = new_reg
-            if new_roll:
-                student.roll = new_roll
-            student.save()
-            messages.success(request, f"Matricule / N° mis à jour pour {student.admission_student.name}.")
-            return redirect('school_modules:inscription_hub')
-        if action == 'import_affectes' and request.FILES.get('csv_file'):
-            decoded = request.FILES['csv_file'].read().decode('utf-8-sig', errors='ignore')
-            reader = csv.DictReader(io.StringIO(decoded), delimiter=';')
-            imported = 0
-            default_dept = space.departments.first()
-            for row in reader:
-                name = (row.get('nom') or row.get('name') or '').strip()
-                if not name or not default_dept:
-                    continue
-                AdmissionStudent.objects.create(
-                    name=name,
-                    fathers_name=row.get('pere', 'Non renseigné'),
-                    mothers_name=row.get('mere', 'Non renseigné'),
-                    email=row.get('email', f'eleve{imported}@ecole.local'),
-                    current_address=row.get('adresse', 'Abidjan'),
-                    permanent_address=row.get('adresse', 'Abidjan'),
-                    mobile_number=str(row.get('telephone', '0000000000'))[:11],
-                    guardian_mobile_number=str(row.get('tuteur', '0000000000'))[:11],
-                    department_choice=default_dept,
-                    choosen_department=default_dept,
-                    admitted=True,
-                )
-                imported += 1
-            messages.success(request, f"{imported} élève(s) affecté(s)/orienté(s) importé(s).")
-            return redirect('school_modules:inscription_hub')
+            import re
+            from django.db import IntegrityError
 
-    students = space.current_students.select_related('admission_student', 'semester', 'batch').all()[:50]
+            student_id = request.POST.get('student_id', '').strip()
+            if not re.fullmatch(r'[1-9][0-9]{0,17}', student_id):
+                messages.error(request, 'Sélectionnez un élève.')
+                return redirect('school_modules:inscription_hub')
+
+            session = space.session
+            if not session:
+                messages.error(request, 'Aucune année scolaire active.')
+                return redirect('school_modules:inscription_hub')
+            students = space.students.filter(ac_session=session)
+            try:
+                with transaction.atomic():
+                    student = get_object_or_404(students.select_related(None).select_for_update(), pk=student_id)
+                    changes = {}
+                    for field in ('registration_number', 'roll'):
+                        value = request.POST.get(field, '').strip().upper()
+                        if not value:
+                            continue
+                        if not re.fullmatch(r'[A-Z0-9][A-Z0-9./_-]{0,19}', value):
+                            raise ValidationError('Identifiant invalide. Utilisez au maximum 20 caractères '
+                                                  '(lettres, chiffres, point, barre oblique ou tiret).')
+                        changes[field] = value
+                    if not changes:
+                        raise ValidationError('Renseignez le matricule ou le numéro IDEE.')
+                    # Les deux contraintes uniques couvrent aussi les dossiers archivés.
+                    conflicts = Q()
+                    for field, value in changes.items():
+                        conflicts |= Q(**{f'{field}__iexact': value})
+                    if Student._base_manager.exclude(pk=student.pk).filter(conflicts).exists():
+                        raise ValidationError('Ce matricule ou numéro IDEE est déjà attribué.')
+                    # Student.save() réécrit aussi le dossier d’admission partagé entre années.
+                    students.filter(pk=student.pk).update(modified=timezone.now(), **changes)
+            except ValidationError as error:
+                messages.error(request, error.messages[0])
+            except IntegrityError:
+                messages.error(request, 'Ce matricule ou numéro IDEE est déjà attribué.')
+            else:
+                messages.success(request, f"Identifiants mis à jour pour {student.admission_student.name}.")
+            return redirect('school_modules:inscription_hub')
+        if action == 'import_affectes':
+            messages.info(request, 'Choisissez votre classe et vérifiez le fichier avant confirmation.')
+            return redirect('school_modules:import_assigned')
+
+    from urllib.parse import urlencode
+    from .views_stats_inscription import student_matches
+
+    query = request.GET.get('q', '').strip()[:100]
+    department = request.GET.get('department', '').strip()
+    status = request.GET.get('status', '')
+    students = space.current_students.order_by('-created', '-pk')
+    if department:
+        students = students.filter(admission_student__choosen_department_id=_pk(department))
+    missing = Q(registration_number__isnull=True) | Q(registration_number='')
+    if status == 'no_reg':
+        students = students.filter(missing)
+    elif status == 'registered':
+        students = students.exclude(missing)
+    else:
+        status = ''
+    if query:
+        # Match accents and multiple words as in the school directory. Load full
+        # records only for the requested page.
+        matches = student_matches(query)
+        candidates = students.select_related(None).select_related('admission_student').only(
+            'admission_student__name', 'roll', 'registration_number', 'temporary_id',
+        )
+        ids = [st.pk for st in candidates.iterator(chunk_size=500) if matches(st)]
+        page = Paginator(ids, 50).get_page(request.GET.get('page'))
+        students = students.filter(pk__in=page.object_list)
+    else:
+        page = Paginator(students, 50).get_page(request.GET.get('page'))
+        students = page.object_list
+    filters = dict(q=query, department=department, status=status)
     return render(request, 'school_modules/inscription_hub.html', {
-        'students': students,
+        'students': students.select_related('batch__department', 'batch__year'),
+        'student_page': page,
+        'student_filters': filters,
+        'student_query': urlencode(filters),
+        'student_departments': space.populated_departments(),
         'total_applicants': applicants.count(),
         'total_enrolled': space.current_students.count(),
         'unpaid_count': applicants.filter(paid=False).count(),
@@ -771,7 +814,7 @@ def notes_hub(request):
             messages.info(request, f"Saisie des notes du {dl.get_trimestre_display()} {etat}.")
             return redirect('school_modules:notes_hub')
 
-    grade_departments = space.departments
+    grade_departments = space.populated_departments(students)
     if assignments is not None:
         grade_departments = grade_departments.filter(
             Q(pk__in=assignments.values('department_id')) | Q(pk__in=assignments.values('batch__department_id'))

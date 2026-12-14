@@ -1,4 +1,5 @@
 import io
+from xml.sax.saxutils import escape
 
 import qrcode
 
@@ -6,12 +7,22 @@ from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, FileResponse
 from django.shortcuts import get_object_or_404
 
-from .models import Enrollment
+from .enrollment_views import enrollment_queryset
 
 import openpyxl
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from reportlab.lib.styles import getSampleStyleSheet
+
+
+def _save_excel(wb, out):
+    # Les données de saisie doivent rester du texte dans le classeur.
+    ws = wb.active
+    for row in ws:
+        for cell in row:
+            if cell.data_type == 'f':
+                cell.data_type = 's'
+    wb.save(out)
 
 
 def _enrollment_display_data(enrollment):
@@ -44,12 +55,12 @@ def _enrollment_display_data(enrollment):
 @login_required
 def export_enrollment_excel(request, pk):
     """Export un dossier d'inscription au format Excel (.xlsx)."""
-    enrollment = get_object_or_404(Enrollment, pk=pk)
+    enrollment = get_object_or_404(enrollment_queryset(request, 'export'), pk=pk)
     data = _enrollment_display_data(enrollment)
 
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = f"enrollment_{data['matricule']}"
+    ws.title = f"enrollment_{enrollment.pk}"
     ws.append(['Champ', 'Valeur'])
     rows = [
         ('Matricule', data['matricule']),
@@ -85,23 +96,20 @@ def export_enrollment_excel(request, pk):
             ws.append(list(i))
 
     out = io.BytesIO()
-    wb.save(out)
+    _save_excel(wb, out)
     out.seek(0)
     response = HttpResponse(
         out.read(),
         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     response['Content-Disposition'] = (
-        f'attachment; filename="enrollment_{data["matricule"] or enrollment.pk}.xlsx"')
+        f'attachment; filename="enrollment_{enrollment.pk}.xlsx"')
     return response
 
 
 @login_required
 def export_enrollments_list_excel(request):
     """Export la liste des dossiers d'inscription (filtrés par l'utilisateur) au format Excel."""
-    from .enrollment_views import _get_user_institute
-
-    institute = _get_user_institute(request.user)
-    qs = Enrollment.objects.filter(institute=institute).select_related(
+    qs = enrollment_queryset(request, 'export').select_related(
         'department', 'academic_session', 'student', 'admission_student').order_by('-created')
 
     wb = openpyxl.Workbook()
@@ -127,7 +135,7 @@ def export_enrollments_list_excel(request):
         ])
 
     out = io.BytesIO()
-    wb.save(out)
+    _save_excel(wb, out)
     out.seek(0)
     response = HttpResponse(
         out.read(),
@@ -139,17 +147,16 @@ def export_enrollments_list_excel(request):
 @login_required
 def enrollment_pdf(request, pk):
     """Génère une fiche d'inscription au format PDF (reportlab)."""
-    enrollment = get_object_or_404(Enrollment, pk=pk)
+    enrollment = get_object_or_404(enrollment_queryset(request, 'print'), pk=pk)
     data = _enrollment_display_data(enrollment)
 
-    doc = SimpleDocTemplate(
-        f'/tmp/enrollment_{data["matricule"] or enrollment.pk}.pdf',
-        pagesize=A4)
+    out = io.BytesIO()
+    doc = SimpleDocTemplate(out, pagesize=A4)
     styles = getSampleStyleSheet()
     story = []
 
     story.append(Paragraph(
-        f'<b>Fiche d\'inscription - {data["matricule"]}</b>', styles['Title']))
+        f'<b>Fiche d\'inscription - {escape(data["matricule"])}</b>', styles['Title']))
     story.append(Spacer(1, 12))
 
     rows = [
@@ -165,7 +172,7 @@ def enrollment_pdf(request, pk):
     ]
     table = Table(rows)
     table.setStyle(TableStyle([
-        ('FONTNAME', (0, 0), (-1, -1), 'BOLD'),
+        ('FONTNAME', (0, 0), (-1, -1), 'Helvetica-Bold'),
         ('BACKGROUND', (0, 0), (-1, 0), '#d9d9d9'),
         ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
     ]))
@@ -175,13 +182,13 @@ def enrollment_pdf(request, pk):
         story.append(Spacer(1, 12))
         story.append(Paragraph('<b>Responsables légaux</b>', styles['Heading1']))
         for g in data['guardians']:
-            story.append(Paragraph(f'- {g[0]} ({g[1]})', styles['Normal']))
+            story.append(Paragraph(f'- {escape(g[0])} ({escape(g[1])})', styles['Normal']))
 
     if data['fees']:
         story.append(Spacer(1, 12))
         story.append(Paragraph('<b>Frais scolaires</b>', styles['Heading1']))
         for f in data['fees']:
-            story.append(Paragraph(f'- {f[0]} : {f[1]} FCFA', styles['Normal']))
+            story.append(Paragraph(f'- {escape(f[0])} : {f[1]} FCFA', styles['Normal']))
 
     if data['installments']:
         story.append(Spacer(1, 12))
@@ -191,18 +198,15 @@ def enrollment_pdf(request, pk):
                 f'- {i[0]} : {i[1]} FCFA (payé: {"oui" if i[2] else "non"})', styles['Normal']))
 
     doc.build(story)
-    response = FileResponse(
-        open(f'/tmp/enrollment_{data["matricule"] or enrollment.pk}.pdf', 'rb'),
-        content_type='application/pdf')
-    response['Content-Disposition'] = (
-        f'attachment; filename="enrollment_{data["matricule"] or enrollment.pk}.pdf"')
-    return response
+    out.seek(0)
+    return FileResponse(out, as_attachment=True, filename=f'enrollment_{enrollment.pk}.pdf',
+                        content_type='application/pdf')
 
 
 @login_required
 def enrollment_qr_code(request, pk):
     """Génère un QR code (PNG) encodant le matricule de l'inscription."""
-    enrollment = get_object_or_404(Enrollment, pk=pk)
+    enrollment = get_object_or_404(enrollment_queryset(request, 'print'), pk=pk)
 
     matricule = enrollment.matricule or f"enrollment_{enrollment.pk}"
     qr = qrcode.QRCode(

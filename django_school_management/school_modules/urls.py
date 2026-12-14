@@ -1,3 +1,4 @@
+from .assigned_import import import_assigned
 from . import coefficients, planning_enseignant, programme_lycee, affectations, catalogue_classes, catalogue_matieres, catalogue_enseignants
 from .timetable_pdf import timetable_pdf
 from .family_alerts import retry_sms
@@ -59,6 +60,7 @@ urlpatterns = [
     path('inscription/', views_academic.inscription_hub, name='inscription_hub'),
     path('inscription/nouvelle/', views_stats_inscription.inscription_complete_view, name='inscription_complete'),
     path('inscription/nouveaux-affectes/', views_reinscription.nouveaux_affectes_view, name='nouveaux_affectes'),
+    path('inscription/affectes/import/', import_assigned, name='import_assigned'),
     path('inscription/reinscription/', views_reinscription.reinscription_ancien_view, name='reinscription_ancien'),
     path('inscription/reinscription/<int:student_id>/', views_reinscription.reinscription_ancien_view, name='reinscription_ancien_detail'),
     path('inscription/reinscription-collective/', views_reinscription.reinscription_collective_view, name='reinscription_collective'),

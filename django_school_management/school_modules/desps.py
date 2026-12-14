@@ -266,7 +266,7 @@ def desps_view(request):
         return download(REFERENCE_COLUMNS, [], 'modele_controle_desps')
     report_filter = request.POST.get('report_filter', '')
     context = dict(space=space, school=space.school, official=official, code=code, query=query, can_export=can_export,
-                   departments=space.departments.order_by('name'), department=department,
+                   departments=space.populated_departments(space.students), department=department,
                    profile=request.POST.get('profile'), report_filter=report_filter)
     if request.method == 'POST':
         try:

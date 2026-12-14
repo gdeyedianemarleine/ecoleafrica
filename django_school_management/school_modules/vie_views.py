@@ -26,9 +26,7 @@ def staff(request, allow_enrollment=False):
 
 
 def classes(space):
-    return space.departments.filter(
-        pk__in=space.students.order_by().values('admission_student__choosen_department_id')
-    ).order_by('name')
+    return space.populated_departments()
 
 
 def page(request, objects):
@@ -40,7 +38,7 @@ def student_directory(request):
     from .views_stats_inscription import _division, student_matches
 
     space = staff(request, allow_enrollment=True)
-    students = space.students.order_by('admission_student__name', 'pk')
+    students = space.current_students.order_by('admission_student__name', 'pk')
     query = request.GET.get('q', '').strip()[:100]
     selected = request.GET.get('department')
     departments = list(classes(space))
@@ -138,7 +136,7 @@ def daily_attendance(request):
     context = {'space': space, 'form': form, 'choices': DailyAttendance.Status.choices}
     if form.is_valid():
         department, day = form.cleaned_data['department'], form.cleaned_data['day']
-        roster = list(space.students.filter(
+        roster = list(space.current_students.filter(
             admission_student__choosen_department=department
         ).order_by('admission_student__name', 'pk'))
         records = {r.student_id: r for r in DailyAttendance.objects.filter(
@@ -197,7 +195,7 @@ def announcements(request):
     form.fields['departments'].queryset = classes(space)
     if form.is_valid():
         departments = form.cleaned_data['departments']
-        recipients = list(space.students.filter(
+        recipients = list(space.current_students.filter(
             admission_student__choosen_department__in=departments
         ).values_list('pk', flat=True))
         if recipients:

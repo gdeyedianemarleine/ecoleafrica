@@ -2,8 +2,9 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required, user_passes_test
-from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse, Http404
@@ -15,9 +16,7 @@ from django.views.generic import ListView, DetailView
 from django_school_management.academics.models import (
     AcademicSession, Semester,
 )
-from django_school_management.institute.models import InstituteProfile
-from permission_handlers.administrative import user_is_admin_or_su
-from permission_handlers.basic import user_is_verified
+from django_school_management.school_modules.workspace import workspace
 
 from .models import (
     Enrollment, EnrollmentGuardian, EnrollmentDocument, EnrollmentFee,
@@ -39,11 +38,36 @@ ENROLLMENT_STEPS = [
 ]
 
 
-def _get_user_institute(user):
-    institute = getattr(user, 'institute', None)
-    if not institute:
-        institute = InstituteProfile.objects.filter(active=True).first()
-    return institute
+def _enrollment_space(request, permission='read'):
+    space = workspace(request)
+    if not space.school or not space.enrollment:
+        raise PermissionDenied
+    allowed = {
+        'read': True, 'create': space.can_create, 'edit': space.can_edit,
+        'delete': not space.permissions or space.permissions.can_delete,
+        'approve': space.management and space.can_edit,
+        'export': space.can_export, 'print': space.can_print,
+    }
+    if not allowed[permission]:
+        raise PermissionDenied
+    return space
+
+
+def enrollment_queryset(request, permission='read'):
+    school = _enrollment_space(request, permission).school
+    return Enrollment.objects.filter(
+        Q(batch=None) | Q(batch__department__institute=school),
+        Q(student=None) | Q(student__admission_student__choosen_department__institute=school),
+        Q(admission_student=None) | Q(admission_student__department_choice__institute=school),
+        institute=school, department__institute=school,
+    )
+
+
+def _draft(request, pk, permission='edit'):
+    qs = enrollment_queryset(request, permission)
+    if request.method == 'POST':
+        qs = qs.select_for_update(of=('self',))
+    return get_object_or_404(qs, pk=pk, status='draft')
 
 
 def _get_active_session(institute):
@@ -74,16 +98,17 @@ def enrollment_create(request):
     Entrée du wizard d'inscription multi-étapes.
     Crée un brouillon (draft) et redirige vers l'étape 1.
     """
-    institute = _get_user_institute(request.user)
-    if not institute:
-        messages.error(
-            request, 'Aucun établissement configuré. Contactez l\'administration.')
-        return redirect('dashboard')
-
-    active_session = _get_active_session(institute)
+    space = _enrollment_space(request, 'create')
+    institute = space.school
+    active_session = space.session
+    department = space.departments.order_by('name', 'pk').first()
+    if not active_session or not department:
+        messages.error(request, 'Configurez une année scolaire et une classe avant de commencer.')
+        return redirect('students:enrollment_list')
 
     # Réutiliser un brouillon existant non soumis pour cet utilisateur/établissement/session
-    draft = Enrollment.objects.filter(
+    draft = enrollment_queryset(request).filter(
+        Q(matricule=None) | Q(matricule=""), full_name="", student=None, admission_student=None,
         institute=institute, created_by=request.user,
         status='draft',
         academic_session=active_session,
@@ -92,6 +117,7 @@ def enrollment_create(request):
     if not draft:
         with transaction.atomic():
             draft = Enrollment.objects.create(
+                department=department,
                 institute=institute,
                 created_by=request.user,
                 academic_session=active_session,
@@ -102,6 +128,7 @@ def enrollment_create(request):
 
 
 @login_required
+@transaction.atomic
 def enrollment_step(request, pk, step):
     """
     Affiche et traite une étape du wizard d'inscription.
@@ -111,32 +138,33 @@ def enrollment_step(request, pk, step):
     if step not in valid_steps:
         raise Http404('Étape inconnue.')
 
-    enrollment = get_object_or_404(
-        Enrollment, pk=pk, created_by=request.user, status='draft')
+    enrollment = _draft(request, pk)
     institute = enrollment.institute
 
     # Formulaire courant selon l'étape
     form = None
     if step == 'identity':
         form = EnrollmentIdentityForm(
-            request.POST or None, instance=enrollment,
+            request.POST if request.method == 'POST' else None, instance=enrollment,
             institute=institute, user=request.user)
     elif step == 'academic':
         form = EnrollmentAcademicForm(
-            request.POST or None, instance=enrollment,
+            request.POST if request.method == 'POST' else None, instance=enrollment,
             institute=institute, academic_session=enrollment.academic_session)
     elif step == 'financial':
         form = EnrollmentFinancialForm(
-            request.POST or None, instance=enrollment)
-    elif step == 'review':
+            request.POST if request.method == 'POST' else None, instance=enrollment)
+    elif step in ('review', 'guardians', 'documents'):
         form = EnrollmentReviewForm(
-            request.POST or None, instance=enrollment)
-    else:
-        # étapes sans formulaire dédié (guardians, documents gérés par AJAX)
-        form = EnrollmentReviewForm(instance=enrollment)
+            request.POST if request.method == 'POST' else None, instance=enrollment)
+        form.fields.pop('status')
 
-    if request.method == 'POST' and form and form.is_valid():
-        form.save()
+    if step == 'review' and request.method == 'POST' and (not enrollment.full_name.strip() or not enrollment.level):
+        messages.error(request, 'Complétez l’identité et le niveau avant la soumission.')
+        return redirect('students:enrollment_step', pk=pk, step='identity')
+    if request.method == 'POST' and form.is_valid():
+        if step in ('identity', 'academic', 'financial'):
+            form.save()
         # Passer à l'étape suivante
         current_index = next(
             (i for i, (s, _) in enumerate(ENROLLMENT_STEPS) if s == step), 0)
@@ -146,7 +174,7 @@ def enrollment_step(request, pk, step):
         else:
             # Toutes les étapes remplies : soumettre le dossier
             enrollment.status = 'submitted'
-            enrollment.save(update_fields=['status'])
+            enrollment.save(update_fields=['status', 'matricule'])
             messages.success(
                 request,
                 f'Dossier {enrollment.matricule or enrollment.pk} soumis avec succès.'
@@ -182,14 +210,16 @@ def _next_step(step):
 
 @login_required
 @require_POST
+@transaction.atomic
 def enrollment_add_guardian(request, pk):
     """Ajoute un responsable légal via AJAX."""
-    enrollment = get_object_or_404(
-        Enrollment, pk=pk, created_by=request.user, status='draft')
+    enrollment = _draft(request, pk)
     form = EnrollmentGuardianForm(request.POST)
     if form.is_valid():
         guardian = form.save(commit=False)
         guardian.enrollment = enrollment
+        if guardian.is_primary:
+            enrollment.guardians.filter(is_primary=True).update(is_primary=False)
         guardian.save()
         return JsonResponse({'status': 'ok', 'id': guardian.pk,
                              'name': guardian.full_name,
@@ -199,10 +229,10 @@ def enrollment_add_guardian(request, pk):
 
 @login_required
 @require_POST
+@transaction.atomic
 def enrollment_remove_guardian(request, pk, guardian_pk):
     """Supprime un responsable légal."""
-    enrollment = get_object_or_404(
-        Enrollment, pk=pk, created_by=request.user, status='draft')
+    enrollment = _draft(request, pk, 'delete')
     guardian = get_object_or_404(
         EnrollmentGuardian, pk=guardian_pk, enrollment=enrollment)
     guardian.delete()
@@ -211,10 +241,10 @@ def enrollment_remove_guardian(request, pk, guardian_pk):
 
 @login_required
 @require_POST
+@transaction.atomic
 def enrollment_upload_document(request, pk):
     """Télécharge une pièce justificative via AJAX."""
-    enrollment = get_object_or_404(
-        Enrollment, pk=pk, created_by=request.user, status='draft')
+    enrollment = _draft(request, pk)
     form = EnrollmentDocumentForm(request.POST, request.FILES)
     if form.is_valid():
         document = form.save(commit=False)
@@ -230,10 +260,10 @@ def enrollment_upload_document(request, pk):
 
 @login_required
 @require_POST
+@transaction.atomic
 def enrollment_remove_document(request, pk, document_pk):
     """Supprime une pièce justificative."""
-    enrollment = get_object_or_404(
-        Enrollment, pk=pk, created_by=request.user, status='draft')
+    enrollment = _draft(request, pk, 'delete')
     document = get_object_or_404(
         EnrollmentDocument, pk=document_pk, enrollment=enrollment)
     document.file.delete(save=False)
@@ -248,6 +278,7 @@ def enrollment_check_duplicate(request):
     Vérifie si un élève avec le même nom, date de naissance et téléphone
     existe déjà (détection de doublon).
     """
+    space = _enrollment_space(request)
     form = DuplicateCheckForm(request.GET)
     if not form.is_valid():
         return JsonResponse({'status': 'error', 'errors': form.errors}, status=400)
@@ -256,49 +287,37 @@ def enrollment_check_duplicate(request):
     dob = form.cleaned_data['date_of_birth']
     phone = form.cleaned_data['phone']
 
-    institute = _get_user_institute(request.user)
-    matches = []
-    if institute:
-        # Cherche parmi les élèves déjà inscrits (modèle Student)
-        students = Student.objects.filter(
-            admission_student__department_choice__institute=institute)
-        for st in students:
-            ad = st.admission_student
-            if (ad.name.lower() == full_name.lower()
-                    and ad.date_of_birth == dob
-                    and ad.guardian_mobile_number == phone):
-                matches.append({
-                    'type': 'student',
-                    'id': st.pk,
-                    'name': ad.name,
-                    'matricule': st.roll or st.temporary_id,
-                    'department': str(ad.choosen_department) if ad.choosen_department else '',
-                })
-
-        # Cherche parmi les dossiers d'inscription en cours
-        # On ne peut pas comparer le nom directement car pas stocké sur Enrollment;
-        # on signale simplement les doublons potentiels sur session/niveau.
+    students = space.students.filter(
+        admission_student__name__iexact=full_name, admission_student__date_of_birth=dob,
+        admission_student__guardian_mobile_number=phone)
+    matches = [{
+        'type': 'student', 'id': st.pk, 'name': st.admission_student.name,
+        'matricule': st.roll or st.temporary_id,
+        'department': str(st.admission_student.choosen_department),
+    } for st in students]
     return JsonResponse({'status': 'ok', 'duplicates': matches})
 
 
 @login_required
-@require_GET
+@require_POST
+@transaction.atomic
 def enrollment_generate_matricule(request, pk):
     """Génère (ou régénère) le matricule d'un dossier d'inscription."""
-    enrollment = get_object_or_404(Enrollment, pk=pk, created_by=request.user)
+    enrollment = _draft(request, pk)
     matricule = enrollment.generate_matricule()
     enrollment.save(update_fields=['matricule'])
     return JsonResponse({'status': 'ok', 'matricule': matricule})
 
 
 @login_required
-@require_GET
+@require_POST
+@transaction.atomic
 def enrollment_calculate_fees(request, pk):
     """
     Calcule les frais scolaires selon le niveau et les options (transport, cantine).
     Retourne le détail pour affichage frontend.
     """
-    enrollment = get_object_or_404(Enrollment, pk=pk)
+    enrollment = _draft(request, pk)
     level = enrollment.level
 
     # Barème simplifié (à adapter par établissement via configuration future)
@@ -365,24 +384,15 @@ def enrollment_calculate_fees(request, pk):
     })
 
 
-class EnrollmentListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
+class EnrollmentListView(LoginRequiredMixin, ListView):
     """Liste des dossiers d'inscription avec recherche multicritère."""
     model = Enrollment
     template_name = 'students/enrollment_list.html'
     context_object_name = 'enrollments'
     paginate_by = 20
 
-    def test_func(self):
-        return user_is_verified(self.request.user)
-
     def get_queryset(self):
-        user = self.request.user
-        institute = _get_user_institute(user)
-        qs = Enrollment.objects.all()
-        if institute:
-            qs = qs.filter(institute=institute)
-        else:
-            qs = qs.none()
+        qs = enrollment_queryset(self.request)
         qs = qs.select_related('department', 'academic_session', 'created_by')
         form = EnrollmentSearchForm(self.request.GET)
         if form.is_valid():
@@ -429,7 +439,7 @@ class EnrollmentListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         ctx['search_form'] = EnrollmentSearchForm(self.request.GET)
         ctx['steps'] = ENROLLMENT_STEPS
         # Statistiques pour les cartes de base
-        base_qs = Enrollment.objects.filter(institute=self.request.user.institute) if hasattr(self.request.user, 'institute') else Enrollment.objects.all()
+        base_qs = enrollment_queryset(self.request)
         ctx['stats'] = {
             'total': base_qs.count(),
             'approved': base_qs.filter(status='approved').count(),
@@ -438,14 +448,14 @@ class EnrollmentListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
         return ctx
 
 
-class EnrollmentDetailView(LoginRequiredMixin, UserPassesTestMixin, DetailView):
+class EnrollmentDetailView(LoginRequiredMixin, DetailView):
     """Détail d'un dossier d'inscription."""
     model = Enrollment
     template_name = 'students/enrollment_detail.html'
     context_object_name = 'enrollment'
 
-    def test_func(self):
-        return user_is_verified(self.request.user)
+    def get_queryset(self):
+        return enrollment_queryset(self.request)
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -461,10 +471,12 @@ class EnrollmentDetailView(LoginRequiredMixin, UserPassesTestMixin, DetailView):
 
 
 @login_required
-@user_passes_test(user_is_admin_or_su, login_url='account:permission_error')
+@transaction.atomic
 def enrollment_admin_review(request, pk):
     """Validation ou rejet d'un dossier par l'administration."""
-    enrollment = get_object_or_404(Enrollment, pk=pk)
+    enrollment = get_object_or_404(
+        enrollment_queryset(request, 'approve').select_for_update(of=('self',)),
+        pk=pk, status__in=('submitted', 'under_review'))
     if request.method == 'POST':
         action = request.POST.get('action')
         rejection_reason = request.POST.get('rejection_reason', '').strip()
@@ -475,7 +487,12 @@ def enrollment_admin_review(request, pk):
             if not enrollment.matricule:
                 enrollment.generate_matricule()
             if enrollment.enrollment_type == 'new' and not enrollment.student:
-                _create_student_from_enrollment(enrollment, request.user)
+                try:
+                    with transaction.atomic():
+                        _create_student_from_enrollment(enrollment, request.user)
+                except ValidationError as error:
+                    messages.error(request, ' '.join(error.messages))
+                    return redirect('students:enrollment_detail', pk=pk)
             enrollment.rejection_reason = ''
             enrollment.save()
             messages.success(request, f'Dossier {enrollment.matricule} approuvé.')
@@ -495,45 +512,117 @@ def enrollment_admin_review(request, pk):
     })
 
 
+@transaction.atomic
 def _create_student_from_enrollment(enrollment, user):
-    """Crée un modèle Student à partir d'un dossier d'inscription approuvé."""
-    admission_student = enrollment.admission_student
-    if not admission_student:
-        # Créer un AdmissionStudent minimal à partir des infos du dossier
-        admission_student = AdmissionStudent.objects.create(
-            name=f'Élève {enrollment.matricule or enrollment.pk}',
-            fathers_name='',
-            mothers_name='',
-            email='',
-            mobile_number='',
-            guardian_mobile_number='',
-            department_choice=enrollment.department,
-            admitted=True,
-            admission_date=date.today(),
-            paid=False,
-            application_type='2',
-        )
-        enrollment.admission_student = admission_student
-        enrollment.save(update_fields=['admission_student'])
+    """Convertir une inscription en fiche élève une seule fois, même après une nouvelle tentative."""
+    from django_school_management.institute.models import InstituteProfile
+    from django.db import IntegrityError
+    from django_school_management.academics.models import Batch, Department
+    from django_school_management.school_modules.models import ClassCapacity, StudentExtendedProfile
+    from django_school_management.school_modules.views_stats_inscription import _local_number
 
-    student = Student.objects.create(
-        admission_student=admission_student,
-        semester=enrollment.semester or Semester.objects.first(),
-        ac_session=enrollment.academic_session,
-        batch=enrollment.batch,
-        admitted_by=user,
+    record = Enrollment.objects.select_for_update().get(pk=enrollment.pk, institute_id=enrollment.institute_id)
+    if record.student_id:
+        enrollment.student = record.student
+        enrollment.admission_student = record.admission_student
+        enrollment.batch = record.batch
+        enrollment.semester = record.semester
+        enrollment.matricule = record.matricule
+        return record.student
+
+    InstituteProfile.objects.select_for_update().get(pk=record.institute_id)
+    dept = Department.objects.select_for_update().filter(
+        pk=record.department_id, institute_id=record.institute_id,
+    ).first()
+    year = record.academic_session
+    if not dept or (record.batch_id and (record.batch.department_id != dept.pk or record.batch.year_id != year.pk)):
+        raise ValidationError("La classe ou le groupe ne correspond pas à l’établissement et à l’année du dossier.")
+    limits = ClassCapacity.objects.filter(department=dept)
+    limit = limits.filter(ac_session=year).first() or limits.filter(ac_session=None).first()
+    students = Student.objects.filter(ac_session=year, admission_student__choosen_department__institute=record.institute_id)
+    if limit and students.filter(admission_student__choosen_department=dept).count() >= limit.max_students:
+        raise ValidationError("L’effectif maximum de cette classe est atteint.")
+
+    admission = AdmissionStudent(application_type='2')
+    if record.admission_student_id:
+        admission = AdmissionStudent.objects.select_for_update().filter(
+            pk=record.admission_student_id, department_choice__institute_id=record.institute_id,
+        ).first()
+        if not admission or admission.assigned_as_student or Student._base_manager.filter(admission_student=admission).exists():
+            raise ValidationError("Dossier d’admission indisponible ou déjà associé à un élève.")
+    name = (record.full_name or admission.name).strip()
+    if not name or len(name) > 100:
+        raise ValidationError("Indiquez le nom complet de l’élève en 100 caractères maximum.")
+    matricule = record.matricule or enrollment.matricule or record.generate_matricule()
+    if len(matricule) > 20 or Student._base_manager.filter(registration_number__iexact=matricule).exists():
+        raise ValidationError("Matricule déjà utilisé ou supérieur à 20 caractères.")
+    guardians = list(record.guardians.all())
+    primary = guardians[0] if guardians else None
+    contacts = {}
+    for guardian in guardians:
+        contacts.setdefault(guardian.relation, guardian)
+    mobile = _local_number(record.mobile_number or admission.mobile_number)
+    phone = _local_number((primary and primary.phone) or admission.guardian_mobile_number or mobile)
+    if len(phone) > 11 or len(mobile) > 11:
+        raise ValidationError("Vérifiez les numéros de téléphone de l’élève et du responsable.")
+    birth = record.date_of_birth or admission.date_of_birth
+    if birth and students.filter(admission_student__name__iexact=name, admission_student__date_of_birth=birth).exists():
+        raise ValidationError("Un élève de ce nom et de cette date de naissance est déjà inscrit pour cette année.")
+
+    admission.name = name
+    admission.gender = record.gender or admission.gender
+    admission.date_of_birth = birth
+    admission.fathers_name = record.fathers_name or getattr(contacts.get('father'), 'full_name', '')[:100] or admission.fathers_name
+    admission.mothers_name = record.mothers_name or getattr(contacts.get('mother'), 'full_name', '')[:100] or admission.mothers_name
+    admission.current_address = record.current_address or admission.current_address
+    admission.permanent_address = record.permanent_address or admission.permanent_address
+    admission.email = admission.email or getattr(primary, 'email', '') or ''
+    admission.mobile_number = mobile or phone
+    admission.guardian_mobile_number = phone
+    admission.department_choice = admission.choosen_department = dept
+    admission.admitted = True
+    admission.admission_date = timezone.localdate()
+    admission.paid = admission.paid or (record.total_fees > 0 and record.is_paid)
+    admission.save()
+
+    batch = record.batch or Batch.objects.get_or_create(department=dept, year=year, number=1)[0]
+    semester = record.semester or Semester.objects.get_or_create(number=1, defaults={'created_by': user})[0]
+    try:
+        student = Student.objects.create(
+            admission_student=admission, registration_number=matricule, ac_session=year,
+            batch=batch, semester=semester, guardian_mobile=phone, admitted_by=user,
+        )
+        enrollment.student = student
+        enrollment.admission_student = admission
+        enrollment.batch = batch
+        enrollment.semester = semester
+        enrollment.matricule = matricule
+        enrollment.save(update_fields=['student', 'admission_student', 'batch', 'semester', 'matricule'])
+    except IntegrityError as exc:
+        raise ValidationError("Ce matricule ou cette inscription existe déjà.") from exc
+
+    tutor = contacts.get('guardian') or contacts.get('other')
+    StudentExtendedProfile.objects.create(
+        student=student, niveau_label=record.get_level_display(),
+        statut_affecte='Affecté' if record.assigned_status == 'Y' else 'Non Affecté',
+        lieu_naissance=record.place_of_birth or '', nationalite=(record.nationality or '')[:60],
+        etablissement_anterieur=(record.previous_school or '')[:150], classe_anterieure=record.previous_level or '',
+        regime_bourse={'full': 'Boursier', 'partial': 'Demi-Boursier'}.get(record.is_scholarship, 'Non Boursier'),
+        transport=record.transport_needed, cantine=record.canteen_needed,
+        correspondant_type={'father': 'PERE', 'mother': 'MERE'}.get(getattr(primary, 'relation', ''), 'TUTEUR'),
+        contact_pere=_local_number(getattr(contacts.get('father'), 'phone', '')),
+        contact_mere=_local_number(getattr(contacts.get('mother'), 'phone', '')),
+        nom_tuteur=getattr(tutor, 'full_name', ''), contact_tuteur=_local_number(getattr(tutor, 'phone', '')),
     )
-    enrollment.student = student
-    enrollment.save(update_fields=['student'])
     return student
 
 
 @login_required
 @require_POST
+@transaction.atomic
 def enrollment_delete(request, pk):
     """Supprime un dossier d'inscription (brouillon uniquement)."""
-    enrollment = get_object_or_404(
-        Enrollment, pk=pk, created_by=request.user, status='draft')
+    enrollment = _draft(request, pk, 'delete')
     enrollment.delete()
     return JsonResponse({'status': 'ok'})
 
@@ -541,8 +630,7 @@ def enrollment_delete(request, pk):
 @login_required
 def enrollment_dashboard(request):
     """Tableau de bord des inscriptions avec statistiques."""
-    institute = _get_user_institute(request.user)
-    qs = Enrollment.objects.filter(institute=institute) if institute else Enrollment.objects.none()
+    qs = enrollment_queryset(request)
     ctx = {
         'total': qs.count(),
         'draft': qs.filter(status='draft').count(),

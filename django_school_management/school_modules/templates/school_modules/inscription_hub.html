@@ -100,35 +100,15 @@
 
   <!-- Outils d'importation et de mise à jour des matricules -->
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <!-- Importer affectés & orientés -->
-    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft flex flex-col justify-between">
-      <div>
-        <div class="flex items-center gap-3 mb-2">
-          <div class="w-9 h-9 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center shrink-0">
-            <i class="fas fa-file-csv"></i>
-          </div>
-          <div>
-            <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Importer les nouveaux affectés &amp; orientés</h3>
-            <p class="text-xs text-slate-500 mb-0">Importation groupée par fichier CSV (séparateur point-virgule).</p>
-          </div>
-        </div>
-        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600 my-4">
-          <span class="font-semibold text-ecole-navy">Colonnes attendues :</span>
-          <code class="ml-1 text-ecole-emerald">nom;pere;mere;email;telephone;tuteur;adresse</code>
-        </div>
-      </div>
-      <form method="POST" enctype="multipart/form-data" class="ecole-form space-y-4">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="import_affectes">
-        <div>
-          <label for="csvFileInput">Fichier CSV (.csv)</label>
-          <input type="file" id="csvFileInput" name="csv_file" accept=".csv" required>
-        </div>
-        <button type="submit" class="btn btn-primary">
-          <i class="fas fa-upload mr-1.5"></i>Importer le fichier
-        </button>
-      </form>
-    </div>
+    <section class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
+      <h3 class="font-display font-bold text-ecole-navy text-lg">Nouveaux affectés · 6e et 2nde</h3>
+      <p class="text-slate-600">Retrouvez les dossiers de l’année active, puis complétez les inscriptions en brouillon.</p>
+      <a href="{% url 'school_modules:nouveaux_affectes' %}" class="btn btn-outline-primary mb-3">Voir les dossiers</a>
+      {% if space.can_create %}
+      <p class="text-slate-600">Importez une liste par classe et vérifiez tous les matricules avant de confirmer.</p>
+      <a href="{% url 'school_modules:import_assigned' %}" class="btn btn-primary">Importer un fichier Excel ou CSV</a>
+      {% endif %}
+    </section>
 
     <!-- Modifier / Ajouter matricule -->
     <div id="matricule-card" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft transition">
@@ -138,7 +118,7 @@
         </div>
         <div>
           <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Modifier ou ajouter un matricule / N° Roll</h3>
-          <p class="text-xs text-slate-500 mb-0">Sélectionnez un élève ci-dessous ou cliquez sur « Matricule » dans le tableau.</p>
+          <p class="text-xs text-slate-500 mb-0">Choisissez un élève de la page ou <a href="#student-list">recherchez son dossier</a>. Un champ vide conserve la valeur actuelle.</p>
         </div>
       </div>
       <form method="POST" class="ecole-form space-y-3" id="matriculeForm">
@@ -160,14 +140,14 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="matriculeRegInput">Nouveau Matricule</label>
-            <input type="text" id="matriculeRegInput" name="registration_number" placeholder="Ex: 25CI01">
+            <input type="text" id="matriculeRegInput" name="registration_number" maxlength="20" placeholder="Ex: 25CI01">
           </div>
           <div>
             <label for="matriculeRollInput">N° IDEE / Roll</label>
-            <input type="text" id="matriculeRollInput" name="roll" placeholder="Ex: 1042">
+            <input type="text" id="matriculeRollInput" name="roll" maxlength="20" placeholder="Ex: 1042">
           </div>
         </div>
-        <div class="pt-1 flex items-center justify-between gap-2">
+        <div class="pt-1 flex flex-wrap items-center justify-between gap-2">
           <button type="submit" class="btn btn-primary">
             <i class="fas fa-save mr-1.5"></i>Mettre à jour
           </button>
@@ -177,8 +157,23 @@
     </div>
   </div>
 
-  <!-- Tableau consultable et filtrable des 50 derniers élèves inscrits -->
-  <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+  <style>
+    #student-list,#matricule-card {scroll-margin-top:6rem;min-width:0}
+    #student-list form {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));align-items:end;gap:.75rem}
+    #student-list :is(input,select,button,.btn),#matriculeForm :is(input,select,button){min-height:44px;max-width:100%}
+    #student-list label {font-weight:600;font-size:.875rem}
+    #student-list .table-responsive{overflow-x:auto}
+    @media(max-width:680px){
+      #recentStudentsTable :is(tbody,tr,td){display:block;white-space:normal;text-align:left;border:0;overflow-wrap:anywhere}
+      #recentStudentsTable thead,#recentStudentsTable td:first-child{display:none}
+      #recentStudentsTable td{padding:.25rem 1rem}
+      #recentStudentsTable tr{padding:.75rem 0;border-bottom:1px solid #d4deea}
+      #recentStudentsTable td:nth-child(3)::before{content:"Matricule / ID · "}
+      #recentStudentsTable td:nth-child(4)::before{content:"N° Roll · "}
+      #recentStudentsTable td[colspan]{display:block}
+    }
+  </style>
+  <div id="student-list" class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
     <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-ecole-navy text-white flex items-center justify-center shrink-0">
@@ -186,12 +181,12 @@
         </div>
         <div>
           <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">
-            50 derniers élèves inscrits
+            Élèves inscrits
             <span class="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-ecole-emerald-soft text-ecole-emerald">
-              <span id="visibleStudentsCount">{{ students|length }}</span>&nbsp;/&nbsp;{{ students|length }}
+              {{ student_page.start_index }}–{{ student_page.end_index }} sur {{ student_page.paginator.count }}
             </span>
           </h3>
-          <p class="text-xs text-slate-500 mb-0">Recherchez et filtrez instantanément par nom, matricule, classe ou statut de paiement.</p>
+          <p class="text-xs text-slate-500 mb-0">La recherche porte sur toute l’année scolaire en cours.</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -204,36 +199,30 @@
       </div>
     </div>
 
-    <!-- Barre de filtres JS -->
-    <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-100 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-      <div class="md:col-span-5">
-        <label for="studentSearchInput" class="block text-xs font-semibold text-slate-600 mb-1">Recherche rapide</label>
-        <div class="relative">
-          <input type="text" id="studentSearchInput" class="form-control form-control-sm" placeholder="Nom, matricule, N° Roll ou ID temporaire...">
-        </div>
-      </div>
-      <div class="md:col-span-3">
-        <label for="studentClassFilter" class="block text-xs font-semibold text-slate-600 mb-1">Classe / Département</label>
-        <select id="studentClassFilter" class="form-control form-control-sm">
+    <form method="get" action="#student-list" class="px-5 py-3 bg-slate-50 border-b border-slate-100">
+      <label>Nom, matricule, roll ou ID temporaire
+        <input type="search" name="q" maxlength="100" class="form-control" value="{{ student_filters.q }}">
+      </label>
+      <label>Classe
+        <select name="department" class="form-control">
           <option value="">Toutes les classes</option>
+          {% for d in student_departments %}
+          <option value="{{ d.pk }}" {% if student_filters.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+          {% endfor %}
         </select>
-      </div>
-      <div class="md:col-span-3">
-        <label for="studentStatusFilter" class="block text-xs font-semibold text-slate-600 mb-1">Statut</label>
-        <select id="studentStatusFilter" class="form-control form-control-sm">
-          <option value="">Tous les statuts</option>
-          <option value="paid">Inscrit (Payé)</option>
-          <option value="unpaid">En attente paiement</option>
-          <option value="no_reg">Sans matricule</option>
+      </label>
+      <label>Matricule
+        <select name="status" class="form-control">
+          <option value="">Tous les élèves</option>
+          <option value="registered" {% if student_filters.status == 'registered' %}selected{% endif %}>Avec matricule</option>
+          <option value="no_reg" {% if student_filters.status == 'no_reg' %}selected{% endif %}>Sans matricule</option>
         </select>
+      </label>
+      <div class="flex flex-wrap gap-2">
+        <button class="btn btn-primary">Rechercher</button>
+        <a href="?page=1#student-list" class="btn btn-outline-secondary">Réinitialiser</a>
       </div>
-      <div class="md:col-span-1">
-        <button type="button" id="resetStudentFilters" class="btn btn-sm btn-outline-secondary w-full" title="Réinitialiser les filtres">
-          <i class="fas fa-undo"></i>
-        </button>
-      </div>
-    </div>
-
+    </form>
     <!-- Tableau -->
     <div class="table-responsive">
       <table class="table table-hover mb-0" id="recentStudentsTable">
@@ -251,12 +240,8 @@
         <tbody id="recentStudentsBody">
           {% for s in students %}
             {% with dept=s.admission_student.choosen_department|default:s.admission_student.department_choice %}
-            <tr class="js-student-row"
-                data-search="{{ s.admission_student.name|lower }} {{ s.registration_number|default:''|lower }} {{ s.temporary_id|default:''|lower }} {{ s.roll|default:''|lower }} {{ dept.name|default:''|lower }}"
-                data-class="{{ dept.name|default:'Non assignée' }}"
-                data-paid="{% if s.admission_student.paid %}paid{% else %}unpaid{% endif %}"
-                data-has-reg="{% if s.registration_number %}yes{% else %}no{% endif %}">
-              <td class="text-xs text-slate-400 font-medium">{{ forloop.counter }}</td>
+            <tr>
+              <td class="text-xs text-slate-400 font-medium">{{ student_page.start_index|add:forloop.counter0 }}</td>
               <td>
                 <div class="font-semibold text-ecole-navy">{{ s.admission_student.name }}</div>
                 {% if s.admission_student.mobile_number %}
@@ -280,18 +265,16 @@
                 {% endif %}
               </td>
               <td>
-                {% if s.admission_student.paid %}
-                  <span class="badge badge-success">Inscrit (Payé)</span>
+                {% if s.registration_number %}
+                  <span class="badge badge-success">Avec matricule</span>
                 {% else %}
-                  <span class="badge badge-warning">En attente paiement</span>
+                  <span class="badge badge-warning">Sans matricule</span>
                 {% endif %}
               </td>
               <td class="text-right whitespace-nowrap">
                 <button type="button"
                         class="btn btn-sm btn-outline-primary js-edit-matricule"
                         data-student-id="{{ s.pk }}"
-                        data-reg="{{ s.registration_number|default:'' }}"
-                        data-roll="{{ s.roll|default:'' }}"
                         title="Modifier le matricule ou N° Roll">
                   <i class="fas fa-id-badge mr-1"></i>Matricule
                 </button>
@@ -305,19 +288,20 @@
             <tr>
               <td colspan="7" class="text-center text-slate-500 py-8">
                 <i class="fas fa-user-graduate text-2xl text-slate-300 mb-2 block"></i>
-                Aucun élève inscrit pour le moment.
+                Aucun élève ne correspond à cette sélection.
               </td>
             </tr>
           {% endfor %}
-          <tr id="studentEmptyFilterRow" style="display: none;">
-            <td colspan="7" class="text-center text-slate-500 py-8">
-              <i class="fas fa-search text-xl text-slate-300 mb-2 block"></i>
-              Aucun élève ne correspond aux filtres sélectionnés.
-            </td>
-          </tr>
         </tbody>
       </table>
     </div>
+    {% if student_page.has_other_pages %}
+    <nav aria-label="Pages des inscriptions" class="p-4 flex flex-wrap gap-3 items-center justify-between">
+      {% if student_page.has_previous %}<a class="btn btn-outline-primary" href="?{{ student_query }}&amp;page={{ student_page.previous_page_number }}#student-list">← Précédente</a>{% endif %}
+      <span>Page {{ student_page.number }} sur {{ student_page.paginator.num_pages }}</span>
+      {% if student_page.has_next %}<a class="btn btn-outline-primary" href="?{{ student_query }}&amp;page={{ student_page.next_page_number }}#student-list">Suivante →</a>{% endif %}
+    </nav>
+    {% endif %}
   </div>
 </div>
 {% endblock %}
@@ -325,80 +309,6 @@
 {% block extrajs %}
 <script>
 (function () {
-  var rows = Array.prototype.slice.call(document.querySelectorAll('.js-student-row'));
-  var searchInput = document.getElementById('studentSearchInput');
-  var classFilter = document.getElementById('studentClassFilter');
-  var statusFilter = document.getElementById('studentStatusFilter');
-  var resetBtn = document.getElementById('resetStudentFilters');
-  var countEl = document.getElementById('visibleStudentsCount');
-  var emptyRow = document.getElementById('studentEmptyFilterRow');
-
-  // Remplir dynamiquement le filtre des classes à partir des lignes du tableau
-  if (classFilter && rows.length) {
-    var classes = [];
-    rows.forEach(function (row) {
-      var cls = row.getAttribute('data-class') || '';
-      if (cls && classes.indexOf(cls) === -1) {
-        classes.push(cls);
-      }
-    });
-    classes.sort();
-    classes.forEach(function (cls) {
-      var opt = document.createElement('option');
-      opt.value = cls;
-      opt.textContent = cls;
-      classFilter.appendChild(opt);
-    });
-  }
-
-  function normalize(str) {
-    return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  }
-
-  function applyFilters() {
-    var q = normalize(searchInput ? searchInput.value.trim() : '');
-    var selectedClass = classFilter ? classFilter.value : '';
-    var selectedStatus = statusFilter ? statusFilter.value : '';
-    var visible = 0;
-
-    rows.forEach(function (row) {
-      var hay = normalize(row.getAttribute('data-search'));
-      var rowClass = row.getAttribute('data-class') || '';
-      var rowPaid = row.getAttribute('data-paid') || '';
-      var hasReg = row.getAttribute('data-has-reg') || '';
-
-      var matchQuery = !q || hay.indexOf(q) !== -1;
-      var matchClass = !selectedClass || rowClass === selectedClass;
-      var matchStatus = true;
-      if (selectedStatus === 'paid') {
-        matchStatus = rowPaid === 'paid';
-      } else if (selectedStatus === 'unpaid') {
-        matchStatus = rowPaid === 'unpaid';
-      } else if (selectedStatus === 'no_reg') {
-        matchStatus = hasReg === 'no';
-      }
-
-      var show = matchQuery && matchClass && matchStatus;
-      row.style.display = show ? '' : 'none';
-      if (show) visible++;
-    });
-
-    if (countEl) countEl.textContent = visible;
-    if (emptyRow) emptyRow.style.display = (rows.length > 0 && visible === 0) ? '' : 'none';
-  }
-
-  if (searchInput) searchInput.addEventListener('input', applyFilters);
-  if (classFilter) classFilter.addEventListener('change', applyFilters);
-  if (statusFilter) statusFilter.addEventListener('change', applyFilters);
-  if (resetBtn) {
-    resetBtn.addEventListener('click', function () {
-      if (searchInput) searchInput.value = '';
-      if (classFilter) classFilter.value = '';
-      if (statusFilter) statusFilter.value = '';
-      applyFilters();
-    });
-  }
-
   // Pré-remplissage rapide du formulaire Matricule / N° Roll
   var selectEl = document.getElementById('matriculeStudentSelect');
   var regInput = document.getElementById('matriculeRegInput');
@@ -409,6 +319,8 @@
   function syncMatriculeHint() {
     if (!selectEl || !hintEl) return;
     var opt = selectEl.options[selectEl.selectedIndex];
+    regInput.value = opt?.dataset.reg || '';
+    rollInput.value = opt?.dataset.roll || '';
     if (!opt || !opt.value) {
       hintEl.textContent = '';
       return;
@@ -424,15 +336,8 @@
 
   document.querySelectorAll('.js-edit-matricule').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      var sid = btn.getAttribute('data-student-id');
-      var reg = btn.getAttribute('data-reg') || '';
-      var roll = btn.getAttribute('data-roll') || '';
-      if (selectEl) {
-        selectEl.value = sid;
-        syncMatriculeHint();
-      }
-      if (regInput) regInput.value = reg;
-      if (rollInput) rollInput.value = roll;
+      selectEl.value = btn.dataset.studentId;
+      syncMatriculeHint();
       if (matriculeCard) {
         matriculeCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
         matriculeCard.classList.add('ring-2', 'ring-teal-400');

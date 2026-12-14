@@ -16,6 +16,8 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_safe
 
 from django_school_management.academics.models import AcademicSession, Department
 from django_school_management.institute.models import InstituteProfile
@@ -137,35 +139,48 @@ class RenewalForm(forms.Form):
         return values
 
 
+# Les imports historiques conservent parfois série et division dans le niveau
+# (6ème B, 6e1, 2nde C 2, 2de AB, Seconde A). Un numéro seul ne suffit pas.
+_ASSIGNMENT_LEVEL = (
+    r'^\s*(6\s*[eèé](me)?|sixi[eèé]me|2\s*(nde|de|[eèé](me)?)|seconde)'
+    r'[ _-]*([a-z]{1,2})?[ _-]*([0-9]+|[a-z])?\s*(·.*)?$'
+)
+
+
 @login_required
+@require_safe
+@never_cache
 def nouveaux_affectes_view(request):
+    from django_school_management.students.enrollment_views import enrollment_queryset
     from .workspace import workspace
     space = workspace(request)
     if not space.school or not space.enrollment:
         raise PermissionDenied
-    session, _ = get_active_and_previous_sessions(space.school)
+    session = space.session
     query = (request.GET.get('q') or request.GET.get('nom') or '').strip()[:100]
-    dossiers = Enrollment.objects.filter(
-        institute=space.school, department__institute=space.school, academic_session=session,
-        enrollment_type='new', level__in=['6eme', '2nde'], assigned_status='Y',
-    ).exclude(status='rejected')
-    students = space.students.filter(
-        ac_session=session, extended_profile__statut_affecte='Affecté',
-        extended_profile__est_redoublant=False,
-    ).filter(Q(extended_profile__niveau_label__istartswith='6e') |
-             Q(extended_profile__niveau_label__istartswith='6è') |
-             Q(extended_profile__niveau_label__istartswith='2nde')).exclude(
-        pk__in=Enrollment.objects.filter(institute=space.school, academic_session=session,
-                                         student__isnull=False).values('student_id'),
-    )
-    if query:
-        dossiers = dossiers.filter(Q(full_name__icontains=query) | Q(matricule__icontains=query))
-        students = students.filter(Q(admission_student__name__icontains=query) | Q(registration_number__icontains=query))
-    return render(request, 'school_modules/nouveaux_affectes.html', {
-        'query': query, 'session': session,
-        'dossiers': Paginator(dossiers.select_related('department').order_by('full_name', 'pk'), 30).get_page(request.GET.get('page')),
-        'students': Paginator(students.order_by('admission_student__name', 'pk'), 30).get_page(request.GET.get('local')),
-    })
+    context = {'query': query, 'session': session, 'can_create': space.can_create, 'can_edit': space.can_edit}
+    if session:
+        # Toutes les conditions portent sur la même inscription annuelle.
+        annual = enrollment_queryset(request).filter(academic_session=session).exclude(status='rejected')
+        dossiers = annual.filter(enrollment_type='new', level__iregex=_ASSIGNMENT_LEVEL, assigned_status='Y')
+        students = space.current_students.filter(
+            extended_profile__statut_affecte='Affecté', extended_profile__est_redoublant=False,
+        ).filter(
+            Q(extended_profile__niveau_label__iregex=_ASSIGNMENT_LEVEL)
+            | Q(extended_profile__niveau_label__regex=r'^\s*$',
+                admission_student__choosen_department__name__iregex=_ASSIGNMENT_LEVEL)
+        ).exclude(pk__in=annual.filter(student__isnull=False).values('student_id'))
+        if query:
+            dossiers = dossiers.filter(Q(full_name__icontains=query) | Q(matricule__icontains=query))
+            students = students.filter(Q(admission_student__name__icontains=query)
+                                       | Q(registration_number__icontains=query) | Q(temporary_id__icontains=query))
+        context['dossiers'] = Paginator(
+            dossiers.select_related('department').order_by('full_name', 'pk'), 30,
+        ).get_page(request.GET.get('page'))
+        context['students'] = Paginator(
+            students.order_by('admission_student__name', 'pk'), 30,
+        ).get_page(request.GET.get('local'))
+    return render(request, 'school_modules/nouveaux_affectes.html', context)
 
 
 @login_required

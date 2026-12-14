@@ -502,3 +502,53 @@ class SmartReenrollmentTests(TestCase):
         self.assertContains(response, 'TEST DIRECT')
         self.assertContains(response, 'TEST OUI')
         self.assertEqual(response.context['dossiers'].paginator.count, 1)
+
+    def test_assignment_dossier_link_is_accessible(self):
+        _, dossier = self._make_student('DOSSIER AFFECTE', self.dept_6e, self.session_curr)
+        dossier.assigned_status = 'Y'
+        dossier.save()
+        response = self.client.get(reverse('school_modules:nouveaux_affectes'))
+        url = reverse('students:enrollment_detail', args=[dossier.pk])
+        self.assertContains(response, url)
+        self.assertContains(self.client.get(url), 'DOSSIER AFFECTE')
+
+    def test_assignment_draft_owner_can_resume_only_with_edit_permission(self):
+        from .models import UserModulePermission
+        _, draft = self._make_student('BROUILLON', self.dept_2nde, self.session_curr,
+                                      enrollment_status='draft', level_code='2nde C 1')
+        draft.assigned_status = 'Y'
+        draft.save()
+        listing = reverse('school_modules:nouveaux_affectes')
+        url = reverse('students:enrollment_step', kwargs={'pk': draft.pk, 'step': 'identity'})
+        self.assertContains(self.client.get(listing), url)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        UserModulePermission.objects.update_or_create(
+            user=self.admin, defaults={'allowed_modules': ['inscription'], 'can_edit': False, 'can_create': False},
+        )
+        response = self.client.get(listing)
+        self.assertNotContains(response, url)
+        self.assertNotContains(response, '>Nouvelle inscription</a>')
+
+    def test_assignment_direct_labels_and_separate_years(self):
+        from .models import StudentExtendedProfile
+        for i, level in enumerate(('2de A', 'Seconde C 2', '6ème1', '6 e B', '', '5ème A')):
+            student, enrollment = self._make_student(f'DIRECT {i}', self.dept_6e, self.session_curr)
+            enrollment.academic_session = self.session_prev
+            enrollment.matricule = f'ANCIEN-{i}'
+            enrollment.save()
+            StudentExtendedProfile.objects.create(student=student, statut_affecte='Affecté', niveau_label=level)
+        response = self.client.get(reverse('school_modules:nouveaux_affectes'))
+        self.assertEqual(response.context['students'].paginator.count, 5)
+        self.assertNotContains(response, 'DIRECT 5')
+        self.assertContains(response, reverse('school_modules:modif_inscription') + '?q=')
+        self.assertContains(self.client.get(reverse('school_modules:modif_inscription'), {'q': 'DIRECT 2'}), 'DIRECT 2')
+
+    def test_assignment_no_school_session_never_uses_other_school_year(self):
+        self.school_a.current_session = None
+        self.school_a.save(update_fields=['current_session'])
+        Enrollment.objects.create(institute=self.school_a, department=self.dept_6e, full_name='ANNEE INCONNUE',
+                                  academic_session=self.session_curr, level='6eme', assigned_status='Y',
+                                  created_by=self.admin)
+        response = self.client.get(reverse('school_modules:nouveaux_affectes'))
+        self.assertContains(response, 'Aucune année scolaire active')
+        self.assertNotContains(response, 'ANNEE INCONNUE')

@@ -121,13 +121,15 @@ def student_matches(query):
     return matches
 
 
+def _school_levels(space):
+    # Garder les niveaux ouverts localement, sans créer de ligne de classe à zéro.
+    return set(_SECONDARY).union(_division(name)[0] for name in space.departments.values_list('name', flat=True))
+
+
 def _roster(request, space, students, selected_niveau):
     query = request.GET.get('q', '').strip()[:100]
     selected_class = request.GET.get('classe', '').strip()
     classes = defaultdict(Counter)
-    for department in space.departments.order_by('name').values_list('name', flat=True):
-        level, name = _division(department)
-        classes[level][name] = 0
     matches = []
     total = 0
     matches_query = student_matches(query)
@@ -147,8 +149,9 @@ def _roster(request, space, students, selected_niveau):
             continue
         matches.append(dict(pk=st.pk, name=adm.name, identifier=st.registration_number or st.temporary_id or st.roll,
                             level=level, division=name, assigned=student_terms(st)[1] == 'assigned'))
-    levels = [n for n in LEVELS if n in _SECONDARY or n in classes]
-    levels.extend(sorted(set(classes) - set(levels)))
+    available = _school_levels(space).union(classes)
+    levels = [n for n in LEVELS if n in available]
+    levels.extend(sorted(available.difference(levels)))
     rows = classes.get(selected_niveau, {})
     params = request.GET.copy()
     params.pop('page', None)
@@ -202,12 +205,7 @@ def statistiques_advanced_view(request):
     lv2_stats = defaultdict(lambda: {'esp_m': 0, 'esp_f': 0, 'all_m': 0, 'all_f': 0})
     red_stats = defaultdict(lambda: {'red_m': 0, 'red_f': 0, 'nred_m': 0, 'nred_f': 0})
 
-    niveaux_set = set(_SECONDARY)
-    for department in space.departments.values_list('name', flat=True):
-        level, name = _division(department)
-        niveaux_set.add(level)
-        if not selected_niveau or selected_niveau == level:
-            classe_statut[name]  # Conserver aussi les classes vides dans le rapport.
+    niveaux_set = _school_levels(space)
     total_boys = 0
     total_girls = 0
 

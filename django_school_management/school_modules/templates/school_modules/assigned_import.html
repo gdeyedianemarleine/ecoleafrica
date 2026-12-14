@@ -1,0 +1,77 @@
+{% extends 'dashboard.html' %}
+{% block title %}Importer les élèves affectés · École Pro Africa{% endblock %}
+{% block dashboard-body %}
+<style>
+.aff-import{max-width:850px;margin:auto;color:#123453}
+.aff-import section{padding:clamp(14px,3vw,28px);border-radius:18px;background:white;border:1px solid #dae6ed;margin:1rem 0}
+.aff-import h1{font-size:clamp(1.35rem,3vw,1.85rem);font-weight:800;margin:1rem 0}
+.aff-import h2{font-size:1.15rem;font-weight:700}
+.aff-import label{display:block;font-weight:600;margin:1rem 0}
+.aff-import :is(input,select){display:block;max-width:100%;margin-top:.4rem;font-size:16px;min-height:44px}
+.aff-import select{width:100%;padding:.45rem;border:1px solid #bccfdf;border-radius:8px}
+.aff-import ol{max-height:20rem;overflow:auto}
+.aff-import li{padding:.5rem;border-bottom:1px solid #e4eff6;overflow-wrap:anywhere}
+.aff-import li strong{display:inline-block;min-width:9rem;color:#067365}
+</style>
+<div class="aff-import">
+<a href="{% url 'school_modules:inscription_hub' %}">← Inscriptions</a>
+<h1>Importer les nouveaux affectés</h1>
+<p>{{ space.school.name }} · {{ year|default:"Année à configurer" }}</p>
+{% if classes and year %}
+<form method="post" enctype="multipart/form-data" id="assigned-form">
+  {% csrf_token %}
+  <section>
+    <h2>1. Préparer la liste</h2>
+    <p>Un fichier par classe, en Excel ou CSV UTF-8 séparé par des points-virgules. Maximum 500 élèves et 2 Mo.</p>
+    <a href="?modele=1" class="btn btn-outline-primary">Télécharger le modèle Excel</a>
+    <label>Classe d’accueil
+      <select name="department" required>
+        <option value="">Choisir la classe</option>
+        {% for d in classes %}<option value="{{ d.pk }}" {% if d.pk == selected.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <p>Renseignez au minimum <b>Matricule</b> et <b>Nom</b>. Utilisez M ou F et le format JJ/MM/AAAA. Si vous indiquez la classe ou le code établissement, ils doivent correspondre à votre sélection.</p>
+    <label>Liste des élèves<input type="file" name="file" accept=".xlsx,.csv" required></label>
+    <button class="btn btn-primary" name="action" value="preview">Vérifier le fichier</button>
+  </section>
+  <div id="assigned-preview" aria-live="polite" tabindex="-1">
+  {% if errors %}<section class="text-danger" role="alert"><h2>Aucun dossier créé</h2><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></section>{% endif %}
+  {% if ticket %}
+    <section>
+      <h2>2. Vérifier les {{ records|length }} dossiers · {{ selected.name }}</h2>
+      <p>Chaque ligne créera un brouillon à compléter. La validation de l’inscription reste nécessaire.</p>
+      <ol>{% for entry in records %}<li><strong>{{ entry.matricule }}</strong> {{ entry.full_name }} · {{ entry.date_of_birth|date:"d/m/Y"|default:"Date à compléter" }}</li>{% endfor %}</ol>
+      <input type="hidden" name="ticket" value="{{ ticket }}">
+      <noscript>Sélectionnez à nouveau le même fichier puis confirmez dans les 15 minutes.</noscript>
+      <button class="btn btn-success" name="action" value="confirm">Créer les brouillons</button>
+    </section>
+  {% endif %}
+  </div>
+</form>
+<script>
+(() => {
+ const form = document.querySelector('#assigned-form'), preview = document.querySelector('#assigned-preview');
+ let version = 0;
+ form.addEventListener('change', () => {version++; preview.replaceChildren();});
+ form.addEventListener('submit', async event => {
+   if (event.submitter?.value !== 'preview') return;
+   event.preventDefault();
+   const current = ++version;
+   preview.textContent = 'Vérification en cours…';
+   try {
+     const response = await fetch(window.location.pathname, {method:'POST', body:new FormData(form)});
+     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+     const result = doc.getElementById('assigned-preview');
+     if (current !== version) return;
+     if (!response.ok || !result || !result.children.length) throw Error();
+     preview.replaceChildren(...result.children);
+     preview.focus();
+   } catch {
+     if (current === version) preview.textContent = 'Vérification interrompue. Actualisez la page puis réessayez.';
+   }
+ });
+})();
+</script>
+{% else %}<section>Configurez l’année scolaire et ouvrez une classe de 6e ou de 2nde avant l’import.</section>{% endif %}
+</div>
+{% endblock %}

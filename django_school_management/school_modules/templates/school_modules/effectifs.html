@@ -42,7 +42,7 @@
       <h1>Élèves et effectifs</h1>
     </div>
     <div class="ea-actions">
-      <a href="?tab=niveau_statut"><i class="fas fa-chart-pie"></i> Rapports statistiques</a>
+      <a href="?tab=niveau_statut">Rapports statistiques</a>
       <a href="?tab=classe_statut&amp;niveau={{ selected_niveau|urlencode }}">Par classe et statut</a>
       <a href="?tab=lv2">Par LV2</a>
     </div>
@@ -67,7 +67,7 @@
         <a href="?niveau={{ selected_niveau|urlencode }}&amp;classe={{ division|urlencode }}&amp;q={{ query|urlencode }}#liste" {% if selected_class == division %}aria-current="true"{% endif %}>
           {{ division }} <small>{{ count }} élève{{ count|pluralize }}</small>
         </a>
-      {% empty %}<span>Aucune classe ouverte pour ce niveau.</span>{% endfor %}
+      {% empty %}<span>Aucune classe avec des élèves inscrits pour ce niveau.</span>{% endfor %}
     </div>
     {% endif %}
   </section>

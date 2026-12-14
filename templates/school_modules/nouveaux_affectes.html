@@ -3,6 +3,9 @@
 <div class="container py-4">
   <a href="{% url 'school_modules:inscription_hub' %}">← Inscriptions</a>
   <h2 class="mt-3">Nouveaux affectés de 6ème et 2nde</h2>
+  {% for message in messages %}<p role="status" class="alert alert-info">{{ message }}</p>{% endfor %}
+  {% if can_create %}<a href="{% url 'school_modules:import_assigned' %}" class="btn btn-outline-primary mb-3">Importer une liste</a>{% endif %}
+  {% if session %}
   <p>Recherchez un dossier de {{ session }} avant de créer une inscription.</p>
   <form method="get" class="card card-body mb-4">
     <label for="affecte">Nom, prénom ou matricule</label>
@@ -14,7 +17,12 @@
   <h4>Dossiers d’inscription ({{ dossiers.paginator.count }})</h4>
   <div class="list-group mb-4">
     {% for dossier in dossiers %}
+    {% if can_edit and dossier.status == "draft" %}
+    <a class="list-group-item list-group-item-action" href="{% url 'students:enrollment_step' pk=dossier.pk step='identity' %}">
+      <span class="badge badge-primary">Compléter le dossier</span>
+    {% else %}
     <a class="list-group-item list-group-item-action" href="{% url 'students:enrollment_detail' dossier.pk %}">
+    {% endif %}
       <strong>{{ dossier.full_name }}</strong> · {{ dossier.department.name }} · {{ dossier.matricule|default:"Sans matricule" }}
       <span class="badge badge-info">{{ dossier.get_status_display }}</span>
     </a>
@@ -24,12 +32,21 @@
   <h4>Inscriptions directes ({{ students.paginator.count }})</h4>
   <div class="list-group mb-4">
     {% for student in students %}
-    <a class="list-group-item list-group-item-action" href="{% url 'school_modules:modif_inscription' %}?q={{ student.registration_number|default:student.admission_student.name|urlencode }}">
+    {% if can_edit %}
+    <a class="list-group-item list-group-item-action" href="{% url 'school_modules:modif_inscription' %}?q={{ student.registration_number|default:student.temporary_id|default:student.admission_student.name|urlencode }}">
+    {% else %}
+    <div class="list-group-item">
+    {% endif %}
       <strong>{{ student.admission_student.name }}</strong> · {{ student.admission_student.choosen_department.name }} · {{ student.registration_number|default:student.temporary_id }}
-    </a>
+    {% if can_edit %}</a>{% else %}</div>{% endif %}
     {% empty %}<p>Aucune inscription directe trouvée.</p>{% endfor %}
     {% include 'school_modules/renew_pages.html' with page=students param='local' %}
   </div>
+  {% else %}
+  <p class="alert alert-info">Aucune année scolaire active pour cet établissement.</p>
+  {% endif %}
+  {% if can_create %}
   <a class="btn btn-primary" href="{% url 'school_modules:inscription_complete' %}">Nouvelle inscription</a>
+  {% endif %}
 </div>
 {% endblock %}

@@ -1,10 +1,10 @@
-{% extends 'layout.html' %}
+{% extends 'dashboard.html' %}
 {% load static %}
 {% load crispy_forms_tags %}
 
 {% block title %}Inscription - {{ request_institute.name|default:"ECOLE PRO AFRICA" }}{% endblock %}
 
-{% block headrefs %}
+{% block dashboard-body %}
   <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
   <style>
     .step-indicator { display: flex; gap: 8px; margin-bottom: 24px; }
@@ -22,11 +22,20 @@
     .badge-completed { background: #e0e7ff; color: #3730a3; }
     .form-note { font-size: 0.875rem; color: #64748b; margin-top: 6px; }
     .nav-actions { display: flex; gap: 10px; justify-content: space-between; margin-top: 24px; }
+    .step-card{padding:clamp(14px,3vw,24px);overflow-wrap:anywhere}
+    .step-indicator{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr))}
+    .step-card :is(input,textarea,select){max-width:100%;min-width:0}
+    .step-card :is(button,.nav-actions a){min-height:44px}
+    .nav-actions{flex-wrap:wrap}
+    .entry-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:0 1rem}
+    .entry-fields>div{min-width:0}
+    .guardian-item,.document-item{flex-wrap:wrap}
+    .entry-fields .alert{grid-column:1/-1}
   </style>
-{% endblock %}
 
-{% block content %}
 <div class="max-w-4xl mx-auto py-6 px-4">
+  <a href="{% url 'students:enrollment_list' %}">← Dossiers d’inscription</a>
+  {% for message in messages %}<p class="alert alert-info" role="status">{{ message }}</p>{% endfor %}
   <div class="mb-6">
     <h1 class="text-2xl font-bold text-slate-900">Dossier d'inscription</h1>
     <p class="text-slate-600">
@@ -54,7 +63,17 @@
 
     <form method="POST" id="enrollment-form" novalidate>
       {% csrf_token %}
-      {{ form|crispy }}
+      {% if step == 'review' %}
+      <dl>
+        <dt>Élève</dt><dd>{{ enrollment.full_name }} · {{ enrollment.date_of_birth|date:"d/m/Y"|default:"Naissance à compléter" }}</dd>
+        <dt>Classe et statut</dt><dd>{{ enrollment.department.name }} · {{ enrollment.get_assigned_status_display }}</dd>
+        <dt>Responsables légaux</dt><dd>{% for g in guardians %}{{ g.full_name }} · {{ g.phone }}<br>{% empty %}Aucun contact enregistré{% endfor %}</dd>
+        <dt>Pièces justificatives</dt><dd>{{ documents|length }}</dd>
+        <dt>Services</dt><dd>Transport {{ enrollment.transport_needed|yesno:"oui,non" }} · Cantine {{ enrollment.canteen_needed|yesno:"oui,non" }}</dd>
+      </dl>
+      {% else %}
+      <div class="entry-fields">{{ form|crispy }}</div>
+      {% endif %}
       <div class="nav-actions mt-6">
         {% if previous_step %}
           <a href="{% url 'students:enrollment_step' pk=enrollment.pk step=previous_step %}" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300">Précédent</a>
@@ -84,7 +103,7 @@
                 {% if g.receives_invoice %}<span class="badge badge-submitted ml-2">Facture</span>{% endif %}
               </div>
               <div class="actions">
-                <button type="button" class="text-red-600 hover:text-red-800" onclick="removeGuardian({{ g.pk }})"><i class="fas fa-trash"></i></button>
+                <button type="button" class="text-red-600 hover:text-red-800" aria-label="Retirer le responsable" data-remove="{% url 'students:enrollment_remove_guardian' pk=enrollment.pk guardian_pk=g.pk %}" ><i class="fas fa-trash"></i></button>
               </div>
             </div>
           {% endfor %}
@@ -97,7 +116,7 @@
               </div>
               <div class="actions">
                 <a href="{{ d.file.url }}" target="_blank" class="text-blue-600 hover:text-blue-800"><i class="fas fa-download"></i></a>
-                <button type="button" class="text-red-600 hover:text-red-800 ml-3" onclick="removeDocument({{ d.pk }})"><i class="fas fa-trash"></i></button>
+                <button type="button" class="text-red-600 hover:text-red-800 ml-3" aria-label="Retirer la pièce" data-remove="{% url 'students:enrollment_remove_document' pk=enrollment.pk document_pk=d.pk %}" ><i class="fas fa-trash"></i></button>
               </div>
             </div>
           {% endfor %}
@@ -124,111 +143,34 @@
 
 {% block extrajs %}
 <script>
-  const currentStep = '{{ step }}';
-  const enrollmentPk = {{ enrollment.pk }};
-
-  function previousStepName() {
-    const steps = {% for s in steps %}'{{ s.slug }}', {% endfor %};
-    const idx = steps.indexOf(currentStep);
-    return idx > 0 ? steps[idx - 1] : null;
-  }
-
-  const prevStep = previousStepName();
-  document.querySelectorAll('a[href*="step="]').forEach(a => {
-    if (a.getAttribute('href').includes('step=')) {
-      // Already handled by Django URL, keep as is
+(() => {
+  const csrf = document.querySelector('#enrollment-form [name=csrfmiddlewaretoken]').value;
+  const submit = async (url, body, button) => {
+    button.disabled = true;
+    try {
+      const response = await fetch(url, {method:'POST', body, headers:{'X-CSRFToken':csrf}});
+      const data = await response.json();
+      if (response.ok && data.status === 'ok') {
+        window.location.reload();
+        return;
+      }
+      alert(Object.values(data.errors || {}).flat().join(' — ') || 'Opération refusée.');
+    } catch {
+      alert('Enregistrement non confirmé. Actualisez le dossier avant de réessayer.');
     }
+    button.disabled = false;
+  };
+  document.querySelectorAll('#guardian-form,#document-form').forEach(form => {
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      submit(form.action, new FormData(form), form.querySelector('button[type=submit]'));
+    });
   });
-
-  // Guardian form AJAX
-  const guardianForm = document.getElementById('guardian-form');
-  if (guardianForm) {
-    guardianForm.addEventListener('submit', function(e) {
-      e.preventDefault();
-      const fd = new FormData(this);
-      fetch(this.action, {
-        method: 'POST',
-        body: fd,
-        headers: { 'X-CSRFToken': fd.get('csrfmiddlewaretoken') || getCookie('csrftoken') },
-      }).then(r => r.json()).then(data => {
-        if (data.status === 'ok') {
-          const html = `
-            <div class="guardian-item" id="guardian-${data.id}">
-              <div class="flex-1">
-                <div class="font-medium">${data.name}</div>
-                <div class="text-xs text-slate-500">${data.relation}</div>
-              </div>
-              <div class="actions">
-                <button type="button" class="text-red-600 hover:text-red-800" onclick="removeGuardian(${data.id})"><i class="fas fa-trash"></i></button>
-              </div>
-            </div>`;
-          document.getElementById('dynamic-list').insertAdjacentHTML('beforeend', html);
-          guardianForm.reset();
-        } else {
-          alert('Erreur: ' + JSON.stringify(data.errors));
-        }
-      });
+  document.querySelectorAll('[data-remove]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (confirm('Retirer cet élément du dossier ?')) submit(button.dataset.remove, null, button);
     });
-  }
-
-  // Document form AJAX
-  const docForm = document.getElementById('document-form');
-  if (docForm) {
-    docForm.addEventListener('submit', function(e) {
-      e.preventDefault();
-      const fd = new FormData(this);
-      fetch(this.action, {
-        method: 'POST',
-        body: fd,
-        headers: { 'X-CSRFToken': fd.get('csrfmiddlewaretoken') || getCookie('csrftoken') },
-      }).then(r => r.json()).then(data => {
-        if (data.status === 'ok') {
-          const html = `
-            <div class="document-item" id="document-${data.id}">
-              <div class="flex-1">
-                <div class="font-medium">${data.type}</div>
-                <div class="text-xs text-slate-500"><a href="${data.url}" target="_blank">Voir le fichier</a></div>
-              </div>
-              <div class="actions">
-                <button type="button" class="text-red-600 hover:text-red-800 ml-3" onclick="removeDocument(${data.id})"><i class="fas fa-trash"></i></button>
-              </div>
-            </div>`;
-          document.getElementById('dynamic-list').insertAdjacentHTML('beforeend', html);
-          docForm.reset();
-        } else {
-          alert('Erreur: ' + JSON.stringify(data.errors));
-        }
-      });
-    });
-  }
-
-  function removeGuardian(id) {
-    if (!confirm('Supprimer ce responsable ?')) return;
-    fetch(`{% url 'students:enrollment_remove_guardian' pk=enrollment.pk guardian_pk=0 %}`.replace('/0/', `/${id}/`), {
-      method: 'POST',
-      headers: { 'X-CSRFToken': getCookie('csrftoken') },
-    }).then(r => r.json()).then(data => {
-      if (data.status === 'ok') {
-        document.getElementById(`guardian-${id}`).remove();
-      }
-    });
-  }
-
-  function removeDocument(id) {
-    if (!confirm('Supprimer cette pièce ?')) return;
-    fetch(`{% url 'students:enrollment_remove_document' pk=enrollment.pk document_pk=0 %}`.replace('/0/', `/${id}/`), {
-      method: 'POST',
-      headers: { 'X-CSRFToken': getCookie('csrftoken') },
-    }).then(r => r.json()).then(data => {
-      if (data.status === 'ok') {
-        document.getElementById(`document-${id}`).remove();
-      }
-    });
-  }
-
-  function getCookie(name) {
-    let v = document.cookie.match('(^|;) ?' + name + '=([^;]*)(;|$)');
-    return v ? v[2] : null;
-  }
+  });
+})();
 </script>
 {% endblock %}

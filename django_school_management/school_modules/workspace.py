@@ -237,6 +237,13 @@ class Workspace:
     def current_students(self):
         return self.students.filter(ac_session=self.session) if self.session else self.students
 
+    def populated_departments(self, students=None):
+        # Restreindre le sélecteur au même périmètre que la liste affichée.
+        roster = self.current_students if students is None else students
+        return self.departments.filter(
+            pk__in=roster.order_by().values('admission_student__choosen_department_id')
+        ).order_by('name')
+
     @property
     def statistics(self):
         return self.management and self.academic and 'statistiques' not in self.denied

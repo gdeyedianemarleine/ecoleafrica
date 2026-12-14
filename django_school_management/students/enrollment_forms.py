@@ -14,6 +14,16 @@ class EnrollmentIdentityForm(forms.ModelForm):
 
     class Meta:
         model = Enrollment
+        labels = {
+            'full_name': 'Nom et prénoms', 'fathers_name': 'Nom du père', 'mothers_name': 'Nom de la mère',
+            'gender': 'Sexe', 'date_of_birth': 'Date de naissance', 'place_of_birth': 'Lieu de naissance',
+            'nationality': 'Nationalité', 'current_address': 'Adresse actuelle', 'permanent_address': 'Adresse permanente',
+            'mobile_number': 'Téléphone de l’élève', 'previous_school': 'Établissement précédent',
+            'previous_level': 'Niveau précédent', 'gpa': 'Moyenne annuelle sur 20', 'ssc_roll': 'Numéro de diplôme',
+            'ssc_registration': 'Numéro d’inscription au diplôme', 'is_scholarship': 'Bourse',
+            'orphan_status': 'Situation familiale', 'assigned_status': 'Affectation',
+            'has_sibling': 'Frère ou sœur dans l’école', 'sibling_name': 'Nom du frère ou de la sœur',
+        }
         fields = [
             # Informations personnelles
             'full_name', 'fathers_name', 'mothers_name', 'gender',
@@ -25,14 +35,13 @@ class EnrollmentIdentityForm(forms.ModelForm):
             # Statuts
             'is_scholarship', 'orphan_status', 'assigned_status',
             # Options supplémentaires
-            'has_sibling', 'sibling_name', 'medical_notes',
-            'transport_needed', 'canteen_needed',
+            'has_sibling', 'sibling_name',
         ]
         widgets = {
             'medical_notes': forms.Textarea(attrs={'rows': 3}),
             'current_address': forms.Textarea(attrs={'rows': 2, 'placeholder': 'Commune, Quartier, Rue...'}),
             'permanent_address': forms.Textarea(attrs={'rows': 2, 'placeholder': 'Adresse permanente...'}),
-            'date_of_birth': forms.DateInput(attrs={'type': 'date'}),
+            'date_of_birth': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -40,9 +49,9 @@ class EnrollmentIdentityForm(forms.ModelForm):
         self.user = kwargs.pop('user', None)
         super().__init__(*args, **kwargs)
         self.fields['full_name'].required = True
+        self.fields['gender'].choices = [('', 'Sélectionner'), ('F', 'Féminin'), ('M', 'Masculin')]
         self.fields['gender'].required = False
         self.fields['date_of_birth'].required = False
-        self.fields['level'].required = True
         self.fields['previous_school'].required = False
         self.fields['previous_level'].required = False
         self.fields['gpa'].required = False
@@ -59,16 +68,19 @@ class EnrollmentGuardianForm(forms.ModelForm):
 
     class Meta:
         model = EnrollmentGuardian
+        labels = {'full_name': 'Nom et prénoms', 'relation': 'Lien avec l’élève', 'phone': 'Téléphone',
+                  'email': 'Adresse e-mail', 'address': 'Adresse', 'is_primary': 'Responsable principal',
+                  'receives_invoice': 'Destinataire des factures'}
         fields = ['full_name', 'relation', 'phone', 'email', 'profession',
                   'address', 'is_primary', 'receives_invoice']
         widgets = {
-            'phone': forms.TextInput(attrs={'placeholder': '+225 XX XX XX XX'}),
+            'phone': forms.TextInput(attrs={'placeholder': '+225 07 XX XX XX XX'}),
             'email': forms.EmailInput(attrs={'placeholder': 'email@example.com'}),
         }
 
     def clean_phone(self):
-        value = self.cleaned_data.get('phone', '')
-        if value and not re.match(r'^(\+225|0)?[0-9]{8,10}$', value):
+        value = re.sub(r'[ .-]', '', self.cleaned_data.get('phone', ''))
+        if value and not re.match(r'^(\+225)?[0-9]{10}$', value):
             raise forms.ValidationError(
                 "Numéro de téléphone ivoirien invalide (ex: +225 07 XX XX XX XX).")
         return value
@@ -79,6 +91,7 @@ class EnrollmentDocumentForm(forms.ModelForm):
 
     class Meta:
         model = EnrollmentDocument
+        labels = {'document_type': 'Type de pièce', 'file': 'Fichier', 'note': 'Observation'}
         fields = ['document_type', 'file', 'note']
         widgets = {
             'note': forms.TextInput(attrs={'placeholder': 'Observation (optionnel)'}),
@@ -102,6 +115,7 @@ class EnrollmentAcademicForm(forms.ModelForm):
 
     class Meta:
         model = Enrollment
+        labels = {'department': 'Classe', 'level': 'Niveau', 'batch': 'Groupe', 'semester': 'Période'}
         fields = ['department', 'level', 'batch', 'semester']
 
     def __init__(self, *args, **kwargs):
@@ -115,6 +129,8 @@ class EnrollmentAcademicForm(forms.ModelForm):
             self.fields['department'].queryset = Department.objects.none()
         self.fields['department'].required = True
         self.fields['level'].required = True
+        self.fields['batch'].queryset = self.fields['batch'].queryset.filter(
+            department__in=self.fields['department'].queryset, year=self.academic_session)
         self.fields['batch'].required = False
         self.fields['semester'].required = False
 
@@ -122,14 +138,15 @@ class EnrollmentAcademicForm(forms.ModelForm):
         data = super().clean()
         department = data.get('department')
         batch = data.get('batch')
-        semester = data.get('semester')
-
         if department and batch and batch.department_id != department.id:
-            raise forms.ValidationError(
-                "Le batch choisi n'appartient pas au département sélectionné.")
-        if department and semester and batch and semester and \
-                getattr(batch, 'year_id', None) != getattr(semester, 'pk', None):
-            pass
+            raise forms.ValidationError('Le groupe ne correspond pas à la classe choisie.')
+        if department and data.get('level'):
+            from django_school_management.school_modules.fee_rules import level_code
+            code = level_code(department.name)
+            expected = next((level for level in ('6eme','5eme','4eme','3eme','2nde','1ere','Tle')
+                             if code.startswith(level)), None)
+            if expected and expected != data['level']:
+                self.add_error('level', 'Le niveau ne correspond pas à la classe choisie.')
         return data
 
 
@@ -138,6 +155,7 @@ class EnrollmentFinancialForm(forms.ModelForm):
 
     class Meta:
         model = Enrollment
+        labels = {'transport_needed': 'Transport scolaire', 'canteen_needed': 'Cantine', 'medical_notes': 'Observations médicales'}
         fields = ['transport_needed', 'canteen_needed', 'medical_notes']
 
     def __init__(self, *args, **kwargs):

@@ -42,7 +42,7 @@
     <p class="alert alert-info">Choisissez l’année scolaire de votre établissement pour activer les effectifs et les plafonds. {% if space.configure %}<a href="{% url 'school_modules:configuration' %}">Configurer l’école</a>{% endif %}</p>
   {% endif %}
   <nav class="school-stats" aria-label="Indicateurs de toutes les classes">
-    <a href="{% url 'school_modules:classes' %}"><strong>{{ total }}</strong>Classes enregistrées</a>
+    <a href="?etat=toutes"><strong>{{ total }}</strong>Classes enregistrées</a>
     {% if year %}
       <div><strong>{{ count }}</strong>Élèves inscrits</div>
       <a href="?etat=pleines"><strong>{{ full }}</strong>Classes complètes</a>
@@ -60,7 +60,9 @@
       </label>
       <label>État
         <select name="etat">
-          <option value="">Toutes les classes</option>
+          <option value="">Avec élèves</option>
+          <option value="vides" {% if state == 'vides' %}selected{% endif %}>Classes vides</option>
+          <option value="toutes" {% if state == 'toutes' %}selected{% endif %}>Toutes les classes</option>
           <option value="libres" {% if state == 'libres' %}selected{% endif %}>Places disponibles</option>
           <option value="pleines" {% if state == 'pleines' %}selected{% endif %}>Complètes</option>
           <option value="sans_pp" {% if state == 'sans_pp' %}selected{% endif %}>Sans professeur principal</option>

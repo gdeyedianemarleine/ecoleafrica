@@ -38,7 +38,7 @@ def _counts(school, year, departments):
     enrolled = Enrollment.objects.filter(
         institute=school, department_id__in=departments, academic_session=year,
         status__in=('approved', 'completed'),
-    )
+    ).filter(student=None)
     students = Student.objects.filter(
         admission_student__choosen_department_id__in=departments,
         admission_student__choosen_department__institute=school, ac_session=year,
@@ -155,30 +155,35 @@ def classes(request):
         return redirect('school_modules:classes')
     config = class_plan(space.school)
     rows = _rows(space)
+    active_ids = set(space.populated_departments().values_list('pk', flat=True))
     query = request.GET.get('q', '').strip()[:100]
     from .views_stats_inscription import _division
     from .programme_lycee import LEVEL_KEYS
     level = request.GET.get('niveau', '')
     for row in rows:
+        row['populated'] = row['department'].pk in active_ids
         row['level'], row['division'] = _division(row['department'].name)
         row['lycee'] = LEVEL_KEYS.get(row['level'])
     levels = {row['level'] for row in rows}
     choices = [name for name in LEVELS if name in levels] + sorted(levels.difference(LEVELS))
     state = request.GET.get('etat', '')
     filters = {
+        'vides': lambda row: not row['populated'],
+        'toutes': lambda row: True,
         'libres': lambda row: bool(row['free']) and not row['outside'],
         'pleines': lambda row: row['free'] == 0,
         'sans_pp': lambda row: not row['principals'],
         'hors_plan': lambda row: row['outside'],
     }
     needle = slugify(query).replace('-', '')
-    visible = [row for row in rows if (not level or row['level'] == level)
+    visible = [row for row in rows if (row['populated'] or state in ('toutes', 'vides'))
+               and (not level or row['level'] == level)
                and (not query or (needle and needle in slugify(row['department'].name).replace('-', '')))
                and (state not in filters or filters[state](row))]
     return render(request, 'school_modules/classes.html', {
         'space': space, 'rows': visible, 'levels': choices, 'level': level, 'query': query, 'state': state,
         'year': space.session, 'total': len(rows), 'count': sum(row['count'] for row in rows),
-        'full': sum(row['free'] == 0 for row in rows),
-        'without_pp': sum(not row['principals'] for row in rows),
+        'full': sum(row['free'] == 0 and row['populated'] for row in rows),
+        'without_pp': sum(not row['principals'] and row['populated'] for row in rows),
         'config': config, 'choices': list(_next_classes(config)),
     })

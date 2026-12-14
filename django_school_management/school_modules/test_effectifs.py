@@ -22,13 +22,13 @@ class EffectifsTests(SchoolModulesFixtureMixin, TestCase):
     def test_roster_and_empty_scoped_classes(self):
         page = self.client.get(self.url, {'niveau': '6ème'})
         self.assertContains(page, 'Koné Awa')
-        self.assertEqual(page.context['divisions'], [('6ème A', 1), ('6ème B', 0)])
+        self.assertEqual(page.context['divisions'], [('6ème A', 1)])
         self.assertEqual(page.context['levels'], [
             '6ème', '5ème', '4ème', '3ème', '2nde A', '2nde C', '1ère A', '1ère C',
             '1ère D', 'Tle A', 'Tle C', 'Tle D',
         ])
         page = self.client.get(self.url, {'niveau': 'Tle D'})
-        self.assertEqual(page.context['divisions'], [('Tle D 1', 0)])
+        self.assertEqual(page.context['divisions'], [])
         self.assertNotContains(page, 'Koné Awa')
         for name in ['6ème B', '6ème Z']:
             self.assertNotContains(self.client.get(self.url, {'classe': name}), 'Koné Awa')
@@ -55,7 +55,7 @@ class EffectifsTests(SchoolModulesFixtureMixin, TestCase):
         self.second.save()
         page = self.client.get(self.url, {'niveau': '6ème', 'classe': '6ème 10'})
         self.assertContains(page, 'MAT001')
-        self.assertEqual(page.context['divisions'][-2:], [('6ème 2', 0), ('6ème 10', 1)])
+        self.assertEqual(page.context['divisions'], [('6ème 10', 1)])
 
     def test_no_listing_for_denied_module_or_archived_student(self):
         self.student.is_dropped = True
@@ -119,3 +119,28 @@ class EffectifsTests(SchoolModulesFixtureMixin, TestCase):
         self.assertContains(page, '42 places')
         self.assertEqual(page.context['cycle'], '1er Cycle')
         self.assertNotContains(self.client.get(url, {'cycle': '2nd Cycle'}), '42 places')
+
+    def test_only_active_classes_follow_enrollment(self):
+        catalogue = reverse('school_modules:classes')
+        def visible(**filters):
+            return [row['department'].pk for row in self.client.get(catalogue, filters).context['rows']]
+        self.assertEqual(visible(), [self.department.pk])
+        self.assertIn(self.second.pk, visible(etat='vides'))
+        self.assertIn(self.second.pk, visible(etat='toutes'))
+        report = self.client.get(self.url, {'tab': 'classe_statut', 'niveau': '6ème'})
+        self.assertNotContains(report, '6ème B')
+        for route, key in [('inscription_hub', 'student_departments'), ('student_directory', 'classes'),
+                           ('notes_hub', 'departments')]:
+            response = self.client.get(reverse('school_modules:' + route))
+            self.assertEqual([d.pk for d in response.context[key]], [self.department.pk])
+        from django_school_management.academics.models import Batch
+        self.student.batch = Batch.objects.create(department=self.second, year=self.session, number=1)
+        self.admission_student.choosen_department = self.second
+        self.admission_student.save()
+        self.student.admission_student = self.admission_student
+        self.student.save()
+        self.assertEqual(visible(), [self.second.pk])
+        self.student.is_dropped = True
+        self.student.save()
+        self.assertEqual(visible(), [])
+        self.assertEqual(self.client.get(self.url, {'niveau': '6ème'}).context['divisions'], [])

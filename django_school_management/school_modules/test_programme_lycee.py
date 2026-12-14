@@ -42,7 +42,7 @@ class ProgrammeLyceeTests(SchoolModulesFixtureMixin, TestCase):
     def test_local_seconde_d_is_listed_in_roster(self):
         response = self.client.get(reverse('school_modules:statistiques_hub'), {'niveau': '2nde D'})
         self.assertIn('2nde D', response.context['levels'])
-        self.assertEqual(response.context['divisions'], [('2nde D 1', 0)])
+        self.assertEqual(response.context['divisions'], [])
 
     def test_batch_respects_selection_and_existing_alias(self):
         first = self.classes['1ereC']
