@@ -573,23 +573,25 @@
         {% if space.management and 'trimestres' not in space.denied %}<a href="{% url 'school_modules:grade_deadlines' %}" class="btn btn-outline-primary btn-sm">
           <i class="fas fa-calendar-alt mr-1.5"></i>Configurer les dates limites
         </a>{% endif %}
-        {% if space.management and 'dates_profs' not in space.denied %}<a href="{% url 'school_modules:teacher_deadlines' %}">Échéances par enseignant</a>{% endif %}
+        {% if space.management and 'dates_profs' not in space.denied %}<a href="{% url 'school_modules:teacher_deadlines' %}#group">Saisie groupée</a>
+        <a href="{% url 'school_modules:teacher_deadlines' %}#registry">Échéances par enseignant</a>{% endif %}
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {% for num, label, dl in deadlines_rows %}
-          <div class="rounded-2xl border {% if dl and dl.is_locked %}border-rose-200 bg-rose-50/40{% else %}border-emerald-200 bg-emerald-50/40{% endif %} p-5 flex flex-col justify-between gap-4">
+        {% for num, label, dl, personal, state in deadlines_rows %}
+          <div class="rounded-2xl border {% if state != 'Ouverte' %}border-rose-200 bg-rose-50/40{% else %}border-emerald-200 bg-emerald-50/40{% endif %} p-5 flex flex-col justify-between gap-4">
             <div>
               <div class="flex items-center justify-between mb-2">
                 <span class="font-display font-bold text-ecole-navy text-base">{{ label }}</span>
-                {% if dl and dl.is_locked %}
-                  <span class="grade-pill grade-pill-invalid"><i class="fas fa-lock"></i> Verrouillé</span>
+                {% if state != 'Ouverte' %}
+                  <span class="grade-pill grade-pill-invalid"><i class="fas fa-lock"></i> {{ state }}</span>
                 {% else %}
                   <span class="grade-pill grade-pill-excellent"><i class="fas fa-lock-open"></i> Ouvert</span>
                 {% endif %}
               </div>
               <p class="text-xs text-slate-600 mb-0">
-                Date limite : <strong>{% if dl and dl.entry_deadline %}{{ dl.entry_deadline|date:"d/m/Y" }}{% else %}Non définie{% endif %}</strong>
+                {% if personal %}Mon échéance <strong>{{ personal.deadline_date|date:"d/m/Y" }} à {{ personal.deadline_time|time:"H:i:s"|default:"23:59:59" }}</strong>
+                {% else %}Calendrier partagé <strong>{% if dl and dl.entry_deadline %}{{ dl.entry_deadline|date:"d/m/Y" }}{% else %}Non définie{% endif %}</strong>{% endif %}
               </p>
             </div>
             {% if calendar_editable %}<form method="POST">
@@ -864,7 +866,7 @@
     activateTab('tab-' + queryTab, false);
   } else if (hashTab && validTabs.includes(hashTab)) {
     activateTab(hashTab, false);
-  } else if (document.getElementById('ev-grid')) {
+  } else if (document.getElementById('ev-detail')) {
     activateTab('tab-evaluations', false);
   } else if (params.get('department') !== null) {
     activateTab('tab-bulk', false);

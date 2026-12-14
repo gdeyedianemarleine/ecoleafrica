@@ -15,7 +15,8 @@ from django_school_management.academics.models import Semester
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.result.models import SubjectGroup
 from .models import CLASS_INDICES, CYCLE_CHOICES, ProfesseurPrincipal, TeacherAssignment, TimetableSlot
-from .planning import BulkAssignmentForm, assignment_in_use, for_class, school_assignments, school_subjects, selected
+from .planning import (BulkAssignmentForm, assignment_in_use, for_class, school_assignments,
+                       school_subjects, selected, validate_distinct_subjects)
 from .teaching_rules import current_principals, has_class_index
 from .workspace import management_required
 
@@ -112,6 +113,75 @@ def _change(request, space, action):
         raise ValidationError('Opération inconnue.')
 
 
+def _specialties(request, space):
+    """Ajouter des spécialités sans toucher aux classes ni aux services existants."""
+    from .catalogue_enseignants import teacher_accounts
+
+    school = space.school
+    teachers = space.teachers.order_by('name', 'pk')
+    accounts = teacher_accounts(school).exclude(employee_or_student_id__in=[''])
+    term = request.GET.get('q', '').strip()
+    if term:
+        codes = accounts.filter(username__icontains=term).values('employee_or_student_id')
+        teachers = teachers.filter(models.Q(name__icontains=term) | models.Q(employee_id__icontains=term)
+                                   | models.Q(employee_id__in=codes))
+    page = Paginator(teachers, 25).get_page(request.GET.get('page'))
+    rows = {f'subjects_{teacher.pk}': teacher for teacher in page}
+    logins = dict(accounts.filter(employee_or_student_id__in=[t.employee_id for t in page])
+                  .values_list('employee_or_student_id', 'username'))
+    subjects = {str(s.pk): s for s in school_subjects(school)}
+    assigned = defaultdict(dict)
+    post = request.POST
+    writing = request.method == 'POST'
+    if writing and (not space.can_create or post.get('action') != 'add_specialties'
+                    or post.get('ecole') != str(school.pk)):
+        raise PermissionDenied
+
+    with transaction.atomic():
+        if writing:
+            InstituteProfile.objects.select_for_update().get(pk=school.pk, active=True)
+        services = school_assignments(school).filter(teacher__in=page.object_list)
+        for teacher_id, subject_id in services.values_list('teacher_id', 'subject_id'):
+            assigned[teacher_id][str(subject_id)] = subjects[str(subject_id)]
+        if writing:
+            if any(key.startswith('subjects_') and key not in rows for key in post):
+                raise PermissionDenied
+            pending = []
+            try:
+                for key, teacher in rows.items():
+                    current = assigned[teacher.pk]
+                    choices = [value for value in post.getlist(key) if value]
+                    if any(value not in subjects for value in choices):
+                        raise ValidationError('Matière indisponible dans cet établissement.')
+                    if len(choices) + len(current) > TeacherAssignment.MAX_SUBJECTS:
+                        raise ValidationError('Le nombre maximal de matières est dépassé. Actualisez la page.')
+                    selected_subjects = [subjects[value] for value in choices]
+                    if selected_subjects:
+                        validate_distinct_subjects([*current.values(), *selected_subjects])
+                        pending.extend(TeacherAssignment(teacher=teacher, subject=s) for s in selected_subjects)
+                # TeachingQuerySet.bulk_create valide chaque affectation et annule tout le lot en cas d’erreur.
+                TeacherAssignment.objects.bulk_create(pending)
+            except ValidationError as exc:
+                messages.error(request, f"{teacher.name} · {' '.join(exc.messages)} Aucun ajout enregistré.")
+            else:
+                messages.success(request, f'{len(pending)} spécialité(s) ajoutée(s).' if pending
+                                 else 'Aucune nouvelle matière sélectionnée.')
+                return redirect(request.get_full_path())
+
+    for key, teacher in rows.items():
+        teacher.login = logins.get(teacher.employee_id)
+        teacher.field = key
+        current = assigned[teacher.pk]
+        teacher.options = [subject for pk, subject in subjects.items() if pk not in current]
+        available = TeacherAssignment.MAX_SUBJECTS - len(current)
+        values = (post.getlist(key) + [''] * available)[:available]
+        teacher.slots = [(s, '') for s in current.values()] + [(None, value) for value in values]
+    return render(request, 'school_modules/profs_specialites.html', {
+        'space': space, 'page': page, 'q': term, 'subject_limit': TeacherAssignment.MAX_SUBJECTS,
+        'has_subjects': bool(subjects),
+    })
+
+
 @management_required
 @never_cache
 @require_http_methods(['GET', 'POST'])
@@ -119,6 +189,8 @@ def profs_hub(request):
     space = request.space
     if 'profs' in space.denied:
         raise PermissionDenied
+    if request.GET.get('specialites') == '1':
+        return _specialties(request, space)
     school = space.school
     preview = None
     if request.method == 'POST':
@@ -183,6 +255,7 @@ def profs_hub(request):
     query.pop('page', None)
     bound = request.method == 'POST' and action in ('assign_bulk','preview_bulk')
     return render(request, 'school_modules/profs_hub.html', {
+        'subject_limit': TeacherAssignment.MAX_SUBJECTS,
         'space': space, 'teachers': teachers, 'subjects': subjects, 'departments': departments,
         'semesters': Semester.objects.filter(number__in=(1,2,3)), 'cycles': CYCLE_CHOICES, 'indices': CLASS_INDICES,
         'active_pp_count': len(principals), 'principals': principals, 'pp_teachers': pp_teachers, 'pp_departments': pp_departments,

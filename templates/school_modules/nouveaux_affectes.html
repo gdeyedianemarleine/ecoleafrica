@@ -1,0 +1,35 @@
+{% extends 'dashboard.html' %}
+{% block dashboard-body %}
+<div class="container py-4">
+  <a href="{% url 'school_modules:inscription_hub' %}">← Inscriptions</a>
+  <h2 class="mt-3">Nouveaux affectés de 6ème et 2nde</h2>
+  <p>Recherchez un dossier de {{ session }} avant de créer une inscription.</p>
+  <form method="get" class="card card-body mb-4">
+    <label for="affecte">Nom, prénom ou matricule</label>
+    <div class="input-group">
+      <input id="affecte" class="form-control" type="search" name="q" value="{{ query }}" maxlength="100">
+      <button class="btn btn-primary">Rechercher</button>
+    </div>
+  </form>
+  <h4>Dossiers d’inscription ({{ dossiers.paginator.count }})</h4>
+  <div class="list-group mb-4">
+    {% for dossier in dossiers %}
+    <a class="list-group-item list-group-item-action" href="{% url 'students:enrollment_detail' dossier.pk %}">
+      <strong>{{ dossier.full_name }}</strong> · {{ dossier.department.name }} · {{ dossier.matricule|default:"Sans matricule" }}
+      <span class="badge badge-info">{{ dossier.get_status_display }}</span>
+    </a>
+    {% empty %}<p>Aucun dossier trouvé.</p>{% endfor %}
+    {% include 'school_modules/renew_pages.html' with page=dossiers param='page' %}
+  </div>
+  <h4>Inscriptions directes ({{ students.paginator.count }})</h4>
+  <div class="list-group mb-4">
+    {% for student in students %}
+    <a class="list-group-item list-group-item-action" href="{% url 'school_modules:modif_inscription' %}?q={{ student.registration_number|default:student.admission_student.name|urlencode }}">
+      <strong>{{ student.admission_student.name }}</strong> · {{ student.admission_student.choosen_department.name }} · {{ student.registration_number|default:student.temporary_id }}
+    </a>
+    {% empty %}<p>Aucune inscription directe trouvée.</p>{% endfor %}
+    {% include 'school_modules/renew_pages.html' with page=students param='local' %}
+  </div>
+  <a class="btn btn-primary" href="{% url 'school_modules:inscription_complete' %}">Nouvelle inscription</a>
+</div>
+{% endblock %}

@@ -1,31 +1,60 @@
 {% extends 'dashboard.html' %}
-{% load crispy_forms_tags %}
-
+{% block title %}Création de compte personnel · École Pro Africa{% endblock %}
 {% block dashboard-body %}
-<nav aria-label="breadcrumb">
-  <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
-    <li class="breadcrumb-item active" aria-current="page">Création de compte personnel</li>
-  </ol>
-</nav>
-
-<h4>Création de compte personnel</h4>
-<p class="text-muted mb-3">Veuillez renseigner les champs ci-dessous pour créer un utilisateur.</p>
-
-{% if form.non_field_errors %}
-  <div class="alert alert-danger">
-    {% for error in form.non_field_errors %}{{ error }}<br>{% endfor %}
-  </div>
-{% endif %}
-
-<div class="card">
-  <div class="card-body">
-    <form method="post" action="" autocomplete="off">
-        {% csrf_token %}
-        {{ form|crispy }}
-        <button type="reset" class="btn btn-outline-secondary">Réinitialiser</button>
-        <button type="submit" class="btn btn-primary">Valider</button>
-    </form>
-  </div>
-</div>
+<style>
+.staff-entry{max-width:960px;margin:auto;color:#173554}
+.staff-entry header{border-left:4px solid #099b85;padding:0 1rem;margin-bottom:1.2rem}
+.staff-entry h1{font-size:clamp(1.3rem,3vw,1.8rem);font-weight:800}
+.staff-entry section{background:white;padding:clamp(.85rem,3vw,1.6rem);border:1px solid #dce6ed;border-radius:16px;margin-bottom:1rem}
+.staff-entry h2{display:flex;align-items:center;gap:.65rem;font-size:1.08rem;font-weight:700;margin-bottom:1rem}
+.staff-entry h2 span{color:#026859;background:#def7f1;border-radius:50%;padding:.45rem .68rem;font-size:.85rem}
+.staff-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:1rem}
+.staff-grid>div{min-width:0}.staff-grid label{font-size:.89rem;font-weight:600}
+.staff-grid :is(input,select){width:100%;min-width:0;min-height:46px;display:block;background:#f8fafc;border:1px solid #cbd8e3;border-radius:9px;padding:.55rem;color:#183653;font-size:16px}
+.staff-grid :is(input,select):focus{outline:2px solid #1174bd}
+.staff-grid small{display:block;margin-top:.25rem}
+.staff-entry footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.75rem;padding-bottom:2rem}
+</style>
+<form method="post" class="staff-entry" id="new-staff" autocomplete="off">
+  {% csrf_token %}
+  <header>
+    <h1>Création de compte personnel</h1>
+    <p>{{ space.school.name }} · {% if user.requested_role == 'admin' %}Le compte sera actif dès sa création.{% else %}La direction devra valider le compte.{% endif %}</p>
+    <small>Les champs marqués d’un astérisque sont obligatoires.</small>
+  </header>
+  {% if form.errors %}<div class="alert alert-danger" role="alert">Vérifiez les champs signalés. {{ form.non_field_errors }}</div>{% endif %}
+  {% for title, fields in form.sections %}
+  <section>
+    <h2><span>{{ forloop.counter }}</span>{{ title }}</h2>
+    <div class="staff-grid">
+    {% for field in fields %}
+      <div id="group_{{ field.name }}">
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required or field.name == 'matiere' %} *{% endif %}</label>
+        {{ field }}
+        <small id="hint_{{ field.name }}">{{ field.help_text }}</small>
+        <small class="text-danger" id="error_{{ field.name }}">{{ field.errors|join:" " }}</small>
+      </div>
+    {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  <datalist id="quartiers">{% for quartier in form.quartiers %}<option value="{{ quartier }}"></option>{% endfor %}</datalist>
+  <footer><button type="reset" class="btn btn-outline-secondary">Réinitialiser</button>
+  <button type="submit" class="btn btn-primary">Créer le compte</button></footer>
+</form>
+<script>
+(() => {
+  const form = document.getElementById('new-staff');
+  const role = form.elements.fonction, subject = form.elements.matiere;
+  function refresh(){
+    const teacher = role.value === 'professeur';
+    subject.required = teacher;
+    subject.disabled = !teacher;
+    document.getElementById('group_matiere').hidden = !teacher;
+  }
+  role.addEventListener('change', refresh);
+  form.addEventListener('reset', () => requestAnimationFrame(refresh));
+  refresh();
+})();
+</script>
 {% endblock %}

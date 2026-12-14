@@ -29,17 +29,18 @@
 
     const total = panel.querySelector('#pa-total');
     const preview = panel.querySelector('#pa-preview');
+    const limit = Number(bulk.dataset.limit);
     const subjects = bulk.querySelectorAll('input[name="subjects"]');
     function update() {
       const classes = bulk.querySelectorAll('input[name="department"]:checked').length;
       const count = bulk.querySelectorAll('input[name="subjects"]:checked').length;
-      subjects.forEach(box => { box.disabled = !box.checked && count >= 2; });
-      const valid = classes > 0 && count > 0 && count <= 2;
+      subjects.forEach(box => { box.disabled = !box.checked && count >= limit; });
+      const valid = classes > 0 && count > 0 && count <= limit;
       bulk.querySelectorAll('button[name="action"]').forEach(button => { button.disabled = !valid; });
       const quantity = (n, word) => n + ' ' + word + (n > 1 ? 's' : '');
       const summary = quantity(classes, 'classe') + ' × ' + quantity(count, 'matière');
       total.textContent = summary + ' · ' + (valid ? quantity(classes * count, 'affectation')
-        : count > 2 ? 'Limitez votre sélection à deux matières.'
+        : count > limit ? 'Limitez votre sélection à ' + limit + ' matières.'
         : 'Sélectionnez au moins une classe et une matière.');
     }
     bulk.addEventListener('change', event => {

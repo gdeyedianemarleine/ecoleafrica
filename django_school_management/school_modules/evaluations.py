@@ -92,9 +92,10 @@ def grid(request, space, students, assignments, semesters, subjects):
     if ctx['scale'] not in ('10', '20', '40'):
         raise ValidationError('Choisissez une interrogation sur 10 ou 20, ou un devoir sur 40.')
     date = forms.DateField(input_formats=['%Y-%m-%d']).clean(data.get('date', ctx['date']))
-    if date > today:
+    overview = request.method == 'GET' and not data.get('date')
+    if not overview and date > today:
         raise ValidationError('La date de l’évaluation ne peut pas être future.')
-    if space.session and date.year not in (space.session.year, space.session.year + 1):
+    if not overview and space.session and date.year not in (space.session.year, space.session.year + 1):
         raise ValidationError('La date doit appartenir à l’année scolaire sélectionnée.')
     scale = int(ctx['scale'])
     result_qs = Result.objects.filter(student__in=students, semester=semester, subject_id=subject)
@@ -106,16 +107,29 @@ def grid(request, space, students, assignments, semesters, subjects):
         mark.label = TYPES[mark.scale] if mark.evaluated_on else 'Moyenne antérieure'
         marks[mark.result_id].append(mark)
     rows = []
+    columns = sorted({(m.evaluated_on, m.scale) for history in marks.values() for m in history if m.evaluated_on})
     versions = []
     for st in students:
         result = results.get(st.pk)
         history = marks[result.pk] if result else []
         previous = next((m for m in history if m.evaluated_on == date and m.scale == scale), None)
         score = getattr(getattr(result, 'scale_record', None), 'normalized_20', getattr(result, 'total_marks', None))
+        # Units of 1/200 preserve exact half-cent values for marks out of 40.
+        others = [m for m in history if m != previous]
+        base = [int(m.score * 4000 / m.scale) for m in others]
+        if not history and score is not None:
+            base.append(int(score * 200))
+        scores = {(m.evaluated_on, m.scale): m.score for m in history}
         rows.append(dict(student=st, history=history, result=result, average=score, previous=previous,
+                         base_sum=sum(base), base_count=len(base),
+                         cells=[scores.get(key) for key in columns] if overview else [],
                          value=str(previous.score) if previous else ''))
         versions.append((st.pk, getattr(result, 'modified', None), score, getattr(previous, 'modified', None)))
     params = dict(tab='evaluations', department=dept, semester=term, subject=subject, date=date.isoformat(), scale=scale)
+    selection = dict(tab='evaluations', department=dept, semester=term, subject=subject)
+    ctx.update(overview=overview, selection=selection, overview_query=urlencode(selection),
+               columns=[dict(date=day, label=TYPES[k], query=urlencode(dict(selection, date=day, scale=k)))
+                        for day, k in columns])
     revision = sha256(repr((space.school.pk, params, versions)).encode()).hexdigest()
     ctx.update(semester=term, subject=subject, rows=rows, params=params, revision=revision, ready=True,
                locked=not _check_deadline(space, semester))

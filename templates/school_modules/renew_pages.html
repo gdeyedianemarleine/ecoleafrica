@@ -1,0 +1,7 @@
+{% if page.has_other_pages %}
+<nav class="my-2 d-flex justify-content-between">
+  {% if page.has_previous %}<a href="?q={{ query|urlencode }}&amp;{{ param }}={{ page.previous_page_number }}">← Précédent</a>{% endif %}
+  <span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?q={{ query|urlencode }}&amp;{{ param }}={{ page.next_page_number }}">Suivant →</a>{% endif %}
+</nav>
+{% endif %}

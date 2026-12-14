@@ -7,6 +7,9 @@ dérogations officielles et journal d'audit).
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from django import forms
+from django.core.paginator import Paginator
+from django.db import transaction
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -64,6 +67,107 @@ def _can_manage_promotion_rules(user):
     return user.is_superuser or user.is_staff or user.has_perm('school_modules.change_promotionruleconfig')
 
 
+PROFILE_FIELDS = {
+    'lieunaiss': 'lieu_naissance', 'idnationalite': 'nationalite', 'idcommune': 'commune',
+    'idquartier': 'quartier', 'maladie': 'maladie_chronique', 'idhandicap': 'handicap',
+    'etab_passe': 'etablissement_anterieur', 'statut_affecte': 'statut_affecte',
+    'idlv2': 'lv2', 'regime': 'regime_bourse', 'idorphelin': 'statut_orphelin',
+    'idtypeparent': 'correspondant_type', 'telephonewh': 'whatsapp_correspondant',
+    'nom_tuteur': 'nom_tuteur',
+}
+for relation in ('pere', 'mere', 'tuteur'):
+    PROFILE_FIELDS[f'profession_{relation}'] = f'profession_{relation}'
+    PROFILE_FIELDS[f'lieuservice_{relation}'] = f'lieu_service_{relation}'
+    PROFILE_FIELDS[f'contact_{relation}'] = f'contact_{relation}'
+
+
+class RenewalForm(forms.Form):
+    nom = forms.CharField(max_length=100)
+    prenoms = forms.CharField(max_length=100, required=False, label='Prénoms')
+    date_naissance = forms.DateField(required=False, label='Date de naissance',
+                                    widget=forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}))
+    idsexe = forms.ChoiceField(required=False, label='Sexe', choices=[('', '—'), ('M', 'Masculin'), ('F', 'Féminin')])
+    nom_pere = forms.CharField(max_length=100, required=False, label='Nom du père')
+    nom_mere = forms.CharField(max_length=100, required=False, label='Nom de la mère')
+
+    photo = forms.ImageField(required=False, label='Nouvelle photo')
+
+    def __init__(self, data, adm, ext, files):
+        name = adm.name.strip().partition(' ')
+        initial = dict(nom=name[0], prenoms=name[2], date_naissance=adm.date_of_birth, idsexe=adm.gender,
+                       nom_pere=adm.fathers_name, nom_mere=adm.mothers_name)
+        initial.update({key: getattr(ext, field) for key, field in PROFILE_FIELDS.items()})
+        languages = {key.upper(): key for key, _ in StudentExtendedProfile.LV2_CHOICES}
+        initial['idlv2'] = languages.get(ext.lv2.upper(), ext.lv2)
+        if data is not None:
+            values = {**initial, **data.dict()}
+            for key, alias in [('statut_affecte', 'libellestatut_affecte'), ('telephonewh', 'whatsapp_correspondant')]:
+                if alias in data and key not in data:
+                    values[key] = data[alias]
+            if any(data.get(k) for k in ('annee', 'mois', 'jour')):
+                values['date_naissance'] = '-'.join(data.get(k, '') for k in ('annee', 'mois', 'jour'))
+            values['idlv2'] = languages.get(values['idlv2'].upper(), values['idlv2'])
+            data = values
+        super().__init__(data, files=files or None, initial=initial)
+        labels = {
+            'lieunaiss': 'Lieu de naissance', 'idnationalite': 'Nationalité', 'idcommune': 'Commune',
+            'idquartier': 'Quartier', 'maladie': 'Maladie chronique', 'idhandicap': 'Handicap',
+            'etab_passe': 'Établissement antérieur', 'statut_affecte': 'Statut d’affectation',
+            'idlv2': 'Langue vivante 2', 'regime': 'Bourse', 'idorphelin': 'Orphelin',
+            'idtypeparent': 'Correspondant', 'telephonewh': 'WhatsApp du correspondant',
+            'nom_tuteur': 'Nom du tuteur',
+        }
+        for key, field in PROFILE_FIELDS.items():
+            label = labels.get(key) or {'profession': 'Profession', 'lieuservice': 'Lieu de service',
+                                        'contact': 'Contact'}[key.split('_')[0]]
+            self.fields[key] = StudentExtendedProfile._meta.get_field(field).formfield(label=label)
+        self.fields['idnationalite'] = forms.CharField(label='Nationalité', max_length=50)
+        for key, field in self.fields.items():
+            field.widget.attrs['class'] = 'form-control'
+            if key in ('idquartier', 'idcommune', 'idnationalite'):
+                field.widget.attrs['list'] = key + '-options'
+
+    def clean(self):
+        values = super().clean()
+        name = f"{values.get('nom', '')} {values.get('prenoms', '')}".strip().upper()
+        if len(name) > 100:
+            self.add_error('nom', 'Le nom complet est limité à 100 caractères.')
+        if values.get('date_naissance') and values['date_naissance'] > date.today():
+            self.add_error('date_naissance', 'La date de naissance doit être passée.')
+        return values
+
+
+@login_required
+def nouveaux_affectes_view(request):
+    from .workspace import workspace
+    space = workspace(request)
+    if not space.school or not space.enrollment:
+        raise PermissionDenied
+    session, _ = get_active_and_previous_sessions(space.school)
+    query = (request.GET.get('q') or request.GET.get('nom') or '').strip()[:100]
+    dossiers = Enrollment.objects.filter(
+        institute=space.school, department__institute=space.school, academic_session=session,
+        enrollment_type='new', level__in=['6eme', '2nde'], assigned_status='Y',
+    ).exclude(status='rejected')
+    students = space.students.filter(
+        ac_session=session, extended_profile__statut_affecte='Affecté',
+        extended_profile__est_redoublant=False,
+    ).filter(Q(extended_profile__niveau_label__istartswith='6e') |
+             Q(extended_profile__niveau_label__istartswith='6è') |
+             Q(extended_profile__niveau_label__istartswith='2nde')).exclude(
+        pk__in=Enrollment.objects.filter(institute=space.school, academic_session=session,
+                                         student__isnull=False).values('student_id'),
+    )
+    if query:
+        dossiers = dossiers.filter(Q(full_name__icontains=query) | Q(matricule__icontains=query))
+        students = students.filter(Q(admission_student__name__icontains=query) | Q(registration_number__icontains=query))
+    return render(request, 'school_modules/nouveaux_affectes.html', {
+        'query': query, 'session': session,
+        'dossiers': Paginator(dossiers.select_related('department').order_by('full_name', 'pk'), 30).get_page(request.GET.get('page')),
+        'students': Paginator(students.order_by('admission_student__name', 'pk'), 30).get_page(request.GET.get('local')),
+    })
+
+
 @login_required
 def reinscription_ancien_view(request, student_id=None):
     """
@@ -90,7 +194,7 @@ def reinscription_ancien_view(request, student_id=None):
 
     # ── ÉTAPE 1/2 : Recherche instantanée d'anciens élèves ──
     if student_id is None:
-        q = (request.GET.get('q') or '').strip()
+        q = (request.GET.get('q') or request.GET.get('nom') or '').strip()[:100]
         qs = school_alumni(institute).select_related(
             'admission_student', 'admission_student__choosen_department',
             'ac_session', 'semester', 'extended_profile'
@@ -101,11 +205,14 @@ def reinscription_ancien_view(request, student_id=None):
                 Q(admission_student__name__icontains=q)
                 | Q(registration_number__icontains=q)
                 | Q(temporary_id__icontains=q)
-                | Q(enrollments__matricule__icontains=q)
+                | Q(enrollments__institute=institute, enrollments__matricule__icontains=q)
+                | Q(roll__icontains=q)
+                | (Q(pk=int(q)) if q.isdecimal() and len(q) < 19 else Q())
             ).distinct()
 
         student_rows = []
-        for st in qs[:50]:
+        page = Paginator(qs, 50).get_page(request.GET.get('page'))
+        for st in page:
             ev = evaluate_student_reenrollment(
                 student=st,
                 institute=institute,
@@ -115,7 +222,7 @@ def reinscription_ancien_view(request, student_id=None):
             student_rows.append({'student': st, 'ev': ev})
 
         return render(request, 'school_modules/reinscription_ancien.html', {
-            'step': 1,
+            'step': 1, 'page': page,
             'query': q,
             'student_rows': student_rows,
             'active_session': active_session,
@@ -132,7 +239,8 @@ def reinscription_ancien_view(request, student_id=None):
         pk=student_id,
     )
     adm = student.admission_student
-    ext, _ = StudentExtendedProfile.objects.get_or_create(student=student)
+    ext = getattr(student, 'extended_profile', None) or StudentExtendedProfile(student=student)
+    form = RenewalForm(request.POST if request.method == 'POST' else None, adm, ext, request.FILES)
 
     ev = evaluate_student_reenrollment(
         student=student,
@@ -185,7 +293,7 @@ def reinscription_ancien_view(request, student_id=None):
 
         # Réinscription officielle (le backend ignore toute MGA/statut envoyé par le navigateur)
         dept_id = request.POST.get('target_department_id')
-        target_dept = Department.objects.filter(institute=institute, pk=dept_id).first() if dept_id else None
+        target_dept = Department.objects.filter(institute=institute, pk=dept_id).first() if dept_id and dept_id.isdecimal() and len(dept_id) < 19 else None
         if target_dept is None:
             # Formulaire de référence : le niveau demandé est envoyé via libelleniveau (+ indice)
             # et est résolu strictement parmi les classes compatibles de l'évaluation.
@@ -198,74 +306,43 @@ def reinscription_ancien_view(request, student_id=None):
                         target_dept = cap['department']
                         break
 
-        # Préparer les mises à jour administratives autorisées (hors résultats scolaires qui restent en lecture seule)
-        nom = (request.POST.get('nom') or '').strip().upper()
-        prenoms = (request.POST.get('prenoms') or '').strip().upper()
-        if nom or prenoms:
-            adm.name = f"{nom} {prenoms}".strip()
+        classe_indice = (request.POST.get('classe_indice') or request.POST.get('libelleindice') or '').strip()
+        if configured_classes(institute):
+            classe_indice = ''
+        elif classe_indice and classe_indice not in CLASS_INDICES:
+            form.add_error(None, 'Indice de classe invalide.')
 
-        jour = (request.POST.get('jour') or '').strip()
-        mois = (request.POST.get('mois') or '').strip()
-        annee = (request.POST.get('annee') or '').strip()
-        if jour and mois and annee:
-            try:
-                adm.date_of_birth = date(int(annee), int(mois), int(jour))
-            except ValueError:
-                pass
-
-        sexe = request.POST.get('idsexe') or ''
-        if sexe in ('M', 'F', 'male', 'female'):
-            adm.gender = 'M' if sexe in ('M', 'male') else 'F'
-        if request.POST.get('nom_pere') is not None:
-            adm.fathers_name = (request.POST.get('nom_pere') or '').strip().upper() or adm.fathers_name
-        if request.POST.get('nom_mere') is not None:
-            adm.mothers_name = (request.POST.get('nom_mere') or '').strip().upper() or adm.mothers_name
-        commune = (request.POST.get('idcommune') or '').strip().upper()
-        quartier = (request.POST.get('idquartier') or '').strip().upper()
-        if commune or quartier:
-            addr = f"{commune} {quartier}".strip()
-            adm.current_address = addr
-            adm.permanent_address = addr
-        if request.FILES.get('photo'):
-            adm.photo = request.FILES['photo']
-
-        extra_profile = {
-            'lieu_naissance': (request.POST.get('lieunaiss') or '').strip().upper() or ext.lieu_naissance,
-            'nationalite': (request.POST.get('idnationalite') or '').strip().upper() or ext.nationalite,
-            'lv2': (request.POST.get('idlv2') or '').strip() or ext.lv2,
-            'regime_bourse': (request.POST.get('regime') or '').strip() or ext.regime_bourse,
-            'statut_affecte': (request.POST.get('libellestatut_affecte') or '').strip() or ext.statut_affecte,
-            'quartier': quartier or ext.quartier,
-            'etablissement_anterieur': (request.POST.get('etab_passe') or '').strip() or ext.etablissement_anterieur,
-            'maladie_chronique': (request.POST.get('maladie') or '').strip() or ext.maladie_chronique,
-            'handicap': (request.POST.get('idhandicap') or '').strip() or ext.handicap,
-            'statut_orphelin': (request.POST.get('idorphelin') or '').strip() or ext.statut_orphelin,
-            'correspondant_type': (request.POST.get('idtypeparent') or '').strip() or ext.correspondant_type,
-            'whatsapp_correspondant': (request.POST.get('telephonewh') or '').strip() or ext.whatsapp_correspondant,
-            'contact_pere': (request.POST.get('contact_pere') or '').strip() or ext.contact_pere,
-            'contact_mere': (request.POST.get('contact_mere') or '').strip() or ext.contact_mere,
-            'nom_tuteur': (request.POST.get('nom_tuteur') or '').strip().upper() or ext.nom_tuteur,
-            'contact_tuteur': (request.POST.get('contact_tuteur') or '').strip() or ext.contact_tuteur,
-        }
-        classe_indice = (request.POST.get('libelleindice') or '').strip()
+    if request.method == 'POST' and form.is_valid():
+        values = form.cleaned_data
+        adm.name = f"{values['nom']} {values['prenoms']}".strip().upper()
+        adm.date_of_birth = values['date_naissance']
+        adm.gender = values['idsexe']
+        if values['photo']:
+            adm.photo = values['photo']
+        adm.fathers_name = values['nom_pere']
+        adm.mothers_name = values['nom_mere']
+        if values['idcommune'] or values['idquartier']:
+            adm.current_address = f"{values['idcommune']} {values['idquartier']}".strip()
+        extra_profile = {field: values[key] for key, field in PROFILE_FIELDS.items()}
 
         try:
-            new_enr, audit, ev_after = execute_reenrollment(
-                student=student,
-                institute=institute,
-                target_department=target_dept,
-                user=request.user,
-                classe_indice=classe_indice,
-                target_session=active_session,
-                previous_session=previous_session,
-                extra_profile_data=extra_profile,
-                is_collective=False,
-            )
-            # Sauvegarder les infos civiles mises à jour uniquement après validation atomique
-            adm.save(update_fields=[
-                'name', 'date_of_birth', 'gender', 'fathers_name',
-                'mothers_name', 'current_address', 'permanent_address', 'photo'
-            ])
+            with transaction.atomic():
+                new_enr, audit, ev_after = execute_reenrollment(
+                    student=student,
+                    institute=institute,
+                    target_department=target_dept,
+                    user=request.user,
+                    classe_indice=classe_indice,
+                    target_session=active_session,
+                    previous_session=previous_session,
+                    extra_profile_data=extra_profile,
+                    is_collective=False,
+                )
+                # Sauvegarder les infos civiles mises à jour uniquement après validation atomique
+                adm.save(update_fields=[
+                    'name', 'date_of_birth', 'gender', 'fathers_name',
+                    'mothers_name', 'current_address', 'photo'
+                ])
             messages.success(
                 request,
                 f"Réinscription validée pour {adm.name} en {target_dept.name} "
@@ -300,7 +377,7 @@ def reinscription_ancien_view(request, student_id=None):
     ).select_related('performed_by', 'from_session', 'to_session')[:10] if institute else []
 
     return render(request, 'school_modules/reinscription_ancien.html', {
-        'step': 2,
+        'step': 2, 'form': form,
         'student': student,
         'adm': adm,
         'ext': ext,

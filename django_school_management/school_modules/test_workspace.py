@@ -247,6 +247,7 @@ class WorkspaceTests(SchoolModulesFixtureMixin, TestCase):
                 'prenoms': 'Ada',
                 'niveau_label': self.department.name,
                 'matricule': 'MAT002',
+                'telephonewh': '0102030405', 'idsexe': 'F', 'date_naissance': '2012-02-01',
             },
             follow=True,
         )

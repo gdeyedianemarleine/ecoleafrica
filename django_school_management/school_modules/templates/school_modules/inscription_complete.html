@@ -195,6 +195,7 @@
   <!-- FORMULAIRE + MISE EN PAGE 2 COLONNES RESPONSIVE -->
   <form method="POST" id="inscription-form" class="ecole-form" novalidate>
     {% csrf_token %}
+    <input type="hidden" name="fiche_complete" value="1">
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
@@ -228,11 +229,11 @@
               </div>
               <div class="epa-insc-field">
                 <label for="id_date_naissance">Date de naissance <span class="text-rose-600 font-extrabold">*</span></label>
-                <input type="date" id="id_date_naissance" name="date_naissance">
+                <input type="date" id="id_date_naissance" max="{{ today }}" name="date_naissance" required>
               </div>
               <div class="epa-insc-field">
-                <label for="id_lieunaiss">Lieu de naissance</label>
-                <input type="text" id="id_lieunaiss" name="lieunaiss" placeholder="Ex: ABIDJAN" style="text-transform:uppercase;">
+                <label for="id_lieunaiss">Lieu de naissance <span class="text-rose-600 font-extrabold">*</span></label>
+                <input type="text" id="id_lieunaiss" name="lieunaiss" required placeholder="Ex: ABIDJAN" style="text-transform:uppercase;">
               </div>
               <div class="epa-insc-field">
                 <label for="id_idsexe">Sexe <span class="text-rose-600 font-extrabold">*</span></label>
@@ -248,8 +249,8 @@
                 </select>
               </div>
               <div class="epa-insc-field">
-                <label for="id_commune">Commune de résidence</label>
-                <input type="text" id="id_commune" name="commune" placeholder="Ex: ABOBO, ANYAMA"{% if communes %} list="communes-datalist"{% endif %} style="text-transform:uppercase;">
+                <label for="id_commune">Commune de résidence <span class="text-rose-600 font-extrabold">*</span></label>
+                <input type="text" id="id_commune" name="commune" required placeholder="Ex: ABOBO, ANYAMA"{% if communes %} list="communes-datalist"{% endif %} style="text-transform:uppercase;">
                 {% if communes %}
                   <datalist id="communes-datalist">
                     {% for c in communes %}<option value="{{ c }}">{% endfor %}
@@ -257,11 +258,11 @@
                 {% endif %}
               </div>
               <div class="epa-insc-field">
-                <label for="id_quartier">Quartier de résidence</label>
-                <input type="text" id="id_quartier" name="quartier" placeholder="Ex: ABOBO BELLEVILLE"{% if quartiers %} list="quartiers-datalist"{% endif %}>
+                <label for="id_quartier">Quartier de résidence <span class="text-rose-600 font-extrabold">*</span></label>
+                <input type="text" id="id_quartier" name="quartier" required placeholder="Ex: ABOBO BELLEVILLE"{% if quartiers %} list="quartiers-datalist"{% endif %}>
                 {% if quartiers %}
                   <datalist id="quartiers-datalist">
-                    {% for q in quartiers %}<option value="{{ q }}">{% endfor %}
+                    {% for q in quartiers %}<option value="{{ q.nom }}">{% endfor %}
                   </datalist>
                 {% endif %}
               </div>
@@ -309,22 +310,22 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               <div class="epa-insc-field">
                 <label for="id_matricule">Matricule</label>
-                <input type="text" id="id_matricule" name="matricule" placeholder="Ex: 25CI0012" style="text-transform:uppercase;">
+                <input type="text" id="id_matricule" name="matricule" maxlength="20" placeholder="Ex: 25CI0012" style="text-transform:uppercase;">
               </div>
               <div class="epa-insc-field">
-                <label for="id_etab_passe">Établissement antérieur</label>
-                <input type="text" id="id_etab_passe" name="etab_passe" placeholder="Ex: Collège Moderne...">
+                <label for="id_etab_passe">Établissement antérieur <span class="text-rose-600 font-extrabold">*</span></label>
+                <input type="text" id="id_etab_passe" name="etab_passe" required placeholder="Ex: Collège Moderne...">
               </div>
               <div class="epa-insc-field">
-                <label for="id_classe_anterieure">Classe antérieure</label>
-                <select id="id_classe_anterieure" name="classe_anterieure">
+                <label for="id_classe_anterieure">Classe antérieure <span class="text-rose-600 font-extrabold">*</span></label>
+                <select id="id_classe_anterieure" name="classe_anterieure" required>
                   <option value="Neant">Néant</option>
-                  {% for n in niveaux %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+                  {% for n in previous_levels %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
                 </select>
               </div>
               <div class="epa-insc-field">
-                <label for="id_moy_passee">Moyenne annuelle passée</label>
-                <input type="number" id="id_moy_passee" step="0.01" name="moy_passee" placeholder="Ex: 12.50">
+                <label for="id_moy_passee">Moyenne annuelle passée <span class="text-rose-600 font-extrabold">*</span></label>
+                <input type="number" id="id_moy_passee" min="0" max="20" step="0.01" name="moy_passee" required placeholder="Ex: 12.50">
               </div>
               <div class="epa-insc-field">
                 <label for="id_statut_affecte">Statut de l'élève <span class="text-rose-600 font-extrabold">*</span></label>
@@ -360,8 +361,8 @@
                 <p id="lv2-hint" class="text-[11px] text-slate-400 mt-1 mb-0">Actif dès la 4ème (4ème, 3ème, 2nde, 1ère A, Tle A).</p>
               </div>
               <div class="epa-insc-field">
-                <label for="id_regime">Régime boursier</label>
-                <select id="id_regime" name="regime">
+                <label for="id_regime">Régime boursier <span class="text-rose-600 font-extrabold">*</span></label>
+                <select id="id_regime" name="regime" required>
                   <option value="Non Boursier">Non Boursier</option>
                   <option value="Demi-Boursier">Demi-Boursier</option>
                   <option value="Boursier">Boursier</option>
@@ -409,8 +410,8 @@
           <div class="p-6 space-y-6">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
               <div class="epa-insc-field">
-                <label for="id_idorphelin">L'élève est-il orphelin ?</label>
-                <select id="id_idorphelin" name="idorphelin" onchange="toggleParents(this.value)">
+                <label for="id_idorphelin">L'élève est-il orphelin ? <span class="text-rose-600 font-extrabold">*</span></label>
+                <select id="id_idorphelin" name="idorphelin" required onchange="toggleParents(this.value)">
                   <option value="NON">Non</option>
                   <option value="PERE">Oui, du père</option>
                   <option value="MERE">Oui, de la mère</option>
@@ -418,8 +419,8 @@
                 </select>
               </div>
               <div class="epa-insc-field">
-                <label for="id_correspondant_type">Qui est le correspondant ?</label>
-                <select id="id_correspondant_type" name="correspondant_type" onchange="toggleTuteur(this.value)">
+                <label for="id_correspondant_type">Qui est le correspondant ? <span class="text-rose-600 font-extrabold">*</span></label>
+                <select id="id_correspondant_type" name="correspondant_type" required onchange="toggleTuteur(this.value)">
                   <option value="PERE">Père</option>
                   <option value="MERE">Mère</option>
                   <option value="TUTEUR">Tuteur</option>
@@ -427,7 +428,7 @@
               </div>
               <div class="epa-insc-field">
                 <label for="id_telephonewh">N° WhatsApp du correspondant (+225) <span class="text-rose-600 font-extrabold">*</span></label>
-                <input type="text" id="id_telephonewh" name="telephonewh" placeholder="0700000000" required>
+                <input type="text" id="id_telephonewh" name="telephonewh" inputmode="tel" pattern="(?:[+]?225)?[0-9]{10}" title="10 chiffres, avec ou sans +225" placeholder="0700000000" required>
               </div>
             </div>
 
@@ -665,7 +666,7 @@
           </div>
           <div class="flex items-center justify-between text-xs text-slate-500 font-semibold">
             <span id="progress-detail">0 champ rempli</span>
-            <span id="progress-required" class="text-slate-600">Obligatoires : 0/5</span>
+            <span id="progress-required" class="text-slate-600">Champs obligatoires</span>
           </div>
           <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
             <div class="rounded-lg bg-slate-50 py-2 px-1">
@@ -734,7 +735,12 @@
   function toggleParents(val) {
     _setBlockDisabled('block-pere', val === 'PERE' || val === 'DEUX');
     _setBlockDisabled('block-mere', val === 'MERE' || val === 'DEUX');
-    updateLiveSummaryAndProgress();
+    var type = document.getElementById('id_correspondant_type');
+    Array.from(type.options).forEach(function (opt) {
+      opt.disabled = opt.value === val || (val === 'DEUX' && opt.value !== 'TUTEUR');
+    });
+    if (type.selectedOptions[0].disabled) type.value = val === 'PERE' ? 'MERE' : 'TUTEUR';
+    toggleTuteur(type.value);
   }
 
   function toggleTuteur(val) {
@@ -905,16 +911,13 @@
     setText('prog-step-3', p3.pct + '%');
 
     // 3. Vérification des champs obligatoires
-    var requiredDefs = [
-      { name: 'nom', label: 'Nom', step: 1 },
-      { name: 'prenoms', label: 'Prénoms', step: 1 },
-      { name: 'idsexe', label: 'Sexe', step: 1 },
-      { name: 'statut_affecte', label: 'Statut de l\'élève', step: 2 },
-      { name: 'telephonewh', label: 'N° WhatsApp du correspondant', step: 3 }
-    ];
+    var requiredDefs = document.querySelectorAll('#inscription-form [required]:enabled');
     var missing = [];
-    requiredDefs.forEach(function (item) {
-      if (!getFieldVal(item.name)) missing.push(item);
+    requiredDefs.forEach(function (el) {
+      if (!el.value.trim() || !el.validity.valid) {
+        missing.push({label: el.labels[0].textContent.replace('*', '').trim(),
+                      step: el.closest('[data-step-panel]').dataset.stepPanel});
+      }
     });
     var reqDone = requiredDefs.length - missing.length;
     setText('progress-required', 'Obligatoires : ' + reqDone + '/' + requiredDefs.length);
@@ -956,7 +959,7 @@
       for (var i = 0; i < requiredEls.length; i++) {
         var el = requiredEls[i];
         if (el.disabled) continue;
-        if (!el.value || !el.value.trim()) {
+        if (!el.value.trim() || !el.validity.valid) {
           e.preventDefault();
           var panel = el.closest('[data-step-panel]');
           if (panel) {

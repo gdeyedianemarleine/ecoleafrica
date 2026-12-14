@@ -1,0 +1,55 @@
+{% extends "dashboard.html" %}
+{% block title %}Attribution groupée · {{ space.school.name }}{% endblock %}
+{% block dashboard-body %}
+<div id="ped-work">
+  <header>
+    <div><small>AFFECTATIONS · {{ active_academic_year }}</small>
+      <h1>Attribution groupée des matières</h1>
+      <p>Ajoutez des spécialités sans classe. Chaque enseignant peut avoir jusqu’à {{ subject_limit }} matières distinctes.</p>
+    </div>
+    <a href="{% url 'school_modules:profs_hub' %}">Retour aux affectations</a>
+  </header>
+  {% for message in messages %}<div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>{% endfor %}
+  <section class="pa-card">
+    <form class="pa-selects" method="get">
+      <input type="hidden" name="specialites" value="1">
+      <label>Nom, matricule ou identifiant<input type="search" name="q" value="{{ q }}"></label>
+      <button>Rechercher</button>
+      {% if q %}<a href="?specialites=1">Tous les enseignants</a>{% endif %}
+    </form>
+    <h2>Enseignants · {{ page.paginator.count }}</h2>
+    {% if not has_subjects %}<a href="{% url 'school_modules:matieres' %}">Compléter le catalogue des matières</a>
+    {% else %}
+    {% if space.can_create and page %}<p>Les matières déjà attribuées sont conservées. Enregistrez cette page avant de changer de page ou de recherche.</p>{% endif %}
+    <form method="post">
+      {% csrf_token %}<input type="hidden" name="action" value="add_specialties">
+      <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+      {% for t in page %}
+      <fieldset class="pa-selects border-top pt-3">
+        <legend class="visually-hidden">{{ t.name }} · {{ t.employee_id }}</legend>
+        <div><a href="{% url 'school_modules:profs_hub' %}?teacher={{ t.pk }}#registre"><strong>{{ forloop.counter0|add:page.start_index }}. {{ t.name }}</strong></a><br>
+          <small>{{ t.employee_id }} · Identifiant de connexion · {{ t.login|default:"Sans compte actif" }}</small></div>
+        {% for subject,choice in t.slots %}
+        {% if subject or not space.can_create %}
+        <div><small>Matière {{ forloop.counter }}</small><br><strong>{{ subject.name|default:"—" }}</strong></div>
+        {% else %}
+        <label>Matière {{ forloop.counter }}
+          <select name="{{ t.field }}"><option value="">Choisir une matière</option>
+            {% for s in t.options %}<option value="{{ s.pk }}" {% if choice == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.name }} · {{ s.subject_code }}</option>{% endfor %}
+          </select>
+        </label>
+        {% endif %}
+        {% endfor %}
+      </fieldset>
+      {% empty %}<p>Aucun enseignant trouvé.</p>{% endfor %}
+      {% if space.can_create and page %}<button>Enregistrer les spécialités</button>{% endif %}
+    </form>
+    {% if page.has_other_pages %}<nav class="pa-buttons" aria-label="Pages des enseignants">
+      {% if page.has_previous %}<a href="?specialites=1&amp;q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">← Précédent</a>{% endif %}
+      <span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a href="?specialites=1&amp;q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Suivant →</a>{% endif %}
+    </nav>{% endif %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

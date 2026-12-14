@@ -304,16 +304,19 @@
         </div>
         <div>
           <h3 class="font-display font-bold text-ecole-navy text-lg leading-tight m-0">Point statistique par classe et par statut</h3>
-          <p class="text-xs text-slate-500 m-0">Effectifs détaillés par division pédagogique et statut d'affectation</p>
+          <p class="text-xs text-slate-500 m-0">{% if selected_niveau %}Niveau sélectionné · {{ selected_niveau }}{% else %}Tous les niveaux{% endif %}</p>
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2 no-print">
-        <form method="GET" class="flex items-center gap-2 m-0">
+        <form method="GET" class="flex flex-wrap items-center gap-2 m-0">
           <input type="hidden" name="tab" value="classe_statut">
-          <select name="niveau" class="form-control form-control-sm" style="min-width:170px;" onchange="this.form.submit()">
+          <label for="report-level">Choix du niveau</label>
+          <select name="niveau" id="report-level" class="form-control form-control-sm">
             <option value="">Tous les niveaux</option>
             {% for n in niveaux_list %}<option value="{{ n }}" {% if selected_niveau == n %}selected{% endif %}>{{ n }}</option>{% endfor %}
           </select>
+          <button class="btn btn-sm btn-primary" type="submit">Afficher</button>
+          {% if selected_niveau %}<a href="?tab=classe_statut">Réinitialiser</a>{% endif %}
         </form>
         {% if space.can_export %}<a href="{% url 'school_modules:exports_excel_hub' %}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold no-underline transition">
           <i class="fas fa-file-excel"></i> Export Excel
@@ -490,7 +493,7 @@
         </div>
         <div>
           <h3 class="font-display font-bold text-ecole-navy text-lg leading-tight m-0">Point statistique des effectifs des élèves par LV2</h3>
-          <p class="text-xs text-slate-500 m-0">Répartition Espagnol / Allemand par niveau d'enseignement</p>
+          <p class="text-xs text-slate-500 m-0">{{ lv2_totals.t_all }} élève{{ lv2_totals.t_all|pluralize }} en espagnol ou allemand · {{ lv2_excluded }} avec une autre langue ou sans LV2 renseignée</p>
         </div>
       </div>
       <div class="report-tools flex items-center gap-2 no-print">

@@ -85,3 +85,37 @@ class EffectifsTests(SchoolModulesFixtureMixin, TestCase):
         self.assertContains(response, reverse('school_modules:student_dossier', args=[self.student.pk]))
         self.assertNotContains(response, 'Inscrire un élève')
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_level_selection_and_lv2(self):
+        profile = StudentExtendedProfile.objects.create(student=self.student, lv2='ESPAGNOL')
+        page = self.client.post(self.url, {'libelleniveau': '6ème'})
+        self.assertContains(page, 'Choix du niveau')
+        self.assertContains(page, 'Niveau sélectionné · 6ème')
+        self.assertEqual(page.context['classe_totals']['t_f'], 1)
+        for language, column in [('ESPAGNOL', 'a_f'), ('Allemand', 'b_f'), ('Latin', None)]:
+            profile.lv2 = language
+            profile.save()
+            page = self.client.get(self.url, {'tab': 'lv2'})
+            self.assertEqual(page.context['lv2_excluded'], int(column is None))
+            if column:
+                self.assertEqual(page.context['lv2_totals'][column], 1)
+                self.assertEqual(page.context['lv2_rows'][0]['label'], '6ème')
+
+    def test_capacity_by_cycle(self):
+        from .models import ClassCapacity
+        url = reverse('school_modules:class_capacity')
+        for name, cycle in [('CP1 A', 'Maternelle et Primaire'), ('BTS 1', 'Superieur')]:
+            dept = Department.objects.create(name=name, short_name=name[:3], code=100, institute=self.institute)
+            page = self.client.post(url, {'cycle': cycle}, follow=True)
+            self.assertEqual(list(page.context['departments']), [dept])
+        page = self.client.get(url, {'cycle': '1er Cycle'})
+        self.assertEqual(list(page.context['departments']), [self.department, self.second])
+        data = {'action': 'set_capacity', 'cycle': '1er Cycle', 'max_students': 42}
+        for name in ('6ème Z', 'Tle D 1 · 345'):
+            self.client.post(url, {**data, 'department': Department.objects.get(name=name).pk})
+        self.client.post(url, {**data, 'department': self.department.pk, 'max_students': -1})
+        self.assertFalse(ClassCapacity.objects.exists())
+        page = self.client.post(url, {**data, 'department': self.department.pk}, follow=True)
+        self.assertContains(page, '42 places')
+        self.assertEqual(page.context['cycle'], '1er Cycle')
+        self.assertNotContains(self.client.get(url, {'cycle': '2nd Cycle'}), '42 places')

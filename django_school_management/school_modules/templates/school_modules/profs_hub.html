@@ -6,7 +6,8 @@
   <header>
     <div><small>ORGANISATION PÉDAGOGIQUE · {{ active_academic_year }}</small>
       <h1>Affectations</h1><p>Attribuez les matières par classe et désignez les professeurs principaux.</p></div>
-    {% if space.can_plan %}<a href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i> Planifier les cours</a>{% endif %}
+    <div class="pa-buttons"><a href="?specialites=1">Attribution groupée</a>
+    {% if space.can_plan %}<a href="{% url 'school_modules:timetable_hub' %}"><i class="fas fa-calendar-days"></i> Planifier les cours</a>{% endif %}</div>
   </header>
   {% for message in messages %}<div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>{% endfor %}
   <nav class="pa-stats" aria-label="Suivi des affectations">
@@ -65,7 +66,7 @@
       {% if not departments %}<a class="pa-link" href="{% url 'school_modules:classes' %}">Ouvrir une classe →</a>{% endif %}
       {% if not subjects %}<a class="pa-link" href="{% url 'school_modules:matieres' %}">Créer une matière →</a>{% endif %}
     {% else %}
-    <form method="post" id="pa-bulk" action="{% url 'school_modules:profs_hub' %}#affectations">
+    <form method="post" id="pa-bulk" data-limit="{{ subject_limit }}" action="{% url 'school_modules:profs_hub' %}#affectations">
       {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}">
       <div class="pa-selects">
         <label>Enseignant
@@ -85,7 +86,7 @@
           <input type="search" placeholder="Rechercher une classe" aria-label="Rechercher une classe" hidden>
           <div class="pa-options">{% for d in departments %}<label><input type="checkbox" name="department" value="{{ d.pk }}" {% if d.pk|stringformat:'s' in choice_departments %}checked{% endif %}>{{ d.name }}</label>{% endfor %}</div>
         </fieldset>
-        <fieldset><legend>Matières · deux au maximum</legend>
+        <fieldset><legend>Matières · {{ subject_limit }} au maximum</legend>
           <input type="search" placeholder="Rechercher une matière" aria-label="Rechercher une matière" hidden>
           <div class="pa-options">{% for s in subjects %}<label><input type="checkbox" name="subjects" value="{{ s.pk }}" {% if s.pk|stringformat:'s' in choice_subjects %}checked{% endif %}>{{ s.name }} · {{ s.subject_code }}</label>{% endfor %}</div>
         </fieldset>

@@ -42,6 +42,19 @@
     </div>
   </div>
 
+  <form method="get" class="ecole-form flex flex-wrap items-end gap-3 bg-white rounded-2xl border border-slate-200 p-4">
+    <label for="capacityCycle" class="flex-1">Étape 1 · Choix du cycle
+      <select name="cycle" id="capacityCycle" class="form-control">
+        <option value="">Tous les cycles</option>
+        {% for value, label in cycles.items %}
+          <option value="{{ value }}" {% if cycle == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}
+    <button class="btn btn-primary" type="submit">Afficher les classes</button>
+  </form>
+
   <!-- Synthèse KPI pastel -->
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
     <div class="stat-card kpi-blue">
@@ -98,11 +111,12 @@
           <i class="fas fa-sliders-h"></i>
         </div>
         <div>
-          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Fixation des effectifs des classes</h3>
+          <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Étape 2 · Fixation des effectifs des classes</h3>
           <p class="text-xs text-slate-500 mb-0">Définissez ou mettez à jour le nombre maximal d'élèves autorisé par classe.</p>
         </div>
       </div>
 
+      {% if departments %}
       <form method="POST" data-no-double-submit class="ecole-form space-y-3" id="capacityForm">
         {% csrf_token %}
         <input type="hidden" name="action" value="set_capacity">
@@ -142,13 +156,17 @@
 
         <div>
           <label for="capacityNoteInput">Observation (optionnel)</label>
-          <input type="text" id="capacityNoteInput" name="note" placeholder="Ex: Capacité standard de la salle, dédoublement prévu...">
+          <input type="text" id="capacityNoteInput" name="note" maxlength="200" placeholder="Ex: Capacité standard de la salle, dédoublement prévu...">
         </div>
 
         <button type="submit" class="btn btn-primary w-full">
           <i class="fas fa-save mr-1.5"></i>Enregistrer l'effectif
         </button>
       </form>
+
+      {% else %}
+        <p role="status">Aucune classe disponible pour ce cycle.</p>
+      {% endif %}
 
       <!-- Liste des plafonds enregistrés -->
       <div class="mt-6 pt-5 border-t border-slate-100">
@@ -225,6 +243,7 @@
       <!-- Recherche serveur (base complète) -->
       <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
         <form method="GET" class="flex flex-wrap items-center gap-2">
+          {% if cycle %}<input type="hidden" name="cycle" value="{{ cycle }}">{% endif %}
           <div class="flex-1 min-w-[180px]">
             <input type="text" name="q" value="{{ query }}" placeholder="Rechercher dans toute la base (nom ou matricule)..." class="form-control form-control-sm">
           </div>

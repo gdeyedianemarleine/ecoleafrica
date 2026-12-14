@@ -219,3 +219,21 @@ class CreateStaffAccountViewTests(TestCase):
         self.client.force_login(simple)
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 302)
+
+    def test_personnel_hors_zone_sans_discipline(self):
+        self.client.force_login(self.admin)
+        data = payload(fonction='secretaire', quartier='Grand-Bassam', date_naissance='1991-08-03')
+        data.pop('matiere')
+        response = self.client.post(self.url, data)
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        staff = User.objects.get(username='mkouadio')
+        self.assertEqual(staff.quartier, 'Grand-Bassam')
+        self.assertEqual(staff.matiere, '')
+        self.assertEqual(staff.date_naissance.isoformat(), '1991-08-03')
+
+    def test_professeur_avec_matiere_obligatoire(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(self.url, payload(matiere='NEANT'))
+        self.assertContains(response, 'Choisissez votre matière principale.')
+        self.assertNotContains(response, MOT_DE_PASSE)
+        self.assertFalse(User.objects.filter(username='mkouadio').exists())

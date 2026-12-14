@@ -28,7 +28,7 @@
           <i class="fas fa-sliders-h text-amber-300 mr-2"></i>Modifications sur l'inscription
         </h2>
         <p class="text-blue-100/90 text-sm mb-0">
-          Modifiez classe, LV2, sexe, matricule, statut affecté, contact, droits d'examen, quartier, bourse, transport/cantine ou supprimez une inscription.
+          Modifiez classe, LV2, sexe, matricule, statut affecté, contact, droits d'examen, quartier, bourse, transport/cantine ou archivez une inscription.
         </p>
       </div>
       <a href="{% url 'school_modules:inscription_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs sm:text-sm no-underline transition">
@@ -37,56 +37,17 @@
     </div>
   </div>
 
-  <!-- Cartes KPI pastel -->
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-    <div class="stat-card kpi-blue">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <div class="stat-label">Élèves affichés</div>
-          <div class="stat-value font-display">{{ students|length }}</div>
-        </div>
-        <div class="stat-icon blue"><i class="fas fa-user-graduate"></i></div>
-      </div>
-      <div class="stat-footer"><i class="fas fa-folder-open mr-1" style="color:#1D63ED;"></i> Dossiers sélectionnables</div>
-    </div>
-
-    <div class="stat-card kpi-purple">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <div class="stat-label">Filtre serveur</div>
-          <div class="stat-value font-display truncate" style="max-width: 140px;" title="{{ query|default:'Tous' }}">
-            {% if query %}{{ query }}{% else %}Tous{% endif %}
-          </div>
-        </div>
-        <div class="stat-icon" style="background:rgba(124,58,237,0.12);color:#7C3AED;"><i class="fas fa-search"></i></div>
-      </div>
-      <div class="stat-footer"><i class="fas fa-database mr-1" style="color:#7C3AED;"></i> Recherche globale active</div>
-    </div>
-
-    <div class="stat-card kpi-green">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <div class="stat-label">Mise à jour dossier</div>
-          <div class="stat-value font-display">14</div>
-        </div>
-        <div class="stat-icon green"><i class="fas fa-edit"></i></div>
-      </div>
-      <div class="stat-footer"><i class="fas fa-check-circle mr-1" style="color:#059669;"></i> Champs modifiables</div>
-    </div>
-
-    <div class="stat-card kpi-amber">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <div class="stat-label">Actions annexes</div>
-          <div class="stat-value font-display">2</div>
-        </div>
-        <div class="stat-icon warning"><i class="fas fa-map-marker-alt"></i></div>
-      </div>
-      <div class="stat-footer"><i class="fas fa-shield-alt mr-1" style="color:#D97706;"></i> Quartier &amp; Retrait</div>
-    </div>
-  </div>
-
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+  {% if can_photos %}
+  <nav class="flex flex-wrap gap-3" aria-label="Photos des élèves">
+    <a class="btn btn-outline-primary" href="{% url 'school_modules:photos_hub' %}">Ajouter ou modifier une photo</a>
+    <a class="btn btn-outline-primary" href="{% url 'school_modules:diagnostic_images_pdf' %}">Corriger une image pour l’impression PDF</a>
+  </nav>
+  {% endif %}
+  <style>
+    #modifProfileCard, #modifProfileCard select {min-width:0;max-width:100%}
+    @media(max-width:600px){#modifProfileCard .btn, .edit-layout .btn {white-space:normal;overflow-wrap:anywhere}}
+  </style>
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start edit-layout">
     <!-- Modifier un élève -->
     <div id="modifProfileCard" class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
@@ -136,7 +97,7 @@
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label for="modifMatricule">Matricule</label>
-              <input type="text" id="modifMatricule" name="matricule" placeholder="Nouveau matricule" class="w-full">
+              <input type="text" id="modifMatricule" name="matricule" maxlength="20" placeholder="Nouveau matricule" class="w-full">
             </div>
             <div>
               <label for="modifGender">Sexe</label>
@@ -153,7 +114,8 @@
               <script defer src="{% static 'js/indices-classes.js' %}"></script>
               <select id="modifNiveau" name="niveau_label"><option value="">Inchangé</option>
               {% for level in options_classes %}<option>{{ level }}</option>{% endfor %}</select>
-              {% else %}<input type="text" id="modifNiveau" name="niveau_label" placeholder="Ex: 3ème" class="w-full">{% endif %}
+              {% else %}<select id="modifNiveau" name="niveau_label"><option value="">Inchangé</option>
+              {% for level in levels %}<option>{{ level }}</option>{% endfor %}</select>{% endif %}
             </div>
             <div>
               <label for="modifIndice">Indice de classe</label>
@@ -168,6 +130,7 @@
               <label for="modifLv2">LV2</label>
               <select id="modifLv2" name="lv2" class="w-full">
                 <option value="">Inchangée</option>
+                <option value="aucune">Aucune</option>
                 <option value="Espagnol">Espagnol</option>
                 <option value="Allemand">Allemand</option>
                 <option value="Anglais">Anglais</option>
@@ -211,11 +174,12 @@
             </div>
             <div>
               <label for="modifDroitExamen">Droits d'examen (FCFA)</label>
-              <input type="number" id="modifDroitExamen" name="droit_examen_paye" placeholder="Ex: 5000" class="w-full">
+              <input type="number" id="modifDroitExamen" name="droit_examen_paye" min="0" max="9999999999" placeholder="Ex: 5000" class="w-full">
             </div>
             <div class="md:col-span-2">
+              <datalist id="quartiers">{% for q in quartiers %}<option value="{{ q.nom }}">{{ q.commune }}</option>{% endfor %}</datalist>
               <label for="modifQuartier">Quartier</label>
-              <input type="text" id="modifQuartier" name="quartier" placeholder="Quartier de résidence" class="w-full">
+              <input type="text" id="modifQuartier" name="quartier" list="quartiers" maxlength="120" placeholder="Quartier de résidence" class="w-full">
             </div>
           </div>
         </div>
@@ -226,15 +190,27 @@
             <span class="w-1.5 h-4 rounded-full bg-ecole-gold inline-block"></span>
             Options &amp; Services scolaires
           </div>
-          <div class="flex flex-wrap items-center gap-3">
-            <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:border-blue-300 cursor-pointer !mb-0 text-sm font-semibold text-ecole-navy">
-              <input type="checkbox" name="est_redoublant"> Redoublant
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <label>Redoublant
+              <select name="est_redoublant">
+                <option value="">Inchangé</option>
+                <option value="on">Oui</option>
+                <option value="off">Non</option>
+              </select>
             </label>
-            <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:border-blue-300 cursor-pointer !mb-0 text-sm font-semibold text-ecole-navy">
-              <input type="checkbox" name="transport"> Transport scolaire
+            <label>Transport scolaire
+              <select name="transport">
+                <option value="">Inchangé</option>
+                <option value="on">Oui</option>
+                <option value="off">Non</option>
+              </select>
             </label>
-            <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:border-blue-300 cursor-pointer !mb-0 text-sm font-semibold text-ecole-navy">
-              <input type="checkbox" name="cantine"> Cantine
+            <label>Cantine
+              <select name="cantine">
+                <option value="">Inchangé</option>
+                <option value="on">Oui</option>
+                <option value="off">Non</option>
+              </select>
             </label>
           </div>
         </div>
@@ -299,13 +275,20 @@
             </select>
           </div>
           <button type="submit" class="btn btn-danger w-full">
-            <i class="fas fa-trash-alt mr-1.5"></i>Supprimer l'inscription
+            <i class="fas fa-trash-alt mr-1.5"></i>Archiver l’inscription
           </button>
         </form>
       </div>
     </div>
   </div>
 
+  {% if students.has_other_pages %}
+  <nav class="flex flex-wrap gap-3" aria-label="Pages des élèves">
+    {% if students.has_previous %}<a href="?q={{ query|urlencode }}&amp;page={{ students.previous_page_number }}">Précédente</a>{% endif %}
+    Page {{ students.number }} sur {{ students.paginator.num_pages }}
+    {% if students.has_next %}<a href="?q={{ query|urlencode }}&amp;page={{ students.next_page_number }}">Suivante</a>{% endif %}
+  </nav>
+  {% endif %}
   <!-- Tableau filtrable des élèves pour sélection rapide -->
   <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
     <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
@@ -318,7 +301,7 @@
           <p class="text-xs text-slate-500 mb-0">Filtrez instantanément la liste et cliquez sur un élève pour charger son dossier dans le formulaire.</p>
         </div>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold" style="background:#EFF6FF;color:#1D63ED;">
           {{ students|length }} élève(s)
         </span>

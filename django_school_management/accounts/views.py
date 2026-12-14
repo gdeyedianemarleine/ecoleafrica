@@ -16,7 +16,7 @@ from .constants import AccountURLConstants
 from .forms import (
     ProfileCompleteForm,
     ApprovalProfileUpdateForm,
-    StaffAccountCreationForm,
+    ManagedStaffForm,
     SchoolRegistrationForm,
     UserChangeFormDashboard, UserCreateFormDashboard
 )
@@ -177,7 +177,7 @@ def create_staff_account_view(request):
     if (selected or request.user.institute_id or space.school) and not space.can_add_staff:
         raise PermissionDenied
     if request.method == 'POST':
-        form = StaffAccountCreationForm(request.POST)
+        form = ManagedStaffForm(request.POST, administrator=request.user.requested_role == "admin")
         if form.is_valid():
             try:
                 utilisateur = create_staff_account(
@@ -206,7 +206,7 @@ def create_staff_account_view(request):
                 )
                 return redirect('account:create_staff_account')
     else:
-        form = StaffAccountCreationForm()
+        form = ManagedStaffForm(administrator=request.user.requested_role == "admin")
     return render(
         request,
         'account/create_staff_account.html',

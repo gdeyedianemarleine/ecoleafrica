@@ -463,3 +463,42 @@ class SmartReenrollmentTests(TestCase):
         ):
             r = self.client.get(url)
             self.assertEqual(r.status_code, 200, f"Échec GET {url}")
+
+    def test_renewal_form_updates_profile_and_annual_record(self):
+        student, _ = self._make_student('ESSAI CIVIL', self.dept_6e)
+        self._make_annual_result(student)
+        url = reverse('school_modules:reinscription_ancien_detail', args=[student.pk])
+        data = dict(target_department_id=self.dept_5e.pk, classe_indice='A', statut_affecte='Affecté',
+                    telephonewh='1234567890', profession_mere='Médecin', lieuservice_mere='Centre',
+                    idcommune='Centre', idlv2='Espagnol', moy_passee='2', date_naissance='2020-02-31')
+        response = self.client.post(url, data)
+        self.assertIn('date_naissance', response.context['form'].errors)
+        self.assertFalse(Enrollment.objects.filter(student=student, academic_session=self.session_curr).exists())
+        data['date_naissance'] = '2012-02-12'
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 302)
+        student.refresh_from_db()
+        profile = student.extended_profile
+        self.assertEqual((profile.whatsapp_correspondant, profile.lieu_service_mere, profile.classe_indice),
+                         ('1234567890', 'Centre', 'A'))
+        dossier = Enrollment.objects.get(student=student, academic_session=self.session_curr)
+        self.assertEqual((dossier.assigned_status, dossier.gpa), ('Y', Decimal('12.50')))
+
+    def test_new_assignments_search_scoped_by_year_school_level_status(self):
+        for name, dept, school, session, level, assigned in (
+            ('TEST OUI', self.dept_6e, self.school_a, self.session_curr, '6eme', 'Y'),
+            ('TEST AUTRE', self.dept_b_6e, self.school_b, self.session_curr, '6eme', 'Y'),
+            ('TEST AVANT', self.dept_6e, self.school_a, self.session_prev, '6eme', 'Y'),
+            ('TEST CINQ', self.dept_5e, self.school_a, self.session_curr, '5eme', 'Y'),
+            ('TEST NON', self.dept_6e, self.school_a, self.session_curr, '6eme', 'N'),
+        ):
+            _, dossier = self._make_student(name, dept, session, school, level_code=level)
+            dossier.assigned_status = assigned
+            dossier.save()
+        from .models import StudentExtendedProfile
+        direct, _ = self._make_student('TEST DIRECT', self.dept_2nde, self.session_curr, enrollment_status=None)
+        StudentExtendedProfile.objects.create(student=direct, statut_affecte='Affecté', niveau_label='2nde C')
+        response = self.client.get(reverse('school_modules:nouveaux_affectes'), {'nom': 'test'})
+        self.assertContains(response, 'TEST DIRECT')
+        self.assertContains(response, 'TEST OUI')
+        self.assertEqual(response.context['dossiers'].paginator.count, 1)

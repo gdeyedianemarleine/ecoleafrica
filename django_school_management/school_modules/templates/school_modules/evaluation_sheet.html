@@ -1,10 +1,11 @@
+{% load l10n %}
 <section id="tab-evaluations" class="notes-tab-panel is-active" role="tabpanel">
 <style>
 #tab-evaluations{background:white;color:#173557;padding:clamp(.85rem,2vw,1.4rem);border:1px solid #d6e3ec;border-radius:18px;overflow-wrap:anywhere;scroll-margin-top:6rem}
 #tab-evaluations *{min-width:0}
 #tab-evaluations [hidden]{display:none!important}
 #tab-evaluations h3{font-size:1.15rem;font-weight:700}
-#ev-choice,#ev-filters{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));align-items:end}
+#ev-choice,#ev-filters,#ev-date{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));align-items:end}
 #tab-evaluations label{display:block;font-weight:600;margin:0}
 #tab-evaluations :is(input,select){display:block;width:100%;font-size:1rem;padding:.6rem;border:1px solid #aac0d8;border-radius:10px;background:white;color:#163651;min-height:46px;margin-top:.3rem}
 #tab-evaluations button{border-radius:10px;background:#114da5;color:white;padding:.7rem 1rem;min-height:46px;border:none;font-weight:700;white-space:normal}
@@ -21,7 +22,7 @@
 #ev-register .ev-entry:hover{background:#f5faff}
 </style>
 <div class="ev-line">
-  <h3>Nouvelle évaluation ou correction</h3>
+  <h3>Saisie et consultation des notes</h3>
   <a href="#ev-register">Voir les évaluations enregistrées ↓</a>
 </div>
 <form method="get" id="ev-choice" action="#tab-evaluations">
@@ -32,18 +33,50 @@
     {% for t in semesters %}<option value="{{ t.pk }}" {% if sheet.semester == t.pk %}selected{% endif %}>Trimestre {{ t.number }}</option>{% endfor %}</select></label>
   <label>Matière<select required name="subject"><option value="">Choisir la matière</option>
     {% for s in subjects %}<option value="{{ s.pk }}" {% if sheet.subject == s.pk %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
+  <button>Afficher les notes</button>
+</form>
+{% if not sheet.ready %}
+<p class="ev-meta">Sélectionnez la classe, le trimestre et la matière pour consulter les notes ou saisir une évaluation.</p>
+{% else %}
+<div id="ev-detail">
+{% if sheet.locked %}<p class="alert alert-warning">Saisie verrouillée pour ce trimestre.</p>{% endif %}
+{% if sheet.overview %}
+<div class="table-responsive my-3" tabindex="0" role="region" aria-label="Notes par évaluation">
+<table class="table table-hover mb-0">
+  <thead><tr><th scope="col">Élève</th>
+  {% for column in sheet.columns %}
+    <th scope="col"><a href="?{{ column.query }}#tab-evaluations">{{ column.date|date:"d/m/Y" }} · {{ column.label }}</a></th>
+  {% endfor %}
+  <th scope="col">Moyenne /20</th></tr></thead>
+  <tbody>
+    {% for row in sheet.rows %}
+    <tr><th scope="row">{{ row.student.admission_student.name }}<small>{{ row.student.registration_number|default:row.student.temporary_id }}</small></th>
+      {% for value in row.cells %}<td>{{ value|default_if_none:"—" }}</td>{% endfor %}
+      <td><strong>{{ row.average|default_if_none:"—" }}</strong></td></tr>
+    {% empty %}<tr><td colspan="{{ sheet.columns|length|add:2 }}">Aucun élève actif dans cette sélection.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="ev-meta">{% if sheet.columns %}Ouvrez une date pour consulter ou corriger ses notes.{% else %}Aucune note datée pour cette sélection.{% endif %} La moyenne tient compte des éventuelles moyennes antérieures.</p>
+{% else %}
+<a href="?{{ sheet.overview_query }}#tab-evaluations">← Toutes les notes de la classe</a>
+{% endif %}
+{% if sheet.rows and space.can_edit and not sheet.locked %}
+<form method="get" id="ev-date" action="#tab-evaluations">
+  {% for key,value in sheet.selection.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
   <label>Date de l’évaluation<input required type="date" name="date" value="{{ sheet.date }}" max="{{ sheet.today }}"></label>
   <label>Évaluation<select required name="scale">
     {% for scale,label in sheet.types.items %}<option value="{{ scale }}" {% if sheet.scale == scale|stringformat:"s" %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  <button>Afficher les élèves</button>
+  <button>Ouvrir la grille de saisie</button>
 </form>
-{% if sheet.ready %}
+{% elif not sheet.overview %}<p>{{ sheet.date }} · Barème /{{ sheet.scale }}</p>{% endif %}
+{% if not sheet.overview %}
 <form method="post" id="ev-grid">
   {% csrf_token %}
   {% for key,value in sheet.params.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
   <input type="hidden" name="action" value="save_evaluation"><input type="hidden" name="revision" value="{{ sheet.revision }}">
   <p class="ev-meta"><strong>{{ sheet.rows|length }} élève(s)</strong> · Les notes sont ramenées sur 20 et comptent à parts égales. Une moyenne antérieure compte pour une note. Une case vide ne change rien. À date et barème identiques, la saisie corrige la note précédente.</p>
-  {% if sheet.locked %}<p class="alert alert-warning">Saisie verrouillée pour ce trimestre.</p>{% endif %}
+
   {% if sheet.rows %}
   <div class="ev-line">
     <label for="ev-search">Rechercher un élève
@@ -54,7 +87,7 @@
   {% if space.can_edit and not sheet.locked %}<small>Les notes des élèves masqués seront aussi enregistrées.</small>{% endif %}
   {% endif %}
   {% for row in sheet.rows %}
-  <div class="ev-row" data-student="{{ row.student.admission_student.name }} {{ row.student.registration_number|default:row.student.temporary_id }}">
+  <div class="ev-row" data-sum="{{ row.base_sum|unlocalize }}" data-count="{{ row.base_count }}" data-student="{{ row.student.admission_student.name }} {{ row.student.registration_number|default:row.student.temporary_id }}">
     <div><strong>{{ forloop.counter }}. {{ row.student.admission_student.name }}</strong>
       <small>{{ row.student.registration_number|default:row.student.temporary_id }}</small>
       {% if row.history %}<details><summary>Historique ({{ row.history|length }})</summary>
@@ -62,11 +95,13 @@
       </details>{% endif %}
     </div>
     <label>Note /{{ sheet.scale }}<input type="text" inputmode="decimal" name="mark_{{ row.student.pk }}" aria-label="Note de {{ row.student.admission_student.name }} sur {{ sheet.scale }}" value="{{ row.value }}" placeholder="—" autocomplete="off" {% if sheet.locked or not space.can_edit %}readonly{% endif %}></label>
-    <span>{% if row.error %}<strong class="text-danger" role="alert">{{ row.error }}</strong>{% else %}Moyenne actuelle <b>{{ row.average|default_if_none:"—" }} /20</b>{% endif %}</span>
+    <span>{% if row.error %}<strong class="text-danger" role="alert">{{ row.error }}</strong>{% else %}Moyenne actuelle <b>{{ row.average|default_if_none:"—" }} /20</b>{% endif %}<small aria-live="polite"></small></span>
   </div>
   {% empty %}<p>Aucun élève actif dans cette sélection.</p>{% endfor %}
   {% if sheet.rows and space.can_edit and not sheet.locked %}<button>Enregistrer les notes</button>{% endif %}
 </form>
+{% endif %}
+</div>
 {% endif %}
 <section id="ev-register" aria-labelledby="ev-title">
   <div class="ev-line">
@@ -120,6 +155,29 @@
       if (event.key === 'Enter') event.preventDefault();
     });
     filterRows();
+    const inputs = Array.from(grid.querySelectorAll('input[name^="mark_"]'));
+    const scale = Number(grid.elements.scale.value);
+    for (const [index, input] of inputs.entries()) {
+      const row = input.closest('.ev-row');
+      const status = row.querySelector('span small');
+      input.addEventListener('input', () => {
+        const raw = input.value.trim().replace(',', '.');
+        const valid = !raw || (/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) && Number(raw) <= scale);
+        input.setCustomValidity(valid ? '' : 'Note hors barème ou format invalide');
+        if (!valid || !raw) {
+          status.textContent = valid ? '' : 'Entrez une note de 0 à ' + scale + ' (2 décimales maximum).';
+          return;
+        }
+        const units = Number(row.dataset.sum) + Math.round(Number(raw) * 4000 / scale);
+        const cents = Math.round(units / (2 * (Number(row.dataset.count) + 1)));
+        status.textContent = 'Après saisie : ' + (cents / 100).toFixed(2).replace('.', ',') + ' /20';
+      });
+      input.addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        if (input.reportValidity()) inputs.slice(index + 1).find(next => !next.closest('.ev-row').hidden)?.select();
+      });
+    }
   }
   const {department, semester, subject} = choice.elements;
   const links = JSON.parse(document.getElementById('ev-courses').textContent);
@@ -131,11 +189,14 @@
   };
   function sync() {
     if (!links) return;
+    restrict(department, id => links.some(row => row.dept === id));
     const matches = links.filter(row => row.dept === +department.value);
     restrict(semester, id => matches.some(row => !row.term || row.term === id));
     restrict(subject, id => !!semester.value && matches.some(row => row.subject === id && (!row.term || row.term === +semester.value)));
   }
-  choice.addEventListener('change', () => {if (grid) grid.hidden = true; sync()});
+  const detail = document.getElementById('ev-detail');
+  choice.addEventListener('change', () => {if (detail) detail.hidden = true; sync()});
+  document.getElementById('ev-date')?.addEventListener('change', () => {if (grid) grid.hidden = true;});
   sync();
 })();
 </script>

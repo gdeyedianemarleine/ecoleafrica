@@ -40,7 +40,7 @@
       <form method="get" class="row align-items-end">
         <div class="col-md-9 mb-2">
           <label class="font-weight-bold small text-uppercase text-muted">
-            Rechercher un ancien élève (Matricule national, Matricule interne, Nom ou Prénom)
+            Étape 1/2 · IDEE, matricule, nom ou prénom
           </label>
           <input type="text" name="q" value="{{ query }}" id="instant-search-input"
                  class="form-control" style="width:100%;"
@@ -157,6 +157,7 @@
     </div>
   </div>
 
+  {% include 'school_modules/renew_pages.html' with page=page param='page' %}
   <script>
   (function() {
     var input = document.getElementById('instant-search-input');
@@ -449,46 +450,30 @@
                   {% endfor %}
                 </select>
               </div>
-              <div class="col-md-4 mb-2">
-                <label class="font-weight-bold small">Statut Affectation</label>
-                <select name="statut_affecte" class="form-control" style="width:100%;" {% if not ev.can_reenroll %}disabled{% endif %}>
-                  <option value="Affecté" {% if ext.statut_affecte == 'Affecté' %}selected{% endif %}>Affecté</option>
-                  <option value="Non Affecté" {% if ext.statut_affecte != 'Affecté' %}selected{% endif %}>Non Affecté</option>
-                </select>
-              </div>
-              <div class="col-md-4 mb-2">
-                <label class="font-weight-bold small">Langue Vivante 2 (LV2)</label>
-                <select name="idlv2" class="form-control" style="width:100%;" {% if not ev.can_reenroll %}disabled{% endif %}>
-                  <option value="">Aucune</option>
-                  <option value="ESPAGNOL" {% if ext.lv2 == 'ESPAGNOL' %}selected{% endif %}>ESPAGNOL</option>
-                  <option value="ALLEMAND" {% if ext.lv2 == 'ALLEMAND' %}selected{% endif %}>ALLEMAND</option>
-                </select>
-              </div>
             </div>
-
-            <!-- Actualisation facultative de l'état civil / contacts -->
-            <hr>
-            <h6 class="font-weight-bold text-muted small text-uppercase mb-3">
-              <i class="fas fa-address-card mr-1"></i> Vérification des coordonnées (facultatif)
-            </h6>
-            <div class="row mb-3">
-              <div class="col-md-6 mb-2">
-                <label class="small font-weight-bold">Nom</label>
-                <input type="text" name="nom" class="form-control" value="{{ nom_initial }}" {% if not ev.can_reenroll %}disabled{% endif %}>
+            <h5>Étape 2/2 · Compléter la fiche</h5>
+            <p>IDEE {{ student.pk }} · Matricule {{ student.registration_number|default:"—" }}</p>
+            {{ form.non_field_errors }}
+            <fieldset {% if not ev.can_reenroll %}disabled{% endif %}>
+              <div class="row">
+              {% for field in form %}
+                {% if field.name == 'nom' %}<h6 class="col-12 text-primary">État civil</h6>
+                {% elif field.name == 'etab_passe' %}<h6 class="col-12 text-primary">Scolarité</h6>
+                {% elif field.name == 'idorphelin' %}<h6 class="col-12 text-primary">Correspondance</h6>
+                {% elif field.name == 'profession_pere' %}<h6 class="col-12">Père</h6>
+                {% elif field.name == 'profession_mere' %}<h6 class="col-12">Mère</h6>
+                {% elif field.name == 'profession_tuteur' %}<h6 class="col-12">Tuteur</h6>{% endif %}
+                <div class="col-sm-6 col-lg-4 mb-3">
+                  <label class="small font-weight-bold" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+                  {{ field }}<div class="text-danger">{{ field.errors }}</div>
+                </div>
+              {% endfor %}
               </div>
-              <div class="col-md-6 mb-2">
-                <label class="small font-weight-bold">Prénoms</label>
-                <input type="text" name="prenoms" class="form-control" value="{{ prenoms_initial }}" {% if not ev.can_reenroll %}disabled{% endif %}>
-              </div>
-              <div class="col-md-6 mb-2">
-                <label class="small font-weight-bold">Contact Père / Tuteur</label>
-                <input type="text" name="contact_pere" class="form-control" value="{{ ext.contact_pere|default:student.guardian_mobile }}" {% if not ev.can_reenroll %}disabled{% endif %}>
-              </div>
-              <div class="col-md-6 mb-2">
-                <label class="small font-weight-bold">WhatsApp Correspondant</label>
-                <input type="text" name="whatsapp_correspondant" class="form-control" value="{{ ext.whatsapp_correspondant }}" {% if not ev.can_reenroll %}disabled{% endif %}>
-              </div>
-            </div>
+              <datalist id="idquartier-options">{% for q in quartiers %}<option value="{{ q.nom }}">{{ q.commune }}</option>{% endfor %}</datalist>
+              <datalist id="idnationalite-options">{% for n in nationalites %}<option value="{{ n }}"></option>{% endfor %}</datalist>
+              <datalist id="idcommune-options">{% for c in communes %}<option value="{{ c }}"></option>{% endfor %}</datalist>
+              <button type="reset" class="btn btn-outline-secondary btn-sm mb-3">Réinitialiser</button>
+            </fieldset>
 
             <!-- Aperçu dynamique de la nouvelle inscription -->
             <div class="p-3 rounded bg-light border mb-3" id="reenroll-preview-box">

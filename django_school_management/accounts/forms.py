@@ -306,3 +306,33 @@ class SchoolRegistrationForm(StaffAccountCreationForm):
             if name in data and not all(c in '+-(). ' or c.isdecimal() for c in data[name]):
                 self.add_error(name, 'Vérifiez le numéro de téléphone.')
         return data
+
+
+class ManagedStaffForm(SchoolRegistrationForm):
+    """Fiche interne, avec les mêmes contrôles de saisie que le portail école."""
+
+    def __init__(self, data=None, *, administrator=False):
+        if data is not None and data.get('matiere') == 'NEANT':
+            data = data.copy()
+            data['matiere'] = ''
+        super().__init__(data)
+        fields = self.fields
+        if administrator:
+            fields['fonction'].choices = [
+                *fields['fonction'].choices,
+                ('directeur_general', 'Directeur général'), ('fondateur', 'Fondateur'),
+            ]
+        fields['fonction'].choices = [
+            ('', 'Choisir une fonction'), *list(fields['fonction'].choices)[1:]
+        ]
+        fields['quartier'].widget.attrs['list'] = 'quartiers'
+        self.quartiers = QUARTIERS
+        self.sections = [
+            (title, [self[key] for key in keys.split()])
+            for title, keys in [
+                ('Fonction et contrat', 'fonction matiere fonctionnaire type_personnel matricule'),
+                ('État civil', 'civilite sexe nom prenoms date_naissance lieu_naissance nationalite quartier'),
+                ('Coordonnées', 'telephone telephone_confirmation email email_confirmation'),
+                ('Connexion', 'login password password_confirmation'),
+            ]
+        ]

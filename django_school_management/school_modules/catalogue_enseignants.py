@@ -372,7 +372,7 @@ class TeacherAccountForm(forms.Form):
         teacher = profile.register(self.space.user)
         user.employee_or_student_id = code
         user.save(update_fields=['employee_or_student_id'])
-        if subject and data['department']:
+        if subject:
             TeacherAssignment.objects.create(teacher=teacher, subject=subject, department=data['department'],
                                               cycle=data['libelletypeenseignant'] or 'SECONDAIRE GENERAL')
         return teacher

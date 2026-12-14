@@ -12,6 +12,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.utils import timezone
+from .deadlines import deadline_state, teacher_periods
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -554,18 +555,9 @@ def _assignment_students(students, assignments, subject_id, semester_id):
 
 
 def _check_deadline(space, semester):
-    from .models import TeacherGradeDeadline
-    if GradeDeadline.objects.filter(trimestre=semester.number, is_locked=True).exists():
-        return False
-    if space.role == 'teacher':
-        deadline = TeacherGradeDeadline.objects.filter(teacher__in=space.teachers, trimestre=semester.number).first()
-        if deadline:
-            now = timezone.localtime()
-            if deadline.is_locked or deadline.deadline_date < now.date() or (
-                deadline.deadline_date == now.date() and deadline.deadline_time and deadline.deadline_time < now.time()
-            ):
-                return False
-    return True
+    calendar = GradeDeadline.objects.filter(trimestre=semester.number).first()
+    personal = teacher_periods(space).get(semester.number)
+    return deadline_state(calendar, personal, timezone.localtime()) == 'Ouverte'
 
 
 @login_required
@@ -779,11 +771,16 @@ def notes_hub(request):
             messages.info(request, f"Saisie des notes du {dl.get_trimestre_display()} {etat}.")
             return redirect('school_modules:notes_hub')
 
+    grade_departments = space.departments
+    if assignments is not None:
+        grade_departments = grade_departments.filter(
+            Q(pk__in=assignments.values('department_id')) | Q(pk__in=assignments.values('batch__department_id'))
+        )
     selected_dept = request.GET.get('department') or ''
     selected_indice = request.GET.get('indice') or ''
     class_students_qs = students.select_related('admission_student', 'semester', 'extended_profile')
     if selected_dept:
-        if not space.departments.filter(pk=_pk(selected_dept)).exists():
+        if not grade_departments.filter(pk=_pk(selected_dept)).exists():
             raise PermissionDenied
         class_students_qs = class_students_qs.filter(admission_student__choosen_department_id=selected_dept)
     if selected_indice:
@@ -822,7 +819,13 @@ def notes_hub(request):
                                 annual_avg=_average(present), partial=len(present) < 3))
 
     deadlines_map = {d.trimestre: d for d in GradeDeadline.objects.all()}
-    deadlines_rows = [(num, label, deadlines_map.get(num)) for num, label in TRIMESTRE_CHOICES]
+    personal = teacher_periods(space)
+    now = timezone.localtime()
+    deadlines_rows = [
+        (num, label, deadlines_map.get(num), personal.get(num),
+         deadline_state(deadlines_map.get(num), personal.get(num), now))
+        for num, label in TRIMESTRE_CHOICES
+    ]
 
     return render(request, 'school_modules/notes_hub.html', {
         'sheet': sheet,
@@ -832,7 +835,7 @@ def notes_hub(request):
         )) if assignments is not None else None,
         'students': class_students,
         'class_students': class_students,
-        'departments': space.departments.order_by('name'),
+        'departments': grade_departments.order_by('name'),
         'indices': CLASS_INDICES,
         'semesters': semesters,
         'subjects': subjects,

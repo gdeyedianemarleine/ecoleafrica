@@ -206,15 +206,15 @@ class AffectationsTests(SchoolModulesFixtureMixin, TestCase):
         self.assertContains(self.client.post(self.url, post), 'Des cours sont planifiés')
         self.assertEqual(TeacherAssignment.objects.filter(teacher=self.teacher).count(), 2)
 
-    def test_transfer_rollback_if_new_teacher_already_has_two_subjects(self):
+    def test_transfer_rollback_if_new_teacher_already_has_three_subjects(self):
         from django_school_management.academics.models import Subject
 
         post = self.service()
-        for code, name in enumerate(('Allemand', 'Espagnol'), 901):
+        for code, name in enumerate(('Allemand', 'Espagnol', 'Anglais'), 901):
             subject = Subject.objects.create(name=name, subject_code=code, theory_marks=20,
                                              practical_marks=0, created_by=self.user)
             TeacherAssignment.objects.create(teacher=self.other, subject=subject)
-        self.assertContains(self.client.post(self.url, post), '2 matières distinctes')
+        self.assertContains(self.client.post(self.url, post), '3 matières distinctes')
         self.assertEqual(TeacherAssignment.objects.filter(teacher=self.teacher).count(), 2)
 
     def test_stale_delete_cannot_remove_new_service(self):
@@ -226,4 +226,45 @@ class AffectationsTests(SchoolModulesFixtureMixin, TestCase):
         item.refresh_from_db()
         self.assertEqual(item.teacher, self.other)
         self.assertRedirects(self.client.post(self.url, dict(data, version=item.modified.isoformat())), self.url)
+        self.assertFalse(TeacherAssignment.objects.exists())
+
+    def test_specialties_for_several_teachers_and_three_subjects_per_teacher(self):
+        from django_school_management.academics.models import Subject
+
+        url = self.url + '?specialites=1'
+        self.other_user.institute = self.institute
+        self.other_user.employee_or_student_id = self.teacher.employee_id
+        self.other_user.save()
+        page = self.client.get(url + '&q=prof_qa')
+        self.assertContains(page, self.teacher.name)
+        self.assertNotContains(page, self.other.name)
+        subjects = [self.subject.pk] + [
+            Subject.objects.create(name=name, subject_code=code, theory_marks=20,
+                                   practical_marks=0, created_by=self.user).pk
+            for code, name in enumerate(('Allemand', 'Anglais'), 901)
+        ]
+        payload = {'action': 'add_specialties', 'ecole': self.institute.pk,
+                   f'subjects_{self.teacher.pk}': subjects, f'subjects_{self.other.pk}': self.subject.pk}
+        self.assertRedirects(self.client.post(url, payload), url)
+        self.assertEqual(TeacherAssignment.objects.filter(department=None).count(), 4)
+        self.assertRedirects(self.client.post(self.url, dict(self.data, subjects=subjects)), self.url)
+        self.assertEqual(self.teacher.class_assignments.filter(department=self.department).count(), 3)
+        self.assertNotContains(self.client.get(url), f'name="subjects_{self.teacher.pk}"')
+        self.assertContains(self.client.post(url, payload), 'Aucun ajout enregistré')
+        self.assertEqual(TeacherAssignment.objects.count(), 7)
+
+    def test_specialty_errors_cancel_the_page_and_check_permissions(self):
+        url = self.url + '?specialites=1'
+        payload = {'action': 'add_specialties', 'ecole': self.institute.pk,
+                   f'subjects_{self.teacher.pk}': self.subject.pk,
+                   f'subjects_{self.other.pk}': [self.subject.pk, self.subject.pk]}
+        self.assertContains(self.client.post(url, payload), 'même discipline')
+        self.assertFalse(TeacherAssignment.objects.exists())
+        self.other.institute = InstituteProfile.objects.create(name='Autre école', school_code='EX002')
+        self.other.save()
+        self.assertEqual(self.client.post(url, payload).status_code, 403)
+        payload.pop(f'subjects_{self.other.pk}')
+        UserModulePermission.objects.create(user=self.user, allowed_modules=['profs'], can_create=False)
+        self.assertNotContains(self.client.get(url), 'Enregistrer les spécialités')
+        self.assertEqual(self.client.post(url, payload).status_code, 403)
         self.assertFalse(TeacherAssignment.objects.exists())

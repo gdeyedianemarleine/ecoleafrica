@@ -5,7 +5,7 @@ from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -17,12 +17,12 @@ from django_school_management.academics.models import (
 )
 from django_school_management.students.models import AdmissionStudent, Student
 
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.views.decorators.cache import never_cache
 from .fee_rules import billing_students, level_code, student_terms
 from .workspace import workspace
-from .school_setup import LEVELS, class_name, class_plan, indices, school_session
+from .school_setup import CYCLES, LEVELS, class_name, class_plan, indices, school_session
 from .models import (
     CLASS_INDICES,
     ClassCapacity,
@@ -80,6 +80,27 @@ def _division(department, profile=None):
     if index and name.casefold() == level.casefold():
         name = class_name(level, index)
     return level, name
+
+
+CAPACITY_CYCLES = {
+    '1er Cycle': '1er cycle · Collège',
+    '2nd Cycle': '2nd cycle · Lycée',
+    'Maternelle et Primaire': 'Maternelle et primaire',
+    'Superieur': 'Supérieur',
+}
+
+
+def capacity_cycle(department):
+    level, _ = _division(department)
+    if level in CYCLES['Collège']:
+        return '1er Cycle'
+    if level in CYCLES['Lycée']:
+        return '2nd Cycle'
+    if level in CYCLES['Préscolaire'] or level in CYCLES['Primaire']:
+        return 'Maternelle et Primaire'
+    if re.match(r'^(?:licence|master|doctorat|bts|dut|[lmd][1-3]|supérieur)(?:\b|\d)', level, re.I):
+        return 'Superieur'
+    return None
 
 
 def _search_key(value):
@@ -159,7 +180,7 @@ def statistiques_advanced_view(request):
     if not space.statistics:
         raise PermissionDenied
     selected_niveau = (request.GET.get('niveau') or request.POST.get('libelleniveau') or '').strip()
-    active_tab = request.GET.get('tab') or 'eleves'
+    active_tab = request.GET.get('tab') or ('classe_statut' if 'libelleniveau' in request.POST else 'eleves')
     enrolled = billing_students(space.current_students)
     if active_tab == 'eleves':
         return _roster(request, space, enrolled, selected_niveau)
@@ -220,10 +241,10 @@ def statistiques_advanced_view(request):
         nat_stats[nat]['m' if gender == 'M' else 'f'] += 1
 
         # 5. LV2 (Espagnol / Allemand)
-        lv2 = (ext.lv2 if ext else '') or ''
-        if lv2 == 'Espagnol':
+        lv2 = ext.lv2.strip().casefold() if ext else ''
+        if lv2 == 'espagnol':
             lv2_stats[niveau]['esp_m' if gender == 'M' else 'esp_f'] += 1
-        elif lv2 == 'Allemand':
+        elif lv2 == 'allemand':
             lv2_stats[niveau]['all_m' if gender == 'M' else 'all_f'] += 1
 
         # 6. Redoublant / Non-Redoublant
@@ -231,10 +252,15 @@ def statistiques_advanced_view(request):
         rkey = 'red_m' if (is_red and gender == 'M') else 'red_f' if is_red else ('nred_m' if gender == 'M' else 'nred_f')
         red_stats[niveau][rkey] += 1
 
+    level_order = {level: i for i, level in enumerate(level for group in CYCLES.values() for level in group)}
+
+    def report_order(label):
+        return level_order.get(label, len(level_order)), _natural_order(label)
+
     def _build_dual_rows(mapping, k1m, k1f, k2m, k2f):
         rows = []
         totals = {'a_m': 0, 'a_f': 0, 'a_t': 0, 'b_m': 0, 'b_f': 0, 'b_t': 0, 't_m': 0, 't_f': 0, 't_all': 0}
-        for label in sorted(mapping, key=_natural_order if mapping is classe_statut else None):
+        for label in sorted(mapping, key=_natural_order if mapping is classe_statut else report_order):
             d = mapping[label]
             a_m, a_f = d[k1m], d[k1f]
             b_m, b_f = d[k2m], d[k2f]
@@ -285,19 +311,59 @@ def statistiques_advanced_view(request):
         'nat_rows': nat_rows,
         'lv2_rows': lv2_rows,
         'lv2_totals': lv2_totals,
+        'lv2_excluded': len(students) - lv2_totals['t_all'],
         'red_rows': red_rows,
         'red_totals': red_totals,
         'absences': absences,
     })
 
 
+def _enrollment_batch(space, user, sess, niveau_label, index, exclude=None):
+    """Verrouiller la classe avant de contrôler la dernière place disponible."""
+    label = class_name(niveau_label, index)
+    # Le niveau actuel remplace le champ département (créé automatiquement si absent)
+    # Le nom est unique dans le schéma historique, même entre écoles.
+    scoped_name = f"{label} · {space.school.pk}"
+    dept = space.departments.filter(name__in=[label, scoped_name]).first()
+    if not dept and Department.objects.filter(name=label).exists():
+        department_name = scoped_name
+    else:
+        department_name = label
+    if not dept:
+        short_base = re.sub(r'[^A-Za-z0-9]', '', niveau_label).upper()[:5] or 'CL'
+        next_code = (Department.objects.order_by('-code').values_list('code', flat=True).first() or 100) + 1
+        dept = Department.objects.create(
+            name=department_name,
+            short_name=short_base,
+            code=next_code,
+            institute=space.school,
+            created_by=user,
+        )
+
+    # Éviter que deux inscriptions concurrentes prennent la dernière place.
+    dept = Department.objects.select_for_update().get(pk=dept.pk)
+    limits = ClassCapacity.objects.filter(department=dept)
+    capacity = limits.filter(ac_session=sess).first() or limits.filter(ac_session=None).first()
+    if capacity and space.students.exclude(pk=exclude).filter(
+        admission_student__choosen_department=dept, ac_session=sess
+    ).count() >= capacity.max_students:
+        raise ValidationError("L’effectif maximum de cette classe est atteint.")
+    return Batch.objects.get_or_create(department=dept, year=sess, number=1)[0]
+
+
+def _local_number(value):
+    digits = re.sub(r'[^0-9]', '', value or '')
+    if len(digits) == 13 and digits.startswith('225'):
+        return digits[3:]
+    return digits
+
+
 @login_required
+@never_cache
 def inscription_complete_view(request):
     """Fiche complète d'inscription d'un nouvel élève (sans champ département)."""
-    import re
     import uuid
     from decimal import Decimal, InvalidOperation
-    from django.db import IntegrityError, transaction
     from django.utils import timezone
     from django.utils.text import slugify
     space = workspace(request)
@@ -306,12 +372,7 @@ def inscription_complete_view(request):
     active_institute = space.school
 
     options = _class_options(active_institute)
-    NIVEAUX_SCOLAIRES = list(options) or [
-        'CM2', '6ème', '5ème', '4ème', '3ème',
-        '2nde A', '2nde C', '2nde AB',
-        '1ère A', '1ère B', '1ère C', '1ère D',
-        'Tle A', 'Tle B', 'Tle C', 'Tle D',
-    ]
+    NIVEAUX_SCOLAIRES = list(options) or LEVELS
     NATIONALITES = [
         'IVOIRIENNE', 'BURKINABE', 'MALIENNE', 'BENINOISE', 'GUINEENNE',
         'TOGOLAISE', 'GHANEENNE', 'SENEGALAISE', 'NIGERIANE', 'NIGERIENNE',
@@ -330,19 +391,43 @@ def inscription_complete_view(request):
         niveau_label = (request.POST.get('niveau_label') or '').strip()
 
         index = request.POST.get('classe_indice', '').strip()
+        # Les anciennes fiches envoient parfois « 6ème A » dans un seul champ.
+        if not index and niveau_label not in NIVEAUX_SCOLAIRES:
+            level, _, suffix = niveau_label.rpartition(' ')
+            if level in NIVEAUX_SCOLAIRES and suffix in options.get(level, CLASS_INDICES):
+                niveau_label, index = level, suffix
         if options and index not in options.get(niveau_label, []):
             messages.error(request, 'Sélectionnez une classe ouverte pour ce niveau.')
             return redirect('school_modules:inscription_complete')
-        label = class_name(niveau_label, index) if options else niveau_label
+        if niveau_label not in NIVEAUX_SCOLAIRES or (not options and index and index not in CLASS_INDICES):
+            messages.error(request, 'Niveau ou indice de classe non reconnu.')
+            return redirect('school_modules:inscription_complete')
         if not nom or not prenoms:
             messages.error(request, "Veuillez renseigner le nom et les prénoms de l'élève.")
             return redirect('school_modules:inscription_complete')
 
-        if not niveau_label:
-            messages.error(request, "Veuillez sélectionner le niveau actuel de l'élève.")
+        matricule = (request.POST.get('matricule') or '').strip().upper()
+        if len(matricule) > 20 or len(full_name) > 100:
+            messages.error(request, 'Le matricule est limité à 20 caractères et le nom complet à 100.')
             return redirect('school_modules:inscription_complete')
-
-        matricule = (request.POST.get('matricule') or '').strip().upper()[:20]
+        if request.POST.get('fiche_complete'):
+            required = ('lieunaiss', 'commune', 'quartier', 'etab_passe', 'classe_anterieure',
+                        'moy_passee', 'statut_affecte', 'regime', 'idorphelin', 'correspondant_type')
+            if any(not request.POST.get(k, '').strip() for k in required):
+                messages.error(request, 'Complétez les champs obligatoires de la fiche.')
+                return redirect('school_modules:inscription_complete')
+        phone = _local_number(request.POST.get('telephonewh'))
+        if not re.fullmatch(r'[0-9]{10}', phone):
+            messages.error(request, 'Renseignez un numéro WhatsApp à dix chiffres, avec ou sans +225.')
+            return redirect('school_modules:inscription_complete')
+        if request.POST.get('idsexe') not in ('M', 'F', '1', '2', 'MASCULIN', 'FEMININ'):
+            messages.error(request, 'Sélectionnez le sexe de l’élève.')
+            return redirect('school_modules:inscription_complete')
+        for key, field in [('statut_affecte', 'statut_affecte'), ('lv2', 'lv2'),
+                           ('regime', 'regime_bourse'), ('handicap', 'handicap')]:
+            if request.POST.get(key) and request.POST[key] not in dict(StudentExtendedProfile._meta.get_field(field).choices):
+                messages.error(request, 'Vérifiez les choix de la fiche d’inscription.')
+                return redirect('school_modules:inscription_complete')
         if matricule and Student._base_manager.filter(registration_number=matricule).exists():
             messages.error(request, f"Le matricule « {matricule} » est déjà attribué à un autre élève.")
             return redirect('school_modules:inscription_complete')
@@ -377,7 +462,7 @@ def inscription_complete_view(request):
                 moy_val = None
 
         # Résolution / création automatique de l'année scolaire, du semestre, du niveau (Department) et du Batch
-        if (dob_raw and not dob_val) or (dob_val and dob_val > timezone.localdate()):
+        if not dob_val or dob_val > timezone.localdate():
             messages.error(request, "La date de naissance est invalide ou future.")
             return redirect('school_modules:inscription_complete')
         if moy_raw and (moy_val is None or moy_val > 20):
@@ -394,54 +479,12 @@ def inscription_complete_view(request):
                 if not sem:
                     sem = Semester.objects.create(number=1, created_by=request.user)
 
-                # Le niveau actuel remplace le champ département (créé automatiquement si absent)
-                # Le nom est unique dans le schéma historique, même entre écoles.
-                scoped_name = f"{label} · {active_institute.pk}"
-                dept = space.departments.filter(name__in=[label, scoped_name]).first()
-                if not dept and Department.objects.filter(name=label).exists():
-                    department_name = scoped_name
-                else:
-                    department_name = label
-                if not dept:
-                    short_base = re.sub(r'[^A-Za-z0-9]', '', niveau_label).upper()[:5] or 'CL'
-                    next_code = (Department.objects.order_by('-code').values_list('code', flat=True).first() or 100) + 1
-                    dept = Department.objects.create(
-                        name=department_name,
-                        short_name=short_base,
-                        code=next_code,
-                        institute=active_institute,
-                        created_by=request.user,
-                    )
-
-                # Éviter que deux inscriptions concurrentes prennent la dernière place.
-                dept = Department.objects.select_for_update().get(pk=dept.pk)
-                limits = ClassCapacity.objects.filter(department=dept)
-                capacity = limits.filter(ac_session=sess).first() or limits.filter(ac_session=None).first()
-                if capacity and space.students.filter(
-                    admission_student__choosen_department=dept, ac_session=sess
-                ).count() >= capacity.max_students:
-                    messages.error(request, "L’effectif maximum de cette classe est atteint.")
-                    return redirect('school_modules:inscription_complete')
-                batch, _ = Batch.objects.get_or_create(
-                    department=dept,
-                    year=sess,
-                    number=1,
-                )
+                batch = _enrollment_batch(space, request.user, sess, niveau_label, index)
+                dept = batch.department
 
                 gender = 'F' if (request.POST.get('idsexe') or '').strip().upper() in ('F', '2', 'FEMININ') else 'M'
                 whatsapp_raw = (request.POST.get('telephonewh') or '').strip()
                 whatsapp = re.sub(r'[^0-9+]', '', whatsapp_raw)[:25]
-
-                def _clean_phone(val):
-                    return re.sub(r'[^0-9]', '', (val or '').strip())[:11]
-
-                contact_guardian = (
-                    _clean_phone(request.POST.get('contact_tuteur'))
-                    or _clean_phone(request.POST.get('contact_pere'))
-                    or _clean_phone(request.POST.get('contact_mere'))
-                    or _clean_phone(whatsapp)
-                    or '0000000000'
-                )
 
                 email_slug = slugify(nom)[:30] or 'eleve'
                 safe_email = f"{email_slug}.{uuid.uuid4().hex[:6]}@ecole.local"
@@ -457,6 +500,11 @@ def inscription_complete_view(request):
                 corresp_map = {'650': 'MERE', '651': 'PERE', '652': 'TUTEUR'}
                 raw_corresp = (request.POST.get('correspondant_type') or request.POST.get('idtypeparent') or 'PERE').strip().upper()
                 correspondant_type = corresp_map.get(raw_corresp, raw_corresp if raw_corresp in ('PERE', 'MERE', 'TUTEUR') else 'PERE')
+
+                selected = _local_number(request.POST.get('contact_' + correspondant_type.lower()))
+                contact_guardian = selected or phone
+                if len(contact_guardian) > 11:
+                    raise ValidationError('Vérifiez le contact du correspondant.')
 
                 adm = AdmissionStudent.objects.create(
                     name=full_name[:100],
@@ -504,16 +552,19 @@ def inscription_complete_view(request):
                     correspondant_type=correspondant_type,
                     profession_pere=((request.POST.get('profession_pere') or '').strip().upper())[:100],
                     lieu_service_pere=((request.POST.get('lieuservice_pere') or '').strip().upper())[:100],
-                    contact_pere=_clean_phone(request.POST.get('contact_pere'))[:20],
+                    contact_pere=_local_number(request.POST.get('contact_pere'))[:20],
                     profession_mere=((request.POST.get('profession_mere') or '').strip().upper())[:100],
                     lieu_service_mere=((request.POST.get('lieuservice_mere') or '').strip().upper())[:100],
-                    contact_mere=_clean_phone(request.POST.get('contact_mere'))[:20],
+                    contact_mere=_local_number(request.POST.get('contact_mere'))[:20],
                     nom_tuteur=((request.POST.get('nom_tuteur') or '').strip().upper())[:150],
                     profession_tuteur=((request.POST.get('profession_tuteur') or '').strip().upper())[:100],
                     lieu_service_tuteur=((request.POST.get('lieuservice_tuteur') or '').strip().upper())[:100],
-                    contact_tuteur=_clean_phone(request.POST.get('contact_tuteur'))[:20],
+                    contact_tuteur=_local_number(request.POST.get('contact_tuteur'))[:20],
                     whatsapp_correspondant=whatsapp,
                 )
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+            return redirect('school_modules:inscription_complete')
         except (IntegrityError, ValueError):
             messages.error(request, "Inscription impossible. Vérifiez le matricule et les champs obligatoires.")
             return redirect('school_modules:inscription_complete')
@@ -529,6 +580,8 @@ def inscription_complete_view(request):
         'quartiers': Quartier.objects.all(),
         'communes': COMMUNES_CI,
         'niveaux': NIVEAUX_SCOLAIRES,
+        'previous_levels': LEVELS,
+        'today': timezone.localdate().isoformat(),
         'options_classes': options,
         'indices': max(options.values(), key=len, default=CLASS_INDICES),
         'nationalites': NATIONALITES,
@@ -536,85 +589,119 @@ def inscription_complete_view(request):
     })
 
 
+def _update_enrollment(data, student, space, options):
+    admission = student.admission_student
+    profile, _ = StudentExtendedProfile.objects.get_or_create(student=student)
+    level = data.get('niveau_label', '').strip()
+    index = data.get('classe_indice', '').strip()
+    if level or index:
+        level = level or profile.niveau_label or _division(admission.choosen_department.name)[0]
+        if options:
+            valid = index in options.get(level, [])
+        else:
+            valid = level in LEVELS and (not index or index in CLASS_INDICES)
+        if not valid:
+            raise ValidationError('Sélectionnez une classe ouverte pour ce niveau.')
+        student.batch = _enrollment_batch(space, space.user, student.ac_session, level, index, student.pk)
+        admission.choosen_department = admission.department_choice = student.batch.department
+        profile.niveau_label, profile.classe_indice = level, index
+
+    matricule = data.get('matricule', '').strip().upper()
+    if matricule:
+        if len(matricule) > 20 or Student._base_manager.exclude(pk=student.pk).filter(registration_number=matricule).exists():
+            raise ValidationError('Ce matricule est invalide ou déjà attribué.')
+        student.registration_number = matricule
+    if data.get('gender'):
+        if data['gender'] not in ('M', 'F'):
+            raise ValidationError('Sexe non reconnu.')
+        admission.gender = data['gender']
+    if data.get('guardian_mobile'):
+        number = _local_number(data['guardian_mobile'])
+        if len(number) != 10:
+            raise ValidationError('Le contact doit comporter dix chiffres, avec ou sans +225.')
+        student.guardian_mobile = admission.guardian_mobile_number = number
+        setattr(profile, 'contact_' + profile.correspondant_type.lower(), number)
+    for field in ('lv2', 'statut_affecte', 'regime_bourse', 'quartier', 'whatsapp_correspondant'):
+        value = data.get(field, '').strip()
+        if value:
+            if field == 'whatsapp_correspondant' and len(_local_number(value)) != 10:
+                raise ValidationError('Vérifiez le numéro WhatsApp du correspondant.')
+            if field == 'lv2' and value == 'aucune':
+                value = ''
+            setattr(profile, field, value)
+    if data.get('droit_examen_paye'):
+        amount = data['droit_examen_paye']
+        if not re.fullmatch(r'[0-9]{1,10}', amount):
+            raise ValidationError('Indiquez les droits d’examen en francs CFA entiers et positifs ou nuls.')
+        profile.droit_examen_paye = int(amount)
+    for field in ('est_redoublant', 'transport', 'cantine'):
+        if data.get(field) in ('on', 'off'):
+            setattr(profile, field, data[field] == 'on')
+    profile.full_clean()
+    student.save()
+    profile.save()
+
+
 @login_required
+@never_cache
 @transaction.atomic
 def modif_inscription_view(request):
     space = workspace(request)
     if not space.enrollment:
         raise PermissionDenied
-    """Menu dédié aux modifications sur l'inscription (menu_modif_inscription.php)."""
     options = _class_options(space.school)
+    students = space.current_students
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'add_quartier':
-            nom = (request.POST.get('nom_quartier') or '').strip().upper()
-            commune = (request.POST.get('commune') or 'ABOBO').strip().upper()
-            if nom:
-                Quartier.objects.get_or_create(nom=nom, defaults={'commune': commune})
-                messages.success(request, f"Quartier {nom} ({commune}) ajouté.")
+            nom = request.POST.get('nom_quartier', '').strip().upper()
+            commune = request.POST.get('commune', '').strip().upper()
+            if not 0 < len(nom) <= 120 or not 0 < len(commune) <= 80:
+                messages.error(request, 'Vérifiez la commune et le nom du quartier.')
+            else:
+                quartier, created = Quartier.objects.get_or_create(nom=nom, defaults={'commune': commune})
+                if created:
+                    messages.success(request, f'Quartier {quartier} ajouté.')
+                else:
+                    messages.info(request, f'Quartier déjà enregistré sous {quartier}.')
             return redirect('school_modules:modif_inscription')
-
-        student = get_object_or_404(space.students, pk=request.POST.get('student_id'))
-        ext, _ = StudentExtendedProfile.objects.get_or_create(student=student)
-
+        student_id = request.POST.get('student_id', '')
+        if not re.fullmatch(r'[0-9]{1,18}', student_id):
+            messages.error(request, 'Sélectionnez un élève.')
+            return redirect('school_modules:modif_inscription')
+        student = get_object_or_404(students.select_related(None).select_for_update(), pk=student_id)
         if action == 'update_profile':
-            level = request.POST.get('niveau_label', '').strip()
-            index = request.POST.get('classe_indice', '').strip()
-            if options and (level or index):
-                if index not in options.get(level, []):
-                    messages.error(request, 'Sélectionnez une classe ouverte pour ce niveau.')
-                    return redirect('school_modules:modif_inscription')
-                name = class_name(level, index)
-                dept = get_object_or_404(space.departments.select_for_update(), name__in=[name, f'{name} · {space.school.pk}'])
-                limits = ClassCapacity.objects.filter(department=dept)
-                capacity = limits.filter(ac_session=student.ac_session).first() or limits.filter(ac_session=None).first()
-                if capacity and space.students.exclude(pk=student.pk).filter(
-                    admission_student__choosen_department=dept, ac_session=student.ac_session
-                ).count() >= capacity.max_students:
-                    messages.error(request, 'L’effectif maximum de cette classe est atteint.')
-                    return redirect('school_modules:modif_inscription')
-                admission = student.admission_student
-                admission.choosen_department = admission.department_choice = dept
-                admission.save(update_fields=['choosen_department', 'department_choice'])
-                student.batch, _ = Batch.objects.get_or_create(department=dept, year=student.ac_session, number=1)
-            if request.POST.get('matricule'):
-                student.registration_number = request.POST['matricule'].strip().upper()
-            if request.POST.get('gender'):
-                student.admission_student.gender = request.POST['gender']
-                student.admission_student.save(update_fields=['gender'])
-            if request.POST.get('guardian_mobile'):
-                student.guardian_mobile = request.POST['guardian_mobile'][:11]
-            student.save()
-
-            for field in ['niveau_label', 'classe_indice', 'lv2', 'statut_affecte', 'regime_bourse', 'quartier', 'whatsapp_correspondant']:
-                val = request.POST.get(field)
-                if val is not None and val != '':
-                    setattr(ext, field, val)
-            if request.POST.get('droit_examen_paye'):
-                ext.droit_examen_paye = request.POST['droit_examen_paye']
-            ext.est_redoublant = request.POST.get('est_redoublant') == 'on'
-            ext.transport = request.POST.get('transport') == 'on'
-            ext.cantine = request.POST.get('cantine') == 'on'
-            ext.save()
-            messages.success(request, f"Inscription de {student.admission_student.name} mise à jour.")
+            try:
+                with transaction.atomic():
+                    _update_enrollment(request.POST, student, space, options)
+            except ValidationError as error:
+                messages.error(request, error.messages[0])
+            except IntegrityError:
+                messages.error(request, 'Vérifiez le matricule et la classe puis réessayez.')
+            else:
+                messages.success(request, f'Inscription de {student.admission_student.name} mise à jour.')
         elif action == 'drop_enrollment':
+            if space.permissions and not space.permissions.can_delete:
+                raise PermissionDenied
             student.is_dropped = True
             student.save(update_fields=['is_dropped'])
-            messages.warning(request, f"Inscription de {student.admission_student.name} retirée (archivée).")
+            messages.warning(request, f'Inscription de {student.admission_student.name} retirée (archivée).')
         return redirect('school_modules:modif_inscription')
 
-    q = (request.GET.get('q') or '').strip()
-    students = space.students.select_related('admission_student', 'extended_profile')
-    if q:
-        students = students.filter(
-            Q(admission_student__name__icontains=q) | Q(registration_number__icontains=q)
-        )
+    query = request.GET.get('q', '').strip()[:100]
+    students = students.order_by('admission_student__name', 'pk')
+    if query:
+        students = students.filter(Q(admission_student__name__icontains=query)
+                                   | Q(registration_number__icontains=query) | Q(temporary_id__icontains=query))
+    page = Paginator(students, 40).get_page(request.GET.get('page'))
     return render(request, 'school_modules/modif_inscription.html', {
-        'students': students[:60],
+        'students': page,
+        'can_photos': space.management and 'photos' not in space.denied,
         'quartiers': Quartier.objects.all(),
         'options_classes': options,
+        'levels': LEVELS,
         'indices': max(options.values(), key=len, default=CLASS_INDICES),
-        'query': q,
+        'query': query,
     })
 
 

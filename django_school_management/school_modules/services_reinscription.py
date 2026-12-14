@@ -867,7 +867,15 @@ def execute_reenrollment(
         adm = student.admission_student
         ext, _ = StudentExtendedProfile.objects.get_or_create(student=student)
 
+        if extra_profile_data:
+            for k, v in extra_profile_data.items():
+                if hasattr(ext, k) and v is not None:
+                    setattr(ext, k, v)
+
         new_enr = Enrollment.objects.create(
+            previous_school=ext.etablissement_anterieur,
+            orphan_status={'NON': 'none', 'DEUX': 'full'}.get(ext.statut_orphelin, 'partial'),
+            is_scholarship={'Boursier': 'full', 'Demi-Boursier': 'partial'}.get(ext.regime_bourse, 'none'),
             institute=institute,
             student=student,
             admission_student=adm,
@@ -922,10 +930,6 @@ def execute_reenrollment(
             if classe_indice:
                 ext.classe_indice = classe_indice
         ext.est_redoublant = (ev.status_badge == 'REDOUBLANT')
-        if extra_profile_data:
-            for k, v in extra_profile_data.items():
-                if hasattr(ext, k) and v is not None:
-                    setattr(ext, k, v)
         ext.save()
 
         audit = _log_reenrollment_attempt(

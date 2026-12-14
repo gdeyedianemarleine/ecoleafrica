@@ -54,6 +54,15 @@ def selected(queryset, key):
     return get_object_or_404(queryset, pk=key)
 
 
+def validate_distinct_subjects(subjects):
+    from .teaching_rules import discipline_name
+
+    names = {discipline_name(subject.name) for subject in subjects}
+    templates = [subject.subject_template_id for subject in subjects if subject.subject_template_id]
+    if len(names) != len(subjects) or len(set(templates)) != len(templates):
+        raise forms.ValidationError('La sélection contient plusieurs fois la même discipline.')
+
+
 class BulkAssignmentForm(forms.Form):
     department = forms.ModelMultipleChoiceField(queryset=None)
     subjects = forms.ModelMultipleChoiceField(queryset=None)
@@ -67,16 +76,11 @@ class BulkAssignmentForm(forms.Form):
         self.fields['subjects'].queryset = school_subjects(space.school)
 
     def clean_subjects(self):
-        from .teaching_rules import discipline_name
-
         subjects = self.cleaned_data['subjects']
-        names = {discipline_name(subject.name) for subject in subjects}
-        templates = [subject.subject_template_id for subject in subjects if subject.subject_template_id]
-        if len(names) != len(subjects) or len(set(templates)) != len(templates):
-            raise forms.ValidationError('La sélection contient plusieurs fois la même discipline.')
+        validate_distinct_subjects(subjects)
         existing = set(self.teacher.class_assignments.values_list('subject_id', flat=True))
-        if len(existing.union(s.pk for s in subjects)) > 2:
-            raise forms.ValidationError('Chaque professeur peut enseigner deux matières distinctes au maximum.')
+        if len(existing.union(s.pk for s in subjects)) > TeacherAssignment.MAX_SUBJECTS:
+            raise forms.ValidationError(f'Chaque professeur peut enseigner {TeacherAssignment.MAX_SUBJECTS} matières distinctes au maximum.')
         return subjects
 
     @transaction.atomic

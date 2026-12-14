@@ -117,6 +117,7 @@
           <li><a class="sidebar-link" href="{% url 'school_modules:inscription_complete' %}"><i class="fas fa-user-plus fa-fw mr-2"></i>Nouvelle inscription</a></li>
       {% endif %}
           <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_ancien' %}"><i class="fas fa-user-check fa-fw mr-2"></i>Réinscription ancien élève</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:nouveaux_affectes' %}"><i class="fas fa-user-graduate fa-fw mr-2"></i>Nouveaux affectés</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_collective' %}"><i class="fas fa-users-cog fa-fw mr-2"></i>Réinscription collective</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:reinscription_admin' %}"><i class="fas fa-sliders-h fa-fw mr-2"></i>Règles de passage &amp; MGA</a></li>
           {% if space.enrollment and user.requested_role == 'admin' or space.enrollment and user.requested_role == 'academic_officer' %}
@@ -153,6 +154,7 @@
           <li><a class="sidebar-link" href="{% url 'school_modules:matieres' %}"><i class="fas fa-book fa-fw mr-2"></i>Matières par classe</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:enseignants' %}"><i class="fas fa-chalkboard-teacher fa-fw mr-2"></i>Enseignants</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}"><i class="fas fa-tasks fa-fw mr-2"></i>Attributions matières/classes</a></li>
+          <li><a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}?specialites=1"><i class="fas fa-book-open fa-fw mr-2"></i>Spécialités des enseignants</a></li>
           <li><a class="sidebar-link" href="{% url 'school_modules:profs_hub' %}#section-pp"><i class="fas fa-user-tie fa-fw mr-2"></i>Professeurs Principaux (PP)</a></li>
       {% if space.can_create and 'droits' not in space.denied %}
           <li><a class="sidebar-link" href="{% url 'school_modules:create_teacher_account' %}"><i class="fas fa-user-plus fa-fw mr-2"></i>Créer un compte prof</a></li>

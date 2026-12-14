@@ -1148,6 +1148,7 @@ class PaymentRefund(TimeStampedModel):
 
 class TeacherAssignment(TeachingWrite, TimeStampedModel):
     """Attribution groupée de matières et de classes aux professeurs."""
+    MAX_SUBJECTS = 3
     teacher = models.ForeignKey(Teacher, on_delete=models.CASCADE, related_name='class_assignments')
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='teacher_assignments')
     department = models.ForeignKey(Department, on_delete=models.CASCADE, null=True, blank=True)
@@ -1178,15 +1179,14 @@ class TeacherAssignment(TeachingWrite, TimeStampedModel):
                 raise ValidationError("Le groupe ne correspond pas à la classe choisie.")
             department = self.batch.department
         check_discipline(self, department)
-        # Un enseignant ne peut être affecté à plus de 2 matières distinctes.
         existing_subjects = set(
             TeacherAssignment.objects.filter(teacher=self.teacher)
             .exclude(pk=self.pk)
             .values_list('subject_id', flat=True)
         )
-        if len(existing_subjects | {self.subject_id}) > 2:
+        if len(existing_subjects | {self.subject_id}) > self.MAX_SUBJECTS:
             raise ValidationError({
-                'subject': 'Un enseignant ne peut être affecté à plus de 2 matières distinctes.'
+                'subject': f'Un enseignant ne peut être affecté à plus de {self.MAX_SUBJECTS} matières distinctes.'
             })
 
 

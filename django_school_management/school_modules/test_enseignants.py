@@ -71,6 +71,11 @@ class AnnuaireTests(SchoolModulesFixtureMixin, TestCase):
                                      start_time=time(8,0), end_time=time(9,30))
         self.assertContains(self.client.get(self.url), '1 h 30')
 
+    def test_account_with_specialty_without_class(self):
+        self.assertEqual(self.client.post(self.create, dict(self.login, department='')).status_code, 302)
+        teacher = self.school.teachers.get(employee_id='P-405')
+        self.assertTrue(teacher.class_assignments.filter(subject=self.subject, department=None).exists())
+
     def test_account_rollback_and_validation(self):
         TeacherAssignment.objects.create(teacher=self.teacher, subject=self.subject, department=self.department)
         for data in [self.login, dict(self.login, date_naiss='2100-02-10'), dict(self.login, mp2='invalide')]:

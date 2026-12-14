@@ -41,7 +41,11 @@
     <div><small>{{ active_academic_year }} · {{ total_students }} élève{{ total_students|pluralize }} dans l’école</small>
       <h1>Élèves et effectifs</h1>
     </div>
-    <a href="?tab=niveau_statut"><i class="fas fa-chart-pie"></i> Rapports statistiques</a>
+    <div class="ea-actions">
+      <a href="?tab=niveau_statut"><i class="fas fa-chart-pie"></i> Rapports statistiques</a>
+      <a href="?tab=classe_statut&amp;niveau={{ selected_niveau|urlencode }}">Par classe et statut</a>
+      <a href="?tab=lv2">Par LV2</a>
+    </div>
   </header>
   <section id="choisir">
     <form class="ea-form" action="#choisir" method="get">

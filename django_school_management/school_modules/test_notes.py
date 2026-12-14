@@ -36,6 +36,11 @@ class GradeScopeTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(outside.coefficient, 9)
         self.assertEqual(LevelCoefficient.objects.get(institute=self.institute, level="6ème", subject=self.subject).coefficient, 3)
 
+    def test_overview_school_scope(self):
+        response = self.client.get(self.notes, dict(department=self.external.pk,
+            semester=self.semester.pk, subject=self.subject.pk))
+        self.assertEqual(response.status_code, 403)
+
     def test_teacher_scope_and_deadline(self):
         self.other_user.institute = self.institute
         self.other_user.employee_or_student_id = self.teacher.employee_id

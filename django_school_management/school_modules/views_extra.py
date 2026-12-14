@@ -1,10 +1,15 @@
+from urllib.parse import urlencode
+
+from django import forms
 from django.contrib import messages
+from django.urls import reverse
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.db import transaction
 from django.core.exceptions import ValidationError
 from .workspace import management_required
+from .deadlines import teacher_deadlines_view as teacher_deadlines_view
 from .catalogue_enseignants import create_teacher_account_view
 from .planning import (
     UnavailabilityForm, can_manage_unavailability, courses_for, school_assignments, school_subjects,
@@ -18,10 +23,8 @@ from django_school_management.students.models import Student
 from django_school_management.teachers.models import Teacher
 
 from .models import (
-    TRIMESTRE_CHOICES,
     ClassCapacity,
     LoginAuditLog,
-    TeacherGradeDeadline,
 )
 
 User = get_user_model()
@@ -84,21 +87,44 @@ def password_activation_view(request):
     })
 
 
+class CapacityForm(forms.Form):
+    department = forms.ModelChoiceField(queryset=None)
+    ac_session = forms.ModelChoiceField(queryset=AcademicSession.objects.all(), required=False)
+    max_students = forms.IntegerField(min_value=1, max_value=2147483647)
+    note = forms.CharField(max_length=200, required=False)
+
+    def __init__(self, departments, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['department'].queryset = departments
+
+
 @management_required
 def class_capacity_view(request):
-    """Fixation des effectifs des classes & Réinscription d'élèves (menu_inscription.php)."""
+    """Limiter les classes et leurs plafonds au cycle choisi dans l’école."""
+    from .views_stats_inscription import CAPACITY_CYCLES, capacity_cycle
+
+    cycle = request.GET.get('cycle', request.POST.get('cycle', ''))
+    departments = request.space.departments.order_by('name')
+    if cycle:
+        ids = [pk for pk, name in departments.values_list('pk', 'name') if capacity_cycle(name) == cycle]
+        departments = departments.filter(pk__in=ids)
     if request.method == 'POST':
         action = request.POST.get('action')
+        if not action and cycle in CAPACITY_CYCLES:
+            return redirect(reverse('school_modules:class_capacity') + '?' + urlencode({'cycle': cycle}))
         if action == 'set_capacity':
-            dept_id = request.POST.get('department')
-            sess_id = request.POST.get('ac_session') or None
-            max_st = int(request.POST.get('max_students') or 50)
-            ClassCapacity.objects.update_or_create(
-                department=get_object_or_404(request.space.departments, pk=dept_id),
-                ac_session_id=sess_id,
-                defaults={'max_students': max_st, 'note': request.POST.get('note', '')},
-            )
-            messages.success(request, 'Effectif maximum de la classe enregistré.')
+            form = CapacityForm(departments, request.POST)
+            if form.is_valid():
+                data = form.cleaned_data
+                ClassCapacity.objects.update_or_create(
+                    department=data['department'], ac_session=data['ac_session'],
+                    defaults={'max_students': data['max_students'], 'note': data['note']},
+                )
+                messages.success(request, 'Effectif maximum de la classe enregistré.')
+            else:
+                messages.error(request, 'Vérifiez la classe, l’année, le plafond positif et la limite de 200 caractères.')
+            url = reverse('school_modules:class_capacity')
+            return redirect(url + ('?' + urlencode({'cycle': cycle}) if cycle else ''))
         elif action == 'reinscrire':
             st = get_object_or_404(request.space.students, pk=request.POST.get('student_id'))
             new_session_id = request.POST.get('ac_session') or None
@@ -120,51 +146,15 @@ def class_capacity_view(request):
         )
 
     return render(request, 'school_modules/class_capacity.html', {
-        'capacities': ClassCapacity.objects.filter(department__institute=request.space.school).select_related('department', 'ac_session').all(),
-        'departments': request.space.departments,
+        'cycles': CAPACITY_CYCLES,
+        'cycle': cycle,
+        'capacities': ClassCapacity.objects.filter(department__in=departments).select_related('department', 'ac_session').all(),
+        'departments': departments,
         'sessions': AcademicSession.objects.all().order_by('-year'),
         'semesters': Semester.objects.all(),
         'students': students[:60],
         'query': q,
     })
-
-
-@management_required
-def teacher_deadlines_view(request):
-    """Saisie individuelle et groupée des dates d'expiration de moyennes par prof."""
-    if request.method == 'POST':
-        action = request.POST.get('action')
-        trimestre = int(request.POST.get('trimestre', 1))
-        deadline_date = request.POST.get('deadline_date')
-        if not deadline_date:
-            messages.error(request, 'Veuillez choisir une date limite.')
-            return redirect('school_modules:teacher_deadlines')
-
-        if action == 'single':
-            TeacherGradeDeadline.objects.update_or_create(
-                teacher=get_object_or_404(request.space.teachers, pk=request.POST.get('teacher')),
-                trimestre=trimestre,
-                defaults={'deadline_date': deadline_date, 'is_locked': False},
-            )
-            messages.success(request, "Date d'expiration individuelle enregistrée.")
-        elif action == 'bulk_all':
-            count = 0
-            for t in request.space.teachers:
-                TeacherGradeDeadline.objects.update_or_create(
-                    teacher=t,
-                    trimestre=trimestre,
-                    defaults={'deadline_date': deadline_date, 'is_locked': False},
-                )
-                count += 1
-            messages.success(request, f"Date d'expiration appliquée à {count} professeur(s).")
-        return redirect('school_modules:teacher_deadlines')
-
-    return render(request, 'school_modules/teacher_deadlines.html', {
-        'teachers': request.space.teachers,
-        'trimestres': TRIMESTRE_CHOICES,
-        'deadlines': TeacherGradeDeadline.objects.filter(teacher__institute=request.space.school).select_related('teacher').all(),
-    })
-
 
 
 @login_required

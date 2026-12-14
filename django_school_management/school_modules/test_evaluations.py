@@ -36,6 +36,22 @@ class EvaluationTests(SchoolModulesFixtureMixin, TestCase):
         self.save('0', scale=20)
         self.assertEqual(Result.objects.get().scale_record.normalized_20, Decimal('10.67'))
 
+    def test_overview_and_correction_preview(self):
+        self.save('0')
+        self.save('31.25', scale=40)
+        selection = {k: self.data[k] for k in ('department', 'semester', 'subject')}
+        page = self.client.get(self.url, selection)
+        self.assertContains(page, 'Notes par évaluation')
+        self.assertNotContains(page, 'id="ev-grid"')
+        sheet = page.context['sheet']
+        self.assertEqual(sheet['rows'][0]['cells'], [0, Decimal('31.25')])
+        self.assertEqual(sheet['rows'][0]['average'], Decimal('7.81'))
+        correction = self.client.get(self.url + '?' + sheet['columns'][0]['query'])
+        self.assertContains(correction, 'data-sum="3125" data-count="1"')
+        self.assertEqual(correction.context['sheet']['rows'][0]['value'], '0.00')
+        GradeDeadline.objects.update_or_create(trimestre=1, defaults=dict(is_locked=True))
+        self.assertNotContains(self.client.get(self.url, selection), 'id="ev-date"')
+
     def test_register_filters_and_reopens_saved_grid(self):
         self.save('8')
         self.save('30', scale=40)
