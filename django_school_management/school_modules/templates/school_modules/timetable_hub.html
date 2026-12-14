@@ -582,7 +582,10 @@
   {% if can_create_schedule or block_form or can_edit_schedule %}
     <nav class="tt-actions tt-no-print" aria-label="Actions du planning">
       {% if can_create_schedule %}
-        <a class="tt-btn tt-btn-primary" href="#planning" aria-controls="planning">
+        <a class="tt-btn tt-btn-primary" href="{% url 'school_modules:teacher_schedule' %}{% if selected_teacher %}?teacher={{ selected_teacher }}{% endif %}">
+          <i class="fas fa-chalkboard-teacher"></i>Planifier par enseignant
+        </a>
+        <a class="tt-btn tt-btn-ghost" href="#planning" aria-controls="planning">
           <i class="fas fa-plus-circle"></i>Planifier les cours
         </a>
       {% endif %}

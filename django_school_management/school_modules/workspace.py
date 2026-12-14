@@ -102,6 +102,12 @@ class Workspace:
         return self.finance and self.can_create and self.policy.finance_mode == 'open'
 
     @property
+    def can_create_schedule(self):
+        return self.can_plan and self.can_create and (
+            self.management or self.role in ('academic_officer', 'directeur_etudes')
+        )
+
+    @property
     def can_plan(self):
         return (self.academic_role or self.role == 'student') and 'emploi_du_temps' not in self.denied
 

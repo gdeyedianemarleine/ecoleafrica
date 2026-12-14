@@ -1,0 +1,134 @@
+{% extends 'dashboard.html' %}
+{% block title %}Emploi du temps par enseignant{% endblock %}
+{% block extra_header %}
+<style>
+#weekly{max-width:1100px;margin:auto;color:#143454;overflow-wrap:anywhere}
+#weekly .sheet{padding:clamp(14px,2vw,24px);border-radius:18px;border:1px solid #d8e3ee;background:white;margin-top:16px;min-width:0}
+#weekly .layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+#weekly :is(h2,legend){font-size:1.12rem;font-weight:750;float:none;margin-bottom:12px}
+#weekly label{font-size:.93rem;font-weight:650;min-width:0;margin:0}
+#weekly :is(input:not([type=radio]),select){display:block;width:100%;min-width:0;max-width:100%;min-height:46px;box-sizing:border-box;border-radius:10px;border:1px solid #c7d6ea;background:#f8fbff;font-size:16px;padding:9px;color:#173a61}
+#weekly .grid-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px;margin-bottom:14px}
+#weekly .list{max-height:340px;overflow:auto;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+#weekly .choice{display:flex;align-items:center;gap:9px;border:1px solid #d3dfef;border-radius:12px;cursor:pointer;padding:11px;margin-bottom:4px}
+#weekly .choice:has(:checked){border-color:#138673;background:#e9faf3;color:#076157}
+#weekly input[type=radio]{accent-color:#057165;width:19px;height:19px;flex:none}
+#weekly small{display:block;color:#506780;font-size:.86rem;font-weight:400}
+#weekly fieldset{padding:0;margin:0;min-width:0;border:0}
+#weekly .slot{border-top:1px solid #dbe4ee;padding:10px 0}
+#weekly .btn{white-space:normal;min-height:44px}
+#weekly .errorlist{color:#a4282b;padding:4px;list-style:none}
+#weekly .pick{display:flex;flex-wrap:wrap;gap:10px}
+#weekly .pick select{flex:1 1 230px}
+#weekly output{display:block;font-size:.95rem;font-weight:650;color:#0a6459;margin:10px 0}
+@media(max-width:830px){#weekly .layout{grid-template-columns:minmax(0,1fr);gap:0}}
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<article id="weekly" class="school-home">
+  <section class="school-banner"><div>
+    <p>Emploi du temps hebdomadaire</p><h1>Planifier par enseignant</h1>
+    <a class="btn btn-light" href="{% url 'school_modules:timetable_hub' %}{% if teacher %}?teacher={{ teacher.pk }}{% endif %}">Voir la semaine</a>
+  </div></section>
+  {% for message in messages %}<p class="alert alert-success mt-3" role="status">{{ message }}</p>{% endfor %}
+  <form class="sheet" method="get">
+    <h2><label for="prof">1 · Enseignant</label></h2>
+    <div class="pick">
+      <select name="teacher" id="prof" required>
+        <option value="">Choisir un enseignant</option>
+        {% for person in teachers %}<option value="{{ person.pk }}" {% if teacher.pk == person.pk %}selected{% endif %}>{{ person.name }}{% if person.employee_id %} · {{ person.employee_id }}{% endif %}</option>{% endfor %}
+      </select>
+      <button class="btn btn-outline-primary">Afficher les classes</button>
+    </div>
+    {% if not teachers %}<p>Aucun enseignant enregistré dans cette école.</p>{% endif %}
+  </form>
+  {% if teacher %}
+  <div class="layout">
+    {% if groups %}
+    <form method="post" class="sheet" id="lesson" action="?teacher={{ teacher.pk }}">
+      {% csrf_token %}
+      <input type="hidden" name="teacher" value="{{ teacher.pk }}">
+      <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+      <input type="hidden" name="action" value="add_lesson">
+      {% if form.errors %}<div role="alert" class="alert alert-danger">
+        {% for field,errors in form.errors.items %}{{ errors }}{% endfor %}
+      </div>{% endif %}
+      <fieldset><legend>2 · Classe et matière</legend>
+        <div class="grid-fields list">
+          {% for department,choices in groups %}
+          <div>{% for item,count in choices %}
+            <label class="choice">{{ item.tag }}<span>{{ department.name }}<br>{{ item.choice_label }}
+            <small>{{ count }} séance{{ count|pluralize }} par semaine</small></span></label>
+          {% endfor %}</div>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <fieldset><legend>3 · Séance hebdomadaire</legend>
+        <div class="grid-fields">
+          <label>Jour{{ form.day_of_week }}</label>
+          <label>Séance{{ form.period }}</label>
+        </div>
+        <div class="grid-fields">
+          <label>Début{{ form.start_time }}</label>
+          <label>Durée (min){{ form.duration }}</label>
+          <label>Fin{{ form.end_time }}</label>
+        </div>
+        <small>Choisissez une séance ou saisissez le début. La fin se calcule à partir de la durée.</small>
+        <div class="mt-3">{{ form.room.label_tag }}{{ form.room }}</div>
+      </fieldset>
+      <output id="interval" aria-live="polite"></output>
+      <button class="btn btn-primary w-100">Enregistrer la séance</button>
+    </form>
+    {% else %}
+    <section class="sheet"><h2>Aucune classe attribuée</h2>
+      <p>Une affectation à une classe et à une matière est nécessaire pour planifier un cours.</p>
+      {% if space.management and 'profs' not in space.denied %}<a href="{% url 'school_modules:profs_hub' %}?teacher={{ teacher.pk }}">Gérer les affectations</a>{% endif %}
+    </section>
+    {% endif %}
+    <aside class="sheet">
+      <h2>Semaine de {{ teacher.name }}</h2>
+      {% for block in blocks %}<p class="alert alert-warning">Indisponible · {{ block.get_day_of_week_display }} de {{ block.start_time|time:"H:i" }} à {{ block.end_time|time:"H:i" }}</p>{% endfor %}
+      {% for slot in week %}<div class="slot">
+        <strong>{{ slot.get_day_of_week_display }} · {{ slot.start_time|time:"H:i" }} – {{ slot.end_time|time:"H:i" }}</strong>
+        <small>{{ slot.period_label }} · {{ slot.minutes }} min</small>
+        <small>{{ slot.department.name }} · {{ slot.subject.name }}{% if slot.room %} · {{ slot.room }}{% endif %}</small>
+      </div>{% empty %}<p>Aucune séance enregistrée.</p>{% endfor %}
+    </aside>
+  </div>
+  {% endif %}
+</article>
+<script>
+(() => {
+  const picker = document.querySelector('#prof');
+  picker.addEventListener('change', () => { if (picker.value) picker.form.requestSubmit(); });
+  const form = document.querySelector('#lesson');
+  if (!form) return;
+  const {period, start_time: start, end_time: end, duration, day_of_week: day} = form.elements;
+  const result = document.querySelector('#interval');
+  const minutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+  const pad = n => String(n).padStart(2, '0');
+  function update(fromEnd = false) {
+    if (!start.value) { result.textContent = ''; return; }
+    const begin = minutes(start.value);
+    if (fromEnd && end.value) {
+      const length = minutes(end.value) - begin;
+      if (length <= 0) { result.textContent = 'La fin doit suivre le début.'; return; }
+      duration.value = length;
+    }
+    const finish = begin + Number(duration.value);
+    if (!duration.value || !duration.validity.valid || finish >= 1440) {
+      end.value = '';
+      result.textContent = 'Vérifiez la durée et les horaires.';
+      return;
+    }
+    end.value = pad(Math.floor(finish / 60)) + ':' + pad(finish % 60);
+    result.textContent = day.selectedOptions[0].text + ' · ' + start.value + ' – ' + end.value + ' · ' + duration.value + ' min';
+  }
+  period.addEventListener('change', () => { if (period.value) start.value = period.value; update(); });
+  start.addEventListener('input', () => { if (period.value !== start.value) period.value = ''; update(); });
+  duration.addEventListener('input', () => update());
+  end.addEventListener('change', () => update(true));
+  day.addEventListener('change', () => update());
+})();
+</script>
+{% endblock %}

@@ -365,7 +365,7 @@ def timetable_hub_view(request):
     ]
     visible = slots.filter(**filters).select_related('department', 'teacher', 'subject')
     can_delete = not space.permissions or space.permissions.can_delete
-    context = dict(can_create_schedule=can_edit and space.can_create,
+    context = dict(can_create_schedule=space.can_create_schedule,
                    can_delete_schedule=can_edit and can_delete, can_print_schedule=space.can_print,
                    can_delete_block=can_delete, can_edit_block=space.can_edit,
                    filter_subjects=filter_subjects, subject_filter=subject_filter)
