@@ -10,6 +10,7 @@ from django_school_management.institute.models import InstituteProfile
 from django_school_management.teachers.models import Teacher
 from .models import TeacherAssignment, TimetableSlot, UserModulePermission
 from .tests import SchoolModulesFixtureMixin
+from .test_planning import enroll_for_planning
 
 
 class TimetablePDFTests(SchoolModulesFixtureMixin, TestCase):
@@ -19,6 +20,7 @@ class TimetablePDFTests(SchoolModulesFixtureMixin, TestCase):
         self.url = reverse('school_modules:timetable_pdf')
         self.hub = reverse('school_modules:timetable_hub')
         self.second = Department.objects.create(institute=self.institute, name='6ème B', short_name='6B', code=602)
+        self.pupil = enroll_for_planning(self, self.second)
         self.second_teacher = Teacher.objects.create(
             employee_id='EMP-002', name='Traoré Annie', designation=self.designation,
             institute=self.institute, created_by=self.user, email='annie@example.test', mobile='0102030405')
@@ -102,3 +104,18 @@ class TimetablePDFTests(SchoolModulesFixtureMixin, TestCase):
         text = ''.join(p.extract_text() for p in doc.pages)
         for hour in range(16):
             self.assertEqual(text.count(f'Studio-{hour:02}'), 1)
+
+    def test_last_pupil_leaves_after_publication(self):
+        self.client.get(self.hub)  # Afficher les confirmations de création avant le départ.
+        type(self.pupil).objects.filter(pk=self.pupil.pk).update(is_dropped=True)
+        self.assertEqual(self.client.get(self.url, {'department': self.second.pk}).status_code, 404)
+        text = self.document(teacher=self.teacher.pk).pages[0].extract_text()
+        self.assertIn('A101', text)
+        self.assertNotIn('B201', text)
+        self.assertNotContains(self.client.get(self.hub), self.second.name)
+        self.assertEqual(self.client.get(self.hub, {'continuite': 1}).context['week_count'], 2)
+        api = '/api/v1/modules/timetable/'
+        self.assertEqual(self.client.get(api).json()['count'], 2)
+        hidden = TimetableSlot.objects.get(department=self.second)
+        self.assertEqual(self.client.get(f'{api}{hidden.pk}/').status_code, 404)
+        self.assertEqual(TimetableSlot.objects.count(), 3)

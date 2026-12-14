@@ -907,8 +907,9 @@ def conduite_absences_view(request):
     space = workspace(request)
     if not space.academic:
         raise PermissionDenied
-    students = space.students.order_by('admission_student__name', 'pk')
-    classes = Batch.objects.filter(pk__in=students.values('batch_id')).select_related('year', 'department')
+    students = space.current_students.order_by('admission_student__name', 'pk')
+    classes = Batch.objects.filter(department__in=space.populated_departments(students),
+                                   pk__in=students.values('batch_id')).select_related('year', 'department')
     selected = request.GET.get('classe', '')
     if selected:
         students = students.filter(batch_id=selected) if selected.isdecimal() and len(selected) < 19 else students.none()

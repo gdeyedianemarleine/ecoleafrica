@@ -4,7 +4,9 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from rest_framework.pagination import PageNumberPagination
 from django_filters.rest_framework import DjangoFilterBackend
-from django.db.models import Q
+from django.db.models import Q, F
+from django.core.exceptions import PermissionDenied
+from django_school_management.school_modules.workspace import workspace
 from django.utils import timezone
 
 from ..models import Student, AdmissionStudent
@@ -57,7 +59,12 @@ class StudentViewSet(viewsets.ModelViewSet):
         return super().get_permissions()
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        if getattr(self, 'swagger_fake_view', False):
+            return self.queryset.none()
+        space = workspace(self.request)
+        if not space.school or not (space.academic or space.enrollment):
+            raise PermissionDenied
+        queryset = space.current_students.select_related('batch__department')
         
         # Filter by academic status
         status_filter = self.request.query_params.get('status')
@@ -94,7 +101,7 @@ class StudentViewSet(viewsets.ModelViewSet):
         student_ids = serializer.validated_data['student_ids']
         batch_id = serializer.validated_data.get('batch_id')
         
-        students = Student.objects.filter(id__in=student_ids)
+        students = self.get_queryset().filter(id__in=student_ids)
         count = students.count()
         
         if action == 'activate':
@@ -108,7 +115,10 @@ class StudentViewSet(viewsets.ModelViewSet):
             message = f"Soft deleted {count} students"
         elif action == 'assign_batch':
             from django_school_management.academics.models import Batch
-            batch = Batch.objects.get(id=batch_id)
+            space = workspace(request)
+            batch = Batch.objects.filter(id=batch_id, department__in=space.departments, year=space.session).first()
+            if not batch or students.exclude(admission_student__choosen_department=batch.department).exists():
+                return Response({'detail': 'Groupe incompatible avec la classe des élèves.'}, status=400)
             students.update(batch=batch)
             message = f"Assigned {count} students to batch {batch}"
         
@@ -129,21 +139,24 @@ class StudentViewSet(viewsets.ModelViewSet):
         from django.db.models import Count, Q
         from datetime import datetime, timedelta
         
-        # Basic counts
-        total_students = Student.objects.count()
-        active_students = Student.objects.filter(is_alumni=False, is_dropped=False).count()
-        alumni_students = Student.objects.filter(is_alumni=True).count()
-        dropped_students = Student.objects.filter(is_dropped=True).count()
-        
-        # Students by department (via batch)
-        department_stats = Student.objects.values(
-            'batch__department__name'
+        space = workspace(request)
+        if not space.statistics:
+            raise PermissionDenied
+        students = space.current_students
+        total_students = active_students = students.count()
+        history = Student._base_manager.filter(admission_student__choosen_department__institute=space.school)
+        alumni_students = history.filter(is_alumni=True).count()
+        dropped_students = history.filter(is_dropped=True).count()
+
+        # Conserver la clé publique même si la promotion est antérieure à un changement de classe.
+        department_stats = students.values(
+            batch__department__name=F('admission_student__choosen_department__name')
         ).annotate(count=Count('id')).order_by('-count')
 
         # Admission trends (last 12 months)
         twelve_months_ago = timezone.now() - timedelta(days=365)
         from django.db.models.functions import TruncMonth
-        admission_trends = Student.objects.filter(
+        admission_trends = students.filter(
             created__gte=twelve_months_ago
         ).annotate(
             month=TruncMonth('created')
@@ -151,6 +164,7 @@ class StudentViewSet(viewsets.ModelViewSet):
         
         # Recent admissions
         recent_admissions = AdmissionStudent.objects.filter(
+            choosen_department__in=space.populated_departments(),
             created__gte=timezone.now() - timedelta(days=30)
         ).count()
         
@@ -213,6 +227,15 @@ class AdmissionStudentViewSet(viewsets.ModelViewSet):
     ordering_fields = ['name', 'created', 'gpa']
     ordering = ['-created']
 
+    def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return self.queryset.none()
+        space = workspace(self.request)
+        if not space.school or not space.enrollment:
+            raise PermissionDenied
+        # Les demandes d’entrée doivent rester accessibles avant la première inscription.
+        return super().get_queryset().filter(department_choice__institute=space.school)
+
     @action(detail=True, methods=['post'])
     def approve_admission(self, request, pk=None):
         """
@@ -240,13 +263,17 @@ class AdmissionStudentViewSet(viewsets.ModelViewSet):
         """
         from django.db.models import Count, Q
         
-        total_applications = AdmissionStudent.objects.count()
-        admitted_count = AdmissionStudent.objects.filter(admitted=True).count()
-        paid_count = AdmissionStudent.objects.filter(paid=True).count()
+        space = workspace(request)
+        if not space.enrollment:
+            raise PermissionDenied
+        applications = AdmissionStudent.objects.filter(department_choice__institute=space.school)
+        total_applications = applications.count()
+        admitted_count = applications.filter(admitted=True).count()
+        paid_count = applications.filter(paid=True).count()
         pending_count = total_applications - admitted_count
         
         # Applications by department
-        dept_stats = AdmissionStudent.objects.values('department_choice__name').annotate(
+        dept_stats = applications.filter(department_choice__in=space.populated_departments()).values('department_choice__name').annotate(
             count=Count('id'),
             admitted=Count('id', filter=Q(admitted=True))
         ).order_by('-count')

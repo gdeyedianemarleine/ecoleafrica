@@ -274,7 +274,7 @@ class AttendanceFilters(forms.Form):
         params.setdefault('start', (today - timedelta(days=29)).isoformat())
         params.setdefault('end', today.isoformat())
         super().__init__(params)
-        self.fields['department'].queryset = space.departments.order_by('name')
+        self.fields['department'].queryset = space.populated_departments(space.students)
         self.fields['student'].queryset = space.students.order_by('admission_student__name', 'pk')
         for name in ('start', 'end'):
             self.fields[name].widget = forms.DateInput(

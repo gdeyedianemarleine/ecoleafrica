@@ -42,7 +42,7 @@
       <article class="pa-row"><div><strong>{{ a.teacher.name }}</strong> · {{ a.subject.name }}
         <small>{{ a.classe.name|default:"Spécialité sans classe" }} {% if a.semester %}· {{ semester_label }} {{ a.semester.number }}{% endif %} · {{ a.lessons }} cours par semaine</small></div>
         <div class="pa-buttons">
-          {% if a.classe and space.can_plan %}<a href="{% url 'school_modules:timetable_hub' %}?teacher={{ a.teacher_id }}&amp;department={{ a.classe.pk }}&amp;subject={{ a.subject_id }}">Planning →</a>{% endif %}
+          {% if a.classe and a.classe.pk in planning_departments %}<a href="{% url 'school_modules:timetable_hub' %}?teacher={{ a.teacher_id }}&amp;department={{ a.classe.pk }}&amp;subject={{ a.subject_id }}">Planning →</a>{% endif %}
           {% if space.can_edit and a.classe %}
           <details><summary>Réattribuer</summary><form method="post" data-confirm="Transférer {{ a.subject.name }} en {{ a.classe.name }} pour toutes les périodes et tous les groupes attribués ?">
             {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><input type="hidden" name="ancien" value="{{ a.teacher_id }}"><input type="hidden" name="action" value="replace_teacher">

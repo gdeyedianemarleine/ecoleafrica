@@ -1,7 +1,7 @@
 import django_filters
 
 from django_school_management.students.models import Student
-from django_school_management.mixins.institute import get_user_institute
+from django_school_management.school_modules.workspace import workspace
 
 
 class AlumniFilter(django_filters.FilterSet):
@@ -19,7 +19,12 @@ class AlumniFilter(django_filters.FilterSet):
         request = kwargs.pop('request', None)
         super(AlumniFilter, self).__init__(*args, **kwargs)
         self.filters['admission_student__name'].label = 'Name'
-        institute = get_user_institute(getattr(request, 'user', None)) if request else None
-        dept_label = institute.department_label if institute else 'Department'
-        self.filters['admission_student__choosen_department'].label = dept_label
-        self.filters['ac_session'].label = 'Academic Session'
+        if request:
+            space = workspace(request)
+            departments = space.populated_departments()
+            classes = self.filters['admission_student__choosen_department']
+            classes.queryset = departments
+            classes.label = space.school.department_label
+            self.filters['batch'].queryset = self.filters['batch'].queryset.filter(
+                department__in=departments, pk__in=space.current_students.values('batch_id'))
+        self.filters['ac_session'].label = 'Année scolaire'

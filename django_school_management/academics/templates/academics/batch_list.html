@@ -10,7 +10,7 @@
     </div>
   </section>
   <section class="school-panel">
-    <h2>Promotions par année</h2>
+    <h2>Promotions · {{ space.session|default:"Année en cours" }}</h2>
     <p>Une promotion regroupe des élèves d’une même classe et d’une même année scolaire.</p>
     {% if space.can_create and space.session %}
       <a href="{% url academic_urls.create_batch %}" class="btn btn-primary mb-3">Créer une promotion</a>
@@ -29,7 +29,7 @@
         {% endif %}
       </div>
     {% empty %}
-      <p>Aucune promotion enregistrée pour cet établissement.</p>
+      <p>Aucune promotion avec des élèves actifs pour cette année.</p>
     {% endfor %}
   </section>
 </div>

@@ -307,6 +307,7 @@ class StudentSearchForm(forms.Form):
     is_dropped = forms.BooleanField(required=False, label='Élève ayant quitté')
 
     def __init__(self, *args, **kwargs):
+        students = kwargs.pop('students', Student.objects.all())
         self.institute = kwargs.pop('institute', None)
         super().__init__(*args, **kwargs)
         # Set level choices
@@ -315,10 +316,15 @@ class StudentSearchForm(forms.Form):
         # Set batch choices - batches are linked to institutes via department
         from django_school_management.academics.models import Batch, AcademicSession
         if self.institute:
-            batches = Batch.objects.filter(department__institute=self.institute).distinct().order_by('department__name', 'number')
+            from django.db.models import F
+            active = students.filter(admission_student__choosen_department__institute=self.institute,
+                                     batch__department_id=F('admission_student__choosen_department_id'),
+                                     batch__year_id=F('ac_session_id'))
+            batches = Batch.objects.filter(pk__in=active.values('batch_id')).select_related(
+                'department', 'year').order_by('department__name', 'number')
             self.fields['batch'].choices = [('', '---------')] + [(b.id, str(b)) for b in batches]
             # AcademicSessions linked to batches of this institute
-            sessions = AcademicSession.objects.filter(batch__department__institute=self.institute).distinct().order_by('-year')
+            sessions = AcademicSession.objects.filter(pk__in=active.values('ac_session_id')).order_by('-year')
             self.fields['academic_session'].choices = [('', '---------')] + [(s.id, str(s)) for s in sessions]
         else:
             self.fields['batch'].choices = [('', '---------')]

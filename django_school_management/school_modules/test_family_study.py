@@ -141,3 +141,20 @@ class FamilyStudyTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(context['study_next_date'], now.date() + timedelta(days=7))
         self.assertEqual(context['study_day'], 2)
         self.assertIn('Aucun cours prévu', html)
+
+    def test_recheck_active_student_before_displaying_class(self):
+        TimetableSlot.objects.create(department=self.department, teacher=self.teacher, subject=self.subject,
+                                     day_of_week=1, start_time=time(8), end_time=time(9))
+        DevoirMaison.objects.create(department=self.department, subject=self.subject, title='Révision',
+                                    due_date=timezone.localdate())
+        self.assertIsNotNone(study_context(self.space, self.student, {})['study_next_lesson'])
+        # La fiche déjà chargée en mémoire ne doit pas donner accès aux cours après un changement.
+        students = type(self.student).objects.filter(pk=self.student.pk)
+        students.update(ac_session=AcademicSession.objects.create(year=2024))
+        context = study_context(self.space, self.student, {})
+        self.assertIsNone(context['study_next_lesson'])
+        self.assertIsNone(context['study_next_homework'])
+        students.update(ac_session=self.session, is_alumni=True)
+        for tab in ('accueil', 'planning', 'devoirs'):
+            with self.subTest(tab=tab), self.assertRaises(PermissionDenied):
+                study_context(self.space, self.student, {'onglet': tab})

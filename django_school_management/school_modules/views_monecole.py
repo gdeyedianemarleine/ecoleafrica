@@ -270,7 +270,7 @@ def controle_desps_view(request):
     return render(request, 'school_modules/controle_desps.html', {
         'latest_run': latest_run,
         'recent_runs': runs[:10],
-        'departments': workspace(request).departments.order_by('name'),
+        'departments': space.populated_departments(space.students),
         'check_types': DespsCrossCheckRun.CHECK_TYPE_CHOICES,
     })
 
@@ -286,6 +286,8 @@ def recherche_globale_view(request):
     - Onglet Élèves (recherche_sur_eleve.php) : 8 critères officiels
     - Onglet Personnels (recherche_sur_perso.php) : Enseignants & Administratifs
     """
+    space = workspace(request)
+    visible_classes = space.populated_departments()
     target = request.GET.get('target') or 'eleves'
     criterion = request.GET.get('criterion') or 'nom'
 
@@ -294,7 +296,7 @@ def recherche_globale_view(request):
     searched = bool(request.GET.get('searched'))
 
     if target == 'eleves':
-        qs = workspace(request).students.select_related(
+        qs = space.current_students.select_related(
             'admission_student__choosen_department', 'extended_profile', 'ac_session', 'semester'
         ).order_by('admission_student__name')
 
@@ -417,7 +419,8 @@ def recherche_globale_view(request):
         designation_id = request.GET.get('designation') or ''
 
         pp_by_teacher = {}
-        active_pp = current_principals(workspace(request).school)
+        class_ids = set(visible_classes.values_list('pk', flat=True))
+        active_pp = current_principals(space.school).filter(department_id__in=class_ids)
         for pp in active_pp.select_related('department'):
             pp_by_teacher.setdefault(pp.teacher_id, []).append(pp.class_label)
 
@@ -446,7 +449,7 @@ def recherche_globale_view(request):
 
             for t in t_qs[:150]:
                 matieres = sorted({a.subject.name for a in t.class_assignments.all() if a.subject_id})
-                classes = sorted({a.department.name for a in t.class_assignments.all() if a.department_id})
+                classes = sorted({a.department.name for a in t.class_assignments.all() if a.department_id in class_ids})
                 pp_classes = pp_by_teacher.get(t.pk, [])
                 staff_results.append({
                     'category': 'Enseignant',
@@ -501,7 +504,7 @@ def recherche_globale_view(request):
         'searched': searched,
         'student_results': student_results,
         'staff_results': staff_results,
-        'departments': workspace(request).departments.order_by('name'),
+        'departments': visible_classes,
         'subjects': Subject.objects.all().order_by('name'),
         'designations': Designation.objects.all().order_by('title'),
         'indices': CLASS_INDICES,
@@ -595,7 +598,7 @@ def fiches_examens_view(request):
 
         if action == 'sync_from_enrolled':
             exam_type = request.POST.get('exam_type') or 'BEPC'
-            students_qs = space.students.select_related(
+            students_qs = space.current_students.select_related(
                 'admission_student__choosen_department', 'extended_profile'
             )
             if exam_type in ('BEPC', 'TESTOR'):

@@ -80,7 +80,7 @@
             <span class="eyebrow">Élève</span>
             <strong>{{ student.admission_student.name }}</strong>
             <div class="family-row">
-              {% if student.admission_student.choosen_department %}<span><i class="fas fa-chalkboard" aria-hidden="true"></i> {{ student.admission_student.choosen_department }}</span>{% endif %}
+              {% if student.ac_session_id and student.ac_session_id == space.session.pk and student.admission_student.choosen_department %}<span><i class="fas fa-chalkboard" aria-hidden="true"></i> {{ student.admission_student.choosen_department }}</span>{% endif %}
               {% if student.ac_session %}<span>Année scolaire {{ student.ac_session }}</span>{% endif %}
               {% if student.registration_number %}<span>Matricule {{ student.registration_number }}</span>{% endif %}
             </div>

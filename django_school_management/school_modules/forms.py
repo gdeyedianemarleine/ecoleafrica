@@ -518,19 +518,19 @@ class TimetableForm(forms.ModelForm):
         model = TimetableSlot
         fields = ['day_of_week', 'start_time', 'end_time', 'department', 'teacher', 'subject', 'room']
 
-    def __init__(self, *args, school, **kwargs):
+    def __init__(self, *args, space, **kwargs):
         super().__init__(*args, **kwargs)
         from .planning import school_subjects
 
-        self.school = school
-        for key in ('department', 'teacher'):
-            self.fields[key].queryset = self.fields[key].queryset.filter(institute=school)
+        self.space = space
+        self.fields['department'].queryset = space.populated_departments()
+        self.fields['teacher'].queryset = space.teachers
         self.fields['teacher'].required = True
-        self.fields['subject'].queryset = school_subjects(school)
+        self.fields['subject'].queryset = school_subjects(space.school)
 
     def clean(self):
         from .models import TeacherUnavailability
-        from .planning import conflicts, for_class, school_assignments
+        from .planning import conflicts, for_class, planning_assignments
 
         data = super().clean()
         if self.errors:
@@ -539,7 +539,7 @@ class TimetableForm(forms.ModelForm):
             raise ValidationError("La fin du cours doit suivre l’heure de début.")
         teacher = data['teacher']
         subject = data['subject']
-        assignments = school_assignments(self.school).filter(teacher=teacher)
+        assignments = planning_assignments(self.space).filter(teacher=teacher)
         # Les anciens dossiers utilisent uniquement le titulaire indiqué sur la matière.
         legacy = subject.instructor_id == teacher.pk and not teacher.class_assignments.exists()
         if not legacy and not for_class(assignments, data['department']).filter(subject=subject).exists():
@@ -550,7 +550,7 @@ class TimetableForm(forms.ModelForm):
         ).exists():
             raise ValidationError("Le professeur est indisponible sur cette plage.")
         slots = self.Meta.model.objects.filter(
-            department__institute=self.school, day_of_week=data['day_of_week'],
+            department__institute=self.space.school, day_of_week=data['day_of_week'],
             start_time__lt=data['end_time'], end_time__gt=data['start_time'],
         ).exclude(pk=self.instance.pk)
         error = conflicts(slots, data['department'].pk, teacher.pk, data['room'],

@@ -15,7 +15,6 @@ from django_school_management.academics.models import Semester
 from django_school_management.result.models import Result
 
 from .models import (
-    CLASS_INDICES,
     ProfesseurPrincipal,
     SMSMessage,
     StudentConductAbsence,
@@ -53,6 +52,10 @@ def exports_excel_hub(request):
         from .excel_students import excel_students
         return excel_students(request)
     space = workspace(request)
+    from .bulletins import school_roster
+    from django.http import HttpResponseBadRequest
+
+    years, year, roster = school_roster(space, request.POST if request.method == 'POST' else request.GET)
     if request.method == 'POST':
         from django.core.exceptions import PermissionDenied
         from .excel_students import permitted
@@ -100,7 +103,24 @@ def exports_excel_hub(request):
             ]
             return _respond('export_personnels_enseignants', headers, rows)
 
+        if dept_id:
+            if not dept_id.isdecimal() or len(dept_id) > 18:
+                return HttpResponseBadRequest('Classe invalide.')
+            roster = roster.filter(admission_student__choosen_department_id=dept_id)
+        if indice:
+            roster = roster.filter(section=indice)
+        if not roster.exists():
+            return HttpResponseBadRequest('Aucun élève inscrit pour cette sélection.')
         if export_type == 'personnels_pp':
+            from django.db.models import Exists, OuterRef
+
+            principals = ProfesseurPrincipal.objects.filter(
+                Q(ac_session_id=year) | Q(ac_session=None), teacher__institute=space.school,
+                department__in=space.populated_departments(roster),
+            ).filter(Q(classe_indice='') | Exists(roster.filter(
+                admission_student__choosen_department_id=OuterRef('department_id'),
+                section=OuterRef('classe_indice'),
+            )))
             headers = ['Classe', 'Indice', 'Professeur Principal', 'Téléphone', 'Email', 'Année scolaire']
             rows = [
                 [
@@ -111,17 +131,13 @@ def exports_excel_hub(request):
                     getattr(pp.teacher, 'email', ''),
                     str(pp.ac_session or ''),
                 ]
-                for pp in ProfesseurPrincipal.objects.filter(teacher__institute=space.school, department__institute=space.school).select_related('department', 'teacher', 'ac_session').all()
+                for pp in principals.select_related('department', 'teacher', 'ac_session').all()
             ]
             return _respond('export_professeurs_principaux', headers, rows)
 
-        students = space.students.select_related(
+        students = roster.select_related(
             'admission_student__choosen_department', 'semester', 'batch', 'ac_session', 'extended_profile'
         ).order_by('admission_student__name')
-        if dept_id:
-            students = students.filter(admission_student__choosen_department_id=dept_id)
-        if indice:
-            students = students.filter(extended_profile__classe_indice=indice)
         if sem_id:
             students = students.filter(semester_id=sem_id)
         if date_start:
@@ -245,7 +261,7 @@ def exports_excel_hub(request):
                     a.conduct_score if a.conduct_score is not None else '',
                     a.get_trimestre_display(),
                 ]
-                for a in StudentConductAbsence.objects.filter(student__in=space.students).select_related('student__admission_student__choosen_department').all()
+                for a in StudentConductAbsence.objects.filter(student__in=students).select_related('student__admission_student__choosen_department').all()
             ]
             return _respond('fichier_abs_pointeuse', headers, rows)
 
@@ -273,8 +289,9 @@ def exports_excel_hub(request):
         return _respond(export_type, headers, rows)
 
     return render(request, 'school_modules/exports_excel_hub.html', {
-        'departments': space.departments.order_by('name'),
-        'indices': CLASS_INDICES,
+        'years': years, 'year': year,
+        'departments': space.populated_departments(roster),
+        'indices': roster.exclude(section='').order_by('section').values_list('section', flat=True).distinct(),
         'semesters': Semester.objects.all().order_by('number'),
         'subjects': school_subjects(space.school).all().order_by('name'),
         'trimestres': TRIMESTRE_CHOICES,

@@ -43,7 +43,7 @@
   <div class="xl-layout">
     <section class="xl-stack">
       <h2><i class="fas fa-file-excel" aria-hidden="true"></i>Préparer un classeur</h2>
-      {% if formats and years %}
+      {% if formats and classes %}
       <form id="student-xlsx" class="xl-stack" method="get" action="{% url 'school_modules:excel_students' %}">
         <input type="hidden" name="year" value="{{ year }}">
         <label>Document à exporter
@@ -75,7 +75,7 @@
     <section class="xl-stack">
       <h2>Autres exports</h2>
       <p class="xl-note">Retrouvez les listes du personnel, les professeurs principaux et les fichiers CSV.</p>
-      <a href="{% url 'school_modules:exports_excel_hub' %}?autres=1">Personnel et CSV <i class="fas fa-arrow-right"></i></a>
+      <a href="{% url 'school_modules:exports_excel_hub' %}?autres=1&amp;year={{ year }}">Personnel et CSV <i class="fas fa-arrow-right"></i></a>
     </section>
   </div>
 </div>

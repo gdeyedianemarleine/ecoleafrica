@@ -47,6 +47,8 @@
     <button>Appliquer</button>
     <a href="?document={{ current }}&amp;cycle=all&amp;year={{ year }}{% if classic %}&amp;vue=classique{% endif %}#bulletins" style="padding:10px 4px">Réinitialiser</a>
   </form>
+  {% if not students %}<p role="status">Aucune classe avec élève inscrit pour cette année scolaire.</p>
+  {% else %}
   <div hidden id="mode-buttons">
     <button type="button" data-tab="i">Un élève</button>
     <button type="button" data-tab="c">Une classe</button>
@@ -118,5 +120,6 @@
       };
     })();
   </script>
+  {% endif %}
   {% else %}<p>Aucun élève inscrit avec une année scolaire.</p>{% endif %}
 </section>

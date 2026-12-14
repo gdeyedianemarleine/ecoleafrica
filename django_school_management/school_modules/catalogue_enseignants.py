@@ -149,17 +149,23 @@ class TeacherForm(forms.ModelForm):
 def services(space, page):
     teachers = {obj.pk: obj for obj in page}
     groups = defaultdict(set)
+    departments = space.populated_departments()
+    ids = set(departments.values_list('pk', flat=True))
     for item in school_assignments(space.school).filter(teacher_id__in=teachers):
         department = item.department or (item.batch.department if item.batch_id else None)
+        if department and department.pk not in ids:
+            continue
+        if item.batch_id and item.batch.year_id != getattr(space.session, 'pk', None):
+            continue
         groups[item.teacher_id].add((item.subject.name, department.name if department else 'Classe à préciser'))
     slots = TimetableSlot.objects.filter(
-        teacher_id__in=teachers, department__institute=space.school, subject__in=school_subjects(space.school),
+        teacher_id__in=teachers, department__in=departments, subject__in=school_subjects(space.school),
     )
     minutes = defaultdict(int)
     for pk, start, end in slots.values_list('teacher_id', 'start_time', 'end_time'):
         minutes[pk] += max(0, 60 * (end.hour - start.hour) + end.minute - start.minute)
     principals = defaultdict(list)
-    for pp in current_principals(space.school).filter(teacher_id__in=teachers).select_related('department'):
+    for pp in current_principals(space.school).filter(teacher_id__in=teachers, department__in=departments).select_related('department'):
         principals[pp.teacher_id].append(pp.class_label)
     linked = list(teacher_accounts(space.school).filter(
         employee_or_student_id__in=[obj.employee_id for obj in teachers.values()]
@@ -249,7 +255,7 @@ def enseignants(request):
         directory = directory.filter(Q(employee_id__in=codes) | Q(name__icontains=query)
                                      | Q(employee_id__icontains=query) | Q(email__icontains=query)
                                      | Q(designation__title__icontains=query))
-    departments = space.departments.order_by('name')
+    departments = space.populated_departments()
     subjects = school_subjects(school)
     department = selected(departments, request.GET['classe']) if request.GET.get('classe') else None
     subject = selected(subjects, request.GET['matiere']) if request.GET.get('matiere') else None

@@ -15,7 +15,7 @@ from django.views.decorators.http import require_http_methods
 from django_school_management.institute.models import InstituteProfile
 from .forms import TimetableForm
 from .models import TimetableSlot
-from .planning import courses_for, school_assignments, selected, teacher_blocks, visible_slots
+from .planning import courses_for, planning_assignments, selected, teacher_blocks, visible_slots
 from .workspace import workspace
 
 
@@ -64,12 +64,12 @@ class LessonForm(forms.Form):
             data['start_time'], data['end_time'] = start, time(*divmod(finish, 60))
         return data
 
-    def save(self, school):
+    def save(self, space):
         course = self.courses[self.cleaned_data['assignment']]
         data = {field: self.cleaned_data[field] for field in ('day_of_week', 'start_time', 'end_time', 'room')}
         data.update(teacher=course.teacher_id, subject=course.subject_id,
                     department=course.department_id or course.batch.department_id)
-        slot = TimetableForm(data, school=school)
+        slot = TimetableForm(data, space=space)
         if not slot.is_valid():
             raise ValidationError([msg for errors in slot.errors.values() for msg in errors])
         return slot.save()
@@ -94,11 +94,11 @@ def teacher_schedule(request):
         with transaction.atomic():
             if post:
                 InstituteProfile.objects.select_for_update().get(pk=space.school.pk, active=True)
-            courses = courses_for(school_assignments(space.school).filter(teacher=teacher))
+            courses = courses_for(planning_assignments(space).filter(teacher=teacher))
             form = LessonForm(request.POST if post else None, courses)
             if post and form.is_valid():
                 try:
-                    slot = form.save(space.school)
+                    slot = form.save(space)
                 except ValidationError as exc:
                     form.add_error(None, exc)
                 else:

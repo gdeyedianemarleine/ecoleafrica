@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from django_school_management.academics.models import AcademicSession
 from django_school_management.students.models import Student
 from .models import FamilyLink, SchoolInvitation, UserSchoolMembership, UserMenuPermission
 from .tests import SchoolModulesFixtureMixin
@@ -93,3 +94,14 @@ class FamilyTests(SchoolModulesFixtureMixin, TestCase):
         response = self.client.post(self.admin_url, dict(self.data, parent='', email='Direction@example.org'))
         self.assertContains(response, 'autre profil')
         self.assertFalse(SchoolInvitation.objects.exists())
+
+    def test_class_on_parent_dashboard_is_current(self):
+        self.client.post(self.admin_url, self.data)
+        force_parent(self.client, self.parent)
+        self.assertContains(self.client.get(self.home), self.department.name)
+        self.institute.current_session = AcademicSession.objects.create(year=2026)
+        self.institute.save()
+        for tab in ('accueil', 'planning', 'devoirs'):
+            response = self.client.get(self.home, {'onglet': tab})
+            self.assertContains(response, self.admission_student.name)
+            self.assertNotContains(response, self.department.name)

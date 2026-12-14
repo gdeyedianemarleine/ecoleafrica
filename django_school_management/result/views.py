@@ -58,8 +58,9 @@ def visible_results(space):
     return results.select_related('subject', 'student__admission_student', 'semester')
 
 
-def _groups(space):
-    return SubjectGroup.objects.filter(department__in=space.departments).select_related(
+def _groups(space, *, configuration=False):
+    departments = space.departments if configuration else space.populated_departments()
+    return SubjectGroup.objects.filter(department__in=departments).select_related(
         'department', 'semester'
     ).prefetch_related(Prefetch('subjects', queryset=_subjects(space)))
 
@@ -67,7 +68,7 @@ def _groups(space):
 def _filters(cls, request, space, queryset):
     filters = cls(request.GET, queryset=queryset, request=request)
     department = 'department' if cls is SubjectGroupFilter else 'student__admission_student__choosen_department'
-    filters.filters[department].queryset = space.departments
+    filters.filters[department].queryset = space.populated_departments()
     filters.filters[department].label = space.school.department_label
     filters.filters['semester'].label = space.school.semester_label
     if cls is SubjectGroupFilter:
@@ -198,7 +199,7 @@ def result_entry(request):
     if not request.GET.get('department') or not request.GET.get('semester'):
         groups = groups.none()
     elif space.role == 'teacher':
-        department = selected(space.departments, request.GET['department'])
+        department = selected(space.populated_departments(), request.GET['department'])
         semester = selected(Semester.objects.filter(number__in=(1, 2, 3)), request.GET['semester'])
         links = _assignments(space).filter(
             Q(department=department) | Q(batch__department=department),
@@ -219,7 +220,7 @@ def create_subject_group(request):
     departments = space.departments
     semesters = Semester.objects.filter(number__in=(1, 2, 3))
     subjects = _subjects(space)
-    groups = _groups(space)
+    groups = _groups(space, configuration=True)
     copy = selected(groups, request.GET['copy_from']) if request.GET.get('copy_from') else None
     ids = [s.pk for s in copy.subjects.all()] if copy else []
     if request.method == 'POST':

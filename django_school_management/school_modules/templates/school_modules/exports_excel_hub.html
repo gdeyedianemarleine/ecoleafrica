@@ -98,7 +98,17 @@
 {% endblock %}
 
 {% block dashboard-body %}
-<a class="btn btn-primary mb-3" href="{% url 'school_modules:excel_students' %}">Exports Excel par année scolaire</a>
+{% if years %}
+<form method="get" class="ecole-form flex flex-wrap gap-3 mb-3">
+  <input type="hidden" name="autres" value="1">
+  <label>Année scolaire
+    <select name="year">{% for item in years %}<option value="{{ item.pk }}" {% if item.pk == year %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+  </label>
+  <button class="btn btn-primary">Appliquer</button>
+</form>
+{% endif %}
+{% if not departments %}<p role="status">Aucune classe avec élève inscrit pour cette année scolaire.</p>{% endif %}
+<a class="btn btn-primary mb-3" href="{% url 'school_modules:excel_students' %}?year={{ year|default:'' }}">Exports Excel par année scolaire</a>
 <div class="space-y-6">
   <!-- En-tête moderne -->
   <div class="welcome-banner">
@@ -133,6 +143,7 @@
   <!-- Formulaire global pour les raccourcis en 1 clic -->
   <form method="POST" id="oneClickExportForm" class="space-y-6">
     {% csrf_token %}
+          <input type="hidden" name="year" value="{{ year|default:'' }}">
 
     <!-- Barre de filtres communs -->
     <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-soft">
@@ -602,6 +613,7 @@
 
         <form method="POST" class="ecole-form space-y-4">
           {% csrf_token %}
+          <input type="hidden" name="year" value="{{ year|default:'' }}">
           <div>
             <label>Type de fichier Excel à générer</label>
             <select name="export_type" required>
@@ -693,6 +705,7 @@
 
         <form method="POST" class="ecole-form space-y-3">
           {% csrf_token %}
+          <input type="hidden" name="year" value="{{ year|default:'' }}">
           <input type="hidden" name="export_type" value="transfert_desps">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

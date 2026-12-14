@@ -8,7 +8,9 @@ from django.http import JsonResponse, HttpResponse
 from django.template.loader import get_template
 
 from django_school_management.students.models import AdmissionStudent
-from django_school_management.academics.models import Department
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django_school_management.school_modules.workspace import workspace
 from django_school_management.institute.models import City
 from django_school_management.students.utils.helpers import render_to_pdf
 
@@ -58,6 +60,7 @@ def _get_active_cities_record(cities_qs, applications, admissions):
     return city_records
 
 
+@login_required
 def counsel_monthly_report(request, response_type='html', date_param=None):
     """
     Renders a template containing last mont's report of counsel (admission, application related stuff).
@@ -69,17 +72,17 @@ def counsel_monthly_report(request, response_type='html', date_param=None):
     else:
         date = datetime.date.today()
 
-    total_applications = AdmissionStudent.objects.order_by('-created').filter(
-        created__year=date.year,
-        created__month=date.month)
+    space = workspace(request)
+    if not space.school or not space.enrollment:
+        raise PermissionDenied
+    departments = space.populated_departments()
+    monthly = AdmissionStudent.objects.filter(created__year=date.year, created__month=date.month)
+    total_applications = monthly.filter(department_choice__institute=space.school)
+    total_admission = monthly.filter(admitted=True, choosen_department__institute=space.school)
 
     # Online/offline applications
     online_applications = total_applications.filter(application_type='1')  # 1 is online
     offline_applications = total_applications.filter(application_type='2')
-
-    total_admission = AdmissionStudent.objects.filter(admitted=True).filter(
-        created__year=date.year,
-        created__month=date.month)
 
     # Online/offline admissions
     total_admission_online = total_admission.filter(application_type='1')  # 1 is online
@@ -91,7 +94,6 @@ def counsel_monthly_report(request, response_type='html', date_param=None):
     rejected_registrants = total_applications.filter(rejected=True)
 
     # Report By Department
-    departments = Department.objects.all()
     departmental_records = _get_departments_record(departments, total_applications, total_admission)
 
     # Report by cities

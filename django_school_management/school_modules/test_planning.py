@@ -4,10 +4,21 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from django_school_management.academics.models import Department
+from django_school_management.academics.models import Batch, Department
+from django_school_management.students.models import AdmissionStudent, Student
 from django_school_management.institute.models import InstituteProfile
 from .models import TeacherAssignment, TeacherUnavailability, TimetableSlot
 from .tests import SchoolModulesFixtureMixin
+
+
+def enroll_for_planning(case, department):
+    admission = AdmissionStudent.objects.create(
+        name='Élève du groupe', department_choice=department, choosen_department=department, admitted=True,
+    )
+    return Student.objects.create(
+        admission_student=admission, semester=case.semester, ac_session=case.session, admitted_by=case.user,
+        batch=Batch.objects.create(department=department, year=case.session, number=1),
+    )
 
 
 class WeeklyPlanningTests(SchoolModulesFixtureMixin, TestCase):
@@ -21,8 +32,43 @@ class WeeklyPlanningTests(SchoolModulesFixtureMixin, TestCase):
         self.second = Department.objects.create(
             name='6ème B', short_name='6B', code=602, institute=self.institute,
         )
+        self.pupil = enroll_for_planning(self, self.second)
         self.data = dict(action='assign_bulk', teacher=self.teacher.pk,
                          department=[self.department.pk, self.second.pk], subjects=[self.subject.pk])
+
+    def test_only_current_populated_group_is_available_in_same_class(self):
+        from django_school_management.academics.models import AcademicSession
+
+        previous = AcademicSession.objects.create(year=self.session.year - 1)
+        old = Batch.objects.create(year=previous, number=1, department=self.department)
+        empty = Batch.objects.create(year=self.session, number=2, department=self.department)
+        for batch in (old, empty):
+            TeacherAssignment.objects.create(teacher=self.teacher, subject=self.subject, batch=batch)
+        self.assertEqual(self.client.get(self.url).context['courses'], [])
+        data = dict(teacher=self.teacher.pk, subject=self.subject.pk, department=self.department.pk,
+                    day_of_week=1, start_time='08:00', end_time='09:00')
+        self.assertEqual(self.client.post('/api/v1/modules/timetable/', data).status_code, 400)
+        current = TeacherAssignment.objects.create(teacher=self.teacher, subject=self.subject, batch=self.batch)
+        self.assertEqual(self.client.get(self.url).context['courses'], [current])
+
+    def test_previous_year_only_allows_assignment_setup_not_planning(self):
+        from django_school_management.academics.models import AcademicSession
+
+        previous = AcademicSession.objects.create(year=self.session.year - 1)
+        Student.objects.filter(pk=self.pupil.pk).update(ac_session=previous)
+        self.client.post(self.profs, self.data)
+        self.assertEqual(TeacherAssignment.objects.count(), 2)
+        self.assertContains(self.client.get(self.profs), 'Planning →', count=1)
+        assignment = TeacherAssignment.objects.get(department=self.second)
+        self.assertEqual(self.client.get(self.url, {'department': self.second.pk}).status_code, 404)
+        preview = self.client.post(self.url, {'action': 'preview'})
+        self.assertEqual([s.department for s in preview.context['proposals']], [self.department])
+        data = dict(teacher=self.teacher.pk, subject=self.subject.pk, department=self.second.pk,
+                    day_of_week=1, start_time='08:00', end_time='09:00')
+        self.assertEqual(self.client.post('/api/v1/modules/timetable/', data).status_code, 400)
+        self.client.post(self.url, dict(data, action='add_slot'))
+        self.assertEqual(self.client.post(self.url, dict(data, action='add_slot', assignment=assignment.pk)).status_code, 404)
+        self.assertFalse(TimetableSlot.objects.exists())
 
     def test_balanced_preview_and_idempotent_publication(self):
         self.client.post(self.profs, self.data)
@@ -201,6 +247,7 @@ class ContinuityTests(SchoolModulesFixtureMixin, TestCase):
         self.url = reverse('school_modules:timetable_hub')
         self.query = dict(continuite=1, date='2026-12-14', absent=[self.teacher.pk])
         self.second = Department.objects.create(name='6ème B', short_name='6B', code=602, institute=self.institute)
+        self.pupil = enroll_for_planning(self, self.second)
         self.lesson(self.teacher, self.department)
         self.backup = self.hire('Renfort')
 

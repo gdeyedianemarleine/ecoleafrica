@@ -12,7 +12,7 @@ from .workspace import management_required
 from .deadlines import teacher_deadlines_view as teacher_deadlines_view
 from .catalogue_enseignants import create_teacher_account_view
 from .planning import (
-    UnavailabilityForm, can_manage_unavailability, courses_for, school_assignments, school_subjects,
+    UnavailabilityForm, can_manage_unavailability, courses_for, planning_assignments, school_subjects,
     selected, suggest, teacher_blocks, visible_slots,
 )
 from django.shortcuts import get_object_or_404, redirect, render
@@ -327,7 +327,7 @@ def timetable_hub_view(request):
     if request.method == 'POST' and not (managing_blocks if action in block_actions else can_edit):
         raise PermissionDenied
 
-    departments = space.departments.order_by('name')
+    departments = space.populated_departments()
     teachers = space.teachers.order_by('name')
     school_slots = TimetableSlot.objects.filter(department__institute=space.school)
     slots = visible_slots(space)
@@ -422,20 +422,20 @@ def timetable_hub_view(request):
             if action == 'add_slot':
                 data = request.POST.copy()
                 if data.get('assignment'):
-                    course = selected(school_assignments(space.school), data['assignment'])
+                    course = selected(planning_assignments(space), data['assignment'])
                     data['department'] = course.department_id or (course.batch and course.batch.department_id)
                     data['teacher'] = course.teacher_id
                     data['subject'] = course.subject_id
                 if any(str(data.get(key)) != str(value) for key, value in filters.items()):
                     raise PermissionDenied('Le cours ne correspond pas à la sélection affichée.')
-                form = TimetableForm(data, school=space.school)
+                form = TimetableForm(data, space=space)
                 if form.is_valid():
                     form.save()
                     messages.success(request, 'Créneau ajouté.')
                     return redirect(destination)
                 messages.error(request, ' '.join(error for errors in form.errors.values() for error in errors))
 
-            courses = courses_for(school_assignments(space.school))
+            courses = courses_for(planning_assignments(space))
             if filters.get('teacher'):
                 courses = [a for a in courses if a.teacher_id == filters['teacher']]
             if filters.get('department'):

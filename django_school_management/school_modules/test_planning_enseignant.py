@@ -7,6 +7,7 @@ from django_school_management.academics.models import Department, Semester
 from django_school_management.institute.models import InstituteProfile
 from .models import TeacherAssignment, TeacherUnavailability, TimetableSlot, UserModulePermission
 from .tests import SchoolModulesFixtureMixin
+from .test_planning import enroll_for_planning
 
 
 class TeacherScheduleTests(SchoolModulesFixtureMixin, TestCase):
@@ -16,6 +17,7 @@ class TeacherScheduleTests(SchoolModulesFixtureMixin, TestCase):
         self.base = reverse('school_modules:teacher_schedule')
         self.url = f'{self.base}?teacher={self.teacher.pk}'
         self.second = Department.objects.create(name='6ème B', short_name='6B', code=602, institute=self.institute)
+        self.pupil = enroll_for_planning(self, self.second)
         self.first_course = TeacherAssignment.objects.create(
             teacher=self.teacher, subject=self.subject, department=self.department, semester=self.semester)
         self.second_course = TeacherAssignment.objects.create(
@@ -80,4 +82,11 @@ class TeacherScheduleTests(SchoolModulesFixtureMixin, TestCase):
         self.other_user.save()
         self.client.force_login(self.other_user)
         self.assertEqual(self.client.get(self.base).status_code, 403)
+        self.assertFalse(TimetableSlot.objects.exists())
+
+    def test_empty_class_cannot_be_planned_from_a_stale_assignment(self):
+        type(self.pupil).objects.filter(pk=self.pupil.pk).update(is_alumni=True)
+        self.assertNotContains(self.client.get(self.url), self.second.name)
+        response = self.client.post(self.url, dict(self.data, assignment=self.second_course.pk))
+        self.assertTrue(response.context['form'].errors)
         self.assertFalse(TimetableSlot.objects.exists())

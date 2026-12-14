@@ -31,39 +31,53 @@ def pupils(space):
     return space.students.annotate(section=Coalesce('extended_profile__classe_indice', Value('')))
 
 
-def menu(space, params):
+def school_roster(space, params):
+    """Conserver l’année active même à effectif nul. Les archives exigent un choix explicite."""
     eligible = pupils(space)
-    years = list(AcademicSession.objects.filter(pk__in=eligible.values('ac_session_id')).order_by('-year'))
-    ids = [s.pk for s in years]
-    default = space.school.current_session_id
-    if default not in ids:
-        default = ids[0] if ids else None
-    year = next((pk for pk in ids if str(pk) == params.get('year')), default)
+    active = space.session.pk if space.session else None
+    sessions = AcademicSession.objects.filter(
+        Q(pk=active) | Q(pk__in=eligible.order_by().values('ac_session_id'))
+    ).order_by('-year')
+    years = [item for item in sessions if item.pk == active or (
+        'archives' not in space.denied and (
+            not space.permissions or str(item) in space.permissions.archive_sessions))]
+    requested = params.get('year') or str(active)
+    year = next((item.pk for item in years if str(item.pk) == requested), None)
+    selected = eligible.filter(ac_session_id=year) if year else eligible.none()
+    return years, year, selected
+
+
+def class_label(name, section):
+    name = name.split(' · ')[0].strip()
+    return name if not section or name.endswith(' ' + section) else f'{name} {section}'
+
+
+def menu(space, params):
+    years, year, eligible = school_roster(space, params)
     cycle = params.get('cycle') or SchoolModuleSettings.get_solo().bulletin_cycle
     if cycle not in CYCLES:
         cycle = 'all'
     classes = []
-    for pk, name, index in eligible.filter(ac_session_id=year).values_list(
+    for pk, name, index in eligible.values_list(
             'admission_student__choosen_department_id', 'admission_student__choosen_department__name',
             'section').order_by('admission_student__choosen_department__name', 'section').distinct():
         if cycle == 'all' or normalize_level_and_serie(name)[0] in CYCLES[cycle]:
-            classes.append((f'{pk}:{index}', f'{name} {index}'.strip()))
-    return dict(years=years, year=year, cycle=cycle, classes=classes)
+            classes.append((f'{pk}:{index}', class_label(name, index)))
+    return dict(years=years, year=year, cycle=cycle, classes=classes,
+                students=eligible.order_by('admission_student__name'))
 
 
 def selection(space, params):
-    students = pupils(space).select_related('ac_session', 'extended_profile', 'admission_student__choosen_department')
+    _, year, eligible = school_roster(space, params)
+    if not year:
+        raise ValidationError('Année scolaire indisponible.')
+    students = eligible.select_related('ac_session', 'extended_profile', 'admission_student__choosen_department')
     key = params.get('student')
     code = params.get('idee', '').strip()
     group = params.get('classe')
     dept = params.get('department')
-    year = params.get('year')
     if sum(bool(v) for v in (key, code, group, dept)) != 1:
         raise ValidationError('Choisissez une seule classe ou indiquez un seul élève.')
-    if year:
-        if not year.isdecimal() or len(year) > 18:
-            raise ValidationError('Année scolaire invalide.')
-        students = students.filter(ac_session_id=year)
     if code or key:
         if key:
             if not key.isdecimal() or len(key) > 18:
@@ -170,7 +184,7 @@ def cards_for(space, students, term):
                           conduct_score=conduct, counted=counted, total_weighted=total, total_coeffs=weights,
                           appreciation=next((r.appreciation for r in records if r.appreciation), ''),
                           average=averages.get(student.pk), prof_principal=pp,
-                          classroom=f'{dept.name} {student.section}'.strip()))
+                          classroom=class_label(dept.name, student.section)))
     ranking = ranks(averages)
     mean = rounded(sum(averages.values()) / len(averages)) if averages else None
     for card in cards:
@@ -211,7 +225,7 @@ def issue(request):
             cards.sort(key=lambda card: card['rank'] or len(students) + 1)
     except ValidationError as exc:
         return render(request, 'school_modules/bulletin_summary.html', {'error': exc.messages[0]},
-                      status=400 if pdf else 200)
+                      status=400 if pdf or any(params.get(k) for k in ('student', 'idee', 'classe', 'department')) else 200)
     label = dict(TRIMESTRE_CHOICES)[term] if term else 'Bilan annuel'
     if pdf:
         if term and classic:

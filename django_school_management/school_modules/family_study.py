@@ -148,11 +148,14 @@ def study_context(space, student, params):
 
     if space.role != 'parent' or not space.school or not space.school.active or not student:
         raise PermissionDenied
-    department_id = active_links(space).filter(
+    # Le lien porte sur un élève actif. Relire sa classe et son année ensemble
+    # pour éviter de montrer les cours actuels après un changement d’inscription.
+    enrollment = active_links(space).filter(
         parent=space.user, student=student,
-    ).values_list('student__admission_student__choosen_department_id', flat=True).first()
-    if not department_id:
+    ).values_list('student__admission_student__choosen_department_id', 'student__ac_session_id').first()
+    if not enrollment:
         raise PermissionDenied
+    department_id, session_id = enrollment
 
     denied = set(space.denied)
     if 'notes' in denied:
@@ -169,7 +172,7 @@ def study_context(space, student, params):
         context.update(_grades(space.school, student, department_id, tab == 'notes'))
     # Les devoirs et les créneaux ne sont pas historisés par session.
     if tab in ('accueil', 'devoirs', 'planning') and (
-        not student.ac_session_id or student.ac_session != school_session(space.school)
+        not session_id or session_id != getattr(school_session(space.school), 'pk', None)
     ):
         department_id = None
     if tab in ('accueil', 'devoirs') and 'devoirs' not in denied:

@@ -10,7 +10,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
@@ -76,12 +76,13 @@ def batch_list_view(request):
     space = request.space
     if 'profs' in space.denied:
         raise PermissionDenied
-    batches = Batch.objects.filter(department__institute=space.school).select_related(
+    batches = Batch.objects.filter(department__in=space.populated_departments(), year=space.session).select_related(
         'department', 'year'
     ).annotate(student_count=Count(
-        'students', filter=Q(students__admission_student__choosen_department__institute=space.school,
+        'students', filter=Q(students__admission_student__choosen_department_id=F("department_id"),
+                             students__ac_session_id=F("year_id"),
                              students__is_alumni=False, students__is_dropped=False)
-    )).order_by('-year__year', 'department__name', 'number')
+    )).filter(student_count__gt=0).order_by('-year__year', 'department__name', 'number')
     return render(request, 'academics/batch_list.html', {'batches': batches})
 
 

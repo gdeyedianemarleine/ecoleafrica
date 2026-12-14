@@ -35,7 +35,6 @@ from .models import (
     SMSMessage,
     SchoolExpense,
     StaffAttendance,
-    TeacherAssignment,
     TuitionPayment,
     # ECOLE PRO AFRICA - Nouveaux modèles
     FeeSchedule,
@@ -421,7 +420,7 @@ def autres_actions_hub(request):
         request,
         'school_modules/autres_actions_hub.html',
         {
-            'departments': workspace(request).departments,
+            'departments': workspace(request).populated_departments(),
         },
     )
 
@@ -483,15 +482,17 @@ def espace_personnel_hub(request):
 
     if not space.management:
         return render(request, 'school_modules/espace_personnel.html')
+    from .planning import planning_assignments
+    assignments = planning_assignments(space)
     return render(
         request,
         'school_modules/espace_personnel.html',
         {
-            'secondary_assignments': TeacherAssignment.objects.filter(
-                teacher__in=space.teachers, cycle='SECONDAIRE GENERAL'
+            'secondary_assignments': assignments.filter(
+                cycle='SECONDAIRE GENERAL'
             ).select_related('teacher', 'subject', 'department')[:20],
-            'primary_assignments': TeacherAssignment.objects.filter(
-                teacher__in=space.teachers, cycle='PRIMAIRE'
+            'primary_assignments': assignments.filter(
+                cycle='PRIMAIRE'
             ).select_related('teacher', 'subject', 'department')[:20],
             'admin_users': User.objects.filter(
                 institute=space.school,
@@ -822,7 +823,7 @@ def fee_invoice_list(request):
     """Liste des factures avec filtres avancés."""
     from .cashier import matching_students
     from .planning import selected
-    departments = request.space.departments.order_by('name')
+    departments = request.space.populated_departments(request.space.students)
     department = selected(departments, request.GET['classe']) if request.GET.get('classe') else None
     rate = selected(FeeSchedule.objects.filter(institute=request.space.school), request.GET['tarif']) if request.GET.get('tarif') else None
     students = request.space.students
@@ -1279,7 +1280,14 @@ def finance_reports(request):
     from collections import defaultdict
 
     space = request.space
-    classes = Batch.objects.filter(department__institute=space.school).select_related('department', 'year')
+    # Les archives restent consultables. Seuls les choix de classe dépendent de l’effectif.
+    roster = space.students
+    selected_year = request.GET.get('session', '')
+    if selected_year.isdecimal() and len(selected_year) < 19:
+        roster = roster.filter(ac_session_id=selected_year)
+    classes = Batch.objects.filter(
+        department__institute=space.school, pk__in=roster.order_by().values('batch_id'),
+    ).select_related('department', 'year')
     sessions = AcademicSession.objects.order_by('-year')
     qs = space.invoices.filter(status__in=(*PAYABLE, 'paid'))
     payments = PaymentAllocation.objects.filter(

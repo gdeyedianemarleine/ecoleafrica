@@ -6,7 +6,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 
-from .bulletins import can_issue, cards_for, menu, selection
+from .bulletins import can_issue, cards_for, class_label, menu, selection
 from .fee_rules import billing_students, student_terms
 from .models import FeeConfig, TRIMESTRE_CHOICES
 from .workspace import workspace
@@ -48,7 +48,6 @@ def hub(request):
     return render(request, 'school_modules/impressions_hub.html', {
         **params, 'documents': options.items(), 'current': current, 'title': options[current][0],
         'by_term': current in RESULTS, 'trimestres': TRIMESTRE_CHOICES,
-        'students': space.students.filter(ac_session_id=params['year']).order_by('admission_student__name'),
         'periods': (*TRIMESTRE_CHOICES, ('annuel', 'Bulletin annuel')),
         'classic': request.GET.get('vue') == 'classique',
         'show_council': space.management and 'inscription' not in space.denied,
@@ -119,7 +118,7 @@ def print_sheet(request, doc_type):
                 if params.get('sort') != 'alpha':
                     cards.sort(key=lambda c: c['rank'] or len(students)+1)
             else:
-                cards = [dict(student=s, classroom=f'{s.admission_student.choosen_department.name} {s.section}'.strip())
+                cards = [dict(student=s, classroom=class_label(s.admission_student.choosen_department.name, s.section))
                          for s in students]
             if key:
                 cards = [c for c in cards if c['student'].pk == key]

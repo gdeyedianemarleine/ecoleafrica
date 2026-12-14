@@ -3,6 +3,8 @@ from collections import OrderedDict
 
 from django.contrib import messages
 from django.db import transaction
+from django.core.exceptions import PermissionDenied
+from django_school_management.school_modules.workspace import workspace
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponseNotFound, JsonResponse
 from django.urls import reverse_lazy
@@ -110,9 +112,6 @@ def admitted_students_list(request):
     """
     Returns list of students admitted from online registration.
     """
-    from django.core.exceptions import PermissionDenied
-    from django_school_management.school_modules.workspace import workspace
-
     space = workspace(request)
     if not space.school or not space.enrollment:
         raise PermissionDenied
@@ -503,35 +502,26 @@ def add_student_view(request):
 
 @user_passes_test(user_is_admin_su_or_ac_officer)
 def students_view(request):
-    """
-    :param request:
-    :return: renders student list with all department
-    and semesters list.
-    """
-    institute = get_user_institute(request.user)
-    all_students = Student.objects.select_related(
-        "admission_student", "semester", "ac_session"
-    ).all()
-    if institute:
-        all_students = all_students.filter(
-            admission_student__choosen_department__institute=institute
-        )
-    context = {
-        "students": all_students,
-    }
-    return render(request, "students/list/students_list.html", context)
+    space = workspace(request)
+    if not space.enrollment:
+        raise PermissionDenied
+    return render(request, "students/list/students_list.html", {
+        "students": space.current_students,
+        "departments": space.populated_departments(),
+    })
 
 
 @user_passes_test(user_is_admin_su_or_ac_officer)
 def students_by_department_view(request, pk):
-    dept_name = Department.objects.get(pk=pk)
-    students = Student.objects.select_related(
-        "department", "semester", "ac_session"
-    ).filter(department=dept_name)
-    context = {
-        "students": students,
-    }
-    return render(request, "students/students_by_department.html", context)
+    space = workspace(request)
+    if not space.enrollment:
+        raise PermissionDenied
+    departments = space.populated_departments()
+    department = get_object_or_404(departments, pk=pk)
+    return render(request, "students/students_by_department.html", {
+        "students": space.current_students.filter(admission_student__choosen_department=department),
+        "departments": departments,
+    })
 
 
 class StudentUpdateView(
@@ -648,21 +638,12 @@ class StudentListView(
         return user_is_admin_su_or_ac_officer(user)
 
     def get_queryset(self):
-        institute = get_user_institute(self.request.user)
-        queryset = Student.objects.select_related(
-            "admission_student", "semester", "ac_session", "batch"
-        ).prefetch_related(
-            "admission_student__department_choice",
-            "admission_student__choosen_department"
-        )
-
-        if institute:
-            queryset = queryset.filter(
-                admission_student__department_choice__institute=institute
-            )
-
-        # Get the form and filter by GET parameters
-        form = StudentSearchForm(self.request.GET, institute=institute)
+        space = workspace(self.request)
+        if not space.enrollment:
+            raise PermissionDenied
+        queryset = space.current_students
+        form = StudentSearchForm(self.request.GET, institute=space.school, students=queryset)
+        self.search_form = form
         if form.is_valid():
             # Filter by search query
             q = form.cleaned_data.get('q')
@@ -720,19 +701,8 @@ class StudentListView(
 
     def get_context_data(self, *args, **kwargs):
         context = super().get_context_data(*args, **kwargs)
-        queryset = self.get_queryset()
-        institute = get_user_institute(self.request.user)
-
-        # Create form for context
-        form = StudentSearchForm(self.request.GET, institute=institute)
-        context['filter'] = form
-
-        # Stats for cards - based on all students in the institute
-        all_students = Student.objects.all()
-        if institute:
-            all_students = all_students.filter(
-                admission_student__department_choice__institute=institute
-            )
+        context['filter'] = self.search_form
+        all_students = workspace(self.request).current_students
 
         assigned_count = all_students.filter(
             admission_student__assigned_as_student=True
@@ -780,14 +750,16 @@ class AlumnusListView(
         return user_is_verified(user)
 
     def get_queryset(self):
-        queryset = Student.alumnus.all()
-        return queryset
+        space = workspace(self.request)
+        if not space.enrollment:
+            raise PermissionDenied
+        return Student.alumnus.filter(admission_student__choosen_department__institute=space.school)
 
     def get_context_data(self, *args, object_list=None, **kwargs):
         ctx = super().get_context_data(
             *args, object_list=object_list, **kwargs
         )
-        alumnus = Student.alumnus.all()
+        alumnus = self.object_list
         f = AlumniFilter(self.request.GET, queryset=alumnus, request=self.request)
         ctx["filter"] = f
         return ctx

@@ -11,9 +11,8 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
-from django_school_management.academics.models import AcademicSession
 from django_school_management.students.models import Enrollment
-from .bulletins import annual_cards, cards_for, pupils
+from .bulletins import annual_cards, cards_for, class_label, school_roster
 from .desps import DFA_BASE, DFA_PROFILES, STANDARD_COLUMNS, download, student_data, token
 from .grade_exports import ACTU
 from .models import StudentConductAbsence
@@ -80,29 +79,21 @@ def level(label, department):
 
 
 def choices(space, params):
-    students = pupils(space)
-    sessions = AcademicSession.objects.filter(pk__in=students.values('ac_session_id')).order_by('-year')
+    sessions, selected_year, selected = school_roster(space, params)
     years = [(str(s.pk), str(s)) for s in sessions]
-    active = str(space.school.current_session_id)
-    if active not in dict(years):
-        active = years[0][0] if years else ''
-    if space.permissions:
-        years = [(pk, label) for pk, label in years if pk == active or label in space.permissions.archive_sessions]
-    year = params.get('year', active)
-    valid = year in dict(years)
-    selected = students.filter(ac_session_id=year) if valid else students.none()
+    year = str(selected_year or '')
     groups = selected.order_by('admission_student__choosen_department__name', 'section').values_list(
         'admission_student__choosen_department_id', 'admission_student__choosen_department__name',
         'section', 'extended_profile__niveau_label').distinct()
     classes, levels = {}, set()
     for pk, name, section, label in groups:
-        classes[f'{pk}:{section}'] = f'{name} {section}'.strip()
+        classes[f'{pk}:{section}'] = class_label(name, section)
         levels.add(level(label, name))
     context = dict(space=space, year=year, years=years, classes=list(classes.items()),
                    levels=[(name, name) for name in sorted(levels)],
                    subjects=[(str(pk), name) for pk, name in school_subjects(space.school).values_list('pk', 'name')],
                    formats=[item for item in FORMATS if permitted(space, item[0])],
-                   error='' if valid else ('Année scolaire indisponible.' if years else 'Aucune inscription disponible.'))
+                   error='' if classes else ('Année scolaire indisponible.' if not selected_year else 'Aucune inscription pour cette année scolaire.'))
     return selected, context
 
 

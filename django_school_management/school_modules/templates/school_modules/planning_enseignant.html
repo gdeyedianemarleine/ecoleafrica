@@ -82,8 +82,8 @@
       <button class="btn btn-primary w-100">Enregistrer la séance</button>
     </form>
     {% else %}
-    <section class="sheet"><h2>Aucune classe attribuée</h2>
-      <p>Une affectation à une classe et à une matière est nécessaire pour planifier un cours.</p>
+    <section class="sheet"><h2>Aucune classe à planifier</h2>
+      <p>Pour planifier un cours, l’enseignant doit être affecté à une matière dans une classe comptant au moins un élève actif cette année.</p>
       {% if space.management and 'profs' not in space.denied %}<a href="{% url 'school_modules:profs_hub' %}?teacher={{ teacher.pk }}">Gérer les affectations</a>{% endif %}
     </section>
     {% endif %}

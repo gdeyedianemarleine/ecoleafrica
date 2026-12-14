@@ -98,6 +98,9 @@ class TeachingIntegrityTests(SchoolModulesFixtureMixin, TestCase):
         self.institute.current_session = AcademicSession.objects.create(year=2030)
         self.institute.save()
         self.assertFalse(slots(self.other_user).exists())
+        self.assertFalse(slots(self.user).exists())
+        self.institute.current_session = self.session
+        self.institute.save()
         self.assertTrue(slots(self.user).exists())
         self.other_user.institute = InstituteProfile.objects.create(name='Autre établissement')
         self.other_user.save()

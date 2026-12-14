@@ -263,6 +263,7 @@ def profs_hub(request):
         'unused': [t for t in teachers if t.pk not in used_teachers],
         'gaps': gaps, 'service_count': len({row[:2] for row in covered}), 'preview': preview,
         'assignments': page, 'filters': query.urlencode(),
+        'planning_departments': set(space.populated_departments().values_list('pk', flat=True)) if space.can_plan else set(),
         'choice_term': request.POST.get('semester') if bound else criteria.get('semester'),
         'choice_teacher': request.POST.get('teacher') if bound else criteria.get('teacher'),
         'choice_departments': request.POST.getlist('department') if bound else criteria.getlist('department'),

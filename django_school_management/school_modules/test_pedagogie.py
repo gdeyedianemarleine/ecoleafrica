@@ -58,3 +58,32 @@ class PedagogyTests(SchoolModulesFixtureMixin, TestCase):
         UserModulePermission.objects.create(user=self.other_user, allowed_modules=['notes'], can_create=False, can_edit=False)
         self.assertNotContains(self.client.get(self.lesson), 'Nouvelle séance')
         self.assertEqual(self.client.post(self.lesson, self.data).status_code, 403)
+
+    def test_empty_class_hidden_without_deleting_courses_or_assignments(self):
+        lesson = dict(self.data, lesson_content='Triangles', duration_hours=1, session_date=self.today)
+        task = dict(self.data, instructions='Exercices', devoir_type='devoir_maison', due_date=self.today)
+        self.assertRedirects(self.client.post(self.lesson, lesson), self.lesson)
+        self.assertRedirects(self.client.post(self.tasks, task), self.tasks)
+        self.assertEqual(self.client.get(self.dashboard).context['classes'], [self.department])
+
+        self.student.is_dropped = True
+        self.student.save()
+        for user in (self.other_user, self.user):
+            self.client.force_login(user)
+            dashboard = self.client.get(self.dashboard).context
+            self.assertEqual(dashboard['classes'], [])
+            self.assertEqual(dashboard['my_entries_count'], 0)
+            self.assertEqual(dashboard['my_devoirs_count'], 0)
+            for url, data in ((self.lesson, lesson), (self.tasks, task)):
+                response = self.client.get(url, {'department': self.department.pk})
+                self.assertEqual(response.context['departments'], [])
+                self.assertFalse(response.context['has_assignment'])
+                self.assertFalse(response.context['page_obj'].object_list)
+                self.assertTrue(self.client.post(url, data).context['form'].has_error('assignment'))
+
+        self.assertEqual(CahierDeTexteEntry.objects.count(), 1)
+        self.assertEqual(DevoirMaison.objects.count(), 1)
+        self.assertTrue(TeacherAssignment.objects.filter(pk=self.assignment.pk).exists())
+        self.student.is_dropped = False
+        self.student.save()
+        self.assertEqual(self.client.get(self.dashboard).context['classes'], [self.department])

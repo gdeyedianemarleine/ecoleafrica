@@ -133,7 +133,9 @@ class PlanningAccess(PlanningWriteLock):
         serializer = super().get_serializer(*args, **kwargs)
         if 'data' in kwargs:
             space = workspace(self.request)
-            serializer.fields['department'].queryset = space.departments
+            serializer.fields['department'].queryset = (
+                space.departments if self.queryset.model is TeacherAssignment else space.populated_departments()
+            )
             serializer.fields['teacher'].queryset = space.teachers
             serializer.fields['subject'].queryset = school_subjects(space.school)
             if 'batch' in serializer.fields:
@@ -173,7 +175,7 @@ class PlanningAccess(PlanningWriteLock):
             attrs = {k: value(k) for k in TimetableForm.Meta.fields}
             for key in ('teacher', 'department', 'subject'):
                 attrs[key] = getattr(attrs[key], 'pk', None)
-            form = TimetableForm(attrs, instance=instance, school=workspace(self.request).school)
+            form = TimetableForm(attrs, instance=instance, space=workspace(self.request))
             if not form.is_valid():
                 raise ValidationError(form.errors)
             serializer.instance = form.save()

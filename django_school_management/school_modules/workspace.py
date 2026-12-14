@@ -239,7 +239,16 @@ class Workspace:
 
     def populated_departments(self, students=None):
         # Restreindre le sélecteur au même périmètre que la liste affichée.
-        roster = self.current_students if students is None else students
+        if students is not None:
+            roster = students
+        elif self.can_plan and not self.academic and self.role != 'student':
+            # Le droit de consulter le planning ne donne pas accès aux dossiers.
+            # La liste externe reste limitée aux classes attribuées à cet utilisateur.
+            roster = Student.objects.filter(
+                admission_student__choosen_department__institute=self.school, ac_session=self.session,
+            )
+        else:
+            roster = self.current_students
         return self.departments.filter(
             pk__in=roster.order_by().values('admission_student__choosen_department_id')
         ).order_by('name')
@@ -255,6 +264,7 @@ class Workspace:
     def dashboard(self):
         today = timezone.localdate()
         students = self.current_students
+        classes = self.populated_departments(students)
         data = {'today': today, 'school_year': self.session}
         if self.role == 'student':
             from .models import AnnouncementReceipt, DevoirMaison, TimetableSlot
@@ -264,7 +274,6 @@ class Workspace:
                     student__in=self.students, announcement__institute=self.school, read_at__isnull=True
                 ).count()
 
-            classes = self.departments.filter(pk__in=students.values('admission_student__choosen_department_id'))
             if self.can_plan:
                 data['lessons'] = TimetableSlot.objects.filter(
                     department__in=classes, day_of_week=today.isoweekday()
@@ -276,18 +285,18 @@ class Workspace:
                 .order_by('due_date')[:6]
             )
         if self.enrollment and not self.academic:
-            data.update(total_students=students.count(), total_departments=self.departments.count())
+            data.update(total_students=students.count(), total_departments=classes.count())
         if self.academic or (self.role == 'student' and 'notes' not in self.denied):
             from .models import DailyAttendance
             records = StudentConductAbsence.objects.filter(student__in=students)
             daily = DailyAttendance.objects.filter(
-                institute=self.school, student__in=students, department__in=self.departments, day__range=(today.replace(day=1), today),
+                institute=self.school, student__in=students, department__in=classes, day__range=(today.replace(day=1), today),
                 status__in=[DailyAttendance.Status.ABSENT, DailyAttendance.Status.EXCUSED],
             )
             month = records.filter(month_label=today.strftime('%Y-%m'))
             data.update(
                 total_students=students.count(),
-                total_departments=self.departments.count(),
+                total_departments=classes.count(),
                 total_teachers=(
                     Teacher.objects.filter(institute=self.school).count() if self.management else None
                 ),

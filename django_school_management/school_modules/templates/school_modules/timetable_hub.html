@@ -901,7 +901,7 @@
       </form>
     </details>
     {% else %}
-    <p class="my-3">Aucune affectation de professeur à une classe et à une matière pour cette sélection.</p>
+    <p class="my-3">Aucun cours à planifier pour cette sélection. Seules les classes avec au moins un élève actif cette année sont proposées.</p>
     {% endif %}
     {% if management %}<a href="{% url 'school_modules:profs_hub' %}{% if assignment_query %}?{{ assignment_query }}{% endif %}#affectations" class="tt-btn tt-btn-ghost mt-3">Gérer les affectations</a>{% endif %}
   </details>

@@ -44,7 +44,7 @@ def _can_teach(space):
     return space.management or space.role in ('teacher', 'academic_officer', 'directeur_etudes')
 
 
-def _assignments(space):
+def _assignments(space, departments):
     """Une option par classe, matière et professeur, indépendamment des trimestres."""
     rows = school_assignments(space.school)
     if space.session:
@@ -56,16 +56,16 @@ def _assignments(space):
     options = {}
     for row in rows:
         dept = row.department or (row.batch and row.batch.department)
-        if not dept or (row.batch and row.batch.department_id != dept.pk):
+        if not dept or dept.pk not in departments or (row.batch and row.batch.department_id != dept.pk):
             continue
         options[(dept.pk, row.subject_id, row.teacher_id)] = (dept, row.subject, row.teacher)
     return options
 
 
-def _records(space, options, model):
+def _records(space, departments, options, model):
     records = model.objects.filter(
         Q(teacher=None) | Q(teacher__institute=space.school),
-        department__institute=space.school, subject__in=school_subjects(space.school),
+        department_id__in=departments, subject__in=school_subjects(space.school),
     )
     if space.role == 'teacher':
         allowed = Q(pk__in=[])
@@ -171,8 +171,9 @@ def _teaching_page(request, model, form_type, route):
         if not _can_teach(space):
             raise PermissionDenied
         InstituteProfile.objects.select_for_update().get(pk=space.school.pk)
-    options = _assignments(space)
-    records = _records(space, options, model)
+    departments = {d.pk: d for d in space.populated_departments()}
+    options = _assignments(space, departments)
+    records = _records(space, departments, options, model)
     homework = model is DevoirMaison
     data = None
     if writing:
@@ -205,10 +206,10 @@ def _teaching_page(request, model, form_type, route):
             data['assignment'] = '-'.join(map(str, matches[0]))
             data.setdefault('duration_hours', '1')
             data.setdefault('devoir_type', 'devoir_maison')
-    departments = {d.pk: d for d, _, _ in options.values()}
     subjects = {s.pk: s for _, s, _ in options.values()}
-    if space.role != 'teacher':
-        departments.update({d.pk: d for d in space.departments})
+    if space.role == 'teacher':
+        departments = {d.pk: d for d, _, _ in options.values()}
+    else:
         subjects.update({s.pk: s for s in school_subjects(space.school)})
     dept = request.GET.get('department', '')
     subject = request.GET.get('subject', '')
@@ -322,7 +323,8 @@ def transferts_eleves_view(request):
 @transaction.atomic
 def repartition_auto_view(request):
     """Répartition automatique et équilibrée des élèves en classes (indices 1..N ou A..Z)."""
-    departments = workspace(request).departments.order_by('name')
+    space = workspace(request)
+    departments = space.populated_departments()
     selected_dept_id = request.POST.get('department') or request.GET.get('department') or ''
     summary = []
 
@@ -335,7 +337,7 @@ def repartition_auto_view(request):
 
         # Tri par genre puis nom pour équilibrer garçons/filles en serpentin (round-robin)
         students = list(
-            Student.objects.filter(admission_student__choosen_department=dept)
+            space.current_students.filter(admission_student__choosen_department=dept)
             .select_related('admission_student')
             .order_by('admission_student__gender', 'admission_student__name')
         )
@@ -359,7 +361,7 @@ def repartition_auto_view(request):
         dept = departments.filter(pk=selected_dept_id).first()
         if dept:
             profiles = StudentExtendedProfile.objects.filter(
-                student__admission_student__choosen_department=dept
+                student__in=space.current_students, student__admission_student__choosen_department=dept
             ).select_related('student__admission_student')
             grouped = {}
             for p in profiles:
@@ -479,13 +481,14 @@ def teacher_dashboard_ecolemedia_view(request):
         return render(request, 'school_modules/teacher_dashboard_ecolemedia.html')
     if not space.can_grade:
         raise PermissionDenied
-    options = _assignments(space)
-    entries = _records(space, options, CahierDeTexteEntry)
-    homework = _records(space, options, DevoirMaison)
-    departments = {dept.pk: dept for dept, _, _ in options.values()}
+    departments = {d.pk: d for d in space.populated_departments()}
+    options = _assignments(space, departments)
+    entries = _records(space, departments, options, CahierDeTexteEntry)
+    homework = _records(space, departments, options, DevoirMaison)
+    classes = {dept.pk: dept for dept, _, _ in options.values()}
     return render(request, 'school_modules/teacher_dashboard_ecolemedia.html', {
         'my_entries_count': entries.count(), 'my_devoirs_count': homework.count(),
-        'classes': sorted(departments.values(), key=lambda dept: dept.name),
+        'classes': sorted(classes.values(), key=lambda dept: dept.name),
         'courses': options.values(), 'can_post': _can_teach(space) and space.can_create and bool(options),
         'entries': entries.select_related('subject', 'department')[:6],
         'upcoming': homework.filter(due_date__gte=timezone.localdate()).order_by('due_date')[:6],

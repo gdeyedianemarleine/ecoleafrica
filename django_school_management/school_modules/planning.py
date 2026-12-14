@@ -6,11 +6,12 @@ from itertools import chain
 
 from django import forms
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 
 from django_school_management.academics.models import Semester, Subject
+from django_school_management.students.models import Student
 from .disciplines import identify
 from .models import CYCLE_CHOICES, TeacherAssignment, TeacherUnavailability, TimetableSlot
 
@@ -38,6 +39,19 @@ def school_assignments(school):
         teacher__institute=school, subject__in=school_subjects(school),
     ).select_related('teacher', 'subject', 'department', 'batch__department').order_by(
         'teacher__name', 'department__name', 'subject__name', 'pk'
+    )
+
+
+def planning_assignments(space):
+    """La préparation des affectations reste possible avant l’arrivée des élèves."""
+    departments = space.populated_departments()
+    populated_batches = Student.objects.filter(
+        ac_session=space.session, batch__year=space.session, batch__department__in=departments,
+        admission_student__choosen_department_id=F('batch__department_id'),
+    ).order_by().values('batch_id')
+    return school_assignments(space.school).filter(
+        Q(department__in=departments, batch=None)
+        | (Q(batch__in=populated_batches) & (Q(department=None) | Q(department_id=F('batch__department_id'))))
     )
 
 
@@ -238,7 +252,7 @@ def _school_slots(space):
     if not space.school or not space.can_plan:
         return TimetableSlot.objects.none()
     return TimetableSlot.objects.filter(
-        Q(teacher=None) | Q(teacher__institute=space.school), department__institute=space.school
+        Q(teacher=None) | Q(teacher__institute=space.school), department__in=space.populated_departments()
     )
 
 
@@ -269,7 +283,7 @@ def assignment_in_use(assignment):
 
 def pdf_targets(space):
     """Ne jamais présenter un planning personnel filtré comme une classe entière."""
-    departments = space.departments.order_by('name')
+    departments = space.populated_departments()
     teachers = space.teachers.order_by('name')
     if space.role == 'teacher':
         return departments.none(), teachers if space.user.employee_or_student_id else teachers.none()
