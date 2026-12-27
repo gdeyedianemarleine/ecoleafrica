@@ -5,6 +5,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
@@ -158,4 +159,7 @@ def my_payslip_pdf(request, pk):
     if permissions and (not permissions.can_print or (download and not permissions.can_export)):
         raise PermissionDenied
     document = get_object_or_404(docs.select_for_update(), pk=pk)
+    from django_school_management.payroll.models import PayslipNotice
+    PayslipNotice.objects.filter(
+        line__entry_id=document.payroll_entry_id, channel='internal', read_at=None).update(read_at=timezone.now())
     return _issued_pdf(request, document, download, payslip_format(request, document.institute))

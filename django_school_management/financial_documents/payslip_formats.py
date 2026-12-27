@@ -9,6 +9,8 @@ PAYSLIP_FORMATS = (
     ('A4_PORTRAIT', 'A4 portrait'),
     ('A4_LANDSCAPE', 'A4 paysage'),
     ('A5_LANDSCAPE', 'A5 paysage'),
+    ('A5_PORTRAIT', 'A5 portrait'),
+    ('A4_ECO', 'A4 économique noir et blanc'),
 )
 
 

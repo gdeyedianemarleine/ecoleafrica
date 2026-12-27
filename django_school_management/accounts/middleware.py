@@ -32,6 +32,7 @@ SCHOOL_PREFIXES = (
     '/institute/',
     '/modules/',
     '/documents-financiers/',
+    '/paie-rh/',
     '/notices/dashboard/',
 )
 

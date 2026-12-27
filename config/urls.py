@@ -79,6 +79,7 @@ urlpatterns = [
     path('parents/', include('django_school_management.school_modules.parent_urls')),
     path('modules/', include('django_school_management.school_modules.urls')),
     path('documents-financiers/', include('django_school_management.financial_documents.urls')),
+    path('paie-rh/', include('django_school_management.payroll.urls')),
     path('platform/', include('django_school_management.platform_admin.urls')),
     # API URLS
     path('upload/', include('django_file_form.urls')),

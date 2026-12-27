@@ -1,0 +1,39 @@
+{% extends "dashboard.html" %}
+{% load static payroll_tags %}
+{% block title %}{% block page_title %}Paie{% endblock %} · {{ request_institute.name }}{% endblock %}
+{% block dashboard-body %}
+<link rel="stylesheet" href="{% static 'css/payroll.css' %}">
+<div class="pay" data-mode="light">
+  {% csrf_token %}
+  <div class="top">
+    <header><div><h1>{% block heading %}{% endblock %}</h1>{% block lead %}{% endblock %}</div>
+      <div class="row">{% block top_actions %}{% endblock %}<button type="button" class="btn2 small" data-toggle-mode>Mode sombre</button></div></header>
+    {% with p=request.resolver_match.url_name %}
+    <nav aria-label="Sections de la paie">
+      <a href="{% url 'payroll:home' %}" {% if p == 'home' %}aria-current="page"{% endif %}>Tableau de bord</a>
+      {% if caps|meets:'staff,salary,salary_approve,compute,approve' %}<a href="{% url 'payroll:staff_list' %}" {% if 'staff' in p %}aria-current="page"{% endif %}>Personnel</a>{% endif %}
+      {% if caps|meets:'salary_approve' %}<a href="{% url 'payroll:approvals' %}" {% if p == 'approvals' %}aria-current="page"{% endif %}>Approbations</a>{% endif %}
+      {% if caps|meets:'salary,salary_approve,compute,approve' %}<a href="{% url 'payroll:collective' %}" {% if p == 'collective' %}aria-current="page"{% endif %}>Configuration collective</a>{% endif %}
+      {% if caps|meets:'salary' %}<a href="{% url 'payroll:imports' %}" {% if 'import' in p %}aria-current="page"{% endif %}>Import Excel</a>{% endif %}
+      {% if caps|meets:'hours,staff,compute' %}<a href="{% url 'payroll:monthly' %}" {% if p == 'monthly' %}aria-current="page"{% endif %}>Heures et absences</a>{% endif %}
+      {% if caps|meets:'compute,approve' %}<a href="{% url 'payroll:monthly_run' %}" {% if p == 'monthly_run' or p == 'run_detail' or p == 'line_detail' %}aria-current="page"{% endif %}>Paie mensuelle</a>{% endif %}
+      {% if caps|meets:'pay_authorize,pay_execute' %}<a href="{% url 'payroll:payments' %}" {% if 'payment' in p %}aria-current="page"{% endif %}>Paiements</a>{% endif %}
+      {% if caps|meets:'accounting' %}<a href="{% url 'payroll:accounting' %}" {% if p == 'accounting' %}aria-current="page"{% endif %}>Comptabilité</a>
+      <a href="{% url 'payroll:declarations' %}" {% if p == 'declarations' %}aria-current="page"{% endif %}>Déclarations</a>{% endif %}
+      {% if caps|meets:'salary,salary_approve,compute' %}<a href="{% url 'payroll:grids' %}" {% if 'grid' in p %}aria-current="page"{% endif %}>Grilles</a>
+      <a href="{% url 'payroll:rubrics' %}" {% if 'rubric' in p %}aria-current="page"{% endif %}>Rubriques</a>{% endif %}
+      {% if caps|meets:'scales,compute,approve' %}<a href="{% url 'payroll:scales' %}" {% if 'scale' in p %}aria-current="page"{% endif %}>Barèmes</a>{% endif %}
+      {% if caps|meets:'rights,accounting' %}<a href="{% url 'payroll:preferences' %}" {% if p == 'preferences' %}aria-current="page"{% endif %}>Réglages</a>{% endif %}
+      {% if caps|meets:'rights' %}<a href="{% url 'payroll:rights' %}" {% if p == 'rights' %}aria-current="page"{% endif %}>Habilitations</a>{% endif %}
+      {% if caps|meets:'rights,approve' %}<a href="{% url 'payroll:audit' %}" {% if p == 'audit' %}aria-current="page"{% endif %}>Historique</a>{% endif %}
+    </nav>
+    {% endwith %}
+  </div>
+  {% block body %}{% endblock %}
+  <div class="toasts" aria-live="polite">{% for message in messages %}<div class="toast2 {{ message.level_tag }}" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}"><span>{{ message }}</span></div>{% endfor %}</div>
+  <dialog id="pay-confirm" aria-labelledby="pay-confirm-title"><form method="dialog"><h2 id="pay-confirm-title">Confirmer cette action</h2><p></p>
+    <div class="row"><button class="btn2 main" value="yes">Confirmer</button><button class="btn2" value="">Annuler</button></div></form></dialog>
+  <dialog id="pay-pdf" class="wide" aria-label="Aperçu du bulletin"><form method="dialog" class="row between" style="margin-bottom:12px"><a class="btn2 small" target="_blank" rel="noopener">Ouvrir dans un onglet</a><button class="btn2 small">Fermer</button></form><iframe title="Bulletin PDF"></iframe></dialog>
+</div>
+{% endblock %}
+{% block extrajs %}<script src="{% static 'js/payroll.js' %}"></script>{% endblock %}

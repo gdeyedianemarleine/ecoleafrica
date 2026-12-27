@@ -205,7 +205,7 @@ class ScopedExpenseSerializer(SchoolExpenseSerializer):
 class SchoolExpenseViewSet(viewsets.ModelViewSet):
     def get_object(self):
         expense = super().get_object()
-        if self.request.method not in permissions.SAFE_METHODS and (hasattr(expense, "payslip") or hasattr(expense, "payroll_entry")):
+        if self.request.method not in permissions.SAFE_METHODS and (hasattr(expense, "payslip") or hasattr(expense, "payroll_entry") or hasattr(expense, "salary_payment")):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Cette dépense est liée à un bulletin de paie.")
         return expense

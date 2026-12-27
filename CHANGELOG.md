@@ -2,6 +2,17 @@
 
 Toutes les modifications notables apportées à ce projet seront documentées dans ce fichier.
 
+## [Paie automatisée] - 2026-12-27
+
+### Ajouté
+- Espace **Paie RH** : dossiers, contrats, salaires versionnés, grilles, primes, retenues, saisie collective, import Excel en 12 feuilles, calcul et émission des bulletins par lots, paiements, écritures de paie, déclarations, rapports, habilitations et historique. Voir `docs/PAIE_AUTOMATISEE.md`.
+- Bulletins A5 portrait et A4 économique.
+- Réglage serveur `PAYROLL_ENCRYPTION_KEYS`.
+
+### Modifié
+- L’administration Django n’affiche plus les montants individuels des bulletins et ne permet plus de modifier les fiches de paie.
+- Une dépense créée par un paiement de salaire ne se modifie plus depuis les dépenses générales.
+
 ## [Lot 1.0.3] - 2026-12-11
 ### Réinscription des anciens élèves (formulaire de référence)
 

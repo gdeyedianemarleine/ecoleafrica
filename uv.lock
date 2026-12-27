@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 
 [[package]]
@@ -752,6 +752,7 @@ dependencies = [
     { name = "braintree" },
     { name = "celery" },
     { name = "crispy-bootstrap4" },
+    { name = "cryptography" },
     { name = "django" },
     { name = "django-allauth" },
     { name = "django-autoslug" },
@@ -800,6 +801,7 @@ requires-dist = [
     { name = "braintree", specifier = ">=4.30,<5" },
     { name = "celery", specifier = "==5.3.1" },
     { name = "crispy-bootstrap4", specifier = "==2022.1" },
+    { name = "cryptography", specifier = ">=46.0.5" },
     { name = "django", specifier = "==4.2.30" },
     { name = "django-allauth", specifier = "==0.54.0" },
     { name = "django-autoslug", specifier = "==1.9.9" },

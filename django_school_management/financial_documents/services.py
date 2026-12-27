@@ -403,7 +403,7 @@ def build_payslip_snapshot(payroll_entry, institute, template, doc_number):
     reference = ''
     if observations.startswith('Versement social : '):
         reference, _, observations = observations.partition('\n')
-    return _payroll_bases({
+    snapshot = {
         'document_number': doc_number,
         'employer_name': template.get_effective_school_name(),
         'employer_address': template.school_address,
@@ -441,7 +441,16 @@ def build_payslip_snapshot(payroll_entry, institute, template, doc_number):
         'employer_total_cost': int(payroll_entry.employer_total_cost or 0),
         'observations': observations,
         'social_reference': reference,
-    })
+    }
+    detail = payroll_entry.engine_detail
+    if not detail:
+        return _payroll_bases(snapshot)
+    snapshot['lines'] = [{k: line[k] for k in ('label', 'base', 'rate', 'gain', 'deduction', 'employer')}
+                         for line in detail['lines']]
+    if snapshot['benefits_in_kind']:
+        snapshot['in_kind_offset'] = snapshot['benefits_in_kind']
+    snapshot['scales'] = [f"{s['code']} v{s['version']}" for s in detail['scales']]
+    return snapshot
 
 
 def build_sample_snapshot(doc_type, institute, template):

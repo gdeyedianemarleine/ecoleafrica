@@ -44,7 +44,7 @@ def migrate_private_tables():
     from django.db import connection, transaction
     from django.db.migrations.executor import MigrationExecutor
 
-    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal'), ('school_modules', '0021_family_alerts'), ('school_modules', '0022_configuration_ecole'), ('school_modules', '0023_evaluations'), ('school_modules', '0024_coefficients_niveau')]
+    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal'), ('school_modules', '0021_family_alerts'), ('school_modules', '0022_configuration_ecole'), ('school_modules', '0023_evaluations'), ('school_modules', '0024_coefficients_niveau'), ('financial_documents', '0002_payrollentry_engine_detail'), ('payroll', '0001_initial')]
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_schema(), pg_advisory_xact_lock(724364, 811905)")
@@ -67,6 +67,8 @@ def migrate_private_tables():
             cursor.execute('SELECT institute_id, level, subject_id, coefficient FROM ecoleafrica.school_modules_levelcoefficient LIMIT 0')
             cursor.execute('SELECT result_id, evaluated_on, scale, score FROM ecoleafrica.school_modules_evaluationmark LIMIT 0')
             cursor.execute('SELECT institute_id, nommage, logo_key FROM ecoleafrica.school_modules_schoolconfiguration LIMIT 0')
+            cursor.execute('SELECT engine_detail FROM ecoleafrica.financial_documents_payrollentry LIMIT 0')
+            cursor.execute('SELECT run_id, staff_id, result FROM ecoleafrica.payroll_payrollline LIMIT 0')
 
         # Même verrou et même schéma privé. Aucun changement aux programmes ni aux notes.
         complete_catalogue()

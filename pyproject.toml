@@ -40,6 +40,7 @@ dependencies = [
     "setuptools<81",
     "pillow==12.3.0",
     "openpyxl==3.1.2",
+    "cryptography>=46.0.5",
     "reportlab==4.2.5",
     "xhtml2pdf==0.2.16",
     "pypdf==6.16.1",
