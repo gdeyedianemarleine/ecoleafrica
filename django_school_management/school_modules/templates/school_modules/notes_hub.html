@@ -167,13 +167,14 @@
   </div>
 
   <!-- Barre d'onglets (Saisie /10 /20 /40 + 5 vues EcoleMedia Notation) -->
+  {% if module_settings.saisie_mode == 'notes' and sheet %}<p class="alert alert-info">Votre école calcule les moyennes à partir des notes de devoirs. La saisie directe des moyennes est fermée.</p>{% elif module_settings.saisie_mode == 'moyennes' %}<p class="alert alert-info">Votre école saisit directement les moyennes. Les évaluations restent consultables.</p>{% endif %}
   <div class="notes-tab-bar" role="tablist" aria-label="Navigation saisie des notes">
     {% if sheet %}<button type="button" class="notes-tab-btn is-active" role="tab" data-tab-target="tab-evaluations" aria-selected="true"><i class="fas fa-clipboard-list"></i> Évaluations par classe <span class="notes-tab-badge">{{ register.page.paginator.count }}</span></button>{% endif %}
-    <button type="button" class="notes-tab-btn{% if not sheet %} is-active{% endif %}" role="tab" data-tab-target="tab-single" aria-selected="{% if sheet %}false{% else %}true{% endif %}">
+    <button type="button" class="notes-tab-btn{% if not sheet %} is-active{% endif %}" role="tab" data-tab-target="tab-single"{% if sheet and module_settings.saisie_mode == 'notes' %} hidden{% endif %} aria-selected="{% if sheet %}false{% else %}true{% endif %}">
       <i class="fas fa-user-edit"></i>
       <span>Moyenne individuelle</span>
     </button>
-    <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-bulk" aria-selected="false">
+    <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-bulk"{% if sheet and module_settings.saisie_mode == 'notes' %} hidden{% endif %} aria-selected="false">
       <i class="fas fa-table"></i>
       <span>Moyennes par classe</span>
       <span class="notes-tab-badge">{{ class_students|length }}</span>
@@ -191,9 +192,9 @@
       <i class="fas fa-lock"></i>
       <span>Échéances</span>
     </button>
-    <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-import" aria-selected="false">
+    <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-import"{% if sheet and module_settings.saisie_mode == 'notes' %} hidden{% endif %} aria-selected="false">
       <i class="fas fa-file-csv"></i>
-      <span>Import CSV</span>
+      <span>Import Excel</span>
     </button>
     <button type="button" class="notes-tab-btn" role="tab" data-tab-target="tab-results" aria-selected="false">
       <i class="fas fa-list-ul"></i>
@@ -568,7 +569,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
         <div>
           <h3 class="font-display font-bold text-ecole-navy text-lg mb-0.5">Verrouillage de la saisie des notes</h3>
-          <p class="text-xs text-slate-500 mb-0">{% if calendar_editable %}Bloquez ou autorisez la saisie des notes par trimestre.{% else %}Calendrier partagé en lecture seule. Les échéances individuelles des enseignants s’appliquent également.{% endif %}</p>
+          <p class="text-xs text-slate-500 mb-0">{% if calendar_editable %}Bloquez ou autorisez la saisie des notes par trimestre.{% else %}Calendrier fixé par la direction. Les échéances individuelles des enseignants s’appliquent également.{% endif %}</p>
         </div>
         {% if space.management and 'trimestres' not in space.denied %}<a href="{% url 'school_modules:grade_deadlines' %}" class="btn btn-outline-primary btn-sm">
           <i class="fas fa-calendar-alt mr-1.5"></i>Configurer les dates limites
@@ -651,9 +652,9 @@
 
         <div class="csv-dropzone" id="csvDropzone">
           <i class="fas fa-file-csv text-3xl text-ecole-emerald mb-2"></i>
-          <div class="font-semibold text-sm text-ecole-navy mb-1">Sélectionnez ou déposez votre fichier CSV</div>
-          <p class="text-xs text-slate-500 mb-3" id="csvFileLabel">Format accepté : <code>.csv</code> encodé en UTF-8, séparateur point-virgule (<code>;</code>).</p>
-          <input type="file" id="csvFileInput" name="csv_file" accept=".csv" required class="mx-auto" style="max-width: 340px;">
+          <div class="font-semibold text-sm text-ecole-navy mb-1">Sélectionnez ou déposez votre fichier Excel ou CSV</div>
+          <p class="text-xs text-slate-500 mb-3" id="csvFileLabel">Colonnes <code>matricule</code> et <code>moyenne</code>. Classeur <code>.xlsx</code> ou CSV UTF-8, 2 Mo au plus.</p>
+          <input type="file" id="csvFileInput" name="csv_file" accept=".csv,.xlsx" required class="mx-auto" style="max-width: 340px;">
         </div>
 
         <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-600">

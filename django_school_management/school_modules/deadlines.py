@@ -89,7 +89,7 @@ def teacher_deadlines_view(request):
         'employee_or_student_id', 'username'))
     deadlines = list(TeacherGradeDeadline.objects.filter(teacher__institute=space.school)
                      .select_related('teacher__designation', 'set_by').order_by('teacher__name', 'trimestre'))
-    calendar = {d.trimestre: d for d in GradeDeadline.objects.all()}
+    calendar = GradeDeadline.calendar(space.school)
     now = timezone.localtime()
     for item in deadlines:
         item.period = dict(PERIODS).get(item.trimestre)

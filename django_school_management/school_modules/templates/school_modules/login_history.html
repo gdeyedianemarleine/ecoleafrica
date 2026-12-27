@@ -199,6 +199,16 @@
     </div>
   </div>
 </div>
+<section class="school-panel" style="margin-top:24px">
+  <h2>Pages consultées</h2>
+  <p>Regroupées par agent et par jour, conservées un an. Aucun contenu ni paramètre n’est enregistré.</p>
+  {% if visits %}
+  <div class="table-responsive"><table class="table">
+    <thead><tr><th scope="col">Agent</th><th scope="col">Page</th><th scope="col">Jour</th><th scope="col">Visites</th><th scope="col">Dernière</th></tr></thead>
+    <tbody>{% for v in visits %}<tr><td>{{ v.user.username }}</td><td>{{ v.page }}</td><td>{{ v.day|date:'d/m/Y' }}</td><td>{{ v.hits }}</td><td>{{ v.last_at|date:'H:i' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p>Aucune page consultée pour cette recherche.</p>{% endif %}
+</section>
 {% endblock %}
 
 {% block extrajs %}

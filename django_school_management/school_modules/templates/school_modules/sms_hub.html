@@ -74,7 +74,7 @@
       <div class="flex items-start justify-between gap-3">
         <div>
           <div class="stat-label">En attente / Non envoyés</div>
-          <div class="stat-value text-amber-700">{{ pending_messages|length }}</div>
+          <div class="stat-value text-amber-700">{{ pending_total }}</div>
         </div>
         <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-amber-100 text-amber-700 text-lg">
           <i class="fas fa-hourglass-half"></i>
@@ -101,9 +101,21 @@
     </div>
   </div>
 
+  <section class="school-panel" aria-label="File d’envoi">
+    {% if not provider %}<p class="alert alert-warning">Aucun prestataire SMS n’est configuré. Les messages sont conservés mais aucun ne part.</p>{% endif %}
+    <div class="school-line" style="border:0;flex-wrap:wrap">
+      <div><b>{{ to_send }}</b> message{{ to_send|pluralize }} à vérifier · <b>{{ in_queue }}</b> dans la file d’envoi
+        <small>Un message ne part qu’après votre confirmation. Chaque envoi est facturé par le prestataire.</small></div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px">
+        {% if space.management and 'notes' not in space.denied %}<a class="btn btn-light" href="{% url 'school_modules:sms_from_data' %}">Absences, notes et moyennes</a>{% endif %}
+        {% if in_queue %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="send_queue"><input type="hidden" name="scope" value="continue"><button class="btn btn-outline-primary" {% if not provider %}disabled{% endif %}>Continuer l’envoi</button></form>{% endif %}
+        {% if to_send %}<form method="post" onsubmit="return confirm('Envoyer {{ to_send }} message(s) ? Ils seront facturés par le prestataire.')">{% csrf_token %}<input type="hidden" name="action" value="send_queue"><input type="hidden" name="scope" value="all"><button class="btn btn-primary" {% if not provider %}disabled{% endif %}>Envoyer {{ to_send }} message{{ to_send|pluralize }}</button></form>{% endif %}
+      </div>
+    </div>
+  </section>
+
   <!-- Envoi SMS + Outils (Calculateur & Import CSV) -->
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-    <p class="alert alert-info">Les SMS sont mis en attente. L’envoi effectif nécessite un prestataire SMS configuré.</p>
     <div id="sms-compose-card" class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
       <div class="flex items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
         <div class="flex items-center gap-3">
@@ -128,11 +140,7 @@
           <div>
             <label for="sms-category">Type de message</label>
             <select name="category" id="sms-category" class="w-full">
-              <option value="info">SMS Info (envoi simple)</option>
-              <option value="absence">Info Absence (heures d'absence mensuelles)</option>
-              <option value="devoir">Info Note de devoir</option>
-              <option value="moyenne">Info Moyenne trimestrielle</option>
-              <option value="relance">Relance scolarité SMS</option>
+              {% for key,label in categories %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
             </select>
           </div>
           <div>
@@ -233,7 +241,7 @@
             <i class="fas fa-file-csv"></i>
           </div>
           <div>
-            <h3 class="font-display font-extrabold text-ecole-navy text-base m-0 leading-tight">Envoi groupé (CSV)</h3>
+            <h3 class="font-display font-extrabold text-ecole-navy text-base m-0 leading-tight">Envoi groupé</h3>
             <p class="text-xs text-slate-500 m-0">Moyennes trimestrielles ou relances en masse.</p>
           </div>
         </div>
@@ -247,8 +255,8 @@
           <input type="hidden" name="action" value="send_bulk_csv">
           <input type="hidden" name="category" value="moyenne">
           <div class="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-3.5 hover:border-[#1D63ED]/50 transition">
-            <label for="sms-csv-file" class="text-xs font-bold text-slate-700 mb-1.5">Fichier CSV (.csv)</label>
-            <input type="file" name="csv_file" id="sms-csv-file" accept=".csv" required class="w-full text-xs text-slate-600">
+            <label for="sms-csv-file" class="text-xs font-bold text-slate-700 mb-1.5">Fichier Excel ou CSV</label>
+            <input type="file" name="csv_file" id="sms-csv-file" accept=".csv,.xlsx" required class="w-full text-xs text-slate-600">
           </div>
           <button type="submit" class="btn btn-primary w-full py-2 text-sm font-bold">
             <i class="fas fa-upload mr-1.5"></i> Préparer les SMS
@@ -406,6 +414,7 @@
         <table id="sms-table-pending" class="table table-hover mb-0">
           <thead>
             <tr>
+              <th>Choisir</th>
               <th>Statut</th>
               <th>Type</th>
               <th>Destinataire</th>
@@ -418,8 +427,9 @@
           <tbody>
             {% for m in pending_messages %}
               <tr>
+                <td>{% if m.status == 'pending' or m.status == 'failed' %}<input type="checkbox" form="sms-selection" name="message" value="{{ m.pk }}" aria-label="Choisir le message pour {{ m.recipient_name|default:m.recipient_phone }}" style="width:20px;height:20px">{% endif %}</td>
                 <td>
-                  {% if m.status == 'failed' %}
+                  {% if m.status == 'failed' or m.status == 'unknown' %}
                     <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
                       <i class="fas fa-times-circle text-[10px]"></i>{{ m.get_status_display }}
                     </span>
@@ -436,7 +446,7 @@
                 </td>
                 <td class="font-bold text-ecole-navy">{{ m.recipient_name|default:"—" }}</td>
                 <td class="font-mono text-xs text-slate-600">{{ m.recipient_phone }}</td>
-                <td class="text-xs text-slate-700">{{ m.body|truncatechars:70 }}</td>
+                <td class="text-xs text-slate-700">{{ m.body|truncatechars:70 }}{% if m.error %}<br><strong>{{ m.error }}</strong>{% endif %}</td>
                 <td>
                   <span class="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-xs font-bold bg-slate-100 text-ecole-navy">
                     {{ m.sms_count }}
@@ -446,7 +456,7 @@
               </tr>
             {% empty %}
               <tr>
-                <td colspan="7" class="text-center text-slate-500 py-8 text-sm">
+                <td colspan="8" class="text-center text-slate-500 py-8 text-sm">
                   <i class="fas fa-check-circle text-emerald-300 text-2xl mb-2 block"></i>
                   Aucun SMS en attente ou en échec.
                 </td>
@@ -455,6 +465,13 @@
           </tbody>
         </table>
       </div>
+      {% if pending_messages %}
+      <form method="post" id="sms-selection" class="p-4" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">{% csrf_token %}
+        <button class="btn btn-primary" name="action" value="send_queue" {% if not provider %}disabled{% endif %}>Envoyer la sélection</button>
+        <button class="btn btn-light" name="action" value="cancel_sms">Annuler la sélection</button>
+        {% if pending_total > pending_messages|length %}<small>100 messages affichés sur {{ pending_total }}.</small>{% endif %}
+      </form>
+      {% endif %}
     </div>
 
     <!-- Panneau 3 : Boîte de réception -->

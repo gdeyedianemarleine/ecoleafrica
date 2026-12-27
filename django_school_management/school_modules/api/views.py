@@ -102,7 +102,7 @@ from .serializers import (
 
 class SchoolModuleSettingsViewSet(SchoolResource, viewsets.ModelViewSet):
     module = 'parametrage'
-    school_path = ''
+    school_path = 'institute'
     queryset = SchoolModuleSettings.objects.all()
     serializer_class = SchoolModuleSettingsSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -247,6 +247,10 @@ class GradeDeadlineViewSet(SchoolResource, viewsets.ModelViewSet):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied('Calendrier partagé en lecture seule.')
 
+    def get_queryset(self):
+        from django.db.models import Q
+        return super().get_queryset().filter(Q(institute=workspace(self.request).school) | Q(institute=None))
+
     school_path = ''
     queryset = GradeDeadline.objects.all()
     serializer_class = GradeDeadlineSerializer
@@ -379,7 +383,7 @@ class SMSMessageViewSet(SchoolResource, viewsets.ModelViewSet):
 
 class AutoReminderScheduleViewSet(SchoolResource, viewsets.ModelViewSet):
     module = 'parametrage'
-    school_path = 'created_by__institute'
+    school_path = 'institute'
     queryset = AutoReminderSchedule.objects.all()
     serializer_class = AutoReminderScheduleSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -387,7 +391,7 @@ class AutoReminderScheduleViewSet(SchoolResource, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         if self.request.user.institute_id != workspace(self.request).school.pk:
             raise PermissionDenied()
-        serializer.save(created_by=self.request.user)
+        serializer.save(created_by=self.request.user, institute=workspace(self.request).school)
 
 
 class ClassCapacityViewSet(SchoolResource, viewsets.ModelViewSet):

@@ -103,6 +103,9 @@ class SpaceSeparationMiddleware:
                     return response
 
         response = self.get_response(request)
+        if user is not None and user.is_authenticated and request.path.startswith(SCHOOL_PREFIXES):
+            from django_school_management.school_modules.visits import record
+            record(request, response)
         if request.path.startswith(('/api/', SUPERADMIN_PREFIX, *SCHOOL_PREFIXES, _django_admin_prefix())):
             from django.utils.cache import add_never_cache_headers
             add_never_cache_headers(response)

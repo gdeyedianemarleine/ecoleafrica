@@ -1,5 +1,6 @@
 import csv
 import io
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from django import forms
@@ -62,9 +63,8 @@ User = get_user_model()
 def parametrage_hub(request):
     from .models import UserMenuPermission
 
-    settings_obj = SchoolModuleSettings.get_solo()
-    # Use request_institute from context processor for proper institute scoping
     institute = request.space.school
+    settings_obj = SchoolModuleSettings.for_school(institute)
 
     # Get permission stats for the tile (scoped to current institute)
     permissions_count = 0
@@ -74,8 +74,11 @@ def parametrage_hub(request):
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'update_mode':
-            settings_obj.saisie_mode = request.POST.get('saisie_mode', 'moyennes')
-            settings_obj.bulletin_cycle = request.POST.get('bulletin_cycle', 'all')
+            mode, cycle = request.POST.get('saisie_mode', 'mixte'), request.POST.get('bulletin_cycle', 'all')
+            if (mode not in dict(SchoolModuleSettings.SAISIE_MODE_CHOICES)
+                    or cycle not in dict(SchoolModuleSettings.CYCLE_BULLETIN_CHOICES)):
+                raise PermissionDenied
+            settings_obj.saisie_mode, settings_obj.bulletin_cycle = mode, cycle
             settings_obj.updated_by = request.user
             settings_obj.save()
             messages.success(request, 'Paramètres de saisie et de bulletins mis à jour.')
@@ -88,7 +91,7 @@ def parametrage_hub(request):
         'institute': institute,
         'users_count': User.objects.filter(institute=institute, is_superuser=False).count(),
         'active_users_count': User.objects.filter(is_active=True, institute=institute, is_superuser=False).count(),
-        'deadlines_count': GradeDeadline.objects.count(),
+        'deadlines_count': len(GradeDeadline.calendar(institute)),
         'coefficients_count': count_levels(institute),
         'permissions_count': permissions_count,
     })
@@ -316,26 +319,73 @@ def user_privileges_matrix_view(request):
     return permission_matrix_view(request, readonly=True)
 
 
+def _calendar_editable(space):
+    # L'école modifie sa propre fiche, jamais le calendrier commun.
+    return space.management and space.can_edit and 'trimestres' not in space.denied
+
+
 def _shared_calendar_editable(space):
-    # Les échéances historiques n'ont pas de clé établissement.
+    # Le calendrier commun sert de repli à toutes les écoles.
     return (space.management and space.can_edit and 'trimestres' not in space.denied
             and not InstituteProfile.objects.exclude(pk=space.school.pk).exists())
 
 
+class TermSplitForm(forms.Form):
+    rentree = forms.DateField(label="Début de l'année")
+    arret_1 = forms.DateField(label='Arrêt des notes du 1er trimestre')
+    arret_2 = forms.DateField(label='Arrêt des notes du 2e trimestre')
+    arret_3 = forms.DateField(label='Arrêt des notes du 3e trimestre')
+    delai = forms.IntegerField(label='Délai de saisie après chaque arrêt', min_value=0, max_value=60)
+
+    def clean(self):
+        data = super().clean()
+        dates = [data.get(key) for key in ('rentree', 'arret_1', 'arret_2', 'arret_3')]
+        if all(dates):
+            if dates != sorted(set(dates)):
+                raise ValidationError('Les dates d’arrêt doivent se suivre dans l’ordre des trimestres.')
+            if (dates[3] - dates[0]).days > 366:
+                raise ValidationError('Le découpage ne peut pas dépasser une année.')
+        return data
+
+
+@transaction.atomic
+def _split_terms(request, school):
+    """Découper l'année d'après l'arrêt des notes : chaque trimestre commence le lendemain du précédent."""
+    form = TermSplitForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, ' '.join(
+            f'{form.fields[key].label} : {errors[0]}' if key in form.fields else errors[0]
+            for key, errors in form.errors.items()))
+        return redirect('school_modules:grade_deadlines')
+    data, start = form.cleaned_data, form.cleaned_data['rentree']
+    for term in (1, 2, 3):
+        stop = data[f'arret_{term}']
+        row = GradeDeadline.own(school, term)
+        row.start_date, row.end_date = start, stop
+        row.entry_deadline = stop + timedelta(days=data['delai'])
+        row.save()
+        start = stop + timedelta(days=1)
+    messages.success(request, 'Année découpée en trois trimestres selon l’arrêt des notes.')
+    return redirect('school_modules:grade_deadlines')
+
+
 @management_required
 def grade_deadlines_view(request):
-    editable = _shared_calendar_editable(request.space)
+    school = request.space.school
+    editable = _calendar_editable(request.space)
     if request.method == 'POST':
         if not editable:
             raise PermissionDenied
         if request.POST.get('action') == 'apply_defaults':
-            apply_default_trimestres()
+            apply_default_trimestres(school)
             messages.success(request, 'Calendrier par défaut rétabli.')
             return redirect('school_modules:grade_deadlines')
+        if request.POST.get('action') == 'split':
+            return _split_terms(request, school)
         term = request.POST.get('trimestre')
         if term not in ('1', '2', '3'):
             raise PermissionDenied
-        obj = GradeDeadline.objects.filter(trimestre=term).first() or GradeDeadline(trimestre=term)
+        obj = GradeDeadline.own(school, int(term))
         for key in ('start_date', 'end_date', 'entry_deadline'):
             setattr(obj, key, request.POST.get(key) or None)
         obj.is_locked = request.POST.get('is_locked') == 'on'
@@ -350,7 +400,7 @@ def grade_deadlines_view(request):
             messages.success(request, 'Échéance enregistrée.')
         return redirect('school_modules:grade_deadlines')
 
-    deadlines = {d.trimestre: d for d in GradeDeadline.objects.all()}
+    deadlines = GradeDeadline.calendar(school)
     rows = [(num, label, deadlines.get(num)) for num, label in TRIMESTRE_CHOICES]
     return render(request, 'school_modules/grade_deadlines.html', {
         'rows': rows, 'calendar_info': TRIMESTRE_CALENDAR_INFO, 'calendar_editable': editable,
@@ -540,7 +590,10 @@ def _parse_and_save_scaled_grade(student_id, semester_id, subject_id, raw_value,
         raise ValueError(f"Barème non supporté : /{scale_int}. Choisissez /10, /20 ou /40.")
 
     sem_obj = Semester.objects.filter(pk=semester_id).first()
-    if sem_obj and GradeDeadline.objects.filter(trimestre=sem_obj.number, is_locked=True).exists():
+    school = Student._base_manager.filter(pk=student_id).values_list(
+        'admission_student__choosen_department__institute', flat=True).first()
+    calendar = GradeDeadline.calendar(school).get(sem_obj.number) if sem_obj else None
+    if calendar and calendar.is_locked:
         raise ValueError(f"La saisie des notes du trimestre {sem_obj.number} est verrouillée.")
 
     try:
@@ -598,7 +651,7 @@ def _assignment_students(students, assignments, subject_id, semester_id):
 
 
 def _check_deadline(space, semester):
-    calendar = GradeDeadline.objects.filter(trimestre=semester.number).first()
+    calendar = GradeDeadline.calendar(space.school).get(semester.number)
     personal = teacher_periods(space).get(semester.number)
     return deadline_state(calendar, personal, timezone.localtime()) == 'Ouverte'
 
@@ -650,6 +703,9 @@ def notes_hub(request):
         messages.error(request, 'Le registre des évaluations est en attente d’activation.')
         return redirect('school_modules:notes_hub')
     if enabled and (request.method == 'GET' or saving_sheet):
+        if saving_sheet and SchoolModuleSettings.for_school(space.school).saisie_mode == 'moyennes':
+            messages.error(request, 'Votre école saisit directement les moyennes.')
+            return redirect('school_modules:notes_hub')
         try:
             sheet = evaluations.grid(request, space, students, assignments, semesters, subjects)
             if saving_sheet:
@@ -659,8 +715,13 @@ def notes_hub(request):
             if not sheet:
                 return redirect('school_modules:notes_hub')
 
+    module_settings = SchoolModuleSettings.for_school(space.school)
     if request.method == 'POST' and not saving_sheet:
         action = request.POST.get('action')
+        if (module_settings.saisie_mode == 'notes' and enabled
+                and action in ('save_single', 'save_class_bulk', 'import_grades_csv')):
+            messages.error(request, 'Votre école calcule les moyennes à partir des notes. Saisissez-les dans Évaluations.')
+            return redirect('school_modules:notes_hub')
         if action == 'delete_grade':
             grade = get_object_or_404(results.select_for_update(), pk=_pk(request.POST.get('result_id')))
             if evaluations.has_evaluations(grade.pk):
@@ -689,7 +750,7 @@ def notes_hub(request):
         if ids and (any(not key.isdecimal() or len(key) > 18 for key in ids)
                     or students.filter(pk__in=ids).count() != len(ids)):
             raise PermissionDenied
-        if action == 'toggle_lock_trimestre' and (not _shared_calendar_editable(space) or request.POST.get('trimestre') not in ('1','2','3')):
+        if action == 'toggle_lock_trimestre' and (not _calendar_editable(space) or request.POST.get('trimestre') not in ('1','2','3')):
             raise PermissionDenied
         if action == 'save_single':
             student_id = request.POST.get('student')
@@ -767,8 +828,16 @@ def notes_hub(request):
             return redirect('school_modules:notes_hub')
 
         if action == 'import_grades_csv' and request.FILES.get('csv_file'):
-            decoded = request.FILES['csv_file'].read().decode('utf-8-sig', errors='ignore')
-            reader = csv.DictReader(io.StringIO(decoded), delimiter=';')
+            from .views_monecole import _parse_tabular_upload
+
+            if request.FILES['csv_file'].size > 2 * 1024 * 1024:
+                messages.error(request, 'Le fichier dépasse 2 Mo.')
+                return redirect('school_modules:notes_hub')
+            try:
+                reader = _parse_tabular_upload(request.FILES['csv_file'])
+            except Exception:  # fichier illisible, quel qu'en soit le motif
+                messages.error(request, 'Fichier illisible. Utilisez les colonnes matricule et moyenne.')
+                return redirect('school_modules:notes_hub')
             sem_id = request.POST.get('semester')
             subj_id = request.POST.get('subject')
             default_scale = request.POST.get('scale') or '20'
@@ -807,9 +876,9 @@ def notes_hub(request):
 
         if action == 'toggle_lock_trimestre':
             trim_num = int(request.POST.get('trimestre') or 1)
-            dl, _ = GradeDeadline.objects.get_or_create(trimestre=trim_num)
+            dl = GradeDeadline.own(space.school, trim_num)
             dl.is_locked = not dl.is_locked
-            dl.save(update_fields=['is_locked'])
+            dl.save()
             etat = 'verrouillée' if dl.is_locked else 'déverrouillée'
             messages.info(request, f"Saisie des notes du {dl.get_trimestre_display()} {etat}.")
             return redirect('school_modules:notes_hub')
@@ -861,7 +930,7 @@ def notes_hub(request):
         annual_rows.append(dict(student=st, t1=terms[0], t2=terms[1], t3=terms[2],
                                 annual_avg=_average(present), partial=len(present) < 3))
 
-    deadlines_map = {d.trimestre: d for d in GradeDeadline.objects.all()}
+    deadlines_map = GradeDeadline.calendar(space.school)
     personal = teacher_periods(space)
     now = timezone.localtime()
     deadlines_rows = [
@@ -883,7 +952,7 @@ def notes_hub(request):
         'semesters': semesters,
         'subjects': subjects,
         'grade_scales': GRADE_SCALE_CHOICES,
-        'calendar_editable': _shared_calendar_editable(space),
+        'calendar_editable': _calendar_editable(space),
         'results': results.filter(student__in=class_students_qs).select_related(
             'student__admission_student', 'semester', 'subject', 'scale_record'
         ).order_by('-created')[:100],
@@ -896,7 +965,7 @@ def notes_hub(request):
         'ungraded_students': ungraded_students,
         'annual_rows': annual_rows,
         'deadlines_rows': deadlines_rows,
-        'module_settings': SchoolModuleSettings.get_solo(),
+        'module_settings': module_settings,
     })
 
 

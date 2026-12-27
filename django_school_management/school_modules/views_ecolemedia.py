@@ -464,11 +464,11 @@ def actualisation_eleves_view(request):
 @login_required
 def toggle_conduite_moyenne_view(request):
     """Active / désactive l'inclusion de la note de conduite dans la moyenne générale."""
-    settings_obj, _ = SchoolModuleSettings.objects.get_or_create(pk=1)
+    settings_obj = SchoolModuleSettings.for_school(workspace(request).school)
     if request.method == 'POST':
         settings_obj.include_conduite_in_average = request.POST.get('include_conduite') == 'on'
         settings_obj.updated_by = request.user
-        settings_obj.save(update_fields=['include_conduite_in_average', 'updated_by'])
+        settings_obj.save()
         state = 'incluse dans' if settings_obj.include_conduite_in_average else 'exclue de'
         messages.success(request, f"La note de conduite est désormais {state} la moyenne générale.")
     return redirect(request.POST.get('next') or 'school_modules:parametrage_hub')

@@ -2,7 +2,7 @@
 {% block title %}Découpage trimestres &amp; dates limites | ÉCOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
-{% if not calendar_editable %}<p class="alert alert-info">Calendrier partagé en lecture seule. Utilisez les échéances individuelles pour les enseignants de votre école.</p>{% endif %}
+{% if not calendar_editable %}<p class="alert alert-info">Calendrier en lecture seule pour votre compte.</p>{% endif %}
 <div class="space-y-6">
   <!-- Bannière institutionnelle -->
   <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
@@ -36,6 +36,19 @@
         </div>
       {% endfor %}
     </div>
+  {% endif %}
+
+  {% if calendar_editable %}
+  <section class="school-panel">
+    <h2>Découper l’année selon l’arrêt des notes</h2>
+    <p>Chaque trimestre commence le lendemain de l’arrêt précédent. Une évaluation ne peut ensuite être saisie que dans son trimestre. Ces dates ne concernent que votre école.</p>
+    <form method="post" class="ecole-form grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{% csrf_token %}<input type="hidden" name="action" value="split">
+      <div><label for="t-0">Début de l’année</label><input id="t-0" type="date" name="rentree" value="{{ rows.0.2.start_date|date:'Y-m-d' }}" required></div>
+      {% for num, label, obj in rows %}<div><label for="t-{{ num }}">Arrêt des notes · {{ label }}</label><input id="t-{{ num }}" type="date" name="arret_{{ num }}" value="{{ obj.end_date|date:'Y-m-d' }}" required></div>{% endfor %}
+      <div><label for="t-d">Délai de saisie après l’arrêt (jours)</label><input id="t-d" type="number" name="delai" min="0" max="60" value="7" required></div>
+      <div style="align-self:end"><button class="btn btn-primary">Découper l’année</button></div>
+    </form>
+  </section>
   {% endif %}
 
   <!-- KPIs pastel des trimestres -->

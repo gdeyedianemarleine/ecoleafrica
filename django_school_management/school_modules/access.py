@@ -17,13 +17,13 @@ GROUPS = {
     'statistiques': 'statistiques_hub',
     'notes': 'notes_hub conduite_absences cahier_de_texte devoirs_notifications daily_attendance attendance_report excuse_absence toggle_conduite_moyenne',
     'impressions': 'impressions_hub print_document',
-    'comptabilite': 'payment_history student_statement fee_config comptabilite_hub print_receipt fee_schedule_list fee_schedule_create fee_schedule_update fee_schedule_issue fee_invoice_list fee_invoice_create record_payment bulk_payment cash_register_session_list cash_register_open cash_register_close cash_movement_create finance_reports payment_refund_create payment_audit_trail',
+    'comptabilite': 'finance_list payment_history student_statement fee_config comptabilite_hub print_receipt fee_schedule_list fee_schedule_create fee_schedule_update fee_schedule_issue fee_invoice_list fee_invoice_create record_payment bulk_payment cash_register_session_list cash_register_open cash_register_close cash_movement_create finance_reports payment_refund_create payment_audit_trail',
     'personnel': 'espace_personnel staff_attendance',
     'staff_time': 'zktime',
     'payroll': 'payroll payslip',
     'communication': 'announcements announcement_detail student_inbox mark_read',
     'exports_excel': 'exports_excel_hub excel_students',
-    'sms': 'sms_hub sms_notification_list sms_bulk_send',
+    'sms': 'sms_hub sms_from_data sms_notification_list sms_bulk_send',
     'photos': 'photos_hub photo_batch diagnostic_images_pdf',
     'archives': 'archives_hub',
     'emploi_du_temps': 'timetable_hub teacher_schedule timetable_pdf',
@@ -46,7 +46,12 @@ def check_access(request, name):
         raise PermissionDenied
     if group == 'inscription' and not space.enrollment:
         raise PermissionDenied
-    if group in ('recherche', 'photos', 'archives', 'fiches_examens', 'exports_excel',
+    # La direction peut ouvrir certaines années à un agent, sans lui donner d'autre accès.
+    if group == 'archives' and not (space.management or (
+            space.permissions and 'archives' in (space.permissions.allowed_modules or [])
+            and space.permissions.archive_sessions)):
+        raise PermissionDenied
+    if group in ('recherche', 'photos', 'fiches_examens', 'exports_excel',
                  'autres_actions', 'statistiques', 'droits', 'profs') and not space.management:
         raise PermissionDenied
     if group == 'controle_desps' and name not in ('desps', 'preinscriptions') and not space.management:
@@ -78,7 +83,7 @@ def check_access(request, name):
         elif name in ('record_payment', 'bulk_payment', 'import_assigned', 'inscription_complete', 'announcements',
                      'payroll', 'create_teacher_account', 'cash_register_open') or name.endswith(('_create', '_issue')):
             allowed = perms.can_create
-        elif name == 'sms_hub' and action in ('send_sms', 'send_bulk_csv'):
+        elif name == 'sms_hub' and action in ('send_sms', 'send_bulk_csv', 'send_queue'):
             allowed = perms.can_create
         elif name == 'transferts_eleves' and action in ('approve', 'reject'):
             allowed = perms.can_edit

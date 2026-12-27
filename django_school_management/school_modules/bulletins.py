@@ -54,7 +54,7 @@ def class_label(name, section):
 
 def menu(space, params):
     years, year, eligible = school_roster(space, params)
-    cycle = params.get('cycle') or SchoolModuleSettings.get_solo().bulletin_cycle
+    cycle = params.get('cycle') or SchoolModuleSettings.for_school(space.school).bulletin_cycle
     if cycle not in CYCLES:
         cycle = 'all'
     classes = []
@@ -160,7 +160,7 @@ def cards_for(space, students, term):
     attendance = defaultdict(list)
     for item in StudentConductAbsence.objects.filter(student_id__in=ids, trimestre=term).order_by('-created', '-pk'):
         attendance[item.student_id].append(item)
-    include = SchoolModuleSettings.get_solo().include_conduite_in_average
+    include = SchoolModuleSettings.for_school(space.school).include_conduite_in_average
     cards, averages = [], {}
     for student in students:
         rows = by_student[student.pk]

@@ -2,6 +2,24 @@
 
 Toutes les modifications notables apportées à ce projet seront documentées dans ce fichier.
 
+## [Modules de référence] - 2026-12-27
+
+Voir `docs/MODULES_REFERENCE.md`.
+
+### Ajouté
+- SMS : envoi réel par le prestataire configuré, envoi par sélection, réponses des parents, messages préparés depuis les absences, notes et moyennes.
+- Relances de scolarité mensuelles exécutées automatiquement, avec suspension et suppression.
+- Neuf états de comptabilité avec recherche et export Excel, dont les reliquats des années passées, conservés à la réinscription.
+- Archives : élèves, résultats et versements par année, comptes de consultation limités à des années choisies.
+- Découpage de l’année selon l’arrêt des notes, import des moyennes depuis Excel, réintégration d’un élève sorti, pages consultées par agent.
+
+### Corrigé
+- Les archives, la fiche de préparamétrage et les relances montraient des données d’autres écoles.
+- Le calendrier des notes et les réglages de bulletin étaient communs à toutes les écoles. Chaque école a désormais les siens, et reprend les valeurs communes tant qu’elle ne les modifie pas.
+- Les exports complémentaires donnaient 0 aux élèves sans note. Ils indiquent « Non classé ».
+- Les versements d’une année passée étaient déduits de la nouvelle année après réinscription.
+- L’activation d’un mot de passe applique les règles de sécurité de l’application.
+
 ## [Paie automatisée] - 2026-12-27
 
 ### Ajouté

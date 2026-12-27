@@ -1,0 +1,33 @@
+{% extends 'dashboard.html' %}{% load static %}
+{% block title %}{{ title }} | ÉCOLE PRO AFRICA{% endblock %}
+{% block extra_header %}<link rel="stylesheet" href="{% static 'css/payroll.css' %}">{% endblock %}
+{% block dashboard-body %}
+<div class="pay">
+  <div class="top">
+    <header><div><h1>{{ title }}</h1><p>{{ request.space.school.name }}</p></div>
+      <a class="btn2" href="{% url 'school_modules:comptabilite_hub' %}">Retour à la comptabilité</a></header>
+    <nav aria-label="États de comptabilité">
+      {% for key,label in lists.items %}<a href="{% url 'school_modules:finance_list' key %}" {% if key == kind %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+  </div>
+  <section class="panel">
+    <div class="row between">
+      <form class="inline" method="get" role="search">
+        <div class="field"><label for="q">Élève, matricule, reçu ou libellé</label><input id="q" type="search" name="q" value="{{ query }}" maxlength="80"></div>
+        <button class="btn2">Rechercher</button>
+        {% if query %}<a class="btn2" href="{% url 'school_modules:finance_list' kind %}">Tout afficher</a>{% endif %}
+      </form>
+      {% if request.space.can_export and count %}<a class="btn2 main" href="?q={{ query|urlencode }}&amp;export=1">Exporter en Excel</a>{% endif %}
+    </div>
+    <p class="muted">{{ count }} ligne{{ count|pluralize }}{% if total is not None %} · {{ total_label }} : <strong>{{ total }}</strong>{% endif %}</p>
+    {% if kind == 'reliquats-passes' %}<p class="muted">Le reste dû est conservé lors de chaque réinscription. Pour le solder, encaissez un versement en choisissant l’année concernée.</p>{% endif %}
+    {% if count %}
+    <div class="scroll" tabindex="0" role="region" aria-label="{{ title }}"><table>
+      <thead><tr>{% for h in headers %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in page %}<tr>{% for cell in row %}<td>{{ cell|default_if_none:'' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+    {% include 'school_modules/_pager.html' with extra=query %}
+    {% else %}<p>{% if query %}Aucun résultat pour « {{ query }} ».{% else %}Aucune ligne pour cet état.{% endif %}</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

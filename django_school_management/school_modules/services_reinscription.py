@@ -864,6 +864,9 @@ def execute_reenrollment(
 
         enr_level_code = CANONICAL_TO_ENROLLMENT_LEVEL.get(ev.authorized_level, '6eme')
         prev_enr_code = CANONICAL_TO_ENROLLMENT_LEVEL.get(ev.previous_level, '')
+        # Figer ce qui reste dû avant de changer l'élève de classe et d'année.
+        from .finance_lists import carry_balance
+        carry_balance(institute, student, ev.active_session)
         adm = student.admission_student
         ext, _ = StudentExtendedProfile.objects.get_or_create(student=student)
 

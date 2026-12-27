@@ -150,6 +150,12 @@
   <p>Les recettes réunissent les règlements sur facture et les versements directs. Les onglets ci-dessous suivent les versements directs.
     <a href="{% url 'school_modules:record_payment' %}">Encaisser une facture</a>
   </p>
+  <nav class="school-panel" aria-label="États complets">
+    <h2>États complets, avec recherche et export</h2>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      {% for key,label in finance_lists.items %}<a class="btn btn-light btn-sm" href="{% url 'school_modules:finance_list' key %}">{{ label }}</a>{% endfor %}
+    </div>
+  </nav>
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
     <div class="stat-card">
       <div class="flex items-start justify-between">
@@ -351,6 +357,10 @@
                 <option value="cheque">Chèque</option>
               </select>
             </div>
+          </div>
+          <div>
+            <label for="paid-year">Année réglée</label>
+            <select id="paid-year" name="ac_session"><option value="">Année en cours de l’élève</option>{% for s in sessions %}<option value="{{ s.pk }}">{{ s }}</option>{% endfor %}</select>
           </div>
           <div>
             <label>Montant versé (FCFA)</label>
@@ -812,7 +822,8 @@
           <tbody>
             {% for ds in dropped_students %}
               <tr>
-                <td class="font-semibold text-slate-800">{{ ds.admission_student.name }}</td>
+                <td class="font-semibold text-slate-800">{{ ds.admission_student.name }}
+                  <form method="POST" data-keep-tab="recouvrement" onsubmit="return confirm('Remettre {{ ds.admission_student.name|escapejs }} dans l’effectif ?');">{% csrf_token %}<input type="hidden" name="action" value="reinstate"><input type="hidden" name="student_id" value="{{ ds.pk }}"><button class="btn btn-sm btn-light">Réintégrer</button></form></td>
                 <td class="text-xs font-mono">{{ ds.registration_number|default:ds.temporary_id }}</td>
                 <td class="text-xs">
                   {% for p in ds.tuition_payments.all %}
@@ -941,7 +952,8 @@
           </div>
           <div>
             <label>Modèle de message (optionnel)</label>
-            <textarea name="message_template" rows="2" placeholder="Cher parent, nous vous rappelons le règlement de la scolarité mensuelle de {eleve}. Merci."></textarea>
+            <textarea name="message_template" rows="2" maxlength="600" placeholder="Cher parent, le solde de scolarité de {eleve} est de {montant} FCFA. Merci. {ecole}"></textarea>
+            <small class="text-slate-500">{eleve}, {montant} et {ecole} sont remplacés. Seuls les élèves avec un solde dû reçoivent le SMS, facturé par le prestataire.</small>
           </div>
           <button type="submit" class="btn btn-primary w-full font-semibold">
             <i class="fas fa-calendar-plus mr-1.5"></i> Programmer la relance
@@ -963,9 +975,13 @@
                     <div class="text-xs text-slate-500 mt-1">{{ rem.message_template }}</div>
                   {% endif %}
                 </div>
-                <span class="badge {% if rem.is_active %}badge-success{% else %}badge-secondary{% endif %} shrink-0">
-                  Le {{ rem.day_of_month }} / mois
-                </span>
+                <div class="shrink-0 text-right">
+                  <span class="badge {% if rem.is_active and rem.institute_id %}badge-success{% else %}badge-secondary{% endif %}">Le {{ rem.day_of_month }} · {% if rem.is_active and rem.institute_id %}active{% else %}suspendue{% endif %}</span>
+                  {% if rem.last_run_on %}<small class="block text-slate-500">Dernier passage : {{ rem.last_run_on|date:'d/m/Y' }}</small>{% endif %}
+                  <form method="POST" data-keep-tab="recouvrement" class="mt-2">{% csrf_token %}<input type="hidden" name="reminder_id" value="{{ rem.pk }}">
+                    <button class="btn btn-sm btn-light" name="action" value="toggle_reminder">{% if rem.is_active and rem.institute_id %}Suspendre{% else %}Activer{% endif %}</button>
+                    <button class="btn btn-sm btn-light" name="action" value="delete_reminder" onclick="return confirm('Supprimer cette relance ?')">Supprimer</button></form>
+                </div>
               </div>
             {% empty %}
               <div class="text-xs text-slate-400 py-3 text-center">Aucune relance automatique programmée.</div>

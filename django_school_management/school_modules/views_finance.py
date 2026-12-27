@@ -81,7 +81,12 @@ def school_expenses(school):
     return SchoolExpense.objects.filter(Q(institute=school) | Q(institute=None, recorded_by__institute=school))
 
 
-def legacy_balances(space):
+def school_reminders(school):
+    return AutoReminderSchedule.objects.filter(Q(institute=school) | Q(institute=None, created_by__institute=school))
+
+
+def legacy_balances(space, students=None):
+    students = space.students if students is None else students
     # Ne jamais utiliser le tarif d’une autre classe ou d’une autre affectation.
     prices = {}
     for config in FeeConfig.objects.filter(department__institute=space.school).order_by('modified'):
@@ -95,14 +100,18 @@ def legacy_balances(space):
         }
 
     def amounts_by_type(queryset, field):
-        rows = queryset.filter(student__in=space.students).order_by().values(
-            'student_id', field
+        rows = queryset.filter(student__in=students).order_by().values(
+            'student_id', field, 'ac_session_id'
         ).annotate(total=Sum('amount'))
-        return {(row['student_id'], row[field]): row['total'] for row in rows}
+        return {(row['student_id'], row[field], row['ac_session_id']): row['total'] for row in rows}
+
+    def total(amounts, student, kind):
+        # Un versement affecté à une autre année ne solde pas l'année en cours.
+        return sum(amounts.get((student.pk, kind, year), 0) for year in {None, student.ac_session_id})
 
     payments = amounts_by_type(TuitionPayment.objects.filter(is_deleted=False), 'payment_type')
     reductions = amounts_by_type(FeeReduction.objects.filter(is_active=True), 'reduction_type')
-    for student in billing_students(space.students):
+    for student in billing_students(students):
         level, status = student_terms(student)
         department = student.admission_student.choosen_department_id
         keys = ((department, year, lvl, status == 'assigned')
@@ -113,11 +122,11 @@ def legacy_balances(space):
         # Un versement de scolarité ne solde pas automatiquement des droits d’inscription.
         paid = reduction = 0
         for kind, due in fees.items():
-            discount = min(due, reductions.get((student.pk, kind), 0))
+            discount = min(due, total(reductions, student, kind))
             reduction += discount
-            paid += min(due - discount, payments.get((student.pk, kind), 0))
-        total = sum(fees.values())
-        yield dict(student=student, du=total, paid=paid, reduction=reduction, reste=total-paid-reduction)
+            paid += min(due - discount, total(payments, student, kind))
+        gross = sum(fees.values())
+        yield dict(student=student, du=gross, paid=paid, reduction=reduction, reste=gross-paid-reduction)
 
 
 @finance_required
@@ -143,6 +152,11 @@ def comptabilite_hub(request):
                 messages.error(request, TUITION_ERROR if kind == 'scolarite' else 'Poste inconnu.')
                 return redirect('school_modules:comptabilite_hub')
         if action == 'record_payment':
+            year = request.POST.get('ac_session') or ''
+            paid_year = AcademicSession.objects.filter(pk=year).first() if year.isdecimal() and len(year) < 19 else None
+            if year and not paid_year:
+                messages.error(request, 'Année scolaire inconnue.')
+                return redirect('school_modules:comptabilite_hub')
             receipt = f"REC-{timezone.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:5].upper()}"
             TuitionPayment.objects.create(
                 receipt_number=receipt,
@@ -150,7 +164,8 @@ def comptabilite_hub(request):
                 payment_type=request.POST.get('payment_type', 'scolarite'),
                 amount=amount,
                 payment_method=request.POST.get('payment_method', 'especes'),
-                note=request.POST.get('note', ''),
+                note=request.POST.get('note', '')[:255],
+                ac_session=paid_year,
                 recorded_by=request.user,
             )
             messages.success(request, f"Versement enregistré (Reçu {receipt}).")
@@ -179,7 +194,7 @@ def comptabilite_hub(request):
                 student=student,
                 reduction_type=request.POST.get('reduction_type', 'scolarite'),
                 amount=amount,
-                reason=request.POST.get('reason', ''),
+                reason=request.POST.get('reason', '')[:255],
                 granted_by=request.user,
             )
             messages.success(request, 'Réduction enregistrée.')
@@ -193,7 +208,8 @@ def comptabilite_hub(request):
                 pk=request.POST.get('reduction_id'),
             )
             r.is_active = False
-            r.save(update_fields=['is_active'])
+            r.cancelled_by, r.cancelled_at = request.user, timezone.now()
+            r.save(update_fields=['is_active', 'cancelled_by', 'cancelled_at'])
             messages.info(request, 'Réduction annulée.')
             return redirect('school_modules:comptabilite_hub')
 
@@ -211,23 +227,62 @@ def comptabilite_hub(request):
             return redirect('school_modules:comptabilite_hub')
 
         if action == 'add_inkind':
+            try:
+                quantity = forms.IntegerField(min_value=1, max_value=100000).clean(request.POST.get('quantity') or 1)
+            except ValidationError:
+                messages.error(request, 'Indiquez une quantité entière et positive.')
+                return redirect('school_modules:comptabilite_hub')
             InKindFee.objects.create(
                 student=get_object_or_404(request.space.students, pk=request.POST.get('student')),
-                item_name=request.POST.get('item_name', 'Rame de papier'),
-                quantity=int(request.POST.get('quantity') or 1),
-                note=request.POST.get('note', ''),
+                item_name=(request.POST.get('item_name') or 'Rame de papier')[:150],
+                quantity=quantity,
+                note=request.POST.get('note', '')[:255],
             )
             messages.success(request, 'Frais en nature enregistré.')
             return redirect('school_modules:comptabilite_hub')
 
         if action == 'add_reminder':
+            try:
+                day = forms.IntegerField(min_value=1, max_value=28).clean(request.POST.get('day_of_month') or 25)
+            except ValidationError:
+                messages.error(request, 'Choisissez un jour du mois entre 1 et 28.')
+                return redirect('school_modules:comptabilite_hub')
+            today = timezone.localdate()
             AutoReminderSchedule.objects.create(
-                title=request.POST.get('title', 'Relance mensuelle'),
-                day_of_month=int(request.POST.get('day_of_month') or 25),
-                message_template=request.POST.get('message_template', ''),
+                institute=request.space.school,
+                title=(request.POST.get('title') or 'Relance mensuelle')[:150],
+                day_of_month=day,
+                message_template=request.POST.get('message_template', '')[:600],
                 created_by=request.user,
+                # Un jour déjà passé reporte la première relance au mois suivant.
+                last_run_on=today if day <= today.day else None,
             )
-            messages.success(request, 'Relance automatique programmée.')
+            messages.success(request, f"Relance automatique programmée le {day} de chaque mois.")
+            return redirect('school_modules:comptabilite_hub')
+
+        if action in ('toggle_reminder', 'delete_reminder'):
+            reminder = get_object_or_404(school_reminders(request.space.school), pk=request.POST.get('reminder_id'))
+            if action == 'delete_reminder':
+                reminder.delete()
+                messages.info(request, 'Relance automatique supprimée.')
+                return redirect('school_modules:comptabilite_hub')
+            today = timezone.localdate()
+            # Une ancienne programmation ne s'exécute qu'après cette activation explicite.
+            reminder.is_active = not (reminder.is_active and reminder.institute_id)
+            reminder.institute = request.space.school
+            if reminder.is_active and reminder.day_of_month <= today.day:
+                reminder.last_run_on = today
+            reminder.save(update_fields=['is_active', 'institute', 'last_run_on'])
+            messages.success(request, 'Relance activée.' if reminder.is_active else 'Relance suspendue.')
+            return redirect('school_modules:comptabilite_hub')
+
+        if action == 'reinstate':
+            st = get_object_or_404(Student._base_manager.filter(
+                admission_student__choosen_department__institute=request.space.school, is_dropped=True,
+            ), pk=request.POST.get('student_id'))
+            st.is_dropped = False
+            st.save(update_fields=['is_dropped'])
+            messages.success(request, f"{st.admission_student.name} est de nouveau dans l'effectif.")
             return redirect('school_modules:comptabilite_hub')
 
         if action == 'mark_dropped':
@@ -238,11 +293,10 @@ def comptabilite_hub(request):
             return redirect('school_modules:comptabilite_hub')
 
         if action == 'send_bulk_arrears_sms':
+            from .sms_delivery import arrears
+
             sent_relances = 0
-            for row in legacy_balances(request.space):
-                st, amount = row['student'], row['reste']
-                if amount <= 0:
-                    continue
+            for st, amount in arrears(request.space):
                 profile = getattr(st, 'extended_profile', None)
                 phone = (getattr(profile, 'whatsapp_correspondant', '') or st.guardian_mobile
                          or st.admission_student.guardian_mobile_number or '').strip()
@@ -254,7 +308,7 @@ def comptabilite_hub(request):
                         sms_count=max(1, calculate_sms_segments(body)['segments']), sent_by=request.user,
                     )
                     sent_relances += 1
-            messages.success(request, f"{sent_relances} SMS de relance en attente.")
+            messages.success(request, f"{sent_relances} SMS de relance préparé(s). Envoyez-les depuis Gestion des messages.")
             return redirect('school_modules:comptabilite_hub')
 
     query = (request.GET.get('q') or '').strip()
@@ -307,11 +361,15 @@ def comptabilite_hub(request):
         or 0
     )
 
+    from .finance_lists import LISTS
+
     return render(
         request,
         'school_modules/comptabilite_hub.html',
         {
-            'students': request.space.students.select_related('admission_student').all()[:100],
+            'finance_lists': LISTS,
+            'students': request.space.students.order_by('admission_student__name', 'pk'),
+            'sessions': AcademicSession.objects.order_by('-year')[:6],
             'payments': payments_qs[:60],
             'deleted_payments': TuitionPayment.objects.filter(
                 student__admission_student__choosen_department__institute=request.space.school
@@ -332,7 +390,7 @@ def comptabilite_hub(request):
             )
             .select_related('student__admission_student')
             .all()[:40],
-            'reminders': AutoReminderSchedule.objects.filter(created_by__institute=request.space.school),
+            'reminders': school_reminders(request.space.school),
             'unpaid_students': unpaid_students,
             'total_recettes': total_recettes,
             'paid_invoices': paid_invoices,
@@ -509,102 +567,7 @@ def espace_personnel_hub(request):
 # =====================================================================
 
 
-@login_required
-def archives_hub(request):
-    from django.contrib.auth.models import Group
-
-    if request.method == 'POST':
-        action = request.POST.get('action')
-        if action == 'create_archive_session':
-            year_val = request.POST.get('year')
-            if year_val and str(year_val).isdigit():
-                sess, created = AcademicSession.objects.get_or_create(
-                    year=int(year_val),
-                    defaults={'created_by': request.user},
-                )
-                if created:
-                    messages.success(request, f"Session d'archive {sess} créée.")
-                else:
-                    messages.info(request, f"La session {sess} existe déjà.")
-            return redirect('school_modules:archives_hub')
-
-        if action == 'add_archive_login':
-            username = (request.POST.get('username') or '').strip()
-            password = (request.POST.get('password') or '').strip()
-            email = (request.POST.get('email') or '').strip()
-            full_name = (request.POST.get('full_name') or '').strip()
-            if not username or len(password) < 6:
-                messages.error(
-                    request, "Veuillez renseigner un identifiant et un mot de passe d'au moins 6 caractères."
-                )
-            elif User.objects.filter(username=username).exists():
-                existing = User.objects.get(username=username)
-                grp, _ = Group.objects.get_or_create(name='Consultation Archives')
-                existing.groups.add(grp)
-                messages.success(
-                    request, f"Droit d'accès aux archives accordé au compte existant « {username} »."
-                )
-            else:
-                parts = full_name.split(' ', 1)
-                new_u = User.objects.create_user(
-                    username=username,
-                    email=email or f"{username}@archives.ecole.local",
-                    password=password,
-                    first_name=parts[0][:30] if parts else '',
-                    last_name=parts[1][:30] if len(parts) > 1 else '',
-                    requested_role='academic_officer',
-                    approval_status='a',
-                    is_active=True,
-                )
-                grp, _ = Group.objects.get_or_create(name='Consultation Archives')
-                new_u.groups.add(grp)
-                messages.success(request, f"Nouveau login d'accès aux archives « {username} » créé et activé.")
-            return redirect('school_modules:archives_hub')
-
-    sessions = AcademicSession.objects.all().order_by('-year')
-    selected_session_id = request.GET.get('session')
-    selected_session = None
-    archived_students = []
-    archived_payments = []
-    total_archived_paid = 0
-
-    if selected_session_id:
-        selected_session = get_object_or_404(AcademicSession, pk=selected_session_id)
-    elif sessions.exists():
-        selected_session = sessions.first()
-
-    if selected_session:
-        archived_students = list(
-            Student._base_manager.filter(ac_session=selected_session).select_related(
-                'admission_student__choosen_department', 'semester', 'extended_profile'
-            )[:120]
-        )
-        archived_payments = list(
-            TuitionPayment.objects.filter(
-                student__ac_session=selected_session, is_deleted=False
-            ).select_related('student__admission_student')[:80]
-        )
-        total_archived_paid = (
-            TuitionPayment.objects.filter(student__ac_session=selected_session, is_deleted=False).aggregate(
-                s=Sum('amount')
-            )['s']
-            or 0
-        )
-
-    archive_users = User.objects.filter(groups__name='Consultation Archives').distinct()
-
-    return render(
-        request,
-        'school_modules/archives_hub.html',
-        {
-            'sessions': sessions,
-            'selected_session': selected_session,
-            'archived_students': archived_students,
-            'archived_payments': archived_payments,
-            'total_archived_paid': total_archived_paid,
-            'archive_users': archive_users,
-        },
-    )
+from .archives import archives_hub  # noqa: E402,F401
 
 
 # =====================================================================
@@ -1258,11 +1221,17 @@ def sms_bulk_send(request):
                         recipient_name=placeholder_name,
                         body=personalized_body,
                         scheduled_at=scheduled_at if scheduled_at else None,
+                        queued_at=scheduled_at or timezone.now(),
                         sms_segments=calculate_sms_segments(personalized_body)['segments'],
                     )
                     sent_count += 1
 
-            messages.success(request, f"{sent_count} SMS mis en attente.")
+            from .family_alerts import ready
+            from .sms_delivery import send_queued
+
+            done, left = send_queued(SMSTransactionNotification.objects.filter(student__in=request.space.students))
+            text = f'{sent_count} SMS préparé(s), {done} remis au prestataire, {left} dans la file.'
+            messages.success(request, text if ready() else f'{sent_count} SMS mis en attente. Aucun prestataire SMS configuré.')
             return redirect('school_modules:sms_notification_list')
 
     return render(

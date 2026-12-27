@@ -366,7 +366,7 @@
       </li>
       {% endif %}
 
-      {% if 'archives' not in space.denied %}
+      {% if 'archives' not in space.denied and space.management or 'archives' not in space.denied and 'archives' in space.permissions.allowed_modules %}
       <li class="nav-item">
         <a class="sidebar-link" href="{% url 'school_modules:archives_hub' %}">
           <span class="icon-holder"><i class="fas fa-archive"></i></span>

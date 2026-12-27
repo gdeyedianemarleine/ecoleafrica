@@ -1062,7 +1062,6 @@ def fiche_preparametrage_view(request):
     (aaa_resume_preparametrage.php).
     """
     from .models import (
-        AutoReminderSchedule,
         ClassCapacity,
         FeeConfig,
         GradeDeadline,
@@ -1071,17 +1070,18 @@ def fiche_preparametrage_view(request):
     )
 
     from .coefficients import count_levels
+    from .views_finance import school_reminders
     institute = workspace(request).school
     access_code = SchoolAccessCode.objects.filter(institute=institute).first() if institute else None
     return render(request, 'school_modules/fiche_preparametrage.html', {
         'institute': institute,
         'access_code': access_code,
-        'module_settings': SchoolModuleSettings.get_solo(),
-        'fee_configs': FeeConfig.objects.select_related('department').all(),
-        'capacities': ClassCapacity.objects.select_related('department', 'ac_session').all(),
-        'deadlines': GradeDeadline.objects.all(),
+        'module_settings': SchoolModuleSettings.for_school(institute),
+        'fee_configs': FeeConfig.objects.filter(department__institute=institute).select_related('department'),
+        'capacities': ClassCapacity.objects.filter(department__institute=institute).select_related('department', 'ac_session'),
+        'deadlines': sorted(GradeDeadline.calendar(institute).values(), key=lambda row: row.trimestre),
         'professeurs_principaux': current_principals(institute).select_related('department', 'teacher'),
-        'reminders': AutoReminderSchedule.objects.all(),
+        'reminders': school_reminders(institute),
         'total_students': workspace(request).current_students.count(),
         'total_teachers': workspace(request).teachers.count(),
         'total_coeffs': count_levels(institute),

@@ -2,6 +2,9 @@ from .assigned_import import import_assigned
 from . import coefficients, planning_enseignant, programme_lycee, affectations, catalogue_classes, catalogue_matieres, catalogue_enseignants
 from .timetable_pdf import timetable_pdf
 from .family_alerts import retry_sms
+from .finance_lists import finance_list
+from .sms_delivery import receive_sms
+from .sms_info import sms_from_data
 from django.views.generic import RedirectView
 from . import family, family_talk
 from .excel_students import excel_students
@@ -28,6 +31,9 @@ app_name = 'school_modules'
 
 urlpatterns = [
     path("rappels/sms/", retry_sms, name="retry_sms"),
+    path("sms/reception/", receive_sms, name="receive_sms"),
+    path("sms/donnees/", sms_from_data, name="sms_from_data"),
+    path("comptabilite/etats/<slug:kind>/", finance_list, name="finance_list"),
     path("parents/connexion/", RedirectView.as_view(pattern_name="parents:login", query_string=True)),
     path("parents/", RedirectView.as_view(pattern_name="parents:home", query_string=True)),
     path("parents/<int:student_id>/recu/<int:document_id>/", RedirectView.as_view(pattern_name="parents:receipt")),

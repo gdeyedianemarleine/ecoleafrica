@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from django_school_management.result.models import Result
-from .models import EvaluationMark, GradeScaleRecord
+from .models import EvaluationMark, GradeDeadline, GradeScaleRecord
 from .planning import for_class
 
 TYPES = {10: 'Interrogation /10', 20: 'Interrogation /20', 40: 'Devoir /40'}
@@ -97,6 +97,11 @@ def grid(request, space, students, assignments, semesters, subjects):
         raise ValidationError('La date de l’évaluation ne peut pas être future.')
     if not overview and space.session and date.year not in (space.session.year, space.session.year + 1):
         raise ValidationError('La date doit appartenir à l’année scolaire sélectionnée.')
+    period = GradeDeadline.calendar(space.school).get(semester.number)
+    if request.method == 'POST' and period and period.institute_id and period.start_date and period.end_date and not (
+            period.start_date <= date <= period.end_date):
+        raise ValidationError(f'Cette date est hors du trimestre {semester.number}, arrêté du '
+                              f'{period.start_date:%d/%m/%Y} au {period.end_date:%d/%m/%Y}.')
     scale = int(ctx['scale'])
     result_qs = Result.objects.filter(student__in=students, semester=semester, subject_id=subject)
     if request.method == 'POST':

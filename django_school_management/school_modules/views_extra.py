@@ -5,6 +5,7 @@ from django.contrib import messages
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.password_validation import validate_password
 from django.db.models import Q
 from django.db import transaction
 from django.core.exceptions import ValidationError
@@ -58,7 +59,17 @@ def login_history_view(request):
     logs = LoginAuditLog.objects.filter(user__institute=request.space.school, user__is_superuser=False).select_related('user')
     if q:
         logs = logs.filter(Q(user__username__icontains=q) | Q(ip_address__icontains=q))
+    from .models import PageVisit
+    from .visits import label
+
+    visits = PageVisit.objects.filter(institute=request.space.school).select_related('user')
+    if q:
+        visits = visits.filter(user__username__icontains=q)
+    visits = list(visits[:100])
+    for visit in visits:
+        visit.page = label(visit.route)
     return render(request, 'school_modules/login_history.html', {
+        'visits': visits,
         'logs': logs[:100],
         'query': q,
     })
@@ -71,9 +82,12 @@ def password_activation_view(request):
         target = get_object_or_404(User, is_superuser=False, institute=request.space.school, pk=request.POST.get('user_id'))
         new_pw = (request.POST.get('new_password') or '').strip()
         confirm_pw = (request.POST.get('confirm_password') or '').strip()
-        if len(new_pw) < 6:
-            messages.error(request, 'Le mot de passe doit contenir au moins 6 caractères.')
-        elif new_pw != confirm_pw:
+        try:
+            validate_password(new_pw, target)
+        except ValidationError as error:
+            messages.error(request, ' '.join(error.messages))
+            return redirect('school_modules:password_activation')
+        if new_pw != confirm_pw:
             messages.error(request, 'Les deux mots de passe ne correspondent pas.')
         else:
             target.set_password(new_pw)
