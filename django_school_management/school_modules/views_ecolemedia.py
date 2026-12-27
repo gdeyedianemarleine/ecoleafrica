@@ -22,8 +22,9 @@ from .workspace import workspace
 from .planning import school_subjects, school_assignments, selected
 from .services import calculate_sms_segments
 from django.db import transaction
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.students.models import Student
@@ -270,8 +271,8 @@ def transferts_eleves_view(request):
             if from_id and from_id != str(space.school.pk):
                 raise PermissionDenied
             if student_id and to_id:
-                student = get_object_or_404(space.students.select_for_update(of=('self',)), pk=student_id)
-                get_object_or_404(destinations, pk=to_id)
+                student = selected(space.students.select_for_update(of=('self',)), student_id)
+                selected(destinations, to_id)
                 if transfers.filter(student=student, status='pending').exists():
                     messages.warning(request, 'Une demande est déjà en attente pour cet élève.')
                     return redirect('school_modules:transferts_eleves')
@@ -288,10 +289,9 @@ def transferts_eleves_view(request):
             return redirect('school_modules:transferts_eleves')
 
         if action in ('approve', 'reject'):
-            tr = get_object_or_404(
-                transfers.select_for_update(), pk=request.POST.get('transfer_id'),
+            tr = selected(transfers.select_for_update().filter(
                 to_institute=space.school, status=StudentTransferRequest.STATUS_PENDING,
-            )
+            ), request.POST.get('transfer_id'))
             tr.status = (
                 StudentTransferRequest.STATUS_APPROVED
                 if action == 'approve'
@@ -314,7 +314,7 @@ def transferts_eleves_view(request):
         'transfers': transfers.select_related(
             'student__admission_student', 'from_institute', 'to_institute'
         ).all()[:60],
-        'students': workspace(request).students.select_related('admission_student').order_by('-id')[:100],
+        'students': space.current_students.select_related('admission_student').order_by('admission_student__name', 'pk'),
         'institutes': destinations.order_by('name'),
     })
 
@@ -329,10 +329,14 @@ def repartition_auto_view(request):
     summary = []
 
     if request.method == 'POST' and selected_dept_id:
-        dept = get_object_or_404(departments, pk=selected_dept_id)
+        dept = selected(departments, selected_dept_id)
         naming_style = request.POST.get('naming_style') or 'numeric'  # numeric (1..20) or alpha (A..M)
         pool = CLASS_INDICES_NUMERIC if naming_style == 'numeric' else CLASS_INDICES_ALPHA
-        num_classes = max(1, min(len(pool), int(request.POST.get('num_classes') or 2)))
+        requested = request.POST.get('num_classes') or '2'
+        if not requested.isdecimal() or len(requested) > 3 or not 1 <= int(requested) <= len(pool):
+            messages.error(request, f'Indiquez un nombre de classes entre 1 et {len(pool)}.')
+            return redirect(f'{request.path}?department={dept.pk}')
+        num_classes = int(requested)
         indices = pool[:num_classes]
 
         # Tri par genre puis nom pour équilibrer garçons/filles en serpentin (round-robin)
@@ -358,7 +362,8 @@ def repartition_auto_view(request):
 
     # Aperçu actuel par niveau / indice
     if selected_dept_id:
-        dept = departments.filter(pk=selected_dept_id).first()
+        dept = departments.filter(pk=selected_dept_id).first() if (
+            selected_dept_id.isdecimal() and len(selected_dept_id) < 19) else None
         if dept:
             profiles = StudentExtendedProfile.objects.filter(
                 student__in=space.current_students, student__admission_student__choosen_department=dept
@@ -391,7 +396,7 @@ def actualisation_eleves_view(request):
     LV2 manquante à partir de la 4ème, WhatsApp correspondant manquant).
     """
     students = list(
-        workspace(request).students.select_related('admission_student', 'admission_student__choosen_department', 'extended_profile')
+        workspace(request).current_students.select_related('admission_student', 'admission_student__choosen_department', 'extended_profile')
         .order_by('admission_student__name')
     )
 
@@ -471,7 +476,10 @@ def toggle_conduite_moyenne_view(request):
         settings_obj.save()
         state = 'incluse dans' if settings_obj.include_conduite_in_average else 'exclue de'
         messages.success(request, f"La note de conduite est désormais {state} la moyenne générale.")
-    return redirect(request.POST.get('next') or 'school_modules:parametrage_hub')
+    target = request.POST.get('next') or ''
+    # Ne jamais renvoyer vers un autre site.
+    safe = url_has_allowed_host_and_scheme(target, {request.get_host()}, request.is_secure())
+    return redirect(target if safe else 'school_modules:parametrage_hub')
 
 
 @login_required

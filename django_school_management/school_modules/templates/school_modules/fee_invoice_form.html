@@ -20,7 +20,7 @@
             <h5 class="card-title mb-0">Détails de la facture</h5>
         </div>
         <div class="card-body">
-            <form method="POST">
+            <form method="POST" data-no-double-submit>
                 {% csrf_token %}{{ form.non_field_errors }}
 
                 <div class="row g-3">

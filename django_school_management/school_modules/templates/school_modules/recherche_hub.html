@@ -18,13 +18,13 @@
         </p>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <a href="?target=eleves"
+        <a href="?target=eleves" {% if target == 'eleves' %}aria-current="page"{% endif %}
            class="px-4 py-2.5 rounded-xl font-bold text-sm no-underline transition {% if target == 'eleves' %}bg-amber-500 text-white shadow-sm{% else %}bg-white/15 text-white hover:bg-white/25{% endif %}">
-          <i class="fas fa-user-graduate mr-1.5"></i>Recherches Élèves
+          <i class="fas fa-user-graduate mr-1.5"></i>Élèves
         </a>
-        <a href="?target=personnels&amp;searched=1"
+        <a href="?target=personnels&amp;searched=1" {% if target == 'personnels' %}aria-current="page"{% endif %}
            class="px-4 py-2.5 rounded-xl font-bold text-sm no-underline transition {% if target == 'personnels' %}bg-amber-500 text-white shadow-sm{% else %}bg-white/15 text-white hover:bg-white/25{% endif %}">
-          <i class="fas fa-chalkboard-teacher mr-1.5"></i>Recherches Personnels
+          <i class="fas fa-chalkboard-teacher mr-1.5"></i>Personnel
         </a>
       </div>
     </div>

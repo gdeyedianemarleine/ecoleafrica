@@ -5,7 +5,7 @@
   <h1 class="h3">Clôturer la caisse du {{ session.session_date|date:"d/m/Y" }}</h1>
   <p>Solde de départ {{ session.starting_balance }} F · Entrées {{ session.total_inflows }} F · Sorties {{ session.total_outflows }} F</p>
   <h2>Solde attendu de {{ expected }} FCFA</h2>
-  <form method="post" class="ecole-form">{% csrf_token %}{{ form.as_p }}
+  <form method="post" class="ecole-form" data-no-double-submit>{% csrf_token %}{{ form.as_p }}
     <button class="btn btn-primary">Confirmer la clôture</button>
     <a class="btn btn-light" href="{% url 'school_modules:cash_register_session_list' %}">Annuler</a>
   </form>

@@ -1,0 +1,4 @@
+<nav class="module-nav" aria-label="{{ module.label }}">
+  <strong><i class="fas {{ module.icon }}" aria-hidden="true"></i>{{ module.label }}</strong>
+  <div>{% for item in module.links %}<a href="{{ item.url }}" {% if item.active %}aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}</div>
+</nav>

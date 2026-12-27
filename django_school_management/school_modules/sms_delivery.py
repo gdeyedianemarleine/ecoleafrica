@@ -152,15 +152,14 @@ def school_scope(school):
 def arrears(space, session=None):
     """Solde échu par élève : factures en retard et reliquat hors factures."""
     from .billing import PAYABLE, balances
-    from .views_finance import legacy_balances
+    from .views_finance import direct_balances
 
     students = space.students
     if session:
         students = students.filter(ac_session=session)
     # Un élève facturé est suivi par ses factures : le tarif général ne s'y ajoute pas.
-    billed = space.invoices.exclude(status__in=('draft', 'cancelled')).order_by().values('student_id')
     amounts = {}
-    for row in legacy_balances(space, students.exclude(pk__in=billed)):
+    for row in direct_balances(space, students):
         if row['reste'] > 0:
             amounts[row['student'].pk] = row['reste']
     for invoice in balances(space.invoices.filter(status__in=PAYABLE, student__in=students)):

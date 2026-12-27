@@ -1,0 +1,51 @@
+{# Comportement commun des barres [data-onglets] : lien direct ?tab= ou #ancre, clavier, onglet conservé dans les formulaires. #}
+<style>
+[data-onglets] [role=tab]{min-height:44px}
+[data-onglets] [role=tab]:focus-visible{outline:3px solid #1d63ed;outline-offset:2px}
+@media(max-width:640px){
+  [data-onglets]{flex-wrap:nowrap!important;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+  [data-onglets] [role=tab]{flex:none;white-space:nowrap}
+}
+</style>
+<script>
+document.querySelectorAll('[data-onglets]').forEach(bar => {
+  const prefix = bar.dataset.onglets;
+  const tabs = Array.from(bar.querySelectorAll('[role=tab]'));
+  const byPanel = id => tabs.find(tab => tab.getAttribute('aria-controls') === id);
+
+  function show(tab, remember) {
+    for (const item of tabs) {
+      const active = item === tab;
+      item.classList.toggle('is-active', active);
+      item.setAttribute('aria-selected', String(active));
+      item.tabIndex = active ? 0 : -1;
+      document.getElementById(item.getAttribute('aria-controls'))?.classList.toggle('is-active', active);
+    }
+    bar.scrollLeft = tab.offsetLeft - bar.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2;
+    const id = tab.getAttribute('aria-controls');
+    document.querySelectorAll('input[data-onglet-courant]').forEach(input => { input.value = id.slice(prefix.length); });
+    if (remember) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', id.slice(prefix.length));
+      url.hash = id;
+      window.history.replaceState(null, '', url);
+    }
+  }
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => show(tab, true));
+    tab.addEventListener('keydown', event => {
+      const target = {ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1}[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      const next = tabs[(target + tabs.length) % tabs.length];
+      next.focus({preventScroll: true});
+      show(next, true);
+    });
+  });
+  const anchor = () => byPanel(window.location.hash.slice(1));
+  window.addEventListener('hashchange', () => { if (anchor()) show(anchor(), false); });
+  const asked = byPanel(prefix + new URLSearchParams(window.location.search).get('tab'));
+  show((!asked && anchor()) || tabs.find(tab => tab.getAttribute('aria-selected') === 'true'), false);
+});
+</script>

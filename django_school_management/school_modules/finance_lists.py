@@ -12,12 +12,13 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 
+from django_school_management.result.models import Result
 from django_school_management.students.models import Student
 
 from .billing import PAYABLE, balances
 from .models import FeeReduction, InKindFee, PreviousYearBalance, TuitionPayment
 from .services import export_tabular_response
-from .views_finance import finance_required, legacy_balances, school_expenses
+from .views_finance import direct_balances, finance_required, legacy_balances, school_expenses, without_payment
 
 LISTS = {
     'versements': 'Recherche de versements',
@@ -34,7 +35,7 @@ PUPIL = 'admission_student__choosen_department__institute'
 
 
 def carry_balance(institute, student, target):
-    """Conserver la dette de l'année quittée et y rattacher les règlements non datés d'une année."""
+    """Conserver la dette de l'année quittée et y rattacher les règlements et notes sans année."""
     old = student.ac_session
     if not old or old == target:
         return
@@ -50,6 +51,7 @@ def carry_balance(institute, student, target):
                           classroom=str(row['student'].admission_student.choosen_department)[:120]))
     TuitionPayment.objects.filter(student=student, ac_session=None).update(ac_session=old)
     FeeReduction.objects.filter(student=student, ac_session=None).update(ac_session=old)
+    Result.every_year.filter(student=student, ac_session=None).update(ac_session=old)
 
 
 def previous_balances(space):
@@ -142,13 +144,7 @@ def _rows(space, kind, query):
                  for s in data], 6)
     if kind in ('sans-versement', 'reliquats'):
         students = _find(space.current_students, query, 'admission_student__name', 'registration_number')
-        rows = [r for r in legacy_balances(space, students) if r['reste']]
-        if kind == 'sans-versement':
-            # Un règlement sur facture est aussi un versement.
-            from .models import PaymentAllocation
-            settled = set(PaymentAllocation.objects.filter(
-                student__in=students, transaction_status='completed').values_list('student_id', flat=True))
-            rows = [r for r in rows if not r['paid'] and r['student'].pk not in settled]
+        rows = (without_payment if kind == 'sans-versement' else direct_balances)(space, students)
         return ([*ID, 'Contact', 'Dû (FCFA)', 'Réduction', 'Versé', 'Reste (FCFA)'],
                 [[*_identity(r['student']), r['student'].guardian_mobile
                   or r['student'].admission_student.guardian_mobile_number or '', r['du'], r['reduction'], r['paid'],

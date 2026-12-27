@@ -90,12 +90,6 @@
 
 {% block dashboard-body %}
 {% include 'school_modules/finance_mobile.html' %}
-<nav class="finance-nav">
-  <a href="{% url 'school_modules:fee_schedule_list' %}">Tarifs annuels et facturation par niveau</a>
-  <a href="{% url 'school_modules:fee_invoice_list' %}">Factures et reçus</a>
-  <a href="{% url 'school_modules:finance_reports' %}">Recouvrement</a>
-</nav>
-{% for message in messages %}<p role="status" class="alert alert-info">{{ message }}</p>{% endfor %}
 <div class="space-y-6">
   <!-- Bannière institutionnelle -->
   <div class="welcome-banner flex flex-wrap items-center justify-between gap-4">
@@ -118,8 +112,8 @@
   {% if messages %}
     <div class="space-y-2">
       {% for message in messages %}
-        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200{% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
-          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border {% if message.level == 40 %}bg-red-50 text-red-700 border-red-200{% elif message.level == 30 %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if message.level == 40 %}fa-exclamation-circle{% elif message.level == 30 %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
           <span>{{ message }}</span>
         </div>
       {% endfor %}
@@ -176,6 +170,7 @@
     </div>
   </div>
 
+  {% if request.space.can_edit and request.space.policy.finance_mode != 'closed' %}
   <!-- Formulaire Saisie ou modification des tarifs -->
   <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
@@ -227,15 +222,15 @@
       {% endif %}
       <div>
         <label>Droit d'inscription (FCFA)</label>
-        <input type="number" name="droit_inscription" id="input-inscription" class="w-full" min="0" step="500" value="0" required>
+        <input type="number" name="droit_inscription" id="input-inscription" class="w-full" min="0" step="1" value="0" required>
       </div>
       <div>
         <label>Scolarité annuelle (FCFA)</label>
-        <input type="number" name="scolarite_annuelle" id="input-scolarite" class="w-full" min="0" step="500" value="0" required>
+        <input type="number" name="scolarite_annuelle" id="input-scolarite" class="w-full" min="0" step="1" value="0" required>
       </div>
       <div>
         <label>Autres frais (FCFA)</label>
-        <input type="number" name="autres_frais" id="input-autres" class="w-full" min="0" step="500" value="0">
+        <input type="number" name="autres_frais" id="input-autres" class="w-full" min="0" step="1" value="0">
       </div>
       <div class="md:col-span-3 flex items-center justify-end pt-3 mt-1 border-t border-slate-100">
         <button type="submit" class="btn btn-primary px-5 py-2 font-bold inline-flex items-center gap-2">
@@ -244,6 +239,7 @@
       </div>
     </form>
   </div>
+  {% endif %}
 
   <!-- Tableau filtrable des grilles tarifaires -->
   <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
@@ -393,7 +389,7 @@
   var inAutr = document.getElementById('input-autres');
   var liveTotal = document.getElementById('fee-live-total');
   var assignment = document.querySelector('select[name="statut"]');
-  assignment.addEventListener('change', updateLiveTotal);
+  if (assignment) assignment.addEventListener('change', updateLiveTotal);
   function updateLiveTotal() {
     inScol.disabled = assignment.value === 'Affecté';
     var total = (parseFloat(inInsc && inInsc.value) || 0)
@@ -404,7 +400,7 @@
   [inInsc, inScol, inAutr].forEach(function (inp) {
     if (inp) inp.addEventListener('input', updateLiveTotal);
   });
-  updateLiveTotal();
+  if (assignment) updateLiveTotal();
 
   // 3. Calcul des KPIs par Cycle & Statut
   var rows = document.querySelectorAll('.js-fee-row');

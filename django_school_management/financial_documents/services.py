@@ -24,6 +24,7 @@ from django_school_management.school_modules.models import (
     FeeInstallment,
     FeeInvoice,
     FeeReduction,
+    PreviousYearBalance,
     PaymentAllocation,
     SchoolExpense,
     TuitionPayment,
@@ -212,6 +213,10 @@ def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
         department=student.admission_student.choosen_department,
         statut=identity['student_status'],
     ).filter(Q(ac_session=student.ac_session) | Q(ac_session=None)).order_by('-modified')
+    # Chaque reçu porte sur une seule année. Un montant sans année appartient à l'année en cours de l'élève.
+    year = tuition_payment.ac_session_id or student.ac_session_id
+    past = year != student.ac_session_id
+    in_year = Q(ac_session=year) if past else Q(ac_session=year) | Q(ac_session=None)
     level, _ = student_terms(student)
     prices = {}
     for config in configs:
@@ -225,17 +230,17 @@ def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
 
     # Réductions actives
     red_ins = FeeReduction.objects.filter(
-        student=student, is_active=True, reduction_type='inscription'
+        in_year, student=student, is_active=True, reduction_type='inscription'
     ).aggregate(s=Sum('amount'))['s'] or Decimal(0)
     red_scol = FeeReduction.objects.filter(
-        student=student, is_active=True, reduction_type='scolarite'
+        in_year, student=student, is_active=True, reduction_type='scolarite'
     ).aggregate(s=Sum('amount'))['s'] or Decimal(0)
 
     droit_ins_du = max(Decimal(0), droit_ins_du - red_ins)
     scolarite_du = max(Decimal(0), scolarite_du - red_scol)
 
     # Un reçu demandé plus tard conserve le cumul à la date du versement.
-    payments = TuitionPayment.objects.filter(student=student, is_deleted=False).filter(
+    payments = TuitionPayment.objects.filter(in_year, student=student, is_deleted=False).filter(
         Q(payment_date__lt=tuition_payment.payment_date)
         | Q(payment_date=tuition_payment.payment_date, pk__lte=tuition_payment.pk)
     )
@@ -246,6 +251,18 @@ def build_receipt_snapshot(tuition_payment, institute, template, doc_number):
     paid_autres = cumulative.get('autres', Decimal(0))
 
     fee_lines = []
+    if past:
+        # La classe a changé : le dû est celui conservé à la réinscription, jamais le tarif actuel.
+        identity['academic_year'] = str(tuition_payment.ac_session)
+        droit_ins_du = scolarite_du = autres_du = paid_ins = paid_scol = paid_autres = Decimal(0)
+        saved = PreviousYearBalance.objects.filter(institute=institute, student=student, ac_session=year).first()
+        if saved:
+            due, paid = saved.due - saved.reduction, sum(cumulative.values())
+            identity['student_class'] = saved.classroom or identity['student_class']
+            fee_lines.append({
+                'label': f'Reliquat {tuition_payment.ac_session}', 'due': int(due), 'paid': int(paid),
+                'balance': int(max(Decimal(0), due - paid)),
+            })
     if droit_ins_du > 0 or paid_ins > 0:
         fee_lines.append({
             'label': "Droit d'inscription",

@@ -7,8 +7,8 @@
   {% if messages %}
     <div class="space-y-2">
       {% for message in messages %}
-        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border bg-emerald-50 text-emerald-800 border-emerald-200">
-          <i class="fas fa-check-circle"></i><span>{{ message }}</span>
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border {% if 'danger' in message.tags or message.level == 30 %}bg-rose-50 text-rose-800 border-rose-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if 'danger' in message.tags or message.level == 30 %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i><span>{{ message }}</span>
         </div>
       {% endfor %}
     </div>
@@ -50,10 +50,10 @@
   </div>
 
   <nav aria-label="Accès rapide aux examens" class="exam-shortcuts">
-    <a href="#centres">Centres</a>
-    <a href="#import-deco">Import DECO</a>
-    <a href="#impression">Impression</a>
-    <a href="#candidats">Candidats</a>
+    <a href="#centres">1. Centres</a>
+    <a href="#import-deco">2. Ajouter</a>
+    <a href="#candidats">3. Vérifier</a>
+    <a href="#impression">4. Imprimer</a>
   </nav>
   <!-- KPIs -->
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -226,70 +226,11 @@
     </div>
   </div>
 
-  <!-- 3. Panneau d'impression filtrée (Bordereaux & Étiquettes BEPC / TESTOR / BAC) -->
-  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
-    <h3 id="impression" class="font-display font-bold text-ecole-navy text-lg mb-4">
-      <i class="fas fa-print text-amber-600 mr-1.5"></i>Impression par centre
-    </h3>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <!-- Impression BEPC / TESTOR -->
-      <form method="GET" action="{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}" target="_blank" class="ecole-form rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-3" id="bepcPrintForm">
-        <div class="font-display font-bold text-amber-900 text-base"><i class="fas fa-graduation-cap mr-1.5"></i>Zone BEPC &amp; TESTOR</div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label>Centre BEPC ou TESTOR</label>
-            <select name="center">
-              <option value="">Tous les centres ({{ bepc_count }})</option>
-              {% for c in bepc_centers %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
-            </select>
-          </div>
-          <div class="exam-print-actions">
-            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}" class="btn btn-primary btn-sm flex-1">
-              <i class="fas fa-file-alt mr-1"></i>Bordereau BEPC
-            </button>
-            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'etiquettes' 'BEPC' %}" class="btn btn-warning btn-sm flex-1">
-              <i class="fas fa-tags mr-1"></i>Étiquettes BEPC
-            </button>
-            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'bordereau' 'TESTOR' %}" class="btn btn-primary btn-sm">Bordereau TESTOR</button>
-            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'etiquettes' 'TESTOR' %}" class="btn btn-warning btn-sm">Étiquettes TESTOR</button>
-          </div>
-        </div>
-      </form>
-
-      <!-- Impression BAC -->
-      <form method="GET" action="{% url 'school_modules:print_examen_doc' 'bordereau' 'BAC' %}" target="_blank" class="ecole-form rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3" id="bacPrintForm">
-        <div class="font-display font-bold text-emerald-900 text-base"><i class="fas fa-award mr-1.5"></i>Zone BACCALAURÉAT</div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label>Centre BAC</label>
-            <select name="center">
-              <option value="">Tous les centres ({{ bac_count }})</option>
-              {% for c in bac_centers %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
-            </select>
-          </div>
-          <div>
-            <label>Série</label>
-            <select name="serie">
-              <option value="">Toutes séries</option>
-              {% for code, label in series_choices %}{% if code %}<option value="{{ code }}">{{ code }}</option>{% endif %}{% endfor %}
-            </select>
-          </div>
-          <div class="exam-print-actions">
-            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'bordereau' 'BAC' %}" class="btn btn-primary btn-sm flex-1">
-              <i class="fas fa-file-alt"></i> Bordereau
-            </button>
-            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'etiquettes' 'BAC' %}" class="btn btn-success btn-sm flex-1">
-              <i class="fas fa-tags"></i> Étiquettes
-            </button>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- 4. Ajout individuel + Liste des candidats enregistrés -->
+  <!-- 3. Ajout individuel + Liste des candidats enregistrés -->
   <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft space-y-4">
     <h3 id="candidats" class="font-display font-bold text-ecole-navy text-lg mb-1">Répertoire des candidats</h3>
+    {% if show_all %}<p class="text-xs text-slate-500 mb-0">Toutes les années sont affichées. Les documents imprimés ne contiennent que l’année en cours. <a href="?#candidats">Revenir à l’année en cours</a></p>
+    {% elif older_count %}<p class="text-xs text-slate-500 mb-0">{{ older_count }} candidat(s) d’une autre année, exclu(s) des impressions. <a href="?annee=toutes#candidats">Les afficher</a></p>{% endif %}
     <form method="POST" class="ecole-form grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end pb-4 border-b border-slate-100">
       {% csrf_token %}
       <input type="hidden" name="action" value="add_candidate">
@@ -383,6 +324,67 @@
           {% endif %}
         </tbody>
       </table>
+    </div>
+  </div>
+
+  <!-- 4. Panneau d'impression filtrée (Bordereaux & Étiquettes BEPC / TESTOR / BAC) -->
+  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
+    <h3 id="impression" class="font-display font-bold text-ecole-navy text-lg mb-4">
+      <i class="fas fa-print text-amber-600 mr-1.5"></i>Impression par centre
+    </h3>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <!-- Impression BEPC / TESTOR -->
+      <form method="GET" action="{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}" target="_blank" class="ecole-form rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-3" id="bepcPrintForm">
+        <div class="font-display font-bold text-amber-900 text-base"><i class="fas fa-graduation-cap mr-1.5"></i>Zone BEPC &amp; TESTOR</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label>Centre BEPC ou TESTOR</label>
+            <select name="center">
+              <option value="">Tous les centres ({{ bepc_count }})</option>
+              {% for c in bepc_centers %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="exam-print-actions">
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}" class="btn btn-primary btn-sm flex-1">
+              <i class="fas fa-file-alt mr-1"></i>Bordereau BEPC
+            </button>
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'etiquettes' 'BEPC' %}" class="btn btn-warning btn-sm flex-1">
+              <i class="fas fa-tags mr-1"></i>Étiquettes BEPC
+            </button>
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'bordereau' 'TESTOR' %}" class="btn btn-primary btn-sm">Bordereau TESTOR</button>
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'etiquettes' 'TESTOR' %}" class="btn btn-warning btn-sm">Étiquettes TESTOR</button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Impression BAC -->
+      <form method="GET" action="{% url 'school_modules:print_examen_doc' 'bordereau' 'BAC' %}" target="_blank" class="ecole-form rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3" id="bacPrintForm">
+        <div class="font-display font-bold text-emerald-900 text-base"><i class="fas fa-award mr-1.5"></i>Zone BACCALAURÉAT</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label>Centre BAC</label>
+            <select name="center">
+              <option value="">Tous les centres ({{ bac_count }})</option>
+              {% for c in bac_centers %}<option value="{{ c.pk }}">{{ c.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label>Série</label>
+            <select name="serie">
+              <option value="">Toutes séries</option>
+              {% for code, label in series_choices %}{% if code %}<option value="{{ code }}">{{ code }}</option>{% endif %}{% endfor %}
+            </select>
+          </div>
+          <div class="exam-print-actions">
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'bordereau' 'BAC' %}" class="btn btn-primary btn-sm flex-1">
+              <i class="fas fa-file-alt"></i> Bordereau
+            </button>
+            <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'etiquettes' 'BAC' %}" class="btn btn-success btn-sm flex-1">
+              <i class="fas fa-tags"></i> Étiquettes
+            </button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 </div>

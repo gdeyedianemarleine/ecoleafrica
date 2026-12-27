@@ -488,7 +488,7 @@
   {% if messages %}
     <div class="space-y-2 tt-no-print">
       {% for message in messages %}
-        <div class="rounded-xl px-4 py-3 text-sm font-semibold {% if message.tags == "error" or message.tags == "warning" %}bg-amber-50 text-amber-800{% else %}bg-ecole-emerald-soft text-ecole-emerald{% endif %} flex items-center gap-2">
+        <div class="rounded-xl px-4 py-3 text-sm font-semibold {% if message.level == 40 or message.level == 30 %}bg-amber-50 text-amber-800{% else %}bg-ecole-emerald-soft text-ecole-emerald{% endif %} flex items-center gap-2">
           <i class="fas fa-info-circle"></i>
           <span>{{ message }}</span>
         </div>

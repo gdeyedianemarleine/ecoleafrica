@@ -11,6 +11,8 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 
+from django_school_management.result.models import Result
+
 from . import evaluations
 from .bulletins import cards_for, class_label, pupils
 from .family_alerts import ready
@@ -68,7 +70,7 @@ def _marks(space, students, params):
     except ValidationError:
         raise ValidationError('Indiquez la date du devoir.') from None
     marks = EvaluationMark.objects.filter(
-        result__student__in=students, result__subject=subject, evaluated_on=day,
+        result__in=Result.objects.filter(student__in=students, subject=subject), evaluated_on=day,
     ).select_related('result').order_by('scale') if evaluations.available() else []
     found = defaultdict(list)
     for mark in marks:

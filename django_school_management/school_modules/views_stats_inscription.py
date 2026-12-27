@@ -15,7 +15,8 @@ from django_school_management.academics.models import (
     Department,
     Semester,
 )
-from django_school_management.students.models import AdmissionStudent, Student
+from django_school_management.students.models import AdmissionStudent, Enrollment, Student
+from django_school_management.institute.models import InstituteProfile
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -81,6 +82,8 @@ def _division(department, profile=None):
         name = class_name(level, index)
     return level, name
 
+
+STATISTICS_TABS = ('eleves', 'niveau_statut', 'classe_statut', 'tranche_age', 'nationalite', 'lv2', 'redoublant')
 
 CAPACITY_CYCLES = {
     '1er Cycle': '1er cycle · Collège',
@@ -184,6 +187,8 @@ def statistiques_advanced_view(request):
         raise PermissionDenied
     selected_niveau = (request.GET.get('niveau') or request.POST.get('libelleniveau') or '').strip()
     active_tab = request.GET.get('tab') or ('classe_statut' if 'libelleniveau' in request.POST else 'eleves')
+    if active_tab not in STATISTICS_TABS:
+        active_tab = 'eleves'
     enrolled = billing_students(space.current_students)
     if active_tab == 'eleves':
         return _roster(request, space, enrolled, selected_niveau)
@@ -342,9 +347,8 @@ def _enrollment_batch(space, user, sess, niveau_label, index, exclude=None):
     dept = Department.objects.select_for_update().get(pk=dept.pk)
     limits = ClassCapacity.objects.filter(department=dept)
     capacity = limits.filter(ac_session=sess).first() or limits.filter(ac_session=None).first()
-    if capacity and space.students.exclude(pk=exclude).filter(
-        admission_student__choosen_department=dept, ac_session=sess
-    ).count() >= capacity.max_students:
+    from .services_reinscription import class_headcount
+    if capacity and class_headcount(dept, sess, exclude) >= capacity.max_students:
         raise ValidationError("L’effectif maximum de cette classe est atteint.")
     return Batch.objects.get_or_create(department=dept, year=sess, number=1)[0]
 
@@ -426,8 +430,14 @@ def inscription_complete_view(request):
             if request.POST.get(key) and request.POST[key] not in dict(StudentExtendedProfile._meta.get_field(field).choices):
                 messages.error(request, 'Vérifiez les choix de la fiche d’inscription.')
                 return redirect('school_modules:inscription_complete')
-        if matricule and Student._base_manager.filter(registration_number=matricule).exists():
+        if matricule and Student._base_manager.filter(registration_number__iexact=matricule).exists():
             messages.error(request, f"Le matricule « {matricule} » est déjà attribué à un autre élève.")
+            return redirect('school_modules:inscription_complete')
+        if matricule and Enrollment.objects.filter(
+            institute=active_institute, matricule__iexact=matricule, student=None,
+        ).exclude(status='rejected').exists():
+            messages.error(request, f"Un dossier existe déjà pour le matricule « {matricule} ». "
+                                    'Finalisez-le depuis les nouveaux affectés ou les inscriptions en cours.')
             return redirect('school_modules:inscription_complete')
 
         # Date de naissance : accepte YYYY-MM-DD ou jour/mois/annee
@@ -477,6 +487,11 @@ def inscription_complete_view(request):
                 if not sem:
                     sem = Semester.objects.create(number=1, created_by=request.user)
 
+                # Double clic ou seconde saisie : même élève, même année.
+                InstituteProfile.objects.select_for_update().get(pk=active_institute.pk)
+                if space.students.filter(admission_student__name__iexact=full_name,
+                                         admission_student__date_of_birth=dob_val, ac_session=sess).exists():
+                    raise ValidationError(f'{full_name}, né(e) le {dob_val:%d/%m/%Y}, est déjà inscrit(e) cette année.')
                 batch = _enrollment_batch(space, request.user, sess, niveau_label, index)
                 dept = batch.department
 
@@ -588,6 +603,8 @@ def inscription_complete_view(request):
 
 
 def _update_enrollment(data, student, space, options):
+    from .services_reinscription import CANONICAL_TO_ENROLLMENT_LEVEL, normalize_level_and_serie
+
     admission = student.admission_student
     profile, _ = StudentExtendedProfile.objects.get_or_create(student=student)
     level = data.get('niveau_label', '').strip()
@@ -606,7 +623,7 @@ def _update_enrollment(data, student, space, options):
 
     matricule = data.get('matricule', '').strip().upper()
     if matricule:
-        if len(matricule) > 20 or Student._base_manager.exclude(pk=student.pk).filter(registration_number=matricule).exists():
+        if len(matricule) > 20 or Student._base_manager.exclude(pk=student.pk).filter(registration_number__iexact=matricule).exists():
             raise ValidationError('Ce matricule est invalide ou déjà attribué.')
         student.registration_number = matricule
     if data.get('gender'):
@@ -638,6 +655,18 @@ def _update_enrollment(data, student, space, options):
     profile.full_clean()
     student.save()
     profile.save()
+    # Le dossier annuel pilote les tarifs et les statistiques : il suit la correction.
+    changes = {}
+    if level or index:
+        code = CANONICAL_TO_ENROLLMENT_LEVEL.get(normalize_level_and_serie(level)[0])
+        changes = {'department': student.batch.department, 'batch': student.batch, **({'level': code} if code else {})}
+    if data.get('statut_affecte', '').strip():
+        changes['assigned_status'] = 'N' if profile.statut_affecte.casefold() == 'non affecté' else 'Y'
+    if changes:
+        Enrollment.objects.filter(
+            institute=space.school, student=student, academic_session=student.ac_session,
+            status__in=('approved', 'completed'),
+        ).update(**changes)
 
 
 @login_required

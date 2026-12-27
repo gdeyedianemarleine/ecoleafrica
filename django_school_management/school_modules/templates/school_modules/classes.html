@@ -37,7 +37,7 @@
       <a class="btn btn-light" href="{% url 'academics:batch_list' %}">Promotions</a>
     </div>
   </section>
-  {% for message in messages %}<div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-success{% endif %}">{{ message }}</div>{% endfor %}
+  {% for message in messages %}<div role="status" class="alert {% if message.level == 40 %}alert-danger{% else %}alert-success{% endif %}">{{ message }}</div>{% endfor %}
   {% if not year %}
     <p class="alert alert-info">Choisissez l’année scolaire de votre établissement pour activer les effectifs et les plafonds. {% if space.configure %}<a href="{% url 'school_modules:configuration' %}">Configurer l’école</a>{% endif %}</p>
   {% endif %}

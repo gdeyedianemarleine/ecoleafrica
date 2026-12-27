@@ -196,36 +196,36 @@
     </div>
   </div>
 
-  <!-- Barre d'onglets bleu royal (#1D63ED) pour les 6 états officiels -->
-  <div class="drena-tab-bar no-print" role="tablist" aria-label="États statistiques officiels">
+  <!-- Chaque état est une page : navigation et non panneaux masqués -->
+  <nav class="drena-tab-bar no-print" aria-label="États statistiques">
     <div class="flex flex-wrap gap-1.5">
       <a href="?tab=eleves" class="drena-tab-link"><i class="fas fa-users"></i>Liste des élèves</a>
-      <a href="?tab=niveau_statut" class="drena-tab-link {% if active_tab == 'niveau_statut' %}is-active{% endif %}">
+      <a href="?tab=niveau_statut" class="drena-tab-link {% if active_tab == 'niveau_statut' %}is-active" aria-current="page{% endif %}">
         <i class="fas fa-layer-group text-blue-600"></i>
-        <span>1. Niveau &amp; Statut</span>
+        <span>Niveau et statut</span>
       </a>
-      <a href="?tab=classe_statut" class="drena-tab-link {% if active_tab == 'classe_statut' %}is-active{% endif %}">
+      <a href="?tab=classe_statut" class="drena-tab-link {% if active_tab == 'classe_statut' %}is-active" aria-current="page{% endif %}">
         <i class="fas fa-chalkboard text-blue-600"></i>
-        <span>2. Classe &amp; Statut</span>
+        <span>Classe et statut</span>
       </a>
-      <a href="?tab=tranche_age" class="drena-tab-link {% if active_tab == 'tranche_age' %}is-active{% endif %}">
+      <a href="?tab=tranche_age" class="drena-tab-link {% if active_tab == 'tranche_age' %}is-active" aria-current="page{% endif %}">
         <i class="fas fa-birthday-cake text-blue-600"></i>
-        <span>3. Tranche d'Âge</span>
+        <span>Âge</span>
       </a>
-      <a href="?tab=nationalite" class="drena-tab-link {% if active_tab == 'nationalite' %}is-active{% endif %}">
+      <a href="?tab=nationalite" class="drena-tab-link {% if active_tab == 'nationalite' %}is-active" aria-current="page{% endif %}">
         <i class="fas fa-globe-africa text-blue-600"></i>
-        <span>4. Nationalité</span>
+        <span>Nationalité</span>
       </a>
-      <a href="?tab=lv2" class="drena-tab-link {% if active_tab == 'lv2' %}is-active{% endif %}">
+      <a href="?tab=lv2" class="drena-tab-link {% if active_tab == 'lv2' %}is-active" aria-current="page{% endif %}">
         <i class="fas fa-language text-blue-600"></i>
-        <span>5. Langue Vivante 2 (LV2)</span>
+        <span>LV2</span>
       </a>
-      <a href="?tab=redoublant" class="drena-tab-link {% if active_tab == 'redoublant' %}is-active{% endif %}">
+      <a href="?tab=redoublant" class="drena-tab-link {% if active_tab == 'redoublant' %}is-active" aria-current="page{% endif %}">
         <i class="fas fa-redo-alt text-blue-600"></i>
-        <span>6. Redoublants / Non</span>
+        <span>Redoublants</span>
       </a>
     </div>
-  </div>
+  </nav>
 
   <!-- 1. PAR NIVEAU ET PAR STATUT -->
   {% if active_tab == 'niveau_statut' %}

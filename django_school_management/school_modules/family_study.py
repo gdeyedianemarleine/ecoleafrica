@@ -2,6 +2,7 @@
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from itertools import groupby
+from types import SimpleNamespace
 
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -27,11 +28,14 @@ def _average(values):
 
 
 def _grades(school, student, department_id, details):
+    from .bulletins import conduct_scores
     from .coefficients import weights_for
     weights = weights_for(school, department_id)
     results = Result.objects.filter(
         student=student, subject__in=school_subjects(school),
     ).select_related('semester', 'subject', 'scale_record').order_by('semester__number', 'subject__name', 'pk')
+    # Même moyenne que le bulletin : la conduite compte si l'école l'a choisi.
+    conduct = conduct_scores(SimpleNamespace(school=school), [student])
     terms = []
     averages = []
     for number, records in groupby(results, key=lambda result: result.semester.number):
@@ -49,10 +53,14 @@ def _grades(school, student, department_id, details):
                 'weight': weights.get(result.subject_id, Decimal(1)),
             })
         if grades:
-            average = _average([(g['score'], g['weight']) for g in grades if g['weight'] > 0])
+            marks = [(g['score'], g['weight']) for g in grades if g['weight'] > 0]
+            behaviour = conduct.get((student.pk, number)) if marks else None
+            if behaviour is not None:
+                marks.append((behaviour, 1))
+            average = _average(marks)
             if average is not None:
                 averages.append((average, 1))
-            terms.append({'number': number, 'grades': grades, 'average': average})
+            terms.append({'number': number, 'grades': grades, 'average': average, 'conduct': behaviour})
     context = {
         'study_terms': terms,
         'study_average': _average(averages),

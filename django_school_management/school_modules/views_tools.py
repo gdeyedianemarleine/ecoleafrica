@@ -1,16 +1,18 @@
 import csv
 import io
 from datetime import date
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from .photo_upload import portrait
-from .planning import school_subjects
+from .planning import school_subjects, selected
 from .workspace import workspace
 from .services import csv_value
 from django.db.models import Avg, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from django_school_management.academics.models import Semester
 from django_school_management.result.models import Result
@@ -324,6 +326,13 @@ def _period(params):
     return bounds
 
 
+SMS_TABS = ('preparer', 'pending', 'sent', 'inbox')
+
+
+def _tab_url(route, tab):
+    return f"{reverse('school_modules:' + route)}?tab={tab}"
+
+
 def _send_queue(request, history):
     from .sms_delivery import queue, send_queued
 
@@ -391,19 +400,20 @@ def sms_hub(request):
                                           'Vérifiez-le puis lancez l’envoi.')
             else:
                 messages.error(request, 'Veuillez renseigner un numéro de téléphone et un message.')
-            return redirect('school_modules:sms_hub')
+                return redirect(_tab_url('sms_hub', 'preparer'))
+            return redirect(_tab_url('sms_hub', 'pending'))
         elif action == 'send_bulk_csv' and request.FILES.get('csv_file'):
             from .views_monecole import _parse_tabular_upload
 
             upload = request.FILES['csv_file']
             if upload.size > 2 * 1024 * 1024:
                 messages.error(request, 'Le fichier dépasse 2 Mo.')
-                return redirect('school_modules:sms_hub')
+                return redirect(_tab_url('sms_hub', 'preparer'))
             try:
                 lines = _parse_tabular_upload(upload)
             except Exception:  # classeur illisible, quel qu'en soit le motif
                 messages.error(request, 'Fichier illisible. Utilisez les colonnes nom, telephone et message.')
-                return redirect('school_modules:sms_hub')
+                return redirect(_tab_url('sms_hub', 'preparer'))
             prepared = []
             for row in lines[:3000]:
                 row = {str(key or '').strip().lower().replace('é', 'e'): str(value or '').strip()
@@ -416,15 +426,18 @@ def sms_hub(request):
                         recipient_phone=phone[:30], recipient_name=row.get('nom', '')[:150], body=body[:1530],
                         sms_count=max(1, calculate_sms_segments(body[:1530])['segments']), sent_by=request.user,
                     ))
+            if not prepared:
+                messages.error(request, 'Aucune ligne utilisable : renseignez les colonnes nom, telephone et message.')
+                return redirect(_tab_url('sms_hub', 'preparer'))
             SMSMessage.objects.bulk_create(prepared)
             messages.success(request, f"{len(prepared)} SMS mis en attente. Vérifiez-les puis lancez l’envoi.")
-            return redirect('school_modules:sms_hub')
+            return redirect(_tab_url('sms_hub', 'pending'))
         elif action == 'send_queue':
             if not ready():
                 messages.error(request, 'Aucun prestataire SMS n’est configuré : rien n’a été envoyé.')
             else:
                 _send_queue(request, history)
-            return redirect('school_modules:sms_hub')
+            return redirect(_tab_url('sms_hub', 'pending'))
         elif action == 'cancel_sms':
             ids = request.POST.getlist('message')
             if any(not pk.isdecimal() or len(pk) > 18 for pk in ids):
@@ -432,9 +445,13 @@ def sms_hub(request):
             count = history.filter(direction='outbound', pk__in=ids, status__in=('pending', 'failed')).update(
                 status='cancelled', queued_at=None)
             messages.info(request, f'{count} message(s) annulé(s).')
-            return redirect('school_modules:sms_hub')
+            return redirect(_tab_url('sms_hub', 'pending'))
 
     start, end = _period(request.GET)
+    active_tab = request.GET.get('tab')
+    if active_tab not in SMS_TABS:
+        # Les anciens liens filtrés par période visaient l'historique des envois.
+        active_tab = 'sent' if start or end else 'preparer'
     sent_qs = history.filter(direction='outbound', status='sent')
     if start:
         sent_qs = sent_qs.filter(created__date__gte=start)
@@ -445,6 +462,7 @@ def sms_hub(request):
     return render(request, 'school_modules/sms_hub.html', {
         'students': space.current_students.select_related('admission_student', 'extended_profile').order_by(
             'admission_student__name', 'pk'),
+        'active_tab': active_tab,
         'categories': categories.items(),
         'sent_messages': sent_qs[:100],
         'pending_messages': waiting[:100],
@@ -470,8 +488,11 @@ def photos_hub(request):
     space = workspace(request)
     if request.method == 'POST':
         action = request.POST.get('action')
+        # Revenir à la liste d'où vient l'action, sans perdre la recherche.
+        back = {key: request.POST[key] for key in ('tab', 'q') if request.POST.get(key)}
+        back = reverse('school_modules:photos_hub') + ('?' + urlencode(back) if back else '')
         if action == 'upload_photo':
-            student = get_object_or_404(space.students, pk=request.POST.get('student_id'))
+            student = selected(space.students, request.POST.get('student_id'))
             try:
                 image = portrait(request.FILES.get('photo'), request.POST.get('webcam_data', ''))
             except ValidationError as error:
@@ -479,20 +500,20 @@ def photos_hub(request):
             else:
                 student.admission_student.photo.save(f'student_{student.pk}.jpg', image, save=True)
                 messages.success(request, f"Photo enregistrée pour {student.admission_student.name}.")
-            return redirect('school_modules:photos_hub')
+            return redirect(back)
 
         if action == 'delete_photo':
-            student = get_object_or_404(space.students, pk=request.POST.get('student_id'))
+            student = selected(space.students, request.POST.get('student_id'))
             if student.admission_student.photo:
                 student.admission_student.photo.delete(save=True)
                 messages.warning(request, f"Photo supprimée pour {student.admission_student.name}.")
-            return redirect('school_modules:photos_hub')
+            return redirect(back)
 
     if request.GET.get('export') == 'zip':
-        return export_photos_zip_response(space.students.select_related('admission_student').all())
+        return export_photos_zip_response(space.current_students.select_related('admission_student').all())
 
     q = (request.GET.get('q') or '').strip()
-    all_students = space.students.select_related('admission_student__choosen_department')
+    all_students = space.current_students.select_related('admission_student__choosen_department')
     if q:
         all_students = all_students.filter(
             Q(admission_student__name__icontains=q) | Q(registration_number__icontains=q)
@@ -502,6 +523,7 @@ def photos_hub(request):
     without_photo = [s for s in all_students if not (s.admission_student.photo and s.admission_student.photo.name)]
 
     return render(request, 'school_modules/photos_hub.html', {
+        'active_tab': request.GET['tab'] if request.GET.get('tab') in ('without-photo', 'with-photo') else 'without-photo',
         'students': all_students[:100],
         'with_photo': with_photo[:60],
         'without_photo': without_photo[:60],

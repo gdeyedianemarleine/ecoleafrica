@@ -49,7 +49,11 @@
       <button type="button" hidden aria-expanded="false" aria-controls="schoolShortcuts">Tout afficher</button>
     </div>
     <nav id="schoolShortcuts" aria-label="Accès rapides" class="school-shortcuts">
-      {% include "includes/school_links.html" %}
+      {% if space.management %}
+        {% for module in school_menu.modules %}<a href="{{ module.url }}"><i class="fas {{ module.icon }}"></i>{{ module.label }}</a>{% endfor %}
+      {% else %}
+        {% for module in school_menu.modules %}{% for item in module.links %}<a href="{{ item.url }}"><i class="fas {{ module.icon }}"></i>{% if module.links|length == 1 %}{{ module.label }}{% else %}{{ item.label }}{% endif %}</a>{% endfor %}{% endfor %}
+      {% endif %}
       <p class="empty-shortcuts">Aucun raccourci disponible pour vos droits actuels. Contactez la direction si un accès vous manque.</p>
     </nav>
   </section>

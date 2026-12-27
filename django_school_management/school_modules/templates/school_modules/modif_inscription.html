@@ -7,10 +7,10 @@
     <div class="space-y-2">
       {% for message in messages %}
         <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border
-          {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200
-          {% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200
+          {% if message.level == 40 %}bg-red-50 text-red-700 border-red-200
+          {% elif message.level == 30 %}bg-amber-50 text-amber-800 border-amber-200
           {% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
-          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <i class="fas {% if message.level == 40 %}fa-exclamation-circle{% elif message.level == 30 %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
           <span>{{ message }}</span>
         </div>
       {% endfor %}

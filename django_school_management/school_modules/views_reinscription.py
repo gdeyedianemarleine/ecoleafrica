@@ -12,7 +12,8 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import FileExtensionValidator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -21,7 +22,7 @@ from django.views.decorators.http import require_safe
 
 from django_school_management.academics.models import AcademicSession, Department
 from django_school_management.institute.models import InstituteProfile
-from django_school_management.students.models import Enrollment, Student
+from django_school_management.students.enrollment_forms import ALLOWED_DOC_EXTENSIONS, MAX_UPLOAD_SIZE_MB
 
 from .models import (
     AnnualAcademicResult,
@@ -43,30 +44,48 @@ from .services_reinscription import (
     preview_collective_reenrollment,
 )
 from .views_stats_inscription import CLASS_INDICES
+from .planning import selected
 from .school_setup import configured_classes
+from .workspace import workspace
 
 
 def _get_current_institute(request):
-    from .workspace import workspace
     return workspace(request).school
 
 
-def _can_approve_derogation(user):
-    """Seul un super-administrateur ou un Chef d'établissement habilité peut approuver une dérogation."""
-    if not user or not user.is_authenticated:
-        return False
-    if user.is_superuser or user.is_staff:
-        return True
-    role = getattr(user, 'requested_role', '') or ''
-    if role in ('admin', 'director', 'principal'):
-        return True
-    return user.has_perm('school_modules.change_reenrollmentderogation')
+def _can_approve_derogation(space):
+    """Seule la direction de l'école sélectionnée statue : le rôle tenu dans une autre école ne compte pas."""
+    user = space.user
+    return bool(user.is_superuser or space.role in ('admin', 'director', 'principal')
+                or (user.is_staff and space.management)
+                or user.has_perm('school_modules.change_reenrollmentderogation'))
 
 
-def _can_manage_promotion_rules(user):
-    if not user or not user.is_authenticated:
-        return False
-    return user.is_superuser or user.is_staff or user.has_perm('school_modules.change_promotionruleconfig')
+def _can_manage_promotion_rules(space):
+    user = space.user
+    return bool(user.is_superuser or (user.is_staff and space.management)
+                or user.has_perm('school_modules.change_promotionruleconfig'))
+
+
+def _known(value, choices):
+    """Refuser les valeurs hors liste : un niveau inconnu bloquerait ensuite la réinscription."""
+    if value not in dict(choices):
+        raise ValidationError('Vérifiez le niveau, la décision et le statut choisis.')
+    return value
+
+
+class DerogationForm(forms.Form):
+    derogation_level = forms.ChoiceField(choices=CANONICAL_LEVEL_CHOICES)
+    derogation_reason = forms.CharField(max_length=2000)
+    official_reference = forms.CharField(max_length=120, required=False)
+    supporting_document = forms.FileField(required=False, validators=[
+        FileExtensionValidator(ALLOWED_DOC_EXTENSIONS)])
+
+    def clean_supporting_document(self):
+        document = self.cleaned_data.get('supporting_document')
+        if document and document.size > MAX_UPLOAD_SIZE_MB * 1024 * 1024:
+            raise ValidationError(f'La pièce justificative dépasse {MAX_UPLOAD_SIZE_MB} Mo.')
+        return document
 
 
 PROFILE_FIELDS = {
@@ -152,7 +171,6 @@ _ASSIGNMENT_LEVEL = (
 @never_cache
 def nouveaux_affectes_view(request):
     from django_school_management.students.enrollment_views import enrollment_queryset
-    from .workspace import workspace
     space = workspace(request)
     if not space.school or not space.enrollment:
         raise PermissionDenied
@@ -243,7 +261,7 @@ def reinscription_ancien_view(request, student_id=None):
             'active_session': active_session,
             'previous_session': previous_session,
             'promo_config': config,
-            'can_manage_rules': _can_manage_promotion_rules(request.user),
+            'can_manage_rules': _can_manage_promotion_rules(workspace(request)),
         })
 
     # ── ÉTAPE 2/2 : Fiche récapitulative automatique & Validation sécurisée ──
@@ -276,13 +294,14 @@ def reinscription_ancien_view(request, student_id=None):
                 )
                 return redirect('school_modules:reinscription_ancien_detail', student_id=student.pk)
 
-            requested_level = (request.POST.get('derogation_level') or '').strip()
-            reason = (request.POST.get('derogation_reason') or '').strip()
-            official_ref = (request.POST.get('official_reference') or '').strip()
-            supporting_doc = request.FILES.get('supporting_document')
-
-            if not requested_level or not reason:
-                messages.error(request, "Veuillez indiquer le niveau demandé et le motif détaillé de la dérogation.")
+            request_form = DerogationForm(request.POST, request.FILES)
+            if not previous_session or not active_session:
+                messages.error(request, "L’année scolaire précédente n’est pas configurée.")
+                return redirect('school_modules:reinscription_ancien_detail', student_id=student.pk)
+            if not request_form.is_valid():
+                messages.error(
+                    request, 'Indiquez le niveau demandé et le motif, une référence de 120 caractères au plus '
+                    f'et une pièce {", ".join(ALLOWED_DOC_EXTENSIONS)} de {MAX_UPLOAD_SIZE_MB} Mo au plus.')
                 return redirect('school_modules:reinscription_ancien_detail', student_id=student.pk)
 
             ReenrollmentDerogation.objects.create(
@@ -292,10 +311,10 @@ def reinscription_ancien_view(request, student_id=None):
                 to_session=active_session,
                 annual_result=ev.annual_result,
                 from_level=ev.previous_level or '',
-                requested_level=requested_level,
-                reason=reason,
-                official_reference=official_ref,
-                supporting_document=supporting_doc,
+                requested_level=request_form.cleaned_data['derogation_level'],
+                reason=request_form.cleaned_data['derogation_reason'],
+                official_reference=request_form.cleaned_data['official_reference'],
+                supporting_document=request_form.cleaned_data['supporting_document'],
                 status=ReenrollmentDerogation.STATUS_PENDING,
                 requested_by=request.user,
             )
@@ -340,8 +359,9 @@ def reinscription_ancien_view(request, student_id=None):
             adm.current_address = f"{values['idcommune']} {values['idquartier']}".strip()
         extra_profile = {field: values[key] for key, field in PROFILE_FIELDS.items()}
 
-        try:
-            with transaction.atomic():
+        refusal = None
+        with transaction.atomic():
+            try:
                 new_enr, audit, ev_after = execute_reenrollment(
                     student=student,
                     institute=institute,
@@ -353,11 +373,16 @@ def reinscription_ancien_view(request, student_id=None):
                     extra_profile_data=extra_profile,
                     is_collective=False,
                 )
+            except ReenrollmentRuleError as exc:
+                # Ne pas laisser l'erreur sortir : elle annulerait la trace du refus au journal.
+                refusal = exc
+            else:
                 # Sauvegarder les infos civiles mises à jour uniquement après validation atomique
                 adm.save(update_fields=[
                     'name', 'date_of_birth', 'gender', 'fathers_name',
                     'mothers_name', 'current_address', 'photo'
                 ])
+        if refusal is None:
             messages.success(
                 request,
                 f"Réinscription validée pour {adm.name} en {target_dept.name} "
@@ -365,8 +390,8 @@ def reinscription_ancien_view(request, student_id=None):
                 f"(MGA {ev_after.mga}/20, N° inscription #{new_enr.pk})."
             )
             return redirect('school_modules:reinscription_ancien_detail', student_id=student.pk)
-        except ReenrollmentRuleError as exc:
-            messages.error(request, f"Réinscription refusée ({exc.code}) : {exc.message}")
+        else:
+            messages.error(request, f"Réinscription refusée ({refusal.code}) : {refusal.message}")
             # Recharger l'évaluation à jour
             ev = evaluate_student_reenrollment(
                 student=student,
@@ -410,7 +435,7 @@ def reinscription_ancien_view(request, student_id=None):
         'promo_config': config,
         'pending_derogations': pending_derogations,
         'recent_audits': recent_audits,
-        'can_manage_rules': _can_manage_promotion_rules(request.user),
+        'can_manage_rules': _can_manage_promotion_rules(workspace(request)),
         'days': range(1, 32),
         'months': [
             (1, 'Janvier'), (2, 'Février'), (3, 'Mars'), (4, 'Avril'),
@@ -434,7 +459,7 @@ def reinscription_collective_view(request):
     institute = _get_current_institute(request)
     active_session, previous_session = get_active_and_previous_sessions(institute)
     dept_filter = request.GET.get('previous_department') or request.POST.get('previous_department') or ''
-    dept_filter_id = int(dept_filter) if str(dept_filter).isdigit() else None
+    dept_filter_id = int(dept_filter) if dept_filter.isdecimal() and len(dept_filter) < 19 else None
 
     execution_report = None
 
@@ -444,15 +469,23 @@ def reinscription_collective_view(request):
         refused = []
 
         for raw_sid in selected_ids:
-            if not str(raw_sid).isdigit():
+            if not raw_sid.isdecimal() or len(raw_sid) > 18:
                 continue
             sid = int(raw_sid)
             st = school_alumni(institute).select_related('admission_student').filter(pk=sid).first()
             if not st:
                 continue
-            target_dept_id = request.POST.get(f'target_dept_{sid}')
+            target_dept_id = request.POST.get(f'target_dept_{sid}') or ''
             target_indice = (request.POST.get(f'target_indice_{sid}') or '').strip()
-            target_dept = Department.objects.filter(institute=institute, pk=target_dept_id).first() if target_dept_id else None
+            target_dept = (
+                Department.objects.filter(institute=institute, pk=target_dept_id).first()
+                if target_dept_id.isdecimal() and len(target_dept_id) < 19 else None
+            )
+            if configured_classes(institute):
+                target_indice = ''
+            elif target_indice and target_indice not in CLASS_INDICES:
+                refused.append({'student': st, 'code': 'INVALID_INDEX', 'reason': 'Indice de classe invalide.'})
+                continue
 
             try:
                 new_enr, audit, ev_done = execute_reenrollment(
@@ -532,7 +565,7 @@ def reinscription_admin_view(request):
         action = request.POST.get('action')
 
         if action == 'save_config':
-            if not _can_manage_promotion_rules(request.user):
+            if not _can_manage_promotion_rules(workspace(request)):
                 raise PermissionDenied("Vous n'avez pas la permission de modifier les règles de passage.")
             if config:
                 try:
@@ -560,13 +593,13 @@ def reinscription_admin_view(request):
             return redirect('school_modules:reinscription_admin')
 
         if action == 'sync_results':
-            if not _can_manage_promotion_rules(request.user):
+            if not _can_manage_promotion_rules(workspace(request)):
                 raise PermissionDenied("Permission insuffisante.")
             sess_id = request.POST.get('session_id')
-            sess = AcademicSession.objects.filter(pk=sess_id).first() if sess_id else previous_session
+            sess = selected(AcademicSession.objects, sess_id) if sess_id else previous_session
             auto_publish = request.POST.get('auto_publish') == 'on'
             if institute and sess:
-                count = compute_and_sync_annual_results(
+                synced = compute_and_sync_annual_results(
                     institute=institute,
                     academic_session=sess,
                     user=request.user,
@@ -574,20 +607,33 @@ def reinscription_admin_view(request):
                 )
                 messages.success(
                     request,
-                    f"{count} résultat(s) annuel(s) synchronisé(s) pour {sess} "
-                    f"({'publiés & conseil clôturé' if auto_publish else 'en brouillon provisoire'})."
+                    f"{len(synced)} résultat(s) annuel(s) synchronisé(s) pour {sess} "
+                    f"({'publiés & conseil clôturé' if auto_publish else 'en brouillon provisoire'}). "
+                    "Les résultats corrigés, déjà publiés ou saisis sans notes sont conservés."
                 )
             return redirect('school_modules:reinscription_admin')
 
         if action == 'upsert_result':
-            if not _can_manage_promotion_rules(request.user):
+            if not _can_manage_promotion_rules(workspace(request)):
                 raise PermissionDenied("Permission insuffisante.")
-            st = get_object_or_404(school_alumni(institute), pk=request.POST.get('student_id'))
-            sess = AcademicSession.objects.filter(pk=request.POST.get('session_id')).first() or previous_session
+            st = selected(school_alumni(institute), request.POST.get('student_id'))
+            sess_id = request.POST.get('session_id')
+            sess = selected(AcademicSession.objects, sess_id) if sess_id else previous_session
             if not sess or st.ac_session_id != sess.pk:
                 messages.error(request, "Sélectionnez l’année scolaire du dossier de cet élève.")
                 return redirect('school_modules:reinscription_admin')
             level_code = request.POST.get('level_code') or '6ème'
+            try:
+                _known(level_code, CANONICAL_LEVEL_CHOICES)
+                if request.POST.get('council_decision'):
+                    _known(request.POST['council_decision'], AnnualAcademicResult.COUNCIL_DECISION_CHOICES)
+                if request.POST.get('validation_status'):
+                    _known(request.POST['validation_status'], AnnualAcademicResult.VALIDATION_STATUS_CHOICES)
+                if (request.POST.get('oriented_level') or '').strip():
+                    _known(request.POST['oriented_level'].strip(), CANONICAL_LEVEL_CHOICES)
+            except ValidationError as error:
+                messages.error(request, error.messages[0])
+                return redirect('school_modules:reinscription_admin')
 
             def _dec(name):
                 raw = (request.POST.get(name) or '').strip().replace(',', '.')
@@ -621,18 +667,18 @@ def reinscription_admin_view(request):
             old_mga = obj.mga
 
             obj.level_code = level_code
-            obj.classe_label = (request.POST.get('classe_label') or obj.classe_label or level_code).strip()
-            obj.serie = (request.POST.get('serie') or '').strip().upper()
+            obj.classe_label = (request.POST.get('classe_label') or obj.classe_label or level_code).strip()[:60]
+            obj.serie = (request.POST.get('serie') or '').strip().upper()[:20]
             obj.mga = mga
-            if request.POST.get('annual_rank', '').isdigit():
-                obj.annual_rank = int(request.POST['annual_rank'])
-            if request.POST.get('class_size', '').isdigit():
-                obj.class_size = int(request.POST['class_size'])
+            for field in ('annual_rank', 'class_size'):
+                number = request.POST.get(field, '')
+                if number.isdecimal() and len(number) < 6:
+                    setattr(obj, field, int(number))
             obj.council_decision = request.POST.get('council_decision') or obj.council_decision
             obj.council_closed = request.POST.get('council_closed') == 'on'
             obj.orientation_approved = request.POST.get('orientation_approved') == 'on'
             obj.oriented_level = (request.POST.get('oriented_level') or '').strip()
-            obj.oriented_serie = (request.POST.get('oriented_serie') or '').strip().upper()
+            obj.oriented_serie = (request.POST.get('oriented_serie') or '').strip().upper()[:20]
 
             req_status = request.POST.get('validation_status') or obj.validation_status
             if was_published and old_mga != mga and request.POST.get('correction_reason'):
@@ -654,9 +700,13 @@ def reinscription_admin_view(request):
             return redirect('school_modules:reinscription_admin')
 
         if action in ('approve_derogation', 'reject_derogation'):
-            if not _can_approve_derogation(request.user):
+            if not _can_approve_derogation(workspace(request)):
                 raise PermissionDenied("Seule la direction habilitée peut statuer sur une dérogation.")
-            derog = get_object_or_404(ReenrollmentDerogation, pk=request.POST.get('derogation_id'), institute=institute)
+            derog = selected(
+                ReenrollmentDerogation.objects.filter(institute=institute), request.POST.get('derogation_id'))
+            if derog.status != ReenrollmentDerogation.STATUS_PENDING:
+                messages.warning(request, 'Cette dérogation a déjà fait l’objet d’une décision.')
+                return redirect('school_modules:reinscription_admin')
             note = (request.POST.get('review_note') or '').strip()
             derog.status = (
                 ReenrollmentDerogation.STATUS_APPROVED
@@ -701,6 +751,6 @@ def reinscription_admin_view(request):
         'canonical_levels': CANONICAL_LEVEL_CHOICES,
         'decision_choices': AnnualAcademicResult.COUNCIL_DECISION_CHOICES,
         'validation_choices': AnnualAcademicResult.VALIDATION_STATUS_CHOICES,
-        'can_manage_rules': _can_manage_promotion_rules(request.user),
-        'can_approve_derogation': _can_approve_derogation(request.user),
+        'can_manage_rules': _can_manage_promotion_rules(workspace(request)),
+        'can_approve_derogation': _can_approve_derogation(workspace(request)),
     })

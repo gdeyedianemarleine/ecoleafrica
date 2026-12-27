@@ -21,6 +21,20 @@ Correspondance entre les 16 menus demandés et l’application. Les pages d’or
 | Comptabilité | `/modules/comptabilite/` | Versements, réductions, dépenses, abandons, reliquats, relances, frais en nature et neuf états exportables |
 | Fiches pour examens | `/modules/fiches-examens/` | Candidatures, fiches et étiquettes |
 
+## Navigation
+
+Le menu latéral, la barre d’onglets de chaque rubrique et les accès rapides viennent d’une seule liste : `school_modules/navigation.py`. Pour ajouter une page, l’inscrire dans sa rubrique avec sa condition d’affichage. Un test ouvre chaque lien avec chaque rôle et signale toute page absente du menu.
+
+| Section | Rubriques |
+| --- | --- |
+| Scolarité | Inscriptions, Absences et conduite, Prise de vue |
+| Pédagogie | Classes et professeurs, Cours et planning, Notes et moyennes, Impressions, Fiches pour examens, DESPS et DECO |
+| Personnel | Espace du personnel, Paie du personnel |
+| Finances | Comptabilité, Documents financiers |
+| Communication | Messages, Familles |
+| Pilotage | Recherche, Statistiques élèves, Génération en Excel, Archives |
+| Administration | Paramétrage, Autres actions |
+
 ## Mettre les SMS en service
 
 Seul Twilio est pris en charge. Variables à définir sur le serveur :
@@ -50,3 +64,6 @@ Pour recevoir les réponses, déclarer chez Twilio l’adresse `https://<domaine
 - **Archives** : lecture seule. Un compte de consultation ne voit ni les versements ni les autres modules.
 - **Mots de passe** : la direction les active ou les réinitialise. Il n’existe pas de file d’approbation des mots de passe choisis par les agents.
 - **Pages consultées** : nom de la page et nombre de visites par jour, effacés après un an au passage quotidien.
+- **Notes par année** : à la mise à jour, chaque note existante rejoint l’année en cours de son élève. Aucune valeur n’est modifiée. Les années quittées ensuite restent en base et servent aux résultats annuels.
+- **Date limite des notes** : passée la date du calendrier de l’école, les professeurs ne saisissent plus. Une date individuelle prévaut. La direction n’est arrêtée que par le verrou.
+- **Suppression d’un versement** : un agent doté de droits détaillés doit avoir « supprimer ».

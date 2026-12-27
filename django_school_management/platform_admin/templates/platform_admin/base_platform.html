@@ -372,8 +372,8 @@
     <main class="saas-content">
       {% if messages %}
         {% for message in messages %}
-          <div class="alert {% if 'error' in message.tags %}alert-danger{% elif 'warning' in message.tags %}alert-warning{% else %}alert-success{% endif %} alert-dismissible fade show shadow-sm border-0" style="border-radius:11px;">
-            <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% else %}fa-check-circle{% endif %} mr-2"></i>
+          <div class="alert {% if message.level == 40 %}alert-danger{% elif message.level == 30 %}alert-warning{% else %}alert-success{% endif %} alert-dismissible fade show shadow-sm border-0" style="border-radius:11px;">
+            <i class="fas {% if message.level == 40 %}fa-exclamation-circle{% else %}fa-check-circle{% endif %} mr-2"></i>
             {{ message }}
             <button type="button" class="close" data-dismiss="alert"><span>&times;</span></button>
           </div>

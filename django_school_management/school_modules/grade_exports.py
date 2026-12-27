@@ -13,7 +13,7 @@ from openpyxl import Workbook, load_workbook
 from django_school_management.academics.models import Semester, Subject
 from django_school_management.result.models import Result
 
-from .desps import token
+from .desps import token, year_students
 from .planning import school_subjects
 from .workspace import workspace
 
@@ -67,10 +67,10 @@ def prepare(space, rows, semester, subject):
         raise ValidationError('Ajoutez la colonne matricule après moyenne. Le champ idee seul ne permet pas de valider l’identité.')
     headers = MOY if single else ACTU
     by_code = {}
-    for pk, code in space.students.values_list('pk', 'registration_number'):
+    for pk, code in year_students(space).values_list('pk', 'registration_number'):
         key = (code or '').strip().upper()
         by_code[key] = pk if key not in by_code else None
-    grades = Result.objects.filter(student__in=space.students, semester=semester).select_related('scale_record', 'subject')
+    grades = Result.objects.filter(student__in=year_students(space), semester=semester).select_related('scale_record', 'subject')
     if single:
         grades = grades.filter(subject=subject)
     values = {}

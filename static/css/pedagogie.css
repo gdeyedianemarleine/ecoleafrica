@@ -1,19 +1,14 @@
-#ped-nav, #ped-work .pa-stats {
+#ped-work .pa-stats {
   display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.6rem;
   margin:0 0 1rem; overflow-wrap:anywhere;
 }
-#ped-nav a, #ped-work .pa-stats a, #ped-work .pa-card {
+#ped-work .pa-stats a, #ped-work .pa-card {
   background:white; border:1px solid #d7e3ee; border-radius:16px;
   color:#143251; box-shadow:0 4px 14px #16396608; padding:clamp(.85rem,2vw,1.4rem);
 }
-#ped-nav a {
-  display:flex; gap:.55rem; align-items:center; justify-content:center;
-  font-size:.92rem; padding:.8rem .35rem; font-weight:700; text-decoration:none;
-}
-#ped-nav a:hover, #ped-work .pa-stats a:hover { background:#eef6ff; border-color:#88b0ef }
-#ped-nav a[aria-current] { background:#11469b; color:white; border-color:#11469b }
+#ped-work .pa-stats a:hover { background:#eef6ff; border-color:#88b0ef }
 #ped-work { color:#193853; overflow-wrap:anywhere }
-#ped-work *, #ped-nav * { min-width:0; scroll-margin-top:7rem }
+#ped-work * { min-width:0; scroll-margin-top:7rem }
 #ped-work [hidden] {display:none!important}
 #ped-work header, #ped-work .pa-row, #ped-work .pa-buttons {
   display:flex; gap:.85rem; flex-wrap:wrap; align-items:center; justify-content:space-between;
@@ -65,11 +60,10 @@
 #ped-work output, #ped-work #pa-preview {display:block; color:#065f56; font-weight:600; margin-bottom:.8rem}
 #ped-work #pa-preview {padding:1rem; max-height:18rem; overflow:auto; background:#e9f9f5; border-radius:12px}
 @media(max-width:800px) {
-  #ped-nav, #ped-work .pa-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ped-work .pa-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
   #ped-work .pa-columns {grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:520px) {
-  #ped-nav a {font-size:.81rem; gap:.32rem}
   #ped-work .pa-row, #ped-work .pa-buttons {flex-direction:column; align-items:stretch}
   #ped-work button, #ped-work header a {width:100%;text-align:center}
 }

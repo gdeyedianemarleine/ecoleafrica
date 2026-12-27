@@ -22,7 +22,7 @@
                     <h5 class="card-title mb-0">Ouverture de session</h5>
                 </div>
                 <div class="card-body">
-                    <form method="POST" novalidate>
+                    <form method="POST" novalidate data-no-double-submit>
                         {% csrf_token %}
                         <div class="mb-3"><label for="id_session_date">Date d’ouverture</label>{{ form.session_date }}{{ form.session_date.errors }}</div>
 
@@ -58,45 +58,6 @@
                     </form>
                 </div>
             </div>
-
-            <!-- Sessions actives -->
-            {% if active_sessions %}
-            <div class="card mt-4">
-                <div class="card-header">
-                    <h5 class="card-title mb-0">Sessions actuellement ouvertes</h5>
-                </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-striped table-hover align-middle mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Numéro</th>
-                                    <th>Opérateur</th>
-                                    <th>Ouverte le</th>
-                                    <th>Fonds initial</th>
-                                    <th>Encaissé</th>
-                                    <th>Décaissé</th>
-                                    <th>Solde théorique</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for session in active_sessions %}
-                                <tr>
-                                    <td><code>{{ session.pk }}</code></td>
-                                    <td>{{ session.opened_by.username }}</td>
-                                    <td>{{ session.opened_at|date:"d/m/Y H:i" }}</td>
-                                    <td>{{ session.starting_balance|floatformat:0 }} FCFA</td>
-                                    <td class="text-success">{{ session.total_inflows|floatformat:0 }} FCFA</td>
-                                    <td class="text-danger">{{ session.total_outflows|floatformat:0 }} FCFA</td>
-                                    <td class="fw-bold">{{ session.theoretical_balance|floatformat:0 }} FCFA</td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-            {% endif %}
         </div>
     </div>
 </div>

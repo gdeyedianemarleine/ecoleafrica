@@ -2,6 +2,20 @@
 
 Toutes les modifications notables apportées à ce projet seront documentées dans ce fichier.
 
+## [Navigation par rubrique] - 2026-12-27
+
+### Modifié
+- Menu latéral, onglets de rubrique et accès rapides issus d’une seule liste, dans le même ordre pour tous les rôles. Les anciennes adresses restent valables.
+
+### Corrigé
+- Le menu ne propose plus de page refusée au rôle connecté.
+- **Notes** : chaque moyenne garde son année scolaire. Après une réinscription, les notes de l’année passée ne se mêlent plus à la nouvelle année et ne sont plus écrasées. La date limite fixée par l’école ferme réellement la saisie des professeurs. La conduite, si l’école l’inclut, compte partout comme sur le bulletin.
+- **Examens** : plus de « 6ème 3 » inscrit au BEPC, série du BAC lue correctement, numéros et centres officiels préservés, candidats des sessions passées hors des impressions.
+- **Inscriptions** : plus de double inscription ni de matricule en double. La page des effectifs ne contourne plus les règles de réinscription. Le recalcul annuel ne remplace plus un résultat corrigé ou publié.
+- **Comptabilité** : un formulaire envoyé deux fois ne crée qu’une écriture. Un élève facturé n’est plus relancé deux fois pour la même dette. Un reçu porte sur une seule année. L’API archive les versements et réductions au lieu de les effacer.
+- **Droits** : supprimer un versement exige le droit de suppression. Encaisser un versement direct exige le droit de création. Le mot de passe de la direction ou d’un compte partagé avec une autre école ne se réinitialise plus depuis une école.
+- Les messages d’erreur ne s’affichent plus en vert.
+
 ## [Modules de référence] - 2026-12-27
 
 Voir `docs/MODULES_REFERENCE.md`.

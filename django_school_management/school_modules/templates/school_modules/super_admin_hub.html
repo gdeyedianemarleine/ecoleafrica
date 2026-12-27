@@ -5,7 +5,7 @@
 <div class="space-y-6">
   {% if messages %}
     {% for message in messages %}
-      <div class="rounded-xl px-4 py-3 text-sm font-medium {% if 'warning' in message.tags %}bg-amber-50 text-amber-800 border border-amber-200{% elif 'error' in message.tags %}bg-red-50 text-red-700 border border-red-200{% else %}bg-emerald-50 text-emerald-800 border border-emerald-200{% endif %}">
+      <div class="rounded-xl px-4 py-3 text-sm font-medium {% if message.level == 30 %}bg-amber-50 text-amber-800 border border-amber-200{% elif message.level == 40 %}bg-red-50 text-red-700 border border-red-200{% else %}bg-emerald-50 text-emerald-800 border border-emerald-200{% endif %}">
         {{ message }}
       </div>
     {% endfor %}

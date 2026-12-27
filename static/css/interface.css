@@ -294,3 +294,23 @@ body.app .school-banner {
   .school-shell #mainContent form .btn-group:not(.btn-group-toggle) { flex-wrap:wrap }
   .school-shell #mainContent form .btn { max-width:100%; white-space:normal!important }
 }
+/* Onglets de la rubrique ouverte, issus du menu de l’école */
+.module-nav{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin-bottom:16px;padding:8px 14px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.module-nav strong{color:#143251;font-size:.92rem;white-space:nowrap}
+.module-nav strong i{margin-right:8px;color:#1D63ED}
+.module-nav div{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.module-nav a{display:flex;align-items:center;min-height:36px;padding:6px 11px;border-radius:8px;color:#3a4d66;font-size:.86rem;font-weight:600;text-decoration:none}
+.module-nav a:hover{background:#eef4ff;color:#1444a1}
+.module-nav a[aria-current]{background:#1444a1;color:#fff}
+@media(max-width:767px){
+  .module-nav{display:block;padding:10px 12px}
+  .module-nav div{flex-wrap:nowrap;overflow-x:auto;margin-top:6px;padding-bottom:4px}
+  .module-nav a{flex:none;min-height:44px}
+}
+@media print{.module-nav{display:none!important}}
+/* Menu de l’école : libellés tels qu’écrits, sous-menus sans puce, icône lisible sur la rubrique active */
+#schoolNavigation .sidebar-menu :is(a,.title){text-transform:none!important}
+#schoolNavigation .sidebar-menu .dropdown-menu a.sidebar-link::before{display:none}
+#schoolNavigation .sidebar-menu li:is(.open,.actived) > a .icon-holder,
+#schoolNavigation .sidebar-menu li:is(.open,.actived) > a .icon-holder i,
+#schoolNavigation .sidebar-menu > li > a.active .icon-holder i{color:#fff!important}

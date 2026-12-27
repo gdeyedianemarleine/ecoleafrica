@@ -6,8 +6,8 @@
   {% if messages %}
     <div class="space-y-2">
       {% for message in messages %}
-        <div class="rounded-2xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border shadow-soft {% if 'error' in message.tags %}bg-rose-50 text-rose-700 border-rose-200{% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
-          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+        <div class="rounded-2xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border shadow-soft {% if message.level == 40 %}bg-rose-50 text-rose-700 border-rose-200{% elif message.level == 30 %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if message.level == 40 %}fa-exclamation-circle{% elif message.level == 30 %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
           <span>{{ message }}</span>
         </div>
       {% endfor %}
@@ -47,98 +47,18 @@
     </div>
   </div>
 
-  <!-- Grille des 8 sous-modules de Paramétrage (hauteur égale + icônes pastel + badges de statut) -->
+  <!-- Sous-modules de Paramétrage (hauteur égale + icônes pastel + badges de statut) -->
   <section class="space-y-3.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h3 class="font-display text-lg font-extrabold text-ecole-navy flex items-center gap-2.5 m-0">
         <span class="w-1.5 h-6 rounded-full inline-block" style="background:#1D63ED;"></span>
         Modules de paramétrage &amp; sécurité
       </h3>
-      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border" style="background:#EFF6FF;color:#1D63ED;border-color:#BFDBFE;">
-        <i class="fas fa-layer-group text-[10px]"></i> 10 sous-modules disponibles
-      </span>
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
-      <!-- 1. Gestion Utilisateurs & Droits (droit.php) -->
-      <a href="{% url 'school_modules:user_access' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-blue-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between mb-3.5">
-            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#EFF6FF;color:#1D63ED;">
-              <i class="fas fa-user-shield"></i>
-            </div>
-            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-blue-50 text-slate-400 group-hover:text-blue-600 flex items-center justify-center transition-all">
-              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
-            </span>
-          </div>
-          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-blue-700 transition-colors">
-            Gestion Utilisateurs &amp; Droits
-          </div>
-          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
-            Activer, révoquer, supprimer et attribuer les 16 modules et actions CRUD.
-          </p>
-        </div>
-        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
-          <span class="inline-flex items-center gap-1.5 text-emerald-700">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            {{ active_users_count }}/{{ users_count }} actifs
-          </span>
-          <span class="px-2.5 py-0.5 rounded-full" style="background:#EFF6FF;color:#1D63ED;">Sécurité</span>
-        </div>
-      </a>
-
-      <!-- 1B. Privilèges attribués (voir_droits_privileges.php) -->
-      <a href="{% url 'school_modules:user_privileges' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-indigo-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between mb-3.5">
-            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#EEF2FF;color:#4F46E5;">
-              <i class="fas fa-table"></i>
-            </div>
-            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-indigo-50 text-slate-400 group-hover:text-indigo-600 flex items-center justify-center transition-all">
-              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
-            </span>
-          </div>
-          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-indigo-700 transition-colors">
-            Privilèges des Utilisateurs
-          </div>
-          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
-            Consulter et imprimer la matrice complète des droits attribués aux agents.
-          </p>
-        </div>
-        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
-          <span class="text-indigo-700">Matrice 16 modules</span>
-          <span class="px-2.5 py-0.5 rounded-full" style="background:#EEF2FF;color:#4F46E5;">Privilèges</span>
-        </div>
-      </a>
-
-      <!-- 1C. Matrice Permissions Menus -->
-      <a href="{% url 'school_modules:permission_matrix' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-cyan-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between mb-3.5">
-            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#ECFEFF;color:#0891B2;">
-              <i class="fas fa-lock"></i>
-            </div>
-            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-cyan-50 text-slate-400 group-hover:text-cyan-600 flex items-center justify-center transition-all">
-              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
-            </span>
-          </div>
-          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-cyan-700 transition-colors">
-            Matrice Menus &amp; Accès
-          </div>
-          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
-            Gérer les permissions d'affichage par menu pour chaque utilisateur.
-          </p>
-        </div>
-        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
-          <span class="inline-flex items-center gap-1.5 text-cyan-700">
-            <span class="w-1.5 h-1.5 rounded-full bg-cyan-500"></span>
-            {{ permissions_count|default:0 }} configurées
-          </span>
-          <span class="px-2.5 py-0.5 rounded-full" style="background:#ECFEFF;color:#0891B2;">Menus</span>
-        </div>
-      </a>
-
-      <!-- 2. Infos Établissement -->
+      {% if space.configure %}
+      <!-- Infos Établissement -->
       <a href="{% url 'school_modules:configuration' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-emerald-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
         <div>
           <div class="flex items-center justify-between mb-3.5">
@@ -150,7 +70,7 @@
             </span>
           </div>
           <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-emerald-700 transition-colors">
-            Infos Établissement
+            Établissement
           </div>
           <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
             Nom officiel, code école, devise, titre du portail et logo institutionnel.
@@ -163,80 +83,9 @@
           <span class="px-2.5 py-0.5 rounded-full shrink-0" style="background:#ECFDF5;color:#059669;">Identité</span>
         </div>
       </a>
-
-      <!-- 3. Activation Mot de Passe -->
-      <a href="{% url 'school_modules:password_activation' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-amber-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between mb-3.5">
-            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#FFFBEB;color:#D97706;">
-              <i class="fas fa-key"></i>
-            </div>
-            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-amber-50 text-slate-400 group-hover:text-amber-600 flex items-center justify-center transition-all">
-              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
-            </span>
-          </div>
-          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-amber-700 transition-colors">
-            Activation Mot de Passe
-          </div>
-          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
-            Définir ou réinitialiser rapidement le mot de passe d'un utilisateur.
-          </p>
-        </div>
-        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
-          <span class="text-amber-700">Réinitialisation</span>
-          <span class="px-2.5 py-0.5 rounded-full" style="background:#FFFBEB;color:#D97706;">Accès</span>
-        </div>
-      </a>
-
-      <!-- 4. Historique des Connexions -->
-      <a href="{% url 'school_modules:login_history' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-purple-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between mb-3.5">
-            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#F5F3FF;color:#7C3AED;">
-              <i class="fas fa-history"></i>
-            </div>
-            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-purple-50 text-slate-400 group-hover:text-purple-600 flex items-center justify-center transition-all">
-              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
-            </span>
-          </div>
-          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-purple-700 transition-colors">
-            Historique Connexions
-          </div>
-          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
-            Journal d'audit des connexions, adresses IP et navigateurs utilisés.
-          </p>
-        </div>
-        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
-          <span class="text-slate-600">Traçabilité</span>
-          <span class="px-2.5 py-0.5 rounded-full" style="background:#F5F3FF;color:#7C3AED;">Audit</span>
-        </div>
-      </a>
-
-      <!-- 5. Paramétrage Caisse -->
-      <a href="{% url 'school_modules:fee_config' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-teal-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
-        <div>
-          <div class="flex items-center justify-between mb-3.5">
-            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#F0FDFA;color:#0D9488;">
-              <i class="fas fa-coins"></i>
-            </div>
-            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-teal-50 text-slate-400 group-hover:text-teal-600 flex items-center justify-center transition-all">
-              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
-            </span>
-          </div>
-          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-teal-700 transition-colors">
-            Paramétrage Caisse
-          </div>
-          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
-            Montants des droits d'inscription et scolarité par cycle et statut.
-          </p>
-        </div>
-        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
-          <span class="text-teal-700">Tarification</span>
-          <span class="px-2.5 py-0.5 rounded-full" style="background:#F0FDFA;color:#0D9488;">Finance</span>
-        </div>
-      </a>
-
-      <!-- 6. Trimestres & Dates limites -->
+      {% endif %}
+      {% if 'trimestres' not in space.denied %}
+      <!-- Trimestres & Dates limites -->
       <a href="{% url 'school_modules:grade_deadlines' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-sky-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
         <div>
           <div class="flex items-center justify-between mb-3.5">
@@ -248,7 +97,7 @@
             </span>
           </div>
           <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-sky-700 transition-colors">
-            Trimestres &amp; Dates limites
+            Trimestres et arrêt des notes
           </div>
           <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
             Découpage des trimestres, arrêt des notes et verrouillage des saisies.
@@ -262,8 +111,9 @@
           <span class="px-2.5 py-0.5 rounded-full" style="background:#F0F9FF;color:#0284C7;">Calendrier</span>
         </div>
       </a>
-
-      <!-- 7. Dates limites Profs -->
+      {% endif %}
+      {% if 'dates_profs' not in space.denied %}
+      <!-- Dates limites Profs -->
       <a href="{% url 'school_modules:teacher_deadlines' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-indigo-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
         <div>
           <div class="flex items-center justify-between mb-3.5">
@@ -275,7 +125,7 @@
             </span>
           </div>
           <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-indigo-700 transition-colors">
-            Dates limites Profs
+            Dates limites des professeurs
           </div>
           <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
             Échéances de saisie des moyennes individuelles ou groupées par prof.
@@ -286,8 +136,9 @@
           <span class="px-2.5 py-0.5 rounded-full" style="background:#EEF2FF;color:#4F46E5;">Enseignants</span>
         </div>
       </a>
-
-      <!-- 8. Coefficients Matières -->
+      {% endif %}
+      {% if 'coefficients' not in space.denied %}
+      <!-- Coefficients Matières -->
       <a href="{% url 'school_modules:subject_coefficients' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-rose-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
         <div>
           <div class="flex items-center justify-between mb-3.5">
@@ -299,7 +150,7 @@
             </span>
           </div>
           <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-rose-700 transition-colors">
-            Coefficients Matières
+            Coefficients
           </div>
           <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
             Définir et contrôler la pondération des matières par niveau / filière.
@@ -313,6 +164,163 @@
           <span class="px-2.5 py-0.5 rounded-full" style="background:#FFF1F2;color:#E11D48;">Académique</span>
         </div>
       </a>
+      {% endif %}
+      {% if space.finance %}
+      <!-- Paramétrage Caisse -->
+      <a href="{% url 'school_modules:fee_config' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-teal-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#F0FDFA;color:#0D9488;">
+              <i class="fas fa-coins"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-teal-50 text-slate-400 group-hover:text-teal-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-teal-700 transition-colors">
+            Droits et scolarité
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Montants des droits d'inscription et scolarité par cycle et statut.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
+          <span class="text-teal-700">Tarification</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#F0FDFA;color:#0D9488;">Finance</span>
+        </div>
+      </a>
+      {% endif %}
+      {% if 'droits' not in space.denied %}
+      <!-- Gestion Utilisateurs & Droits (droit.php) -->
+      <a href="{% url 'school_modules:user_access' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-blue-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#EFF6FF;color:#1D63ED;">
+              <i class="fas fa-user-shield"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-blue-50 text-slate-400 group-hover:text-blue-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-blue-700 transition-colors">
+            Utilisateurs
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Activer, révoquer, supprimer et attribuer les 16 modules et actions CRUD.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
+          <span class="inline-flex items-center gap-1.5 text-emerald-700">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            {{ active_users_count }}/{{ users_count }} actifs
+          </span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#EFF6FF;color:#1D63ED;">Sécurité</span>
+        </div>
+      </a>
+      {% endif %}
+      {% if 'droits' not in space.denied %}
+      <!-- Privilèges attribués (voir_droits_privileges.php) -->
+      <a href="{% url 'school_modules:user_privileges' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-indigo-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#EEF2FF;color:#4F46E5;">
+              <i class="fas fa-table"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-indigo-50 text-slate-400 group-hover:text-indigo-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-indigo-700 transition-colors">
+            Privilèges
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Consulter et imprimer la matrice complète des droits attribués aux agents.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
+          <span class="text-indigo-700">Matrice 16 modules</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#EEF2FF;color:#4F46E5;">Privilèges</span>
+        </div>
+      </a>
+      {% endif %}
+      {% if 'droits' not in space.denied %}
+      <!-- Matrice Permissions Menus -->
+      <a href="{% url 'school_modules:permission_matrix' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-cyan-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#ECFEFF;color:#0891B2;">
+              <i class="fas fa-lock"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-cyan-50 text-slate-400 group-hover:text-cyan-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-cyan-700 transition-colors">
+            Droits par menu
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Gérer les permissions d'affichage par menu pour chaque utilisateur.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
+          <span class="inline-flex items-center gap-1.5 text-cyan-700">
+            <span class="w-1.5 h-1.5 rounded-full bg-cyan-500"></span>
+            {{ permissions_count|default:0 }} configurées
+          </span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#ECFEFF;color:#0891B2;">Menus</span>
+        </div>
+      </a>
+      {% endif %}
+      {% if 'mots_passe' not in space.denied %}
+      <!-- Activation Mot de Passe -->
+      <a href="{% url 'school_modules:password_activation' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-amber-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#FFFBEB;color:#D97706;">
+              <i class="fas fa-key"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-amber-50 text-slate-400 group-hover:text-amber-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-amber-700 transition-colors">
+            Mots de passe
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Définir ou réinitialiser rapidement le mot de passe d'un utilisateur.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
+          <span class="text-amber-700">Réinitialisation</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#FFFBEB;color:#D97706;">Accès</span>
+        </div>
+      </a>
+      {% endif %}
+      {% if 'historique_connexions' not in space.denied %}
+      <!-- Historique des Connexions -->
+      <a href="{% url 'school_modules:login_history' %}" class="epa-quick-tile group h-full bg-white rounded-2xl p-5 border border-slate-200/90 hover:border-purple-400 shadow-soft hover:shadow-elevated hover:-translate-y-1 transition-all no-underline flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-3.5">
+            <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg group-hover:scale-105 transition-transform" style="background:#F5F3FF;color:#7C3AED;">
+              <i class="fas fa-history"></i>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-slate-50 group-hover:bg-purple-50 text-slate-400 group-hover:text-purple-600 flex items-center justify-center transition-all">
+              <i class="fas fa-arrow-right text-[11px] group-hover:translate-x-0.5 transition-transform"></i>
+            </span>
+          </div>
+          <div class="font-display font-bold text-ecole-navy text-base leading-snug group-hover:text-purple-700 transition-colors">
+            Connexions
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 mb-0 leading-relaxed">
+            Journal d'audit des connexions, adresses IP et navigateurs utilisés.
+          </p>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] font-bold">
+          <span class="text-slate-600">Traçabilité</span>
+          <span class="px-2.5 py-0.5 rounded-full" style="background:#F5F3FF;color:#7C3AED;">Audit</span>
+        </div>
+      </a>
+      {% endif %}
     </div>
   </section>
 

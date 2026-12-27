@@ -44,7 +44,7 @@ def migrate_private_tables():
     from django.db import connection, transaction
     from django.db.migrations.executor import MigrationExecutor
 
-    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal'), ('school_modules', '0021_family_alerts'), ('school_modules', '0022_configuration_ecole'), ('school_modules', '0023_evaluations'), ('school_modules', '0024_coefficients_niveau'), ('school_modules', '0025_modules_par_ecole'), ('financial_documents', '0002_payrollentry_engine_detail'), ('payroll', '0001_initial')]
+    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal'), ('school_modules', '0021_family_alerts'), ('school_modules', '0022_configuration_ecole'), ('school_modules', '0023_evaluations'), ('school_modules', '0024_coefficients_niveau'), ('school_modules', '0025_modules_par_ecole'), ('result', '0012_annee_des_moyennes'), ('financial_documents', '0002_payrollentry_engine_detail'), ('payroll', '0001_initial')]
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_schema(), pg_advisory_xact_lock(724364, 811905)")
@@ -68,6 +68,7 @@ def migrate_private_tables():
             cursor.execute('SELECT queued_at, provider_id FROM ecoleafrica.school_modules_smsmessage LIMIT 0')
             cursor.execute('SELECT institute_id, trimestre FROM ecoleafrica.school_modules_gradedeadline LIMIT 0')
             cursor.execute('SELECT student_id, due FROM ecoleafrica.school_modules_previousyearbalance LIMIT 0')
+            cursor.execute('SELECT ac_session_id FROM ecoleafrica.result_result LIMIT 0')
             cursor.execute('SELECT user_id, route, day FROM ecoleafrica.school_modules_pagevisit LIMIT 0')
             cursor.execute('SELECT result_id, evaluated_on, scale, score FROM ecoleafrica.school_modules_evaluationmark LIMIT 0')
             cursor.execute('SELECT institute_id, nommage, logo_key FROM ecoleafrica.school_modules_schoolconfiguration LIMIT 0')

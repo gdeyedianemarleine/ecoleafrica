@@ -65,7 +65,7 @@ def register(query, results):
     return dict(page=page, query=urlencode(dict(tab='evaluations', **filters)), **filters)
 
 
-def grid(request, space, students, assignments, semesters, subjects):
+def grid(request, space, students, assignments, semesters, subjects, read_only=False):
     from .views_academic import _pk, _assignment_students, _check_deadline
 
     data = request.POST if request.method == 'POST' else request.GET
@@ -137,7 +137,7 @@ def grid(request, space, students, assignments, semesters, subjects):
                         for day, k in columns])
     revision = sha256(repr((space.school.pk, params, versions)).encode()).hexdigest()
     ctx.update(semester=term, subject=subject, rows=rows, params=params, revision=revision, ready=True,
-               locked=not _check_deadline(space, semester))
+               locked=read_only or not _check_deadline(space, semester), read_only=read_only)
     return ctx
 
 

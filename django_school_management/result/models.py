@@ -6,7 +6,7 @@ from django.conf import settings
 from django.urls import reverse
 
 from django_school_management.students.models import Student
-from django_school_management.academics.models import Subject, Semester, Department
+from django_school_management.academics.models import AcademicSession, Subject, Semester, Department
 
 
 class Exam(ExportModelOperationsMixin('exam'), TimeStampedModel):
@@ -25,6 +25,14 @@ class Exam(ExportModelOperationsMixin('exam'), TimeStampedModel):
             {self.exam_date.year}'
 
 
+class CurrentResultManager(models.Manager):
+    """Notes de l'année en cours de chaque élève. Une réinscription conserve les années passées à part."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(
+            models.Q(ac_session=models.F('student__ac_session')) | models.Q(ac_session=None))
+
+
 class Result(ExportModelOperationsMixin('result'), TimeStampedModel):
     student = models.ForeignKey(
         Student,
@@ -39,6 +47,9 @@ class Result(ExportModelOperationsMixin('result'), TimeStampedModel):
         Subject,
         on_delete=models.CASCADE
     )
+    # Vide seulement si l'élève n'a pas d'année scolaire.
+    ac_session = models.ForeignKey(
+        AcademicSession, on_delete=models.PROTECT, blank=True, null=True, editable=False, related_name='+')
     exam = models.ForeignKey(
         Exam, on_delete=models.CASCADE,
         blank=True, null=True
@@ -56,8 +67,16 @@ class Result(ExportModelOperationsMixin('result'), TimeStampedModel):
         null=True
     )
 
+    objects = CurrentResultManager()
+    every_year = models.Manager()
+
     class Meta:
-        unique_together =  ('student', 'semester', 'subject')
+        base_manager_name = 'every_year'
+        constraints = [
+            models.UniqueConstraint(fields=['student', 'semester', 'subject', 'ac_session'], name='unique_result_year'),
+            models.UniqueConstraint(fields=['student', 'semester', 'subject'], condition=models.Q(ac_session=None),
+                                    name='unique_result_without_year'),
+        ]
 
     def __str__(self):
         return f'{self.student} | {self.subject} | {self.total_marks}'
@@ -69,6 +88,10 @@ class Result(ExportModelOperationsMixin('result'), TimeStampedModel):
             self.total_marks = self.practical_marks
         else:
             self.total_marks = self.theory_marks
+        if self.ac_session_id is None and self.student.ac_session_id:
+            self.ac_session_id = self.student.ac_session_id
+            if kwargs.get('update_fields') is not None:
+                kwargs['update_fields'] = {*kwargs['update_fields'], 'ac_session'}
         super().save(*args, **kwargs)
 
 

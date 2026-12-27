@@ -6,8 +6,8 @@
   {% if messages %}
     <div class="space-y-2">
       {% for message in messages %}
-        <div class="rounded-xl px-4 py-3 text-sm font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-2.5 shadow-soft">
-          <i class="fas fa-check-circle text-emerald-600 shrink-0"></i>
+        <div role="status" class="rounded-xl px-4 py-3 text-sm font-semibold border flex items-center gap-2.5 {% if message.level == 40 %}bg-red-50 text-red-700 border-red-200{% elif message.level == 30 %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if message.level == 40 %}fa-exclamation-circle{% elif message.level == 30 %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %} shrink-0"></i>
           <span>{{ message }}</span>
         </div>
       {% endfor %}
@@ -22,10 +22,10 @@
       </span>
       <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1 flex items-center gap-2.5">
         <i class="fas fa-sms text-amber-300"></i>
-        <span>Menu Général des SMS</span>
+        <span>Messages SMS</span>
       </h2>
       <p class="text-blue-100/90 text-sm mb-0">
-        SMS Info, Boîte de réception, Info Absence, Note de devoir, Moyenne trimestrielle, Relance scolarité &amp; Envoi groupé CSV.
+        Préparez les messages, vérifiez-les puis lancez l’envoi.
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2.5">
@@ -101,19 +101,16 @@
     </div>
   </div>
 
-  <section class="school-panel" aria-label="File d’envoi">
-    {% if not provider %}<p class="alert alert-warning">Aucun prestataire SMS n’est configuré. Les messages sont conservés mais aucun ne part.</p>{% endif %}
-    <div class="school-line" style="border:0;flex-wrap:wrap">
-      <div><b>{{ to_send }}</b> message{{ to_send|pluralize }} à vérifier · <b>{{ in_queue }}</b> dans la file d’envoi
-        <small>Un message ne part qu’après votre confirmation. Chaque envoi est facturé par le prestataire.</small></div>
-      <div style="display:flex;flex-wrap:wrap;gap:10px">
-        {% if space.management and 'notes' not in space.denied %}<a class="btn btn-light" href="{% url 'school_modules:sms_from_data' %}">Absences, notes et moyennes</a>{% endif %}
-        {% if in_queue %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="send_queue"><input type="hidden" name="scope" value="continue"><button class="btn btn-outline-primary" {% if not provider %}disabled{% endif %}>Continuer l’envoi</button></form>{% endif %}
-        {% if to_send %}<form method="post" onsubmit="return confirm('Envoyer {{ to_send }} message(s) ? Ils seront facturés par le prestataire.')">{% csrf_token %}<input type="hidden" name="action" value="send_queue"><input type="hidden" name="scope" value="all"><button class="btn btn-primary" {% if not provider %}disabled{% endif %}>Envoyer {{ to_send }} message{{ to_send|pluralize }}</button></form>{% endif %}
-      </div>
-    </div>
-  </section>
+  {% if not provider %}<p class="alert alert-warning">Aucun prestataire SMS n’est configuré. Les messages sont conservés mais aucun ne part.</p>{% endif %}
+  <div class="onglets" role="tablist" aria-label="Étapes d’envoi des SMS">
+    <button type="button" role="tab" id="onglet-preparer" data-onglet="preparer" aria-controls="sms-panel-preparer" aria-selected="{% if active_tab == 'preparer' %}true{% else %}false{% endif %}">Préparer</button>
+    <button type="button" role="tab" id="onglet-pending" data-onglet="pending" data-sms-tab="pending" aria-controls="sms-panel-pending" aria-selected="{% if active_tab == 'pending' %}true{% else %}false{% endif %}">À envoyer <b>{{ pending_total }}</b></button>
+    <button type="button" role="tab" id="onglet-sent" data-onglet="sent" data-sms-tab="sent" aria-controls="sms-panel-sent" aria-selected="{% if active_tab == 'sent' %}true{% else %}false{% endif %}">Envoyés <b>{{ total_sent_count }}</b></button>
+    <button type="button" role="tab" id="onglet-inbox" data-onglet="inbox" data-sms-tab="inbox" aria-controls="sms-panel-inbox" aria-selected="{% if active_tab == 'inbox' %}true{% else %}false{% endif %}">Reçus <b>{{ inbox_messages|length }}</b></button>
+  </div>
 
+  <div id="sms-panel-preparer" role="tabpanel" aria-labelledby="onglet-preparer" {% if active_tab != 'preparer' %}hidden{% endif %}>
+  {% if space.management and 'notes' not in space.denied %}<p><a class="btn btn-light" href="{% url 'school_modules:sms_from_data' %}">Préparer depuis les absences, notes et moyennes</a></p>{% endif %}
   <!-- Envoi SMS + Outils (Calculateur & Import CSV) -->
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
     <div id="sms-compose-card" class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-6 shadow-soft">
@@ -253,7 +250,12 @@
         <form method="POST" enctype="multipart/form-data" class="ecole-form space-y-3.5">
           {% csrf_token %}
           <input type="hidden" name="action" value="send_bulk_csv">
-          <input type="hidden" name="category" value="moyenne">
+          <div>
+            <label for="sms-csv-category">Type de message</label>
+            <select name="category" id="sms-csv-category" class="w-full">
+              {% for key,label in categories %}<option value="{{ key }}" {% if key == 'moyenne' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </div>
           <div class="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-3.5 hover:border-[#1D63ED]/50 transition">
             <label for="sms-csv-file" class="text-xs font-bold text-slate-700 mb-1.5">Fichier Excel ou CSV</label>
             <input type="file" name="csv_file" id="sms-csv-file" accept=".csv,.xlsx" required class="w-full text-xs text-slate-600">
@@ -303,42 +305,10 @@
     </div>
   </div>
 
-  <!-- Historique : Envoyés / En attente / Boîte de réception -->
-  <div id="sms-history-card" class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
-    <div class="px-5 pt-4 pb-0 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/80">
-      <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Historique des SMS">
-        <button
-          type="button"
-          role="tab"
-          aria-selected="true"
-          data-sms-tab="sent"
-          class="sms-tab-btn px-4 py-2.5 text-sm font-display font-bold rounded-t-xl border-b-2 border-[#1D63ED] bg-white text-[#1D63ED] transition cursor-pointer"
-        >
-          <i class="fas fa-check-circle mr-1.5"></i>Envoyés
-          <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-blue-100 text-[#1D63ED] font-extrabold">{{ sent_messages|length }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected="false"
-          data-sms-tab="pending"
-          class="sms-tab-btn px-4 py-2.5 text-sm font-display font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-[#1D63ED] transition cursor-pointer bg-transparent"
-        >
-          <i class="fas fa-hourglass-half text-amber-500 mr-1.5"></i>En attente
-          <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800 font-extrabold">{{ pending_messages|length }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected="false"
-          data-sms-tab="inbox"
-          class="sms-tab-btn px-4 py-2.5 text-sm font-display font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-[#1D63ED] transition cursor-pointer bg-transparent"
-        >
-          <i class="fas fa-inbox text-violet-600 mr-1.5"></i>Boîte de réception
-          <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-violet-100 text-violet-800 font-extrabold">{{ inbox_messages|length }}</span>
-        </button>
-      </div>
+  </div>
 
+  <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden" id="sms-lists" {% if active_tab == 'preparer' %}hidden{% endif %}>
+    <div class="px-5 pt-4 border-b border-slate-200 bg-slate-50/80">
       <div class="flex flex-wrap items-center gap-2.5 pb-3">
         <!-- Recherche instantanée dans le tableau actif -->
         <div class="relative">
@@ -346,26 +316,30 @@
           <input
             type="search"
             id="sms-history-search"
-            data-table-filter="#sms-table-sent"
+            data-table-filter="#sms-table-{% if active_tab == 'preparer' %}sent{% else %}{{ active_tab }}{% endif %}"
+            aria-label="Filtrer les messages affichés"
             placeholder="Filtrer destinataire, tél, message..."
             class="form-control form-control-sm pl-8 pr-3 text-xs"
             style="min-width: 220px;"
           >
         </div>
 
-        <form method="GET" class="flex flex-wrap items-center gap-2" id="sms-period-filter">
-          <input type="date" name="start" value="{{ period_start }}" class="form-control form-control-sm text-xs" title="Date de début">
-          <input type="date" name="end" value="{{ period_end }}" class="form-control form-control-sm text-xs" title="Date de fin">
+        <form method="GET" id="sms-period-filter" {% if active_tab != 'sent' %}hidden{% endif %}>
+          <div class="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="tab" value="sent">
+          <input type="date" name="start" value="{{ period_start }}" class="form-control form-control-sm text-xs" aria-label="Date de début">
+          <input type="date" name="end" value="{{ period_end }}" class="form-control form-control-sm text-xs" aria-label="Date de fin">
           <button type="submit" class="btn btn-sm btn-primary px-3">
             <i class="fas fa-filter mr-1"></i>Filtrer
           </button>
+          </div>
         </form>
       </div>
     </div>
 
     <!-- Panneau 1 : Envoyés -->
-    <div id="sms-panel-sent" class="sms-tab-panel">
-      <div class="table-responsive">
+    <div id="sms-panel-sent" class="sms-tab-panel" role="tabpanel" aria-labelledby="onglet-sent" {% if active_tab != 'sent' %}hidden{% endif %}>
+      <div id="sms-history-card" class="table-responsive">
         <table id="sms-table-sent" class="table table-hover mb-0">
           <thead>
             <tr>
@@ -409,7 +383,17 @@
     </div>
 
     <!-- Panneau 2 : En attente / Non envoyés -->
-    <div id="sms-panel-pending" class="sms-tab-panel hidden">
+    <div id="sms-panel-pending" class="sms-tab-panel" role="tabpanel" aria-labelledby="onglet-pending" {% if active_tab != 'pending' %}hidden{% endif %}>
+  <section class="school-panel" aria-label="File d’envoi">
+    <div class="school-line" style="border:0;flex-wrap:wrap">
+      <div><b>{{ to_send }}</b> message{{ to_send|pluralize }} à vérifier · <b>{{ in_queue }}</b> dans la file d’envoi
+        <small>Un message ne part qu’après votre confirmation. Chaque envoi est facturé par le prestataire.</small></div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px">
+        {% if in_queue %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="send_queue"><input type="hidden" name="scope" value="continue"><button class="btn btn-outline-primary" {% if not provider %}disabled{% endif %}>Continuer l’envoi</button></form>{% endif %}
+        {% if to_send %}<form method="post" onsubmit="return confirm('Envoyer {{ to_send }} message(s) ? Ils seront facturés par le prestataire.')">{% csrf_token %}<input type="hidden" name="action" value="send_queue"><input type="hidden" name="scope" value="all"><button class="btn btn-primary" {% if not provider %}disabled{% endif %}>Envoyer {{ to_send }} message{{ to_send|pluralize }}</button></form>{% endif %}
+      </div>
+    </div>
+  </section>
       <div class="table-responsive">
         <table id="sms-table-pending" class="table table-hover mb-0">
           <thead>
@@ -475,7 +459,7 @@
     </div>
 
     <!-- Panneau 3 : Boîte de réception -->
-    <div id="sms-panel-inbox" class="sms-tab-panel hidden">
+    <div id="sms-panel-inbox" class="sms-tab-panel" role="tabpanel" aria-labelledby="onglet-inbox" {% if active_tab != 'inbox' %}hidden{% endif %}>
       <div class="table-responsive">
         <table id="sms-table-inbox" class="table table-hover mb-0">
           <thead>
@@ -653,37 +637,17 @@
     });
   }
 
-  // Gestion des onglets Envoyés / En attente / Boîte de réception + synchronisation filtre tableau
-  var tabBtns = document.querySelectorAll('.sms-tab-btn');
-  var tabPanels = document.querySelectorAll('.sms-tab-panel');
-  var periodFilter = document.getElementById('sms-period-filter');
-  var historySearch = document.getElementById('sms-history-search');
-
-  tabBtns.forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      var target = btn.getAttribute('data-sms-tab');
-      tabBtns.forEach(function(b) {
-        var active = b.getAttribute('data-sms-tab') === target;
-        b.setAttribute('aria-selected', active ? 'true' : 'false');
-        b.classList.toggle('border-[#1D63ED]', active);
-        b.classList.toggle('bg-white', active);
-        b.classList.toggle('text-[#1D63ED]', active);
-        b.classList.toggle('border-transparent', !active);
-        b.classList.toggle('bg-transparent', !active);
-        b.classList.toggle('text-slate-500', !active);
-      });
-      tabPanels.forEach(function(panel) {
-        panel.classList.toggle('hidden', panel.id !== 'sms-panel-' + target);
-      });
-      if (periodFilter) {
-        periodFilter.classList.toggle('hidden', target !== 'sent');
-      }
-      if (historySearch) {
-        historySearch.setAttribute('data-table-filter', '#sms-table-' + target);
-        historySearch.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-    });
+  // Le filtre et la période suivent la liste ouverte.
+  document.addEventListener('onglet', function(event) {
+    var list = event.detail !== 'preparer';
+    document.getElementById('sms-lists').hidden = !list;
+    document.getElementById('sms-period-filter').hidden = event.detail !== 'sent';
+    if (!list) return;
+    var historySearch = document.getElementById('sms-history-search');
+    historySearch.setAttribute('data-table-filter', '#sms-table-' + event.detail);
+    historySearch.dispatchEvent(new Event('input', { bubbles: true }));
   });
 })();
 </script>
+{% include 'school_modules/inscription_onglets.html' %}
 {% endblock %}

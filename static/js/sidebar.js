@@ -33,7 +33,8 @@
   var $active = null;
   var bestLen = 0;
 
-  $menu.find("a.sidebar-link").each(function() {
+  // La rubrique connue du serveur prime ; sinon, on compare les adresses.
+  if (!$menu.find('a.sidebar-link.active').length) $menu.find("a.sidebar-link").each(function() {
     var href = $(this).attr("href");
     if (!href || href.length < 2 || href === "#") return;
 

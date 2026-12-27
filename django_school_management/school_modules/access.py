@@ -89,7 +89,7 @@ def check_access(request, name):
             allowed = perms.can_edit
         elif action.startswith(('delete', 'remove')):
             allowed = perms.can_delete
-        elif action.startswith(('create', 'add')) or (name == 'timetable_hub' and action in ('preview', 'publish')):
+        elif action.startswith(('create', 'add')) or (name == 'comptabilite_hub' and action == 'record_payment') or (name == 'timetable_hub' and action in ('preview', 'publish')):
             allowed = perms.can_create
         else:
             allowed = perms.can_edit

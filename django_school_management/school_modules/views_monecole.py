@@ -7,7 +7,11 @@ Modules complets MonEcoleNumerique (menu.php) :
 
 import csv
 import io
+import math
+import re
+from collections import defaultdict
 from datetime import datetime
+from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -16,7 +20,10 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Avg, Prefetch, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
+from .desps import year_students
+from .planning import school_subjects, selected
 from .workspace import workspace
 from .teaching_rules import current_principals
 from django_school_management.academics.models import Department, Subject
@@ -71,6 +78,8 @@ def _parse_tabular_upload(uploaded_file):
             uploaded_file.seek(0)
 
     raw_bytes = uploaded_file.read()
+    if raw_bytes.startswith(b'PK') or b'\0' in raw_bytes:
+        raise ValueError('Classeur illisible')
     decoded = raw_bytes.decode('utf-8-sig', errors='ignore')
     first_line = decoded.splitlines()[0] if decoded.splitlines() else ''
     delimiter = ';' if first_line.count(';') >= first_line.count(',') else ','
@@ -92,15 +101,48 @@ def _parse_tabular_upload(uploaded_file):
     return rows
 
 
-def _student_avg_20(student):
-    res_list = list(Result.objects.filter(student=student).select_related('scale_record'))
-    if not res_list:
+def _upload_rows(request, field):
+    """Lignes du fichier envoyé, ou None après avoir affiché le motif du refus."""
+    upload = request.FILES.get(field)
+    if not upload:
+        messages.error(request, 'Choisissez un fichier Excel (.xlsx) ou CSV.')
         return None
-    vals = [
-        float(r.scale_record.normalized_20) if hasattr(r, 'scale_record') else float(r.total_marks or 0)
-        for r in res_list
-    ]
-    return round(sum(vals) / len(vals), 2)
+    if upload.size > 5 * 1024 * 1024:
+        messages.error(request, 'Le fichier dépasse 5 Mo.')
+        return None
+    try:
+        rows = _parse_tabular_upload(upload)
+    except Exception:  # classeur illisible, quel qu'en soit le motif
+        rows = []
+    if not rows:
+        messages.error(request, 'Fichier vide ou illisible. Vérifiez la première feuille et ses en-têtes.')
+        return None
+    return rows
+
+
+def _school_averages(space, students):
+    """Moyennes générales calculées comme au bulletin, puis réunies à parts égales entre trimestres notés."""
+    from .bulletins import conduct_scores
+    from .coefficients import weights_for
+    from .family_study import _average
+
+    weights = weights_for(space.school)
+    marks = defaultdict(list)
+    for result in Result.objects.filter(
+        student__in=students, subject__in=school_subjects(space.school),
+    ).select_related('scale_record', 'semester', 'student__admission_student'):
+        scale = getattr(result, 'scale_record', None)
+        mark = scale.normalized_20 if scale else result.total_marks
+        weight = weights.get((result.student.admission_student.choosen_department_id, result.subject_id), Decimal(1))
+        if mark is not None and weight > 0:
+            marks[result.student_id, result.semester.number].append((Decimal(mark), weight))
+    for key, score in conduct_scores(space, students).items():
+        if key in marks:
+            marks[key].append((score, Decimal(1)))
+    terms = defaultdict(list)
+    for (student, _), values in marks.items():
+        terms[student].append((_average(values), Decimal(1)))
+    return {student: float(_average(values)) for student, values in terms.items()}
 
 
 # =====================================================================
@@ -126,7 +168,7 @@ def controle_desps_view(request):
     space = _management_space(request, 'controle_desps', exporting=bool(export_id))
     runs = DespsCrossCheckRun.objects.filter(institute=space.school)
     if export_id:
-        run_obj = get_object_or_404(runs, pk=export_id)
+        run_obj = selected(runs, export_id)
         response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
         response['Content-Disposition'] = f'attachment; filename="controle_desps_run_{run_obj.pk}.csv"'
         writer = csv.writer(response, delimiter=';')
@@ -141,17 +183,20 @@ def controle_desps_view(request):
 
     latest_run = runs.first()
 
-    if request.method == 'POST' and request.FILES.get('external_file'):
+    if request.method == 'POST':
         check_type = request.POST.get('check_type') or 'complet'
-        source_label = (request.POST.get('source_label') or 'DESPS / DECO').strip()
+        source_label = (request.POST.get('source_label') or 'DESPS / DECO').strip()[:120]
         dept_id = request.POST.get('department') or ''
+        if check_type not in dict(DespsCrossCheckRun.CHECK_TYPE_CHOICES):
+            raise Http404('Type de contrôle inconnu.')
 
-        ext_rows = _parse_tabular_upload(request.FILES['external_file'])
-        school_qs = workspace(request).students.select_related(
-            'admission_student__choosen_department', 'extended_profile'
-        )
+        school_qs = year_students(space).select_related('admission_student__choosen_department', 'extended_profile')
         if dept_id:
-            school_qs = school_qs.filter(admission_student__choosen_department_id=dept_id)
+            school_qs = school_qs.filter(admission_student__choosen_department=selected(space.departments, dept_id))
+        ext_rows = _upload_rows(request, 'external_file')
+        if ext_rows is None:
+            return redirect('school_modules:controle_desps')
+        averages = _school_averages(space, school_qs) if check_type != 'eleves' else {}
 
         school_by_mat = {}
         for st in school_qs:
@@ -166,7 +211,7 @@ def controle_desps_view(request):
                 'name': (st.admission_student.name or '').strip().upper(),
                 'classe': f"{dept_name} {indice}".strip(),
                 'statut': (ext_prof.statut_affecte if ext_prof else 'Non Affecté'),
-                'moyenne': _student_avg_20(st),
+                'moyenne': averages.get(st.pk),
             }
 
         external_by_mat = {}
@@ -195,6 +240,8 @@ def controle_desps_view(request):
             try:
                 moy_val = round(float(moy_raw), 2) if moy_raw != '' else None
             except ValueError:
+                moy_val = None
+            if moy_val is not None and not math.isfinite(moy_val):
                 moy_val = None
             external_by_mat[mat] = {
                 'matricule': mat,
@@ -265,12 +312,12 @@ def controle_desps_view(request):
 
     run_id = request.GET.get('run')
     if run_id:
-        latest_run = get_object_or_404(runs, pk=run_id)
+        latest_run = selected(runs, run_id)
 
     return render(request, 'school_modules/controle_desps.html', {
         'latest_run': latest_run,
         'recent_runs': runs[:10],
-        'departments': space.populated_departments(space.students),
+        'departments': space.populated_departments(year_students(space)),
         'check_types': DespsCrossCheckRun.CHECK_TYPE_CHOICES,
     })
 
@@ -529,6 +576,52 @@ def _exam_records(space):
     return centers, candidates
 
 
+def _this_year(space, candidates):
+    """Candidats de l'année en cours. Ceux d'une session passée ne doivent pas être réimprimés."""
+    years = [year.pk for year in (space.session, space.school.current_session) if year]
+    if not years:
+        return candidates
+    return candidates.filter(Q(ac_session__in=years) | Q(ac_session=None))
+
+
+def _sits_exam(student, exam_type):
+    """La classe fait foi : « 6ème 3 » n'est pas une classe de 3ème."""
+    third = r'^\s*3(?!\d)|(?<!\d)3(?:\s?i?[eè]me|[eè])(?!\w)|troisi'
+    final = r'\bt(?:a?le|erm)'
+    profile = getattr(student, 'extended_profile', None)
+    for label in (student.admission_student.choosen_department.name, profile.niveau_label if profile else ''):
+        if re.search(final, label or '', re.I):
+            return exam_type == 'BAC'
+        if re.search(third, label or '', re.I):
+            return exam_type != 'BAC'
+        if re.match(r'\s*[12456](?!\d)', label or ''):
+            return False
+    return False
+
+
+def _exam_serie(name):
+    match = re.search(r'\b(A1|A2|F2|G1|G2|B|C|D)\b', name.upper())
+    return match.group(1) if match else ''
+
+
+def _save_candidate(space, candidates, exam_type, matricule, values, keep=()):
+    """Créer ou corriger un candidat. `keep` : champs déjà remplis cette année à ne pas écraser."""
+    current = candidates.filter(exam_type=exam_type, matricule=matricule).first()
+    for name, value in dict(values, matricule=matricule).items():
+        limit = getattr(DecoExamCandidate._meta.get_field(name), 'max_length', None)
+        if limit and len(value or '') > limit:
+            return None
+    if not current:
+        return DecoExamCandidate.objects.create(
+            institute=space.school, exam_type=exam_type, matricule=matricule, **values)
+    same_year = _this_year(space, candidates).filter(pk=current.pk).exists()
+    for name, value in values.items():
+        if not (same_year and name in keep and getattr(current, name)):
+            setattr(current, name, value)
+    current.save()
+    return current
+
+
 @login_required
 def fiches_examens_view(request):
     """
@@ -542,14 +635,21 @@ def fiches_examens_view(request):
     if request.method == 'POST':
         action = request.POST.get('action')
         center_id = request.POST.get('center')
-        center_obj = get_object_or_404(centers, pk=center_id) if center_id else None
+        center_obj = selected(centers, center_id) if center_id else None
+        exam_type = request.POST.get('exam_type') or 'BEPC'
+        if exam_type not in dict(EXAM_TYPE_CHOICES):
+            raise Http404('Examen inconnu.')
+
+        def back(anchor):
+            return redirect(reverse('school_modules:fiches_examens') + '#' + anchor)
 
         if action == 'add_center':
             name = (request.POST.get('name') or '').strip().upper()
-            exam_type = request.POST.get('exam_type') or 'BEPC'
             code = (request.POST.get('code') or '').strip().upper()
             city = (request.POST.get('city') or '').strip().upper()
-            if name:
+            if len(name) > 200 or len(code) > 50 or len(city) > 120:
+                messages.error(request, 'Centre non enregistré. Raccourcissez le nom, le code ou la ville.')
+            elif name:
                 ExamCenter.objects.get_or_create(
                     institute=space.school,
                     name=name,
@@ -557,27 +657,26 @@ def fiches_examens_view(request):
                     defaults={'code': code, 'city': city},
                 )
                 messages.success(request, f"Centre de composition « {name} » ({exam_type}) enregistré.")
-            return redirect('school_modules:fiches_examens')
+            return back('centres')
 
         if action == 'delete_center':
-            get_object_or_404(centers, pk=request.POST.get('center_id')).delete()
+            selected(centers, request.POST.get('center_id')).delete()
             messages.info(request, 'Centre de composition supprimé.')
-            return redirect('school_modules:fiches_examens')
+            return back('centres')
 
         if action == 'add_candidate':
-            exam_type = request.POST.get('exam_type') or 'BEPC'
             matricule = (request.POST.get('matricule') or '').strip().upper()
             full_name = (request.POST.get('full_name') or '').strip().upper()
             if matricule and full_name:
-                candidates.update_or_create(
-                    institute=space.school,
-                    exam_type=exam_type,
-                    matricule=matricule,
-                    defaults={
+                serie = request.POST.get('serie_exam') or ''
+                if serie not in dict(SERIE_EXAM_CHOICES):
+                    raise Http404('Série inconnue.')
+                saved = _save_candidate(
+                    space, candidates, exam_type, matricule, {
                         'full_name': full_name,
                         'center': center_obj,
                         'center_name': center_obj.name if center_obj else (request.POST.get('center_name') or '').strip().upper(),
-                        'serie_exam': request.POST.get('serie_exam') or '',
+                        'serie_exam': serie,
                         'table_number': (request.POST.get('table_number') or '').strip().upper(),
                         'birth_date': (request.POST.get('birth_date') or '').strip(),
                         'birth_place': (request.POST.get('birth_place') or '').strip().upper(),
@@ -588,53 +687,51 @@ def fiches_examens_view(request):
                         'ac_session': space.school.current_session,
                     },
                 )
-                messages.success(request, f"Candidat {full_name} ({matricule}) enregistré pour le {exam_type}.")
-            return redirect('school_modules:fiches_examens')
+                if saved:
+                    messages.success(request, f"Candidat {full_name} ({matricule}) enregistré pour le {exam_type}.")
+                else:
+                    messages.error(request, 'Candidat non enregistré. Une valeur est trop longue.')
+            return back('candidats')
 
         if action == 'delete_candidate':
-            get_object_or_404(candidates, pk=request.POST.get('candidate_id')).delete()
+            selected(candidates, request.POST.get('candidate_id')).delete()
             messages.info(request, 'Candidat retiré de la liste d’examen.')
-            return redirect('school_modules:fiches_examens')
+            return back('candidats')
 
         if action == 'sync_from_enrolled':
-            exam_type = request.POST.get('exam_type') or 'BEPC'
             students_qs = space.current_students.select_related(
                 'admission_student__choosen_department', 'extended_profile'
             )
-            if exam_type in ('BEPC', 'TESTOR'):
-                students_qs = students_qs.filter(
-                    Q(admission_student__choosen_department__name__icontains='3')
-                    | Q(extended_profile__niveau_label__icontains='3')
-                )
-            else:
-                students_qs = students_qs.filter(
-                    Q(admission_student__choosen_department__name__icontains='tle')
-                    | Q(admission_student__choosen_department__name__icontains='term')
-                    | Q(extended_profile__niveau_label__icontains='tle')
-                )
+            pupils = [st for st in students_qs.order_by('admission_student__name', 'pk') if _sits_exam(st, exam_type)]
+            known = _this_year(space, candidates).filter(exam_type=exam_type)
+            numbered = dict(known.exclude(table_number='').values_list('matricule', 'table_number'))
+            taken, counter = set(numbered.values()), 0
 
             synced = 0
-            for idx, st in enumerate(students_qs.order_by('admission_student__name'), start=1):
+            for st in pupils:
                 adm = st.admission_student
                 ext = getattr(st, 'extended_profile', None)
                 mat = (st.registration_number or st.temporary_id or f"CAND-{st.pk}").strip().upper()
                 dept_name = (adm.choosen_department.name if adm.choosen_department else '').upper()
                 serie = ''
                 if exam_type == 'BAC':
-                    for s_code in ('A1', 'A2', 'C', 'D', 'B', 'F2', 'G1', 'G2'):
-                        if dept_name.endswith(f" {s_code}") or dept_name.endswith(s_code[-1]):
-                            serie = 'A2' if dept_name.endswith('A') else s_code
-                            break
-                    if not serie:
-                        serie = request.POST.get('default_serie') or 'D'
+                    # Une série non lisible dans le nom de la classe reste à préciser.
+                    serie = _exam_serie(dept_name)
+                    if not serie and request.POST.get('default_serie') in dict(SERIE_EXAM_CHOICES):
+                        serie = request.POST['default_serie']
                 dob_str = adm.date_of_birth.strftime('%d/%m/%Y') if getattr(adm, 'date_of_birth', None) else ''
                 gender_str = 'F' if str(adm.gender).lower().startswith('f') else 'M'
-                table_num = f"{exam_type[:3]}-{idx:04d}"
-                candidates.update_or_create(
-                    institute=space.school,
-                    exam_type=exam_type,
-                    matricule=mat,
-                    defaults={
+                table_num = numbered.get(mat)
+                while not table_num:
+                    counter += 1
+                    number = f"{exam_type[:3]}-{counter:04d}"
+                    if number not in taken:
+                        table_num = number
+                        taken.add(number)
+                # Les données officielles déjà importées de la DECO priment sur la synchronisation.
+                keep = ['table_number', 'serie_exam'] + ([] if center_obj else ['center', 'center_name'])
+                saved = _save_candidate(
+                    space, candidates, exam_type, mat, keep=keep, values={
                         'student': st,
                         'full_name': (adm.name or '').upper(),
                         'center': center_obj,
@@ -650,14 +747,18 @@ def fiches_examens_view(request):
                         'ac_session': st.ac_session or space.school.current_session,
                     },
                 )
-                synced += 1
-            messages.success(request, f"{synced} candidat(s) {exam_type} synchronisé(s) depuis les élèves inscrits.")
-            return redirect('school_modules:fiches_examens')
+                synced += bool(saved)
+            message = f"{synced} candidat(s) {exam_type} synchronisé(s) depuis les élèves inscrits."
+            (messages.success if synced else messages.warning)(request, message)
+            return back('candidats')
 
-        if action == 'import_deco_file' and request.FILES.get('deco_file'):
-            exam_type = request.POST.get('exam_type') or 'BEPC'
+        if action == 'import_deco_file':
             sess = space.school.current_session
-            rows = _parse_tabular_upload(request.FILES['deco_file'])
+            rows = _upload_rows(request, 'deco_file')
+            if rows is None:
+                return back('import-deco')
+            # La position des colonnes ne sert que si les en-têtes ne sont pas reconnus.
+            named = 'matricule' in rows[0] or 'mat' in rows[0]
             imported = 0
             for idx, row in enumerate(rows, start=1):
                 mat = (
@@ -681,7 +782,7 @@ def fiches_examens_view(request):
                     row.get('numero_table')
                     or row.get('n° table')
                     or row.get('table')
-                    or row.get('_col_2')
+                    or (not named and row.get('_col_2'))
                     or f"{exam_type[:3]}-{idx:04d}"
                 ).strip().upper()
                 serie = (row.get('serie') or row.get('serie_exam') or (request.POST.get('serie_exam') or '')).strip().upper()
@@ -690,29 +791,37 @@ def fiches_examens_view(request):
                     or row.get('libellecentre')
                     or (center_obj.name if center_obj else '')
                 ).strip().upper()
-                candidates.update_or_create(
-                    institute=space.school,
-                    exam_type=exam_type,
-                    matricule=mat,
-                    defaults={
+                official = row.get('numero_table') or row.get('n° table') or row.get('table')
+                saved = _save_candidate(
+                    space, candidates, exam_type, mat, keep=() if official or not named else ('table_number',), values={
                         'full_name': full_name,
                         'center': center_obj,
                         'center_name': center_txt,
                         'serie_exam': serie,
                         'table_number': table_num,
-                        'birth_date': (row.get('date_naissance') or row.get('ne_le') or row.get('_col_3') or '').strip(),
-                        'birth_place': (row.get('lieu_naissance') or row.get('lieu') or row.get('_col_4') or '').strip().upper(),
-                        'gender': (row.get('sexe') or row.get('genre') or row.get('_col_5') or 'M').strip().upper()[:5],
+                        'birth_date': (row.get('date_naissance') or row.get('ne_le') or (not named and row.get('_col_3')) or '').strip(),
+                        'birth_place': (row.get('lieu_naissance') or row.get('lieu') or (not named and row.get('_col_4')) or '').strip().upper(),
+                        'gender': (row.get('sexe') or row.get('genre') or (not named and row.get('_col_5')) or 'M').strip().upper()[:5],
                         'nationality': (row.get('nationalite') or 'IVOIRIENNE').strip().upper(),
                         'lv2': (row.get('lv2') or '').strip(),
                         'eps_apte': (row.get('eps') or 'APTE').strip().upper() != 'INAPTE',
                         'ac_session': sess,
                     },
                 )
-                imported += 1
-            messages.success(request, f"{imported} candidat(s) {exam_type} importé(s) depuis le fichier DECO.")
-            return redirect('school_modules:fiches_examens')
+                imported += bool(saved)
+            message = f"{imported} candidat(s) {exam_type} importé(s) depuis le fichier DECO."
+            if imported < len(rows):
+                message += f" {len(rows) - imported} ligne(s) ignorée(s) : matricule ou nom absent, ou valeur trop longue."
+            (messages.success if imported else messages.error)(request, message)
+            return back('candidats')
 
+        raise Http404('Action inconnue.')
+
+    show_all = request.GET.get('annee') == 'toutes'
+    yearly = _this_year(space, candidates)
+    older_count = candidates.count() - yearly.count()
+    if not show_all:
+        candidates = yearly
     bepc_candidates = candidates.filter(exam_type__in=('BEPC', 'TESTOR')).select_related('center')
     bac_candidates = candidates.filter(exam_type='BAC').select_related('center')
 
@@ -726,6 +835,8 @@ def fiches_examens_view(request):
         'bac_count': bac_candidates.count(),
         'exam_types': EXAM_TYPE_CHOICES,
         'series_choices': SERIE_EXAM_CHOICES,
+        'show_all': show_all,
+        'older_count': older_count,
     })
 
 
@@ -751,10 +862,12 @@ def print_examen_doc_view(request, doc_kind, exam_type):
     center_id = request.GET.get('center') or ''
     serie = (request.GET.get('serie') or '').strip().upper()
 
-    qs = exam_records.filter(exam_type=exam_upper).select_related('center')
+    if exam_upper not in dict(EXAM_TYPE_CHOICES):
+        raise Http404('Examen inconnu.')
+    qs = _this_year(space, exam_records).filter(exam_type=exam_upper).select_related('center')
     selected_center = None
     if center_id:
-        selected_center = get_object_or_404(centers, pk=center_id)
+        selected_center = selected(centers, center_id)
         qs = qs.filter(Q(center=selected_center) | Q(center=None, center_name__iexact=selected_center.name))
     if serie:
         qs = qs.filter(serie_exam__iexact=serie)
@@ -784,23 +897,27 @@ def print_examen_doc_view(request, doc_kind, exam_type):
 # - Fiche de renseignements digitalisée pré-paramétrage (aaa_resume_preparametrage.php)
 # =====================================================================
 
-def _compute_weighted_student_avg(student, coeff_map):
+def _compute_weighted_student_avg(student, coeff_map, conduct=None):
+    """Moyenne du trimestre au centième, avec les règles et l'arrondi du bulletin."""
+    from .family_study import _average
+
     dept_id = getattr(student.admission_student, 'choosen_department_id', None)
-    total_w = 0.0
-    total_c = 0.0
+    marks = []
     count = 0
     for r in student.period_results:
         scale = getattr(r, 'scale_record', None)
-        if r.total_marks is None and scale is None:
+        mark = scale.normalized_20 if scale else r.total_marks
+        if mark is None:
             continue
-        val_20 = float(scale.normalized_20 if scale else r.total_marks)
-        c = coeff_map.get((dept_id, r.subject_id), 1.0)
-        total_w += val_20 * c
-        total_c += c
         count += 1
-    if total_c <= 0:
+        weight = coeff_map.get((dept_id, r.subject_id), Decimal(1))
+        if weight > 0:
+            marks.append((Decimal(mark), weight))
+    if not marks:
         return None, 0
-    return round(total_w / total_c, 2), count
+    if conduct is not None:
+        marks.append((conduct, Decimal(1)))
+    return float(_average(marks)), count
 
 
 @login_required
@@ -813,7 +930,7 @@ def remontee_moyennes_desps_view(request):
     space = _management_space(request, 'controle_desps', exporting=exporting)
     dept_id = request.POST.get('department', request.GET.get('department', ''))
     sem_id = request.POST.get('semester', request.GET.get('semester', ''))
-    departments = list(space.populated_departments(space.students))
+    departments = list(space.populated_departments(year_students(space)))
     semesters = list(Semester.objects.order_by('number'))
     if dept_id and dept_id not in {str(d.pk) for d in space.departments}:
         raise Http404("Classe indisponible dans cet établissement.")
@@ -823,9 +940,13 @@ def remontee_moyennes_desps_view(request):
         sem_id = str(semesters[0].pk)
 
     from .coefficients import weights_for
-    coeff_map = {pair: float(value) for pair, value in weights_for(space.school).items()}
-    period_results = Result.objects.filter(semester_id=sem_id or None).select_related('scale_record')
-    qs = space.students.select_related('extended_profile').prefetch_related(
+    from .bulletins import conduct_scores
+    coeff_map = weights_for(space.school)
+    term = next((s.number for s in semesters if str(s.pk) == sem_id), None)
+    conduct = conduct_scores(space, year_students(space), (term,))
+    period_results = Result.objects.filter(
+        semester_id=sem_id or None, subject__in=school_subjects(space.school)).select_related('scale_record')
+    qs = year_students(space).select_related('extended_profile').prefetch_related(
         Prefetch('results', queryset=period_results, to_attr='period_results')
     ).order_by('admission_student__name', 'pk')
     if dept_id:
@@ -837,7 +958,7 @@ def remontee_moyennes_desps_view(request):
     for st in qs.iterator(chunk_size=500):
         ext = getattr(st, 'extended_profile', None)
         mat = (st.registration_number or '').strip().upper()
-        avg_val, nb_notes = _compute_weighted_student_avg(st, coeff_map)
+        avg_val, nb_notes = _compute_weighted_student_avg(st, coeff_map, conduct.get((st.pk, term)))
         dept_name = st.admission_student.choosen_department.name if st.admission_student.choosen_department else ''
         indice = ext.classe_indice if ext else ''
         row_info = {

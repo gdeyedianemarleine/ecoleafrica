@@ -6,8 +6,8 @@
   {% if messages %}
     <div class="space-y-2">
       {% for message in messages %}
-        <div class="rounded-xl px-4 py-3 text-sm font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-2.5 shadow-soft">
-          <i class="fas fa-check-circle text-emerald-600 shrink-0"></i>
+        <div role="status" class="rounded-xl px-4 py-3 text-sm font-semibold border flex items-center gap-2.5 {% if message.level == 40 %}bg-red-50 text-red-700 border-red-200{% elif message.level == 30 %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+          <i class="fas {% if message.level == 40 %}fa-exclamation-circle{% elif message.level == 30 %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %} shrink-0"></i>
           <span>{{ message }}</span>
         </div>
       {% endfor %}
@@ -125,6 +125,8 @@
     <form method="POST" enctype="multipart/form-data" class="ecole-form grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
       {% csrf_token %}
       <input type="hidden" name="action" value="upload_photo">
+      <input type="hidden" name="tab" value="{{ active_tab }}" class="js-photo-tab">
+      <input type="hidden" name="q" value="{{ query }}">
       <input type="hidden" name="webcam_data" id="webcam_data">
 
       <!-- Colonne 1 : Sélection élève + Fichier -->
@@ -215,33 +217,16 @@
   <!-- Onglets : Photos prises / Sans photo -->
   <div class="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
     <div class="px-5 pt-4 pb-0 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/80">
-      <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Galerie photos élèves">
-        <button
-          type="button"
-          role="tab"
-          aria-selected="true"
-          data-photo-tab="with-photo"
-          class="photo-tab-btn px-4 py-2.5 text-sm font-display font-bold rounded-t-xl border-b-2 border-[#1D63ED] bg-white text-[#1D63ED] transition cursor-pointer"
-        >
-          <i class="fas fa-images mr-1.5"></i>Photos prises
-          <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-emerald-100 text-emerald-800 font-extrabold">{{ with_photo_count }}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected="false"
-          data-photo-tab="without-photo"
-          class="photo-tab-btn px-4 py-2.5 text-sm font-display font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-[#1D63ED] transition cursor-pointer bg-transparent"
-        >
-          <i class="fas fa-user-slash text-amber-500 mr-1.5"></i>Sans photo
-          <span class="ml-1.5 px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800 font-extrabold">{{ without_photo_count }}</span>
-        </button>
+      <div class="onglets" role="tablist" aria-label="Suivi des photos">
+    <button type="button" role="tab" id="onglet-without-photo" data-onglet="without-photo" data-photo-tab="without-photo" aria-controls="photo-panel-without-photo" aria-selected="{% if active_tab == 'without-photo' %}true{% else %}false{% endif %}">Sans photo <b>{{ without_photo_count }}</b></button>
+    <button type="button" role="tab" id="onglet-with-photo" data-onglet="with-photo" data-photo-tab="with-photo" aria-controls="photo-panel-with-photo" aria-selected="{% if active_tab == 'with-photo' %}true{% else %}false{% endif %}">Photos prises <b>{{ with_photo_count }}</b></button>
       </div>
 
       <form method="GET" class="flex flex-wrap items-center gap-2 pb-3">
+        <input type="hidden" name="tab" value="{{ active_tab }}" class="js-photo-tab">
         <div class="relative">
           <i class="fas fa-search text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-          <input type="text" name="q" value="{{ query }}" placeholder="Rechercher nom ou matricule..." class="form-control form-control-sm pl-8 pr-3 text-xs" style="min-width: 220px;">
+          <input type="text" name="q" value="{{ query }}" aria-label="Rechercher un élève" placeholder="Rechercher nom ou matricule..." class="form-control form-control-sm pl-8 pr-3 text-xs" style="min-width: 220px;">
         </div>
         <button type="submit" class="btn btn-sm btn-primary px-3">OK</button>
         {% if query %}
@@ -251,7 +236,7 @@
     </div>
 
     <!-- Panneau 1 : Photos prises (Grille) -->
-    <div id="photo-panel-with-photo" class="photo-tab-panel p-5">
+    <div id="photo-panel-with-photo" class="photo-tab-panel p-5" role="tabpanel" aria-labelledby="onglet-with-photo" {% if active_tab != 'with-photo' %}hidden{% endif %}>
       <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
         {% for s in with_photo %}
           <div class="group rounded-2xl border border-slate-200/90 p-3 text-center bg-white hover:shadow-elevated hover:-translate-y-0.5 transition flex flex-col justify-between">
@@ -268,6 +253,8 @@
             <form method="POST" class="mt-2.5">
               {% csrf_token %}
               <input type="hidden" name="action" value="delete_photo">
+              <input type="hidden" name="tab" value="with-photo">
+              <input type="hidden" name="q" value="{{ query }}">
               <input type="hidden" name="student_id" value="{{ s.pk }}">
               <button type="submit" class="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition cursor-pointer">
                 <i class="fas fa-trash-alt text-[10px]"></i>Supprimer
@@ -284,7 +271,7 @@
     </div>
 
     <!-- Panneau 2 : Sans photo (Tableau) -->
-    <div id="photo-panel-without-photo" class="photo-tab-panel hidden">
+    <div id="photo-panel-without-photo" class="photo-tab-panel" role="tabpanel" aria-labelledby="onglet-without-photo" {% if active_tab != 'without-photo' %}hidden{% endif %}>
       <div class="table-responsive">
         <table id="photos-without-table" class="table table-hover mb-0">
           <thead>
@@ -448,27 +435,11 @@
       });
     }
 
-    // Gestion des onglets Photos prises / Sans photo
-    var tabBtns = document.querySelectorAll('.photo-tab-btn');
-    var tabPanels = document.querySelectorAll('.photo-tab-panel');
-    tabBtns.forEach(function(btn) {
-      btn.addEventListener('click', function() {
-        var target = btn.getAttribute('data-photo-tab');
-        tabBtns.forEach(function(b) {
-          var active = b.getAttribute('data-photo-tab') === target;
-          b.setAttribute('aria-selected', active ? 'true' : 'false');
-          b.classList.toggle('border-[#1D63ED]', active);
-          b.classList.toggle('bg-white', active);
-          b.classList.toggle('text-[#1D63ED]', active);
-          b.classList.toggle('border-transparent', !active);
-          b.classList.toggle('bg-transparent', !active);
-          b.classList.toggle('text-slate-500', !active);
-        });
-        tabPanels.forEach(function(panel) {
-          panel.classList.toggle('hidden', panel.id !== 'photo-panel-' + target);
-        });
-      });
+    // La recherche et l'enregistrement reviennent sur l'onglet ouvert.
+    document.addEventListener('onglet', function(event) {
+      document.querySelectorAll('.js-photo-tab').forEach(function(input) { input.value = event.detail; });
     });
   })();
 </script>
+{% include 'school_modules/inscription_onglets.html' %}
 {% endblock %}

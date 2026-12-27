@@ -1,7 +1,7 @@
 {% extends "dashboard.html" %}
 {% block dashboard-body %}
 <div class="school-home">
-  {% for message in messages %}<div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>{% endfor %}
+  {% for message in messages %}<div role="status" class="alert {% if message.level == 40 %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>{% endfor %}
   <section class="school-banner">
     <div><p>Pédagogie · {{ active_academic_year }}</p>
     <h1>{% if homework %}Devoirs{% else %}Cahier de textes{% endif %}</h1>
