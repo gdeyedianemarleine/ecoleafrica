@@ -9,7 +9,7 @@
     </div>
     <a href="{% url 'school_modules:profs_hub' %}">Retour aux affectations</a>
   </header>
-  {% for message in messages %}<div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>{% endfor %}
+  {% for message in messages %}<div role="status" class="alert {% if message.level == 40 %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>{% endfor %}
   <section class="pa-card">
     <form class="pa-selects" method="get">
       <input type="hidden" name="specialites" value="1">

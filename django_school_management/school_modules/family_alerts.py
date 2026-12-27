@@ -151,4 +151,6 @@ def retry_sms(request):
     if ready():
         for pk in list(pending.values_list('pk', flat=True)[:8]):
             deliver(pk)
-    return JsonResponse({'pending': pending.count()})
+    from .sms_delivery import daily
+
+    return JsonResponse({'pending': pending.count(), 'messages': daily()})

@@ -4,7 +4,7 @@ from rest_framework.test import APITestCase
 
 from django_school_management.institute.models import InstituteProfile
 from .models import (
-    AutoReminderSchedule, StaffAttendance, TeacherAssignment, TimetableSlot, UserMenuPermission,
+    AutoReminderSchedule, SchoolModuleSettings, StaffAttendance, TeacherAssignment, TimetableSlot, UserMenuPermission,
     UserModulePermission,
 )
 from .tests import SchoolModulesFixtureMixin
@@ -66,8 +66,12 @@ class RestRoleTests(SchoolModulesFixtureMixin, APITestCase):
         self.client.force_authenticate(self.user)
         self.other_user.institute = InstituteProfile.objects.create(name='Autre', school_code='9812', active=True)
         self.other_user.save()
-        for resource in ('quartiers', 'settings'):
-            self.assertEqual(self.client.post(self.base + resource + '/', {}).status_code, 403)
+        self.assertEqual(self.client.post(self.base + 'quartiers/', {}).status_code, 403)
+        settings_url = self.base + 'settings/'
+        self.assertEqual(self.client.post(settings_url, {'institute': self.other_user.institute.pk}).status_code, 400)
+        shared = SchoolModuleSettings.get_solo()
+        self.assertEqual(self.client.patch(f'{settings_url}{shared.pk}/', {'bulletin_cycle': '1'}).status_code, 404)
+        self.assertEqual(self.client.post(settings_url, {'institute': self.institute.pk}).status_code, 201)
         foreign = AutoReminderSchedule.objects.create(created_by=self.other_user, title='Externe')
         url = self.base + 'reminders/'
         self.assertEqual(self.client.get(url + f'{foreign.pk}/').status_code, 404)

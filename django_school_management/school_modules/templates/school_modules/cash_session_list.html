@@ -9,9 +9,7 @@
             <p class="text-muted">Gestion des sessions de caisse</p>
         </div>
         <div class="col-md-6 text-end">
-            <a href="{% url 'school_modules:cash_register_open' %}" class="btn btn-primary">
-                <i class="bi bi-cash-stack me-1"></i> Ouvrir une session
-            </a>
+            {% if space.can_collect %}<a href="{% url 'school_modules:cash_register_open' %}" class="btn btn-primary">Ouvrir une caisse</a>{% endif %}
         </div>
     </div>
 
@@ -100,12 +98,8 @@
                                 <div class="btn-group btn-group-sm">
 
                                     {% if session.status == 'open' %}
-                                    <a href="{% url 'school_modules:cash_register_close' session.id %}" class="btn btn-outline-warning" title="Fermer">
-                                        <i class="bi bi-box-arrow-right"></i>
-                                    </a>
-                                    <a href="{% url 'school_modules:cash_movement_create' session.id %}" class="btn btn-outline-secondary" title="Mouvement">
-                                        <i class="bi bi-arrow-left-right"></i>
-                                    </a>{% endif %}
+                                    {% if space.can_collect %}<a href="{% url 'school_modules:cash_movement_create' session.id %}" class="btn btn-outline-secondary">Mouvement</a>{% endif %}
+                                    {% if space.can_edit and space.policy.finance_mode != 'closed' %}<a href="{% url 'school_modules:cash_register_close' session.id %}" class="btn btn-outline-warning">Clôturer</a>{% endif %}{% endif %}
                                 </div>
                             </td>
                         </tr>

@@ -18,7 +18,7 @@
       {% endif %}
       {% endif %}
     {% endif %}
-    {% if payment.transaction_status == 'completed' and space.management %}
+    {% if payment.transaction_status == 'completed' and space.management and space.can_collect %}
       <a class="btn btn-outline-danger" href="{% url 'school_modules:payment_refund_create' payment.pk %}">Enregistrer un remboursement</a>
     {% endif %}
     <h2 class="mt-4">Historique</h2>

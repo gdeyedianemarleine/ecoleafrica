@@ -4,7 +4,7 @@
 <section class="school-panel">
   <h1 class="h3">Mouvement de caisse</h1>
   <p>Caisse du {{ session.session_date|date:"d/m/Y" }} · Solde de {{ session.current_balance }} FCFA</p>
-  <form method="post" class="ecole-form">
+  <form method="post" class="ecole-form" data-no-double-submit>
     {% csrf_token %}{{ form.as_p }}
     <button class="btn btn-primary">Enregistrer le mouvement</button>
     <a class="btn btn-light" href="{% url 'school_modules:cash_register_session_list' %}">Annuler</a>

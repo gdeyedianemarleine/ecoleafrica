@@ -128,7 +128,10 @@ def compute_student_trimester_averages(student, academic_session=None, coeff_map
     if coeff_map is None:
         coeff_map = weights_for(department.institute) if department and department.institute_id else {}
 
-    res_qs = Result.objects.filter(student=student).select_related('semester', 'scale_record')
+    marks = Result.objects.all()
+    if academic_session and academic_session.pk != student.ac_session_id:
+        marks = Result.every_year.filter(ac_session=academic_session)
+    res_qs = marks.filter(student=student).select_related('semester', 'scale_record')
     by_trim = {1: [], 2: [], 3: []}
     for r in res_qs:
         t_num = getattr(r.semester, 'number', 1)
@@ -159,6 +162,16 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
     à partir des notes enregistrées, en calculant rang annuel et effectif par niveau.
     """
     config = PromotionRuleConfig.for_institute(institute)
+    # Une année n'est complète qu'avec toutes ses périodes, comme sur les bulletins annuels.
+    periods = 2 if getattr(institute, 'is_polytechnic', False) else 3
+    human_decisions = (
+        AnnualAcademicResult.DECISION_EXCLU, AnnualAcademicResult.DECISION_ABSENT,
+        AnnualAcademicResult.DECISION_INTERRUPTION, AnnualAcademicResult.DECISION_ORIENTE,
+    )
+    existing = {
+        row.student_id: row for row in AnnualAcademicResult.objects.filter(
+            institute=institute, academic_session=academic_session)
+    }
     students = list(
         Student._base_manager.filter(ac_session=academic_session, is_dropped=False)
         .select_related('admission_student__choosen_department', 'extended_profile')
@@ -170,6 +183,7 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
             or st.admission_student.choosen_department.institute_id == institute.pk
         ]
 
+    from .bulletins import ranks
     from .coefficients import weights_for
     coeff_map = weights_for(institute) if institute else None
     created_or_updated = []
@@ -184,7 +198,17 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
         t1, t2, t3, mga = compute_student_trimester_averages(st, academic_session, coeff_map)
         classe_lbl = f"{dept.name if dept else canon_lvl} {ext.classe_indice if ext else ''}".strip()
 
-        if mga is None:
+        previous = existing.get(st.pk)
+        if previous and (
+            previous.validation_status == AnnualAcademicResult.STATUS_CORRECTED
+            or (previous.validation_status == AnnualAcademicResult.STATUS_VALIDATED and not publish)
+            or (mga is None and previous.mga is not None)
+        ):
+            # Un résultat corrigé, déjà publié ou saisi sans notes n'est jamais recalculé.
+            by_level.setdefault(previous.level_code, []).append(previous)
+            continue
+
+        if mga is None or sum(v is not None for v in (t1, t2, t3)) < periods:
             decision = AnnualAcademicResult.DECISION_EN_ATTENTE
             val_status = AnnualAcademicResult.STATUS_INCOMPLETE
         elif canon_lvl in TERMINAL_CYCLE_LEVELS and mga >= config.passing_threshold:
@@ -196,6 +220,9 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
         else:
             decision = AnnualAcademicResult.DECISION_REDOUBLANT
             val_status = AnnualAcademicResult.STATUS_VALIDATED if publish else AnnualAcademicResult.STATUS_DRAFT
+        if previous and previous.council_decision in human_decisions:
+            decision = previous.council_decision
+        final = publish and val_status == AnnualAcademicResult.STATUS_VALIDATED
 
         res_obj, _ = AnnualAcademicResult.objects.update_or_create(
             institute=institute,
@@ -211,10 +238,10 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
                 'avg_t3': t3,
                 'mga': mga,
                 'council_decision': decision,
-                'council_closed': publish and mga is not None,
+                'council_closed': final,
                 'validation_status': val_status,
-                'validated_by': user if publish else None,
-                'validated_at': timezone.now() if publish else None,
+                'validated_by': user if final else None,
+                'validated_at': timezone.now() if final else None,
             },
         )
         by_level.setdefault(canon_lvl, []).append(res_obj)
@@ -222,10 +249,12 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
 
     # Calcul des rangs annuels et effectifs par niveau
     for lvl_objs in by_level.values():
-        lvl_objs.sort(key=lambda o: float(o.mga) if o.mga is not None else -1.0, reverse=True)
+        # Même classement que les bulletins : ex æquo au même rang, année incomplète non classée.
+        order = ranks({o.pk: o.mga for o in lvl_objs if o.mga is not None
+                       and o.validation_status != AnnualAcademicResult.STATUS_INCOMPLETE})
         size = len(lvl_objs)
-        for rank, obj in enumerate(lvl_objs, start=1):
-            obj.annual_rank = rank if obj.mga is not None else None
+        for obj in lvl_objs:
+            obj.annual_rank = order.get(obj.pk)
             obj.class_size = size
             obj.save(update_fields=['annual_rank', 'class_size'])
 
@@ -308,23 +337,24 @@ class ReenrollmentEvaluation:
         }
 
 
+def class_headcount(dept, session, exclude=None):
+    """Élèves non retirés de la classe, ou dossiers approuvés sans fiche élève, comme au catalogue des classes."""
+    pending = Enrollment.objects.filter(
+        department=dept, academic_session=session, status__in=('approved', 'completed'), student=None,
+    ).count()
+    pupils = Student.objects.filter(
+        admission_student__choosen_department=dept, ac_session=session,
+    ).exclude(pk=exclude).count()
+    return max(pending, pupils)
+
+
 def _department_capacity_info(dept, target_session):
     cap_obj = (
         ClassCapacity.objects.filter(department=dept, ac_session=target_session).first()
         or ClassCapacity.objects.filter(department=dept, ac_session__isnull=True).first()
     )
     max_cap = cap_obj.max_students if cap_obj else None
-    enrolled_enr = Enrollment.objects.filter(
-        department=dept,
-        academic_session=target_session,
-        status__in=('approved', 'completed'),
-    ).count()
-    enrolled_st = Student.objects.filter(
-        admission_student__choosen_department=dept,
-        ac_session=target_session,
-        is_dropped=False,
-    ).count()
-    enrolled = max(enrolled_enr, enrolled_st)
+    enrolled = class_headcount(dept, target_session)
     is_full = bool(max_cap is not None and enrolled >= max_cap)
     return {
         'department': dept,
@@ -826,122 +856,127 @@ def execute_reenrollment(
         )
         raise ReenrollmentRuleError('INCOMPATIBLE_LEVEL', reason, audit_log=log)
 
-    # Vérifier la capacité d'accueil de la classe choisie
-    cap_info = allowed_map[target_department.pk]
-    if cap_info['is_full']:
-        reason = (
-            f"La classe « {target_department.name} » a atteint sa capacité maximale "
-            f"({cap_info['enrolled']}/{cap_info['capacity']} élèves)."
-        )
-        log = _log_reenrollment_attempt(
-            ev,
-            requested_level=req_lvl,
-            outcome=ReenrollmentAuditLog.OUTCOME_REFUSED,
-            user=user,
-            refusal_reason=reason,
-            is_collective=is_collective,
-        )
-        raise ReenrollmentRuleError('CLASS_CAPACITY_FULL', reason, audit_log=log)
-
     # Transaction atomique : créer uniquement une nouvelle inscription annuelle (jamais un nouveau Student)
+    conflict = None
     with transaction.atomic():
-        # Double-check anti-race condition sur l'unicité (student, academic_session)
+        # Verrouiller l'élève puis la classe : deux validations simultanées ne prennent pas la même place.
+        Student._base_manager.select_for_update().get(pk=student.pk)
+        Department.objects.select_for_update().get(pk=target_department.pk)
+        cap_info = _department_capacity_info(target_department, ev.active_session)
         if Enrollment.objects.select_for_update().filter(
             student=student,
             academic_session=ev.active_session,
             status__in=('approved', 'completed', 'submitted', 'under_review'),
         ).exists():
-            reason = f"Double inscription détectée pour {student.admission_student.name} en {ev.active_session}."
-            log = _log_reenrollment_attempt(
-                ev,
-                requested_level=req_lvl,
-                outcome=ReenrollmentAuditLog.OUTCOME_REFUSED,
-                user=user,
-                refusal_reason=reason,
-                is_collective=is_collective,
+            conflict = (
+                'ALREADY_REENROLLED',
+                f"Double inscription détectée pour {student.admission_student.name} en {ev.active_session}.",
             )
-            raise ReenrollmentRuleError('ALREADY_REENROLLED', reason, audit_log=log)
-
-        enr_level_code = CANONICAL_TO_ENROLLMENT_LEVEL.get(ev.authorized_level, '6eme')
-        prev_enr_code = CANONICAL_TO_ENROLLMENT_LEVEL.get(ev.previous_level, '')
-        adm = student.admission_student
-        ext, _ = StudentExtendedProfile.objects.get_or_create(student=student)
-
-        if extra_profile_data:
-            for k, v in extra_profile_data.items():
-                if hasattr(ext, k) and v is not None:
-                    setattr(ext, k, v)
-
-        new_enr = Enrollment.objects.create(
-            previous_school=ext.etablissement_anterieur,
-            orphan_status={'NON': 'none', 'DEUX': 'full'}.get(ext.statut_orphelin, 'partial'),
-            is_scholarship={'Boursier': 'full', 'Demi-Boursier': 'partial'}.get(ext.regime_bourse, 'none'),
-            institute=institute,
-            student=student,
-            admission_student=adm,
-            enrollment_type='re',
-            status='approved',
-            academic_session=ev.active_session,
-            department=target_department,
-            level=enr_level_code,
-            semester=student.semester,
-            full_name=adm.name,
-            fathers_name=adm.fathers_name,
-            mothers_name=adm.mothers_name,
-            gender='F' if str(adm.gender).lower().startswith('f') else 'M',
-            date_of_birth=getattr(adm, 'date_of_birth', None),
-            place_of_birth=ext.lieu_naissance or '',
-            nationality=ext.nationalite or 'IVOIRIENNE',
-            current_address=adm.current_address or '',
-            permanent_address=adm.permanent_address or '',
-            mobile_number=student.guardian_mobile or adm.mobile_number or '',
-            previous_level=prev_enr_code,
-            gpa=ev.mga,
-            assigned_status='Y' if ext.statut_affecte == 'Affecté' else 'N',
-            approved_by=user,
-            approved_at=timezone.now(),
-            created_by=user,
-        )
-
-        # Mise à jour de la fiche permanente Student (sans créer de doublon)
-        adm.choosen_department = target_department
-        adm.department_choice = target_department
-        adm.admitted = True
-        adm.save(update_fields=['choosen_department', 'department_choice', 'admitted'])
-
-        target_batch, _ = Batch.objects.get_or_create(
-            year=ev.active_session,
-            department=target_department,
-            defaults={'number': 1 if allowed_map[target_department.pk]['configured_class'] else target_department.code},
-        )
-        student.ac_session = ev.active_session
-        student.batch = target_batch
-        student.is_dropped = False
-        student.is_alumni = False
-        student.save(update_fields=['ac_session', 'batch', 'is_dropped', 'is_alumni'])
-
-        ext.classe_anterieure = ev.previous_classe or ev.previous_level
-        ext.moyenne_passee = ev.mga
-        configured = allowed_map[target_department.pk]['configured_class']
-        if configured:
-            ext.niveau_label, ext.classe_indice = configured
+        elif cap_info['is_full']:
+            conflict = (
+                'CLASS_CAPACITY_FULL',
+                f"La classe « {target_department.name} » a atteint sa capacité maximale "
+                f"({cap_info['enrolled']}/{cap_info['capacity']} élèves).",
+            )
         else:
-            ext.niveau_label = target_department.name
-            if classe_indice:
-                ext.classe_indice = classe_indice
-        ext.est_redoublant = (ev.status_badge == 'REDOUBLANT')
-        ext.save()
-
-        audit = _log_reenrollment_attempt(
-            ev,
-            requested_level=ev.authorized_level,
-            outcome=ReenrollmentAuditLog.OUTCOME_APPROVED,
-            user=user,
-            new_enrollment=new_enr,
-            is_collective=is_collective,
+            new_enr, audit = _apply_reenrollment(
+                ev, target_department, user, classe_indice, extra_profile_data, is_collective,
+                allowed_map[target_department.pk]['configured_class'],
+            )
+    if conflict:
+        # Journaliser hors transaction : la trace du refus doit être conservée.
+        log = _log_reenrollment_attempt(
+            ev, requested_level=req_lvl, outcome=ReenrollmentAuditLog.OUTCOME_REFUSED,
+            user=user, refusal_reason=conflict[1], is_collective=is_collective,
         )
-
+        raise ReenrollmentRuleError(*conflict, audit_log=log)
     return new_enr, audit, ev
+
+
+def _apply_reenrollment(ev, target_department, user, classe_indice, extra_profile_data, is_collective, configured):
+    """Écritures de la réinscription, dans la transaction ouverte par `execute_reenrollment`."""
+    student, institute = ev.student, ev.institute
+    enr_level_code = CANONICAL_TO_ENROLLMENT_LEVEL.get(ev.authorized_level, '6eme')
+    prev_enr_code = CANONICAL_TO_ENROLLMENT_LEVEL.get(ev.previous_level, '')
+    # Figer ce qui reste dû avant de changer l'élève de classe et d'année.
+    from .finance_lists import carry_balance
+    carry_balance(institute, student, ev.active_session)
+    adm = student.admission_student
+    ext, _ = StudentExtendedProfile.objects.get_or_create(student=student)
+
+    if extra_profile_data:
+        for k, v in extra_profile_data.items():
+            if hasattr(ext, k) and v is not None:
+                setattr(ext, k, v)
+
+    new_enr = Enrollment.objects.create(
+        previous_school=ext.etablissement_anterieur,
+        orphan_status={'NON': 'none', 'DEUX': 'full'}.get(ext.statut_orphelin, 'partial'),
+        is_scholarship={'Boursier': 'full', 'Demi-Boursier': 'partial'}.get(ext.regime_bourse, 'none'),
+        institute=institute,
+        student=student,
+        admission_student=adm,
+        enrollment_type='re',
+        status='approved',
+        academic_session=ev.active_session,
+        department=target_department,
+        level=enr_level_code,
+        semester=student.semester,
+        full_name=adm.name,
+        fathers_name=adm.fathers_name,
+        mothers_name=adm.mothers_name,
+        gender='F' if str(adm.gender).lower().startswith('f') else 'M',
+        date_of_birth=getattr(adm, 'date_of_birth', None),
+        place_of_birth=ext.lieu_naissance or '',
+        nationality=ext.nationalite or 'IVOIRIENNE',
+        current_address=adm.current_address or '',
+        permanent_address=adm.permanent_address or '',
+        mobile_number=student.guardian_mobile or adm.mobile_number or '',
+        previous_level=prev_enr_code,
+        gpa=ev.mga,
+        assigned_status='Y' if ext.statut_affecte == 'Affecté' else 'N',
+        approved_by=user,
+        approved_at=timezone.now(),
+        created_by=user,
+    )
+
+    # Mise à jour de la fiche permanente Student (sans créer de doublon)
+    adm.choosen_department = target_department
+    adm.department_choice = target_department
+    adm.admitted = True
+    adm.save(update_fields=['choosen_department', 'department_choice', 'admitted'])
+
+    target_batch, _ = Batch.objects.get_or_create(
+        year=ev.active_session,
+        department=target_department,
+        defaults={'number': 1 if configured else target_department.code},
+    )
+    student.ac_session = ev.active_session
+    student.batch = target_batch
+    student.is_dropped = False
+    student.is_alumni = False
+    student.save(update_fields=['ac_session', 'batch', 'is_dropped', 'is_alumni'])
+
+    ext.classe_anterieure = ev.previous_classe or ev.previous_level
+    ext.moyenne_passee = ev.mga
+    if configured:
+        ext.niveau_label, ext.classe_indice = configured
+    else:
+        ext.niveau_label = target_department.name
+        if classe_indice:
+            ext.classe_indice = classe_indice
+    ext.est_redoublant = (ev.status_badge == 'REDOUBLANT')
+    ext.save()
+
+    audit = _log_reenrollment_attempt(
+        ev,
+        requested_level=ev.authorized_level,
+        outcome=ReenrollmentAuditLog.OUTCOME_APPROVED,
+        user=user,
+        new_enrollment=new_enr,
+        is_collective=is_collective,
+    )
+    return new_enr, audit
 
 
 def preview_collective_reenrollment(institute, previous_department_id=None, target_session=None, previous_session=None):

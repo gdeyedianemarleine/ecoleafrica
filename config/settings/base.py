@@ -92,6 +92,7 @@ LOCAL_APPS = [
     'django_school_management.notices.apps.NoticesConfig',
     'django_school_management.school_modules.apps.SchoolModulesConfig',
     'django_school_management.financial_documents.apps.FinancialDocumentsConfig',
+    'django_school_management.payroll.apps.PayrollConfig',
     'django_school_management.platform_admin.apps.PlatformAdminConfig',
 ]
 
@@ -465,3 +466,6 @@ DEMO_SUPERUSER_PASSWORD = env('DEMO_SUPERUSER_PASSWORD')
 
 # Business Level Configs
 MAX_PROFILE_PICTURE_SIZE = 5 * 1024 * 1024  # 5 MB
+
+# Clés Fernet des coordonnées de paie, séparées par des virgules, la plus récente en premier. Vide : clé dérivée de SECRET_KEY.
+PAYROLL_ENCRYPTION_KEYS = env.str('PAYROLL_ENCRYPTION_KEYS', default='')

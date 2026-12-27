@@ -6,8 +6,8 @@
   {% if messages %}
     <div class="space-y-2">
       {% for message in messages %}
-        <div class="rounded-xl px-4 py-3 text-sm font-medium flex items-center gap-2 border {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200{% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-ecole-emerald-soft text-ecole-emerald border-teal-200{% endif %}">
-          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+        <div class="rounded-xl px-4 py-3 text-sm font-medium flex items-center gap-2 border {% if message.level == 40 %}bg-red-50 text-red-700 border-red-200{% elif message.level == 30 %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-ecole-emerald-soft text-ecole-emerald border-teal-200{% endif %}">
+          <i class="fas {% if message.level == 40 %}fa-exclamation-circle{% elif message.level == 30 %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
           <span>{{ message }}</span>
         </div>
       {% endfor %}
@@ -26,33 +26,22 @@
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
+        {% if space.can_create %}
         <a href="{% url 'school_modules:inscription_complete' %}" class="btn btn-sm bg-ecole-emerald text-white border-0 font-semibold px-3 py-2 rounded-xl shadow-soft hover:opacity-95 no-underline">
-          <i class="fas fa-plus-circle mr-1.5"></i>Nouvelle inscription
+          <i class="fas fa-plus-circle mr-1.5"></i>Inscrire
         </a>
         <a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-sm bg-ecole-royal text-white border-0 font-semibold px-3 py-2 rounded-xl shadow-soft hover:opacity-95 no-underline">
-          <i class="fas fa-user-check mr-1.5"></i>Réinscrire un ancien élève
+          <i class="fas fa-user-check mr-1.5"></i>Réinscrire
         </a>
         <a href="{% url 'school_modules:nouveaux_affectes' %}" class="btn btn-sm btn-light">Nouveaux affectés</a>
-        <a href="{% url 'school_modules:class_capacity' %}" class="btn btn-sm bg-ecole-gold text-white border-0 font-semibold px-3 py-2 rounded-xl shadow-soft hover:opacity-95 no-underline">
-          <i class="fas fa-sync-alt mr-1.5"></i>Fixation effectifs
-        </a>
+        <a href="{% url 'school_modules:modif_inscription' %}" class="btn btn-sm btn-light">Modifier une inscription</a>
+        {% endif %}
       </div>
     </div>
   </div>
 
   <!-- Navigation rapide & Indicateurs clés -->
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-    <a href="{% url 'school_modules:class_capacity' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block group">
-      <div class="flex items-center justify-between mb-3">
-        <div class="w-10 h-10 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center">
-          <i class="fas fa-users-cog"></i>
-        </div>
-        <span class="text-xs font-bold uppercase text-ecole-gold">Effectifs</span>
-      </div>
-      <div class="font-display font-bold text-ecole-navy text-base leading-snug">Réinscription &amp; Fixation effectifs</div>
-      <div class="text-xs text-slate-500 mt-1">Plafonds par classe &amp; reconduction</div>
-    </a>
-
     <a href="{% url 'students:add_student' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block group">
       <div class="flex items-center justify-between mb-3">
         <div class="w-10 h-10 rounded-xl bg-ecole-emerald text-white flex items-center justify-center">
@@ -96,6 +85,19 @@
       <div class="font-display font-extrabold text-ecole-gold text-2xl">{{ unpaid_count }}</div>
       <div class="text-xs text-slate-500 mt-0.5">En attente de paiement</div>
     </a>
+
+    {% if space.management %}
+    <a href="{% url 'school_modules:class_capacity' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block group">
+      <div class="flex items-center justify-between mb-3">
+        <div class="w-10 h-10 rounded-xl bg-ecole-navy text-ecole-gold-light flex items-center justify-center">
+          <i class="fas fa-users-cog"></i>
+        </div>
+        <span class="text-xs font-bold uppercase text-ecole-gold">Effectifs</span>
+      </div>
+      <div class="font-display font-bold text-ecole-navy text-base leading-snug">Effectifs des classes</div>
+      <div class="text-xs text-slate-500 mt-1">Nombre maximal d’élèves par classe</div>
+    </a>
+    {% endif %}
   </div>
 
   <!-- Outils d'importation et de mise à jour des matricules -->
@@ -193,9 +195,9 @@
         <a href="{% url 'students:admitted_student_list' %}" class="btn btn-sm btn-outline-primary">
           <i class="fas fa-external-link-alt mr-1"></i>Liste complète
         </a>
-        <a href="{% url 'school_modules:class_capacity' %}" class="btn btn-sm btn-outline-secondary">
+        {% if space.can_create %}<a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-sm btn-outline-secondary">
           <i class="fas fa-sync-alt mr-1"></i>Réinscrire
-        </a>
+        </a>{% endif %}
       </div>
     </div>
 

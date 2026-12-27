@@ -3,36 +3,6 @@
 
 {% block extra_header %}
 <style>
-  .export-pill-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 9px 15px;
-    border-radius: 11px;
-    font-size: 0.8rem;
-    font-weight: 700;
-    border: 1px solid transparent;
-    cursor: pointer;
-    transition: all 0.16s ease;
-  }
-  .export-pill-tab.is-active {
-    background: #1D63ED;
-    color: #FFFFFF;
-    box-shadow: 0 4px 12px rgba(29, 99, 237, 0.25);
-  }
-  .export-pill-tab.is-active i {
-    color: #FFFFFF !important;
-  }
-  .export-pill-tab:not(.is-active) {
-    background: #FFFFFF;
-    color: #334155;
-    border-color: #E2E8F0;
-  }
-  .export-pill-tab:not(.is-active):hover {
-    background: #EFF6FF;
-    color: #1D63ED;
-    border-color: #BFDBFE;
-  }
 
   .export-item-btn {
     display: flex;
@@ -101,6 +71,7 @@
 {% if years %}
 <form method="get" class="ecole-form flex flex-wrap gap-3 mb-3">
   <input type="hidden" name="autres" value="1">
+  <input type="hidden" name="tab" value="{{ request.GET.tab }}" data-filtre-courant>
   <label>Année scolaire
     <select name="year">{% for item in years %}<option value="{{ item.pk }}" {% if item.pk == year %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
   </label>
@@ -217,23 +188,13 @@
       </div>
     </div>
 
-    <!-- Onglets de filtrage par catégorie (Bleu Royal #1D63ED) -->
-    <div class="bg-white rounded-2xl border border-slate-200 p-2 shadow-soft flex flex-wrap items-center gap-2" id="exportCategoryTabs" role="tablist">
-      <button type="button" data-filter="all" class="export-tab-btn export-pill-tab is-active">
-        <i class="fas fa-th-large"></i> Toutes les catégories (16)
-      </button>
-      <button type="button" data-filter="desps" class="export-tab-btn export-pill-tab">
-        <i class="fas fa-landmark text-amber-600"></i> DESPS / CIO / DOB (7)
-      </button>
-      <button type="button" data-filter="rapports" class="export-tab-btn export-pill-tab">
-        <i class="fas fa-chart-bar text-blue-600"></i> Rapports &amp; Moyennes (3)
-      </button>
-      <button type="button" data-filter="scolarite" class="export-tab-btn export-pill-tab">
-        <i class="fas fa-users text-emerald-600"></i> Effectifs / WhatsApp / Boursiers (5)
-      </button>
-      <button type="button" data-filter="personnels" class="export-tab-btn export-pill-tab">
-        <i class="fas fa-chalkboard-teacher text-purple-600"></i> Personnels (1)
-      </button>
+    <!-- Filtre par catégorie -->
+    <div class="onglets" id="exportCategoryTabs" role="group" aria-label="Filtrer les exports" data-filtres=".export-category-card">
+      <button type="button" data-filter="all" aria-pressed="true">Tous</button>
+      <button type="button" data-filter="scolarite" aria-pressed="false">Effectifs et contacts</button>
+      <button type="button" data-filter="rapports" aria-pressed="false">Moyennes</button>
+      <button type="button" data-filter="desps" aria-pressed="false">DESPS, CIO et DOB</button>
+      <button type="button" data-filter="personnels" aria-pressed="false">Personnel</button>
     </div>
 
     <!-- Grille responsive de cartes blanches à hauteur égale -->
@@ -741,31 +702,5 @@
   </div>
 </div>
 
-<script>
-  (function () {
-    const tabs = document.querySelectorAll('.export-tab-btn');
-    const cards = document.querySelectorAll('.export-category-card');
-    if (!tabs.length || !cards.length) return;
-
-    tabs.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const filter = btn.getAttribute('data-filter');
-
-        tabs.forEach(function (t) {
-          t.classList.remove('is-active');
-        });
-        btn.classList.add('is-active');
-
-        cards.forEach(function (card) {
-          const cat = card.getAttribute('data-category');
-          if (filter === 'all' || cat === filter) {
-            card.style.display = '';
-          } else {
-            card.style.display = 'none';
-          }
-        });
-      });
-    });
-  })();
-</script>
+{% include 'school_modules/inscription_onglets.html' %}
 {% endblock %}

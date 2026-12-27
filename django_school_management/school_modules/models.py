@@ -70,8 +70,9 @@ SERIE_EXAM_CHOICES = (
 
 
 class SchoolModuleSettings(TimeStampedModel):
-    """Paramètres globaux des modules métier de l'établissement."""
+    """Paramètres des modules métier. La fiche sans école sert de valeur par défaut commune."""
     SAISIE_MODE_CHOICES = (
+        ('mixte', 'Notes de devoirs et moyennes'),
         ('notes', 'Saisie de notes de devoirs'),
         ('moyennes', 'Saisie directe des moyennes'),
     )
@@ -81,6 +82,8 @@ class SchoolModuleSettings(TimeStampedModel):
         ('2', '2nd Cycle'),
         ('9', "Classes d'Examen"),
     )
+    institute = models.OneToOneField(
+        'institute.InstituteProfile', on_delete=models.CASCADE, null=True, blank=True, related_name='module_settings')
     saisie_mode = models.CharField(
         max_length=20, choices=SAISIE_MODE_CHOICES, default='moyennes'
     )
@@ -105,6 +108,17 @@ class SchoolModuleSettings(TimeStampedModel):
     def get_solo(cls):
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+    @classmethod
+    def for_school(cls, school):
+        """Réglages de l'école, ou une fiche non enregistrée reprenant les valeurs communes."""
+        own = cls.objects.filter(institute=school).first() if school else None
+        if own:
+            return own
+        shared = cls.objects.filter(institute=None).order_by('pk').first() or cls()
+        # Le mode commun n'a jamais limité la saisie : aucune restriction tant que l'école n'a pas choisi.
+        return cls(institute=school, saisie_mode='mixte', bulletin_cycle=shared.bulletin_cycle,
+                   include_conduite_in_average=shared.include_conduite_in_average)
 
 
 class FeeConfig(TimeStampedModel):
@@ -148,6 +162,9 @@ class TuitionPayment(TimeStampedModel):
     amount = models.DecimalField(max_digits=10, decimal_places=0)
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default='especes')
     payment_date = models.DateField(default=timezone.now)
+    ac_session = models.ForeignKey(
+        AcademicSession, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+        help_text="Année réglée. Vide : année en cours de l'élève.")
     note = models.CharField(max_length=255, blank=True, default='')
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='recorded_tuition_payments'
@@ -175,7 +192,11 @@ class FeeReduction(TimeStampedModel):
     reduction_type = models.CharField(max_length=20, choices=REDUCTION_TYPE_CHOICES, default='scolarite')
     amount = models.DecimalField(max_digits=10, decimal_places=0)
     reason = models.CharField(max_length=255, blank=True, default='')
+    ac_session = models.ForeignKey(AcademicSession, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     is_active = models.BooleanField(default=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    cancelled_at = models.DateTimeField(null=True, blank=True)
     granted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
@@ -185,6 +206,21 @@ class FeeReduction(TimeStampedModel):
 
     def __str__(self):
         return f"Réduction {self.get_reduction_type_display()} - {self.student} ({self.amount} FCFA)"
+
+
+class PreviousYearBalance(TimeStampedModel):
+    """Montant dû au titre d'une année quittée, figé au moment de la réinscription."""
+    institute = models.ForeignKey('institute.InstituteProfile', on_delete=models.CASCADE, related_name='+')
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='previous_balances')
+    ac_session = models.ForeignKey(AcademicSession, on_delete=models.CASCADE, related_name='+')
+    classroom = models.CharField(max_length=120, blank=True, default='')
+    due = models.DecimalField(max_digits=12, decimal_places=0)
+    reduction = models.DecimalField(max_digits=12, decimal_places=0, default=0)
+
+    class Meta:
+        ordering = ['-ac_session__year', 'pk']
+        constraints = [models.UniqueConstraint(
+            fields=['institute', 'student', 'ac_session'], name='unique_previous_balance')]
 
 
 class SchoolExpense(TimeStampedModel):
@@ -228,7 +264,9 @@ class InKindFee(TimeStampedModel):
 
 class GradeDeadline(TimeStampedModel):
     """Découpage des trimestres et dates d'expiration de saisie des moyennes."""
-    trimestre = models.PositiveSmallIntegerField(choices=TRIMESTRE_CHOICES, unique=True)
+    institute = models.ForeignKey(
+        'institute.InstituteProfile', on_delete=models.CASCADE, null=True, blank=True, related_name='grade_deadlines')
+    trimestre = models.PositiveSmallIntegerField(choices=TRIMESTRE_CHOICES)
     start_date = models.DateField(null=True, blank=True)
     end_date = models.DateField(null=True, blank=True)
     entry_deadline = models.DateField(null=True, blank=True)
@@ -236,9 +274,29 @@ class GradeDeadline(TimeStampedModel):
 
     class Meta:
         ordering = ['trimestre']
+        constraints = [
+            models.UniqueConstraint(fields=['institute', 'trimestre'], name='unique_school_term'),
+            models.UniqueConstraint(fields=['trimestre'], condition=models.Q(institute=None), name='unique_shared_term'),
+        ]
 
     def __str__(self):
         return f"{self.get_trimestre_display()} (limite: {self.entry_deadline})"
+
+    @classmethod
+    def calendar(cls, school):
+        """Calendrier applicable : celui de l'école, complété par le calendrier commun."""
+        rows = cls.objects.filter(models.Q(institute=None) | models.Q(institute=school)) if school else (
+            cls.objects.filter(institute=None))
+        return {row.trimestre: row for row in sorted(rows, key=lambda row: row.institute_id is not None)}
+
+    @classmethod
+    def own(cls, school, term):
+        """Fiche modifiable par l'école, initialisée depuis le calendrier commun."""
+        row = cls.calendar(school).get(term)
+        if row and row.institute_id:
+            return row
+        values = {key: getattr(row, key) for key in ('start_date', 'end_date', 'entry_deadline', 'is_locked')} if row else {}
+        return cls(institute=school, trimestre=term, **values)
 
 
 DEFAULT_TRIMESTRE_DATES = {
@@ -273,16 +331,16 @@ def ensure_default_trimestres():
     """Crée automatiquement les trois trimestres (avec les dates par défaut)."""
     for num in (1, 2, 3):
         GradeDeadline.objects.get_or_create(
-            trimestre=num,
+            institute=None, trimestre=num,
             defaults=dict(DEFAULT_TRIMESTRE_DATES[num], is_locked=False),
         )
 
 
-def apply_default_trimestres():
-    """Force les trois trimestres sur les dates par défaut."""
+def apply_default_trimestres(school=None):
+    """Force les trois trimestres sur les dates par défaut, pour une école ou pour le calendrier commun."""
     for num in (1, 2, 3):
         obj, _ = GradeDeadline.objects.get_or_create(
-            trimestre=num,
+            institute=school, trimestre=num,
             defaults=dict(DEFAULT_TRIMESTRE_DATES[num], is_locked=False),
         )
         for field, value in DEFAULT_TRIMESTRE_DATES[num].items():
@@ -928,6 +986,8 @@ class SMSTransactionNotification(TimeStampedModel):
 
     STATUS_CHOICES = [
         ('pending', 'En attente'),
+        ('sending', "En cours d'envoi"),
+        ('unknown', 'Envoi à vérifier'),
         ('sent', 'Envoyé'),
         ('failed', 'Échoué'),
         ('delivered', 'Livré'),
@@ -955,6 +1015,10 @@ class SMSTransactionNotification(TimeStampedModel):
     )
     delivery_receipt = models.TextField(blank=True, default='')
     sms_segments = models.PositiveSmallIntegerField(default=1)
+    queued_at = models.DateTimeField(null=True, blank=True, help_text="Envoi demandé par un utilisateur")
+    attempts = models.PositiveSmallIntegerField(null=True, blank=True)
+    provider_id = models.CharField(max_length=64, null=True, blank=True)
+    error = models.CharField(max_length=160, null=True, blank=True)
 
     class Meta:
         ordering = ['-created']
@@ -1220,6 +1284,9 @@ class SMSMessage(TimeStampedModel):
     STATUS_CHOICES = (
         ('sent', 'Envoyé'),
         ('pending', 'En attente'),
+        ('sending', "En cours d'envoi"),
+        ('unknown', 'Envoi à vérifier'),
+        ('cancelled', 'Annulé'),
         ('failed', 'Non envoyé'),
         ('received', 'Reçu'),
     )
@@ -1231,6 +1298,11 @@ class SMSMessage(TimeStampedModel):
     student = models.ForeignKey(Student, on_delete=models.SET_NULL, null=True, blank=True)
     body = models.TextField()
     sms_count = models.PositiveSmallIntegerField(default=1)
+    queued_at = models.DateTimeField(null=True, blank=True, help_text="Envoi demandé par un utilisateur")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(null=True, blank=True)
+    provider_id = models.CharField(max_length=64, null=True, blank=True, db_index=True)
+    error = models.CharField(max_length=160, null=True, blank=True)
     sent_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
@@ -1244,6 +1316,10 @@ class SMSMessage(TimeStampedModel):
 
 class AutoReminderSchedule(TimeStampedModel):
     """Programmation des relances automatiques mensuelles de scolarité."""
+    institute = models.ForeignKey(
+        'institute.InstituteProfile', on_delete=models.CASCADE, null=True, blank=True, related_name='sms_reminders',
+        help_text="Vide : ancienne programmation, jamais exécutée tant que l'école ne la réactive pas.")
+    last_run_on = models.DateField(null=True, blank=True)
     title = models.CharField(max_length=150)
     day_of_month = models.PositiveSmallIntegerField(default=25)
     message_template = models.TextField(
@@ -1284,6 +1360,21 @@ class LoginAuditLog(TimeStampedModel):
 
     def __str__(self):
         return f"{self.user} ({self.created}) - {self.page_visited}"
+
+
+class PageVisit(models.Model):
+    """Pages consultées, regroupées par jour. Aucun paramètre ni contenu n'est conservé."""
+    institute = models.ForeignKey('institute.InstituteProfile', on_delete=models.CASCADE, related_name='+')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='page_visits')
+    route = models.CharField(max_length=100)
+    day = models.DateField()
+    hits = models.PositiveIntegerField(default=1)
+    last_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ['-last_at']
+        constraints = [models.UniqueConstraint(
+            fields=['institute', 'user', 'route', 'day'], name='unique_daily_page_visit')]
 
 
 class UserMenuPermission(TimeStampedModel):

@@ -2,6 +2,8 @@ from django_school_management.academics.constants import AcademicsURLConstants
 from django_school_management.accounts.constants import AccountURLConstants
 from django_school_management.accounts.services.menu import MenuService
 from django_school_management.accounts.utils.menu_config import get_menu_config
+from django.utils.functional import SimpleLazyObject
+
 from django_school_management.institute.models import InstituteProfile
 
 
@@ -45,7 +47,10 @@ def attach_institute_data_ctx_processor(request):
 
 
 def attach_urls_for_common_templates(request):
+    from django_school_management.school_modules.navigation import menu
+
     return dict(
+        school_menu=SimpleLazyObject(lambda: menu(request)),
         account_urls=AccountURLConstants,
         academic_urls=AcademicsURLConstants,
     )

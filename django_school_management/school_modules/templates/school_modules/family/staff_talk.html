@@ -24,7 +24,7 @@
 {% block dashboard-body %}
 <div class="school-home family-inbox">
   {% for message in messages %}
-    <div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>
+    <div role="status" class="alert {% if message.level == 40 %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>
   {% endfor %}
   <header class="school-banner">
     <div><p>{{ space.school.name }}</p><h1>Échanges avec les familles</h1></div>

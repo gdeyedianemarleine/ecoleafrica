@@ -5,6 +5,7 @@ from django.contrib import messages
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.password_validation import validate_password
 from django.db.models import Q
 from django.db import transaction
 from django.core.exceptions import ValidationError
@@ -15,7 +16,7 @@ from .planning import (
     UnavailabilityForm, can_manage_unavailability, courses_for, planning_assignments, school_subjects,
     selected, suggest, teacher_blocks, visible_slots,
 )
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import redirect, render
 
 from django_school_management.academics.models import AcademicSession, Semester
 from django_school_management.institute.models import InstituteProfile
@@ -41,11 +42,17 @@ def institute_info_view(request):
         raise PermissionDenied
     institute = request.space.school
     if request.method == 'POST' and institute:
-        institute.name = request.POST.get('name', institute.name)
+        name = request.POST.get('name', institute.name).strip()
+        site_title = request.POST.get('site_title', institute.site_title) or ''
+        if not name or len(name) > institute._meta.get_field('name').max_length or len(
+                site_title) > institute._meta.get_field('site_title').max_length:
+            messages.error(request, "Renseignez le nom de l’établissement sans dépasser la longueur autorisée.")
+            return redirect('school_modules:configuration')
+        institute.name = name
         if hasattr(institute, 'motto'):
             institute.motto = request.POST.get('motto', institute.motto)
         if hasattr(institute, 'site_title'):
-            institute.site_title = request.POST.get('site_title', institute.site_title)
+            institute.site_title = site_title
         institute.save(update_fields=['name', 'motto', 'site_title'])
         messages.success(request, "Informations de l’établissement mises à jour.")
     return redirect('school_modules:configuration')
@@ -58,22 +65,52 @@ def login_history_view(request):
     logs = LoginAuditLog.objects.filter(user__institute=request.space.school, user__is_superuser=False).select_related('user')
     if q:
         logs = logs.filter(Q(user__username__icontains=q) | Q(ip_address__icontains=q))
+    from .models import PageVisit
+    from .visits import label
+
+    visits = PageVisit.objects.filter(institute=request.space.school).select_related('user')
+    if q:
+        visits = visits.filter(user__username__icontains=q)
+    visits = list(visits[:100])
+    for visit in visits:
+        visit.page = label(visit.route)
     return render(request, 'school_modules/login_history.html', {
+        'visits': visits,
         'logs': logs[:100],
         'query': q,
     })
+
+
+def _password_targets(request):
+    """Son propre compte et les agents de l'école : jamais un autre compte de direction ni un compte partagé."""
+    from .models import UserSchoolMembership
+    from .role_policy import DIRECTION
+
+    school = request.space.school
+    protected = UserSchoolMembership.objects.filter(
+        Q(institute=school, role__in=DIRECTION) | Q(institute=school, is_active=False)
+        | (~Q(institute=school) & Q(is_active=True))
+    ).values('user_id')
+    others = User.objects.filter(institute=school, is_superuser=False).exclude(
+        Q(is_staff=True) | Q(requested_role__in=DIRECTION) | Q(pk__in=protected))
+    return User.objects.filter(
+        Q(pk__in=others.values('pk')) | Q(pk=request.user.pk, institute=school, is_superuser=False)
+    ).order_by('username')
 
 
 @management_required
 def password_activation_view(request):
     """Activation / réinitialisation du mot de passe d'un utilisateur."""
     if request.method == 'POST':
-        target = get_object_or_404(User, is_superuser=False, institute=request.space.school, pk=request.POST.get('user_id'))
+        target = selected(_password_targets(request), request.POST.get('user_id'))
         new_pw = (request.POST.get('new_password') or '').strip()
         confirm_pw = (request.POST.get('confirm_password') or '').strip()
-        if len(new_pw) < 6:
-            messages.error(request, 'Le mot de passe doit contenir au moins 6 caractères.')
-        elif new_pw != confirm_pw:
+        try:
+            validate_password(new_pw, target)
+        except ValidationError as error:
+            messages.error(request, ' '.join(error.messages))
+            return redirect('school_modules:password_activation')
+        if new_pw != confirm_pw:
             messages.error(request, 'Les deux mots de passe ne correspondent pas.')
         else:
             target.set_password(new_pw)
@@ -83,7 +120,7 @@ def password_activation_view(request):
         return redirect('school_modules:password_activation')
 
     return render(request, 'school_modules/password_activation.html', {
-        'users': User.objects.filter(institute=request.space.school, is_superuser=False).order_by('username'),
+        'users': _password_targets(request),
     })
 
 
@@ -126,16 +163,16 @@ def class_capacity_view(request):
             url = reverse('school_modules:class_capacity')
             return redirect(url + ('?' + urlencode({'cycle': cycle}) if cycle else ''))
         elif action == 'reinscrire':
-            st = get_object_or_404(request.space.students, pk=request.POST.get('student_id'))
-            new_session_id = request.POST.get('ac_session') or None
-            new_sem_id = request.POST.get('semester') or None
-            if new_session_id:
-                st.ac_session_id = new_session_id
-            if new_sem_id:
-                st.semester_id = new_sem_id
-            st.is_dropped = False
-            st.save()
-            messages.success(request, f"{st.admission_student.name} réinscrit avec succès.")
+            st = selected(request.space.students, request.POST.get('student_id'))
+            session_id = request.POST.get('ac_session') or ''
+            semester_id = request.POST.get('semester') or ''
+            if (session_id and session_id != str(st.ac_session_id)) or not semester_id:
+                # Le passage d'année exige moyenne annuelle, décision du conseil et place disponible.
+                messages.info(request, 'Vérifiez les résultats annuels puis validez la réinscription.')
+                return redirect('school_modules:reinscription_ancien_detail', student_id=st.pk)
+            st.semester = selected(Semester.objects, semester_id)
+            st.save(update_fields=['semester'])
+            messages.success(request, f"Période de {st.admission_student.name} mise à jour.")
         return redirect('school_modules:class_capacity')
 
     q = (request.GET.get('q') or '').strip()
@@ -204,7 +241,7 @@ def super_admin_hub_view(request):
 
         if action == 'set_active_school':
             school_id = request.POST.get('school_id')
-            target = get_object_or_404(InstituteProfile, pk=school_id)
+            target = selected(InstituteProfile.objects, school_id)
             target.active = True
             target.save(update_fields=['active'])
             code_obj, _ = SchoolAccessCode.objects.get_or_create(
@@ -223,7 +260,7 @@ def super_admin_hub_view(request):
 
         if action == 'suspend_school':
             school_id = request.POST.get('school_id')
-            target = get_object_or_404(InstituteProfile, pk=school_id)
+            target = selected(InstituteProfile.objects, school_id)
             target.active = False
             target.save(update_fields=['active'])
             SchoolAccessCode.objects.filter(institute=target).update(
@@ -238,7 +275,7 @@ def super_admin_hub_view(request):
 
         if action == 'revoke_code':
             school_id = request.POST.get('school_id')
-            target = get_object_or_404(InstituteProfile, pk=school_id)
+            target = selected(InstituteProfile.objects, school_id)
             SchoolAccessCode.objects.filter(institute=target).update(
                 status=SchoolAccessCode.STATUS_REVOKED
             )
@@ -251,7 +288,7 @@ def super_admin_hub_view(request):
 
         if action == 'regenerate_code':
             school_id = request.POST.get('school_id')
-            target = get_object_or_404(InstituteProfile, pk=school_id)
+            target = selected(InstituteProfile.objects, school_id)
             new_code = SchoolAccessCode.generate_unique_code()
             code_obj, _ = SchoolAccessCode.objects.update_or_create(
                 institute=target,
@@ -275,7 +312,7 @@ def super_admin_hub_view(request):
             school_id = request.POST.get('school_id')
             email = (request.POST.get('email') or '').strip().lower()
             role = (request.POST.get('role') or 'teacher').strip()
-            target = get_object_or_404(InstituteProfile, pk=school_id)
+            target = selected(InstituteProfile.objects, school_id)
             if email:
                 inv = SchoolInvitation.objects.create(
                     institute=target,

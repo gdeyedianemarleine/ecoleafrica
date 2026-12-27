@@ -1,4 +1,5 @@
 """Bulletins trimestriels : un calcul partagé entre l'aperçu et le PDF."""
+import re
 from collections import defaultdict
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -54,7 +55,7 @@ def class_label(name, section):
 
 def menu(space, params):
     years, year, eligible = school_roster(space, params)
-    cycle = params.get('cycle') or SchoolModuleSettings.get_solo().bulletin_cycle
+    cycle = params.get('cycle') or SchoolModuleSettings.for_school(space.school).bulletin_cycle
     if cycle not in CYCLES:
         cycle = 'all'
     classes = []
@@ -123,6 +124,22 @@ def ranks(values):
     return result
 
 
+def of_year(month_label, session):
+    """Écarter les relevés mensuels d'une scolarité antérieure du même élève."""
+    return not (session and re.fullmatch(r'\d{4}-\d{2}', month_label) and month_label < f'{session.year}-08')
+
+
+def conduct_scores(space, students, terms=(1, 2, 3)):
+    """Note de conduite retenue par élève et trimestre, si l'école l'inclut dans la moyenne générale."""
+    if not SchoolModuleSettings.for_school(space.school).include_conduite_in_average:
+        return {}
+    records = StudentConductAbsence.objects.filter(
+        student__in=students, trimestre__in=terms, conduct_score__isnull=False,
+    ).select_related('student__ac_session').order_by('created', 'pk')
+    return {(r.student_id, r.trimestre): r.conduct_score for r in records
+            if of_year(r.month_label, r.student.ac_session)}
+
+
 def cards_for(space, students, term):
     first = students[0]
     dept = first.admission_student.choosen_department
@@ -159,8 +176,9 @@ def cards_for(space, students, term):
     subject_ranks = {pk: ranks(marks) for pk, marks in by_subject.items()}
     attendance = defaultdict(list)
     for item in StudentConductAbsence.objects.filter(student_id__in=ids, trimestre=term).order_by('-created', '-pk'):
-        attendance[item.student_id].append(item)
-    include = SchoolModuleSettings.get_solo().include_conduite_in_average
+        if of_year(item.month_label, first.ac_session):
+            attendance[item.student_id].append(item)
+    include = SchoolModuleSettings.for_school(space.school).include_conduite_in_average
     cards, averages = [], {}
     for student in students:
         rows = by_student[student.pk]

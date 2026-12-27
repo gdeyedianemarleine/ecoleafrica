@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -68,6 +69,11 @@ def _payroll_amounts(data):
 
 def _pdf_actions(request):
     return ('print', 'export') if request.GET.get('download') == '1' else ('print',)
+
+
+def _receipt_format(value):
+    """Un format inconnu revient à celui du modèle."""
+    return value if value in dict(PAPER_FORMAT_CHOICES) else None
 
 
 def _documents(request, institute):
@@ -195,7 +201,7 @@ def receipt_response(request, payment):
     institute = resolve_institute(request, actions=_pdf_actions(request))
     issued = issue_receipt_document(payment, institute, request.user, request=request)
 
-    paper_format = request.GET.get('format') or None
+    paper_format = _receipt_format(request.GET.get('format'))
     two_up = request.GET.get('two_up') == '1'
     download = request.GET.get('download') == '1'
 
@@ -209,9 +215,11 @@ def receipt_response(request, payment):
 
 @login_required
 @never_cache
+@transaction.atomic
 def bulk_receipts_pdf_view(request):
     institute = resolve_institute(request, actions=_pdf_actions(request))
-    payment_ids = request.POST.getlist('payment_ids') or request.GET.getlist('payment_ids')
+    payment_ids = [pk for pk in request.POST.getlist('payment_ids') or request.GET.getlist('payment_ids')
+                   if pk.isdecimal() and len(pk) < 19]
     if not payment_ids:
         messages.warning(request, 'Veuillez sélectionner au moins un paiement pour la génération collective.')
         return redirect('financial_documents:receipts_list')
@@ -225,7 +233,7 @@ def bulk_receipts_pdf_view(request):
         messages.warning(request, 'Aucun paiement valide sélectionné.')
         return redirect('financial_documents:receipts_list')
 
-    paper_format = request.POST.get('paper_format') or request.GET.get('format') or None
+    paper_format = _receipt_format(request.POST.get('paper_format') or request.GET.get('format'))
     two_up = (request.POST.get('two_up') == '1') or (request.GET.get('two_up') == '1')
     pdf_bytes = render_collective_receipts_pdf(
         issued_docs, institute, request=request, paper_format=paper_format, two_up=two_up,
@@ -546,12 +554,17 @@ def template_customizer_view(request):
         template.footer_legal_note = (request.POST.get('footer_legal_note') or '').strip()
         template.number_prefix = (request.POST.get('number_prefix') or template.number_prefix).strip().upper()[:16]
 
-        if 'logo' in request.FILES:
-            template.logo = request.FILES['logo']
-        if 'stamp_image' in request.FILES:
-            template.stamp_image = request.FILES['stamp_image']
-        if 'signature_image' in request.FILES:
-            template.signature_image = request.FILES['signature_image']
+        try:
+            for name in ('logo', 'stamp_image', 'signature_image'):
+                if name in request.FILES:
+                    setattr(template, name, forms.ImageField().clean(request.FILES[name]))
+            template.clean_fields(exclude=('institute', 'updated_by', 'optional_fields'))
+            if any(not re.fullmatch('#[0-9a-fA-F]{6}', getattr(template, name))
+                   for name in ('primary_color', 'secondary_color', 'accent_bg_color')):
+                raise forms.ValidationError('Choisissez des couleurs valides.')
+        except forms.ValidationError as exc:
+            messages.error(request, 'Modèle non enregistré. ' + ' '.join(exc.messages))
+            return redirect(f"{request.path}?type={doc_type}")
 
         new_opts = {}
         for key in default_opts.keys():
@@ -613,7 +626,7 @@ def template_customizer_view(request):
 def template_preview_pdf_view(request):
     """Prévisualisation PDF en direct avant impression (exemples ou modèles vierges)."""
     institute = resolve_institute(request, actions=_pdf_actions(request))
-    doc_type = request.GET.get('type') or DOC_TYPE_RECEIPT
+    doc_type = DOC_TYPE_PAYSLIP if request.GET.get('type') == DOC_TYPE_PAYSLIP else DOC_TYPE_RECEIPT
     is_blank = request.GET.get('blank') == '1'
     if doc_type == DOC_TYPE_PAYSLIP and not workspace(request).payroll:
         raise PermissionDenied
@@ -698,7 +711,7 @@ def issued_document_pdf_view(request, pk):
         paper_format = payslip_format(request, institute)
         two_up = False
     else:
-        paper_format = request.GET.get('format') or None
+        paper_format = _receipt_format(request.GET.get('format'))
         two_up = request.GET.get('two_up') == '1'
     download = request.GET.get('download') == '1'
 

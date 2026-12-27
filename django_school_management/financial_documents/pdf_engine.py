@@ -499,6 +499,9 @@ def render_two_up_a5_on_a4(items, style, is_blank=False):
 def render_payslip_pdf(data, style, paper_format=None, badge_text='ORIGINAL', verify_url='', is_blank=False):
     """A single account of earnings and withholdings. Never recompute a signed salary."""
     fmt = paper_format or style.get('paper_format') or 'A4_PORTRAIT'
+    economy = fmt == 'A4_ECO'  # Noir sur blanc, sans aplats de couleur.
+    if economy:
+        fmt = 'A4_PORTRAIT'
     width, height = _get_page_dimensions(fmt)
     if fmt not in ('A4_PORTRAIT', 'A4_LANDSCAPE', 'A5_LANDSCAPE', 'A5_PORTRAIT'):
         width, height = landscape(A5)
@@ -527,8 +530,10 @@ def render_payslip_pdf(data, style, paper_format=None, badge_text='ORIGINAL', ve
         return opts.get('show_'+key, True)
 
     def box(x, top, w, h, fill, border=False, rounded=False):
+        if economy:
+            fill, border = white, True
         c.setFillColor(fill)
-        c.setStrokeColor(line)
+        c.setStrokeColor(colors.black if economy else line)
         c.roundRect(pad+x*span, height-pad-(top+h)*unit, w*span, h*unit,
                     radius if rounded else 0, fill=1, stroke=int(border))
 
@@ -545,7 +550,7 @@ def render_payslip_pdf(data, style, paper_format=None, badge_text='ORIGINAL', ve
             value = f'Voir annexe ({len(extra)})'
             fs = size*.85
         c.setFont(font, fs)
-        c.setFillColor(color)
+        c.setFillColor(colors.black if economy else color)
         offset = {'left': 0, 'center': .5, 'right': 1}[align]
         draw = {'left': c.drawString, 'center': c.drawCentredString, 'right': c.drawRightString}[align]
         draw(pad+(x+w*offset)*span, height-pad-middle*unit-fs*.33, value)
@@ -556,6 +561,8 @@ def render_payslip_pdf(data, style, paper_format=None, badge_text='ORIGINAL', ve
                         preserveAspectRatio=True, anchor='c', mask='auto')
 
     def money(key):
+        if isinstance(key, int):
+            return format_fcfa(key) if key else ''
         return '' if is_blank or not key else format_fcfa(data.get(key))
 
     # En-tête, période et état du document.
@@ -613,12 +620,23 @@ def render_payslip_pdf(data, style, paper_format=None, badge_text='ORIGINAL', ve
         ('Avances sur salaire', '', '', '', 'salary_advance', ''),
         ('Autres retenues autorisées', '', '', '', 'other_deductions', ''),
     ])
-    if show('employer_charges'):
+    detail, itemized = data.get('lines') or [], False
+    # Le détail de chaque rubrique remplace les cumuls tant que les lignes restent lisibles.
+    if detail and 352/(len(detail)+1)*unit >= 1.25*5.5:
+        itemized = True
+        rows = [(d['label'], format_fcfa(d['base']) if isinstance(d['base'], int) else d['base'], d['rate'],
+                 d['gain'], d['deduction'], d['employer']) for d in detail]
+    elif detail:
+        extra.extend((d['label'], ' / '.join(f'{name} {format_fcfa(d[key])}' for name, key in (
+            ('gain', 'gain'), ('retenue', 'deduction'), ('part employeur', 'employer')) if d[key])) for d in detail)
+        rows[:] = [row for row in rows if not row[3] or data.get(row[3])]
+    if show('employer_charges') and not itemized:
         rows.append(('Autres charges patronales', '', '', '', '', 'other_employer_charges'))
     rows.append(('TOTAL', '', '', 'gross_salary', 'total_deductions', 'total_employer_charges'))
     edges = [0, .297, .441, .545, .691, .837, 1] if show('employer_charges') else [0, .34, .51, .64, .82, 1]
     header = ['Rubrique', 'Base / Qté', 'Taux salarié', 'Gains', 'Retenues', 'Part employeur']
     row_h = 352/len(rows)
+    dense = min(1, row_h*unit/(1.25*size))
     for idx, row in enumerate([None]+rows):
         total = idx == len(rows)
         y = 318 if not idx else 352+(idx-1)*row_h
@@ -631,7 +649,7 @@ def render_payslip_pdf(data, style, paper_format=None, badge_text='ORIGINAL', ve
         for j, (a, b) in enumerate(zip(edges, edges[1:])):
             bg = navy if not idx else pale if total else fog if idx % 2 == 0 or j == 5 else white
             box(a, y, b-a, h, bg, bool(idx))
-            text(a+.011, y+h/2, b-a-.022, values[j], .92 if not idx else 1,
+            text(a+.011, y+h/2, b-a-.022, values[j], .92 if not idx else dense,
                  not idx or total or j in (3, 4), white if not idx else navy if total else ink,
                  'left' if not j else 'right' if j >= 3 else 'center')
 
@@ -651,6 +669,8 @@ def render_payslip_pdf(data, style, paper_format=None, badge_text='ORIGINAL', ve
         text(0, 818, .19, 'Net en toutes lettres', .91, True, navy)
         text(.2, 818, .8, words, .97, True, label='Net en toutes lettres')
     notes = ['Période de paie : ..........................................................                 Réf. versement social : ..........................................................'] if is_blank else []
+    if data.get('scales'):
+        notes.append('Barèmes : '+', '.join(data['scales'])+'.')
     if data.get('in_kind_offset'):
         notes.append('Déjà versé en nature : '+money('in_kind_offset')+' F CFA.')
     if data.get('social_reference'):

@@ -45,7 +45,7 @@
 
       <main class="main-content bgc-grey-100">
         <div id="mainContent" tabindex="-1">
-          {% if space.management and 'profs' not in space.denied %}{% include 'includes/pedagogie_nav.html' with page=request.resolver_match.url_name %}{% endif %}
+          {% if school_menu.current.bar %}{% include 'includes/module_nav.html' with module=school_menu.current %}{% endif %}
           {% block dashboard-body %}{% include "includes/workspace_home.html" %}{% endblock dashboard-body %}
         </div>
       </main>

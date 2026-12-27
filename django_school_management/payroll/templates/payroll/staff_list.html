@@ -1,0 +1,13 @@
+{% extends "payroll/base.html" %}{% load payroll_tags %}
+{% block page_title %}Dossiers du personnel{% endblock %}{% block heading %}Dossiers du personnel{% endblock %}
+{% block top_actions %}{% if 'staff' in caps %}<form method="post" action="{% url 'payroll:staff_sync' %}">{% csrf_token %}<button class="btn2">Reprendre les comptes existants</button></form><a class="btn2 main" href="{% url 'payroll:staff_new' %}">Créer un dossier</a>{% endif %}{% endblock %}
+{% block body %}<section class="panel">
+  <form class="inline" method="get"><div class="field" style="flex:1 1 220px"><label for="q">Rechercher un nom, un matricule ou un n° CNPS</label><input type="search" id="q" name="q" value="{{ query }}"></div>
+    <div class="field"><label for="fonction">Fonction</label><select id="fonction" name="fonction"><option value="">Toutes</option>{% for k, v in functions %}<option value="{{ k }}" {% if k == function %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="statut">Statut</label><select id="statut" name="statut"><option value="">En poste</option>{% for k, v in statuses %}<option value="{{ k }}" {% if k == status %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div><button class="btn2">Filtrer</button></form>
+  {% if listing %}<div class="scroll"><table><thead><tr><th>Matricule</th><th>Nom</th><th>Fonction</th><th>Contrat</th><th>Statut</th><th>Salaire</th></tr></thead><tbody>
+  {% for s in listing %}<tr><td>{{ s.matricule }}</td><td><a href="{% url 'payroll:staff_detail' s.pk %}"><strong>{{ s.name }}</strong></a></td><td>{{ s.get_function_display }}</td>
+    <td>{% if s.contract %}{{ s.contract.get_kind_display }}{% if s.expired %} {% badge 'blocked' 'Expiré' %}{% endif %}{% else %}{% badge 'pending' 'Aucun' %}{% endif %}</td>
+    <td>{% badge s.status s.get_status_display %}</td><td>{% if s.configured %}{% badge 'ok' 'Configuré' %}{% else %}{% badge 'pending' 'À configurer' %}{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% include 'payroll/_pages.html' %}
+  {% else %}<p class="empty">{% if query or function or status %}Aucun dossier ne correspond à ces filtres. <a href="{% url 'payroll:staff_list' %}">Effacer les filtres</a>{% else %}Aucun dossier pour le moment. Reprenez les comptes existants pour commencer.{% endif %}</p>{% endif %}
+</section>{% endblock %}

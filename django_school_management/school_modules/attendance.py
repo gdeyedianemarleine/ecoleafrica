@@ -26,10 +26,12 @@ class Entry(forms.Form):
 
 
 @transaction.atomic
-def record_month(data, students, user):
+def record_month(data, students, user, closed=()):
     period = Period(data)
     if not period.is_valid():
         raise ValidationError("Vérifiez le trimestre et le mois. Les mois futurs sont interdits.")
+    if period.cleaned_data['trimestre'] in closed:
+        raise ValidationError('La saisie de ce trimestre est verrouillée par la direction.')
     if data.get('action') == 'single':
         entries = {data.get('student'): Entry(data)}
     elif data.get('action') == 'bulk_class':

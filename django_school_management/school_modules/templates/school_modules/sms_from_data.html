@@ -1,0 +1,49 @@
+{% extends 'dashboard.html' %}{% load static %}
+{% block title %}Messages depuis les données | ÉCOLE PRO AFRICA{% endblock %}
+{% block extra_header %}<link rel="stylesheet" href="{% static 'css/payroll.css' %}">{% endblock %}
+{% block dashboard-body %}
+<div class="pay">
+  <div class="top">
+    <header><div><h1>Informer les parents par SMS</h1><p>Les messages reprennent les données enregistrées. Rien ne part avant votre confirmation.</p></div>
+      <a class="btn2" href="{% url 'school_modules:sms_hub' %}">Retour aux messages</a></header>
+    <nav aria-label="Type de message">{% for key,item in kinds.items %}<a href="?type={{ key }}" {% if key == kind %}aria-current="page"{% endif %}>{{ item.0 }}</a>{% endfor %}</nav>
+  </div>
+  {% for message in messages %}<p class="panel" role="status">{{ message }}</p>{% endfor %}
+  {% if kind %}
+  <section class="panel">
+    <h2>Choisir les élèves</h2>
+    <form class="grid" method="get"><input type="hidden" name="type" value="{{ kind }}">
+      <div class="field"><label for="c">Classe</label><select id="c" name="classe" required><option value="">Choisir</option>{% for key,label in classes %}<option value="{{ key }}" {% if params.classe == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      {% if kind == 'absence' %}
+      <div class="field"><label for="m">Mois</label><input id="m" type="month" name="mois" max="{{ month }}" value="{{ params.mois|default:month }}" required></div>
+      {% elif kind == 'devoir' %}
+      <div class="field"><label for="s">Matière</label><select id="s" name="matiere" required><option value="">Choisir</option>{% for s in subjects %}<option value="{{ s.pk }}" {% if params.matiere == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="d">Date du devoir</label><input id="d" type="date" name="date" max="{{ today }}" value="{{ params.date|default:today }}" required></div>
+      {% else %}
+      <div class="field"><label for="t">Trimestre</label><select id="t" name="trimestre">{% for n,label in terms %}<option value="{{ n }}" {% if params.trimestre == n|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="field check"><input id="r" type="checkbox" name="rang" value="1" {% if params.rang %}checked{% endif %}><label for="r">Indiquer le rang</label></div>
+      {% endif %}
+      <div class="wide"><button class="btn2">Afficher l’aperçu</button></div>
+    </form>
+    {% if error and params.classe is not None %}<p class="wrong" role="alert">{{ error }}</p>{% endif %}
+  </section>
+  {% endif %}
+  {% if rows is not None %}
+  <section class="panel">
+    <h2>Aperçu</h2>
+    {% if rows %}
+    <p class="muted">{{ reachable }} destinataire{{ reachable|pluralize }} joignable{{ reachable|pluralize }} sur {{ rows|length }} · {{ segments }} SMS facturés au plus.</p>
+    <form method="post">{% csrf_token %}{% for key,value in params.items %}{% if key != 'csrfmiddlewaretoken' and key != 'eleve' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+      <div class="scroll" tabindex="0" role="region" aria-label="Aperçu des messages"><table>
+        <thead><tr><th scope="col">Envoyer</th><th scope="col">Élève</th><th scope="col">Numéro</th><th scope="col">Message</th><th class="n" scope="col">SMS</th></tr></thead>
+        <tbody>{% for r in rows %}<tr><td><input type="checkbox" name="eleve" value="{{ r.student.pk }}" aria-label="Envoyer à {{ r.student.admission_student.name }}" {% if r.phone %}checked{% else %}disabled{% endif %}></td><td>{{ r.student.admission_student.name }}</td><td>{% if r.phone %}{{ r.phone }}{% else %}<span class="tag bad">Numéro à compléter</span>{% endif %}</td><td>{{ r.body }}</td><td class="n">{{ r.segments }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      <p class="row"><button class="btn2 main" {% if not reachable %}disabled{% endif %}>Préparer les messages cochés</button></p>
+    </form>
+    {% else %}<p>Aucune donnée enregistrée pour cette sélection.</p>{% endif %}
+  </section>
+  {% elif not kind %}
+  <section class="panel">{% for key,item in kinds.items %}<p><a href="?type={{ key }}"><strong>{{ item.0 }}</strong></a><br><span class="muted">{{ item.1 }}</span></p>{% endfor %}</section>
+  {% endif %}
+</div>
+{% endblock %}

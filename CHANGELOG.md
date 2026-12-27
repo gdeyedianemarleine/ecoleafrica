@@ -2,6 +2,49 @@
 
 Toutes les modifications notables apportées à ce projet seront documentées dans ce fichier.
 
+## [Navigation par rubrique] - 2026-12-27
+
+### Modifié
+- Menu latéral, onglets de rubrique et accès rapides issus d’une seule liste, dans le même ordre pour tous les rôles. Les anciennes adresses restent valables.
+
+### Corrigé
+- Le menu ne propose plus de page refusée au rôle connecté.
+- **Notes** : chaque moyenne garde son année scolaire. Après une réinscription, les notes de l’année passée ne se mêlent plus à la nouvelle année et ne sont plus écrasées. La date limite fixée par l’école ferme réellement la saisie des professeurs. La conduite, si l’école l’inclut, compte partout comme sur le bulletin.
+- **Examens** : plus de « 6ème 3 » inscrit au BEPC, série du BAC lue correctement, numéros et centres officiels préservés, candidats des sessions passées hors des impressions.
+- **Inscriptions** : plus de double inscription ni de matricule en double. La page des effectifs ne contourne plus les règles de réinscription. Le recalcul annuel ne remplace plus un résultat corrigé ou publié.
+- **Comptabilité** : un formulaire envoyé deux fois ne crée qu’une écriture. Un élève facturé n’est plus relancé deux fois pour la même dette. Un reçu porte sur une seule année. L’API archive les versements et réductions au lieu de les effacer.
+- **Droits** : supprimer un versement exige le droit de suppression. Encaisser un versement direct exige le droit de création. Le mot de passe de la direction ou d’un compte partagé avec une autre école ne se réinitialise plus depuis une école.
+- Les messages d’erreur ne s’affichent plus en vert.
+
+## [Modules de référence] - 2026-12-27
+
+Voir `docs/MODULES_REFERENCE.md`.
+
+### Ajouté
+- SMS : envoi réel par le prestataire configuré, envoi par sélection, réponses des parents, messages préparés depuis les absences, notes et moyennes.
+- Relances de scolarité mensuelles exécutées automatiquement, avec suspension et suppression.
+- Neuf états de comptabilité avec recherche et export Excel, dont les reliquats des années passées, conservés à la réinscription.
+- Archives : élèves, résultats et versements par année, comptes de consultation limités à des années choisies.
+- Découpage de l’année selon l’arrêt des notes, import des moyennes depuis Excel, réintégration d’un élève sorti, pages consultées par agent.
+
+### Corrigé
+- Les archives, la fiche de préparamétrage et les relances montraient des données d’autres écoles.
+- Le calendrier des notes et les réglages de bulletin étaient communs à toutes les écoles. Chaque école a désormais les siens, et reprend les valeurs communes tant qu’elle ne les modifie pas.
+- Les exports complémentaires donnaient 0 aux élèves sans note. Ils indiquent « Non classé ».
+- Les versements d’une année passée étaient déduits de la nouvelle année après réinscription.
+- L’activation d’un mot de passe applique les règles de sécurité de l’application.
+
+## [Paie automatisée] - 2026-12-27
+
+### Ajouté
+- Espace **Paie RH** : dossiers, contrats, salaires versionnés, grilles, primes, retenues, saisie collective, import Excel en 12 feuilles, calcul et émission des bulletins par lots, paiements, écritures de paie, déclarations, rapports, habilitations et historique. Voir `docs/PAIE_AUTOMATISEE.md`.
+- Bulletins A5 portrait et A4 économique.
+- Réglage serveur `PAYROLL_ENCRYPTION_KEYS`.
+
+### Modifié
+- L’administration Django n’affiche plus les montants individuels des bulletins et ne permet plus de modifier les fiches de paie.
+- Une dépense créée par un paiement de salaire ne se modifie plus depuis les dépenses générales.
+
 ## [Lot 1.0.3] - 2026-12-11
 ### Réinscription des anciens élèves (formulaire de référence)
 

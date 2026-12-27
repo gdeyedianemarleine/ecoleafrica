@@ -5,7 +5,7 @@
   <h1 class="h3">Enregistrer un remboursement intégral</h1>
   <p>{{ payment.receipt_number }} · {{ payment.student.admission_student.name }} · {{ payment.amount|floatformat:"0g" }} FCFA</p>
   <p>Cette opération corrige la comptabilité de l’école. Le transfert d’argent doit être réalisé séparément.</p>
-  <form method="post" class="ecole-form">
+  <form method="post" class="ecole-form" data-no-double-submit>
     {% csrf_token %}{{ form.as_p }}
     <button class="btn btn-danger">Confirmer le remboursement</button>
     <a class="btn btn-light" href="{% url 'school_modules:payment_audit_trail' payment.pk %}">Annuler</a>

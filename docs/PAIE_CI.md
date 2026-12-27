@@ -1,5 +1,7 @@
 # Paie mensuelle en Côte d’Ivoire
 
+Ce document décrit la saisie individuelle. Pour la paie de tout le personnel, voir [Paie automatisée](PAIE_AUTOMATISEE.md).
+
 Le calcul vise un salarié du secteur privé au régime général, présent un mois complet, avec une part fiscale et une seule personne couverte par la CMU. Vérifier ces conditions et le barème applicable à la période avant de valider un bulletin. Le moteur ne choisit pas de barème historique selon le mois.
 
 ## Saisie et calcul
@@ -43,4 +45,4 @@ L’[article 46 de la convention collective interprofessionnelle](https://loidic
 
 1. Dans les modèles financiers, compléter l’identité de l’établissement, son adresse, son immatriculation sociale, son numéro fiscal et, le cas échéant, le code d’activité.
 2. Dans la saisie détaillée, contrôler l’identité, le matricule, la classification professionnelle et l’immatriculation du salarié. Compléter la période, les heures, les primes, les retenues et la référence du versement des cotisations si disponible. Les réglages permettent de masquer certains champs. Vérifier l’aperçu avant émission.
-3. Choisir A4 portrait, A4 paysage ou A5 paysage. Les informations longues peuvent être reportées en annexe. Remettre toutes les pages au salarié. Ne pas utiliser le modèle fictif comme justificatif.
+3. Choisir A4 portrait, A4 paysage, A4 économique (noir et blanc), A5 portrait ou A5 paysage. Les informations longues peuvent être reportées en annexe. Remettre toutes les pages au salarié. Ne pas utiliser le modèle fictif comme justificatif.

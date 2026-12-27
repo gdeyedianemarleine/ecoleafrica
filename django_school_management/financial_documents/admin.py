@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    DOC_TYPE_PAYSLIP,
     DocumentSequence,
     FinancialDocumentAuditLog,
     FinancialDocumentTemplate,
@@ -20,10 +21,21 @@ class FinancialDocumentTemplateAdmin(admin.ModelAdmin):
 class PayrollEntryAdmin(admin.ModelAdmin):
     list_display = (
         'employee_name', 'employee_matricule', 'institute',
-        'period_year', 'period_month', 'gross_salary', 'net_to_pay', 'status', 'is_locked',
+        'period_year', 'period_month', 'status', 'is_locked',
     )
     list_filter = ('institute', 'status', 'is_locked', 'period_year', 'period_month')
     search_fields = ('employee_name', 'employee_matricule', 'job_title')
+    # Le Super-Admin suit l’état technique des bulletins, sans lire ni modifier les salaires.
+    fields = readonly_fields = list_display
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(IssuedFinancialDocument)
@@ -35,6 +47,10 @@ class IssuedFinancialDocumentAdmin(admin.ModelAdmin):
     list_filter = ('doc_type', 'status', 'is_original_printed', 'institute')
     search_fields = ('document_number', 'recipient_name', 'verification_token')
     readonly_fields = ('verification_token', 'verification_signature', 'snapshot_data')
+
+    def get_queryset(self, request):
+        # Un bulletin contient un salaire individuel : il se consulte dans l’espace de l’école.
+        return super().get_queryset(request).exclude(doc_type=DOC_TYPE_PAYSLIP)
 
 
 @admin.register(FinancialDocumentAuditLog)

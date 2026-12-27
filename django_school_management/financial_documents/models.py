@@ -423,6 +423,8 @@ class PayrollEntry(TimeStampedModel):
     employer_total_cost = models.DecimalField(max_digits=12, decimal_places=0, default=0)
 
     observations = models.TextField(blank=True, default='')
+    # Résultat détaillé du moteur de paie automatisée. Vide pour les saisies individuelles.
+    engine_detail = models.JSONField(default=dict, blank=True, editable=False)
 
     # Workflow & Verrouillage
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT)
@@ -471,6 +473,8 @@ class PayrollEntry(TimeStampedModel):
 
     def recompute_totals(self, auto_compute_retentions=True):
         """Calcul du bulletin mensuel, hors charges patronales saisies séparément."""
+        if self.engine_detail:
+            return  # Montants issus du moteur versionné, déjà contrôlés et approuvés.
         values = payroll_breakdown(
             self.base_salary, self.primes, self.indemnites, self.overtime_amount,
             self.benefits_in_kind, self.salary_advance, self.other_deductions,
@@ -504,7 +508,7 @@ class PayrollEntry(TimeStampedModel):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"Paie {self.employee_name} — {self.period_label} ({self.net_to_pay} F CFA)"
+        return f"Paie {self.employee_name} — {self.period_label}"
 
 
 class IssuedFinancialDocument(TimeStampedModel):

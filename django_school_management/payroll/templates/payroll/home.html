@@ -1,0 +1,37 @@
+{% extends "payroll/base.html" %}{% load payroll_tags %}
+{% block page_title %}Tableau de bord de paie{% endblock %}{% block heading %}Paie du personnel{% endblock %}
+{% block top_actions %}{% if caps|meets:'compute,approve' and initialized %}<a class="btn2 main" href="{% url 'payroll:monthly_run' %}">Ouvrir la paie du mois</a>{% endif %}{% endblock %}
+{% block body %}
+{% if not initialized %}<section class="panel"><h2>Préparer la paie de l’établissement</h2>
+  <p>Cette étape ajoute les barèmes à valider, les rubriques et les comptes proposés. Elle ne modifie aucune donnée existante.</p>
+  {% if caps|meets:'compute,scales,staff' %}<form method="post" action="{% url 'payroll:initialize' %}">{% csrf_token %}<button class="btn2 main">Ajouter les éléments de départ</button></form>{% else %}<p class="muted">Le service comptable doit faire cette étape.</p>{% endif %}</section>{% endif %}
+{% if todo %}<section class="panel"><h2>À traiter</h2><div class="row">{% for count, label, link in todo %}<a class="btn2" href="{% url link %}"><strong>{{ count }}</strong> {{ label }}</a>{% endfor %}</div></section>{% endif %}
+{% if data %}
+<section class="panel">
+  <div class="row between"><h2>Masse salariale {{ year }}</h2>
+    <form class="inline" method="get"><div class="field"><label for="annee">Année</label><input type="number" id="annee" name="annee" min="2000" max="2100" value="{{ year }}"></div>
+      <div class="field"><label for="f-mois">Répartition</label><select id="f-mois" name="mois"><option value="0">Toute l’année</option>{% for n, m in months %}<option value="{{ n }}" {% if n == month %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="par">Regrouper par</label><select id="par" name="par">{% for k, v in dimensions %}<option value="{{ k }}" {% if k == dimension %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+      <button class="btn2">Appliquer</button><a class="btn2" href="{% url 'payroll:home_export' %}?annee={{ year }}">Exporter en Excel</a></form></div>
+  <dl class="facts" style="margin:18px 0">
+    <div class="big"><dt>Coût employeur</dt><dd>{{ data.totals.cost|fcfa }}</dd></div><div class="big net"><dt>Net à payer</dt><dd>{{ data.totals.net|fcfa }}</dd></div>
+    <div><dt>Brut</dt><dd>{{ data.totals.gross|fcfa }}</dd></div><div><dt>Charges patronales</dt><dd>{{ data.totals.employer|fcfa }}</dd></div>
+    <div><dt>ITS retenu</dt><dd>{{ data.totals.tax|fcfa }}</dd></div><div><dt>Déjà payé</dt><dd>{{ data.totals.paid|fcfa }}</dd></div>
+    <div><dt>Budget annuel saisi</dt><dd>{{ data.budget_total|fcfa }}</dd></div>
+    <div><dt>Évolution sur les mêmes mois de {{ year|add:-1 }}</dt><dd>{% if data.change is not None %}{{ data.change }} %{% else %}Pas de comparaison{% endif %}</dd></div>
+    <div><dt>Projection à fin d’année</dt><dd>{{ data.year_end|fcfa }}</dd></div></dl>
+  <div class="scroll"><div class="bars" role="img" aria-label="Coût employeur mensuel comparé à l’année précédente et au budget. Le détail figure dans le tableau suivant.">
+    {% for m in data.months %}<div class="col"><div class="plot"><i class="prev" style="height:{{ m.previous_height|stringformat:'.1f' }}%" title="{{ m.previous|fcfa }}"></i><i class="{% if not m.actual %}plan{% endif %}" style="height:{{ m.height|stringformat:'.1f' }}%{% if not m.height %};border:0{% endif %}"></i>{% if m.budget %}<b style="bottom:{{ m.budget_height|stringformat:'.1f' }}%"></b>{% endif %}</div><span>{{ m.label }}</span></div>{% endfor %}</div></div>
+  <div class="legend"><span><i></i>Coût {{ year }}</span><span><i class="prev"></i>{{ year|add:-1 }}</span><span><i class="plan"></i>Projection (moyenne des 3 derniers mois émis)</span><span><i class="bud"></i>Budget</span></div>
+  <details><summary>Voir les montants par mois</summary><div class="scroll"><table><thead><tr><th>Mois</th><th class="n">Bulletins</th><th class="n">Brut</th><th class="n">Net</th><th class="n">Coût</th><th class="n">Budget</th><th class="n">Écart au budget</th><th class="n">{{ year|add:-1 }}</th></tr></thead><tbody>
+    {% for m in data.months %}<tr><td>{{ m.label }}</td><td class="n">{{ m.actual.count|default:0 }}</td><td class="n">{{ m.actual.gross|fcfa }}</td><td class="n">{{ m.actual.net|fcfa }}</td><td class="n">{{ m.actual.cost|fcfa }}</td><td class="n">{{ m.budget|fcfa }}</td><td class="n">{{ m.gap|fcfa }}</td><td class="n">{{ m.previous|fcfa }}</td></tr>{% endfor %}</tbody></table></div></details>
+  {% if budget_form %}<details><summary>Saisir un budget mensuel</summary><form method="post" class="inline">{% csrf_token %}{% for f in budget_form %}{% field f %}{% endfor %}<button class="btn2 main">Enregistrer le budget</button></form></details>{% endif %}
+</section>
+<div class="columns">
+<section class="panel"><h2>Répartition du coût</h2>{% if rows %}<div class="scroll"><table><thead><tr><th>Groupe</th><th class="n">Effectif</th><th class="n">Coût</th><th style="width:30%"><span class="sr-only">Part</span></th></tr></thead><tbody>
+  {% for r in rows %}<tr><td>{{ r.label }}</td><td class="n">{{ r.count }}</td><td class="n">{% if r.cost is None %}Confidentiel{% else %}{{ r.cost|fcfa }}{% endif %}</td><td><div class="hbar" style="width:{{ r.width|stringformat:'.1f' }}%"></div></td></tr>{% endfor %}</tbody></table></div>
+  {% if hidden %}<p class="muted">Les montants qui révéleraient un salaire individuel sont masqués.</p>{% endif %}{% else %}<p class="empty">Aucun bulletin émis sur cette période.</p>{% endif %}</section>
+{% if schools %}<section class="panel"><h2>Mes établissements en {{ year }}</h2><table><thead><tr><th>Établissement</th><th class="n">Coût</th><th style="width:30%"><span class="sr-only">Part</span></th></tr></thead><tbody>{% for s in schools %}<tr><td>{{ s.name }}</td><td class="n">{{ s.total|fcfa }}</td><td><div class="hbar" style="width:{{ s.width|stringformat:'.1f' }}%"></div></td></tr>{% endfor %}</tbody></table></section>{% endif %}
+</div>
+{% elif initialized and not todo %}<section class="panel"><p class="empty">Rien à traiter pour le moment.</p></section>{% endif %}
+{% endblock %}

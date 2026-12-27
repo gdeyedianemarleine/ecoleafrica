@@ -137,14 +137,14 @@
     <div class="space-y-2">
       {% for message in messages %}
         <div class="rounded-xl px-4 py-3 text-sm font-semibold border flex items-center gap-2.5
-          {% if 'error' in message.tags or 'danger' in message.tags %}
+          {% if message.level == 40 or 'danger' in message.tags %}
             bg-rose-50 text-rose-700 border-rose-200
-          {% elif 'warning' in message.tags %}
+          {% elif message.level == 30 %}
             bg-amber-50 text-amber-800 border-amber-200
           {% else %}
             bg-ecole-emerald-soft text-ecole-emerald border-teal-200
           {% endif %}">
-          <i class="fas {% if 'error' in message.tags or 'danger' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <i class="fas {% if message.level == 40 or 'danger' in message.tags %}fa-exclamation-circle{% elif message.level == 30 %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
           <span>{{ message }}</span>
         </div>
       {% endfor %}
@@ -153,7 +153,7 @@
 
   <!-- STEPPER VISUEL 4 ÉTAPES CLIQUABLE -->
   <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-soft">
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" role="tablist" aria-label="Étapes d'inscription">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" role="group" aria-label="Étapes d'inscription">
       <button type="button" class="epa-step-pill flex items-center gap-3 px-3.5 py-3 rounded-xl border text-left cursor-pointer"
               data-step-btn="1" data-state="active" onclick="goToStep(1)">
         <span class="epa-step-num w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0">1</span>
@@ -799,6 +799,8 @@
 
     btns.forEach(function (btn) {
       var s = parseInt(btn.getAttribute('data-step-btn'), 10);
+      if (s === currentStep) btn.setAttribute('aria-current', 'step');
+      else btn.removeAttribute('aria-current');
       if (showAllMode) {
         btn.setAttribute('data-state', 'active');
       } else if (s === currentStep) {

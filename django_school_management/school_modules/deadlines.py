@@ -37,7 +37,17 @@ def deadline_state(calendar, personal, now):
         day, hour = personal.deadline_date, personal.deadline_time
         if day < now.date() or (day == now.date() and hour and hour <= now.time()):
             return 'Expirée'
+    elif calendar and calendar.institute_id and calendar.entry_deadline and calendar.entry_deadline < now.date():
+        # Le calendrier commun n'est qu'indicatif : seule la date fixée par l'école ferme la saisie.
+        return 'Expirée'
     return 'Ouverte'
+
+
+def term_state(space, calendar, personal, now):
+    """La direction n'est arrêtée que par le verrou, jamais par la date limite des enseignants."""
+    if space.management:
+        return 'Verrouillée' if calendar and calendar.is_locked else 'Ouverte'
+    return deadline_state(calendar, personal, now)
 
 
 def teacher_periods(space):
@@ -89,7 +99,7 @@ def teacher_deadlines_view(request):
         'employee_or_student_id', 'username'))
     deadlines = list(TeacherGradeDeadline.objects.filter(teacher__institute=space.school)
                      .select_related('teacher__designation', 'set_by').order_by('teacher__name', 'trimestre'))
-    calendar = {d.trimestre: d for d in GradeDeadline.objects.all()}
+    calendar = GradeDeadline.calendar(space.school)
     now = timezone.localtime()
     for item in deadlines:
         item.period = dict(PERIODS).get(item.trimestre)

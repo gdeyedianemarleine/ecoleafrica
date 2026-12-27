@@ -1,5 +1,5 @@
 {% load l10n %}
-<section id="tab-evaluations" class="notes-tab-panel is-active" role="tabpanel">
+<section id="tab-evaluations" class="notes-tab-panel{% if active_tab == 'evaluations' %} is-active{% endif %}" role="tabpanel" aria-labelledby="onglet-evaluations" tabindex="0">
 <style>
 #tab-evaluations{background:white;color:#173557;padding:clamp(.85rem,2vw,1.4rem);border:1px solid #d6e3ec;border-radius:18px;overflow-wrap:anywhere;scroll-margin-top:6rem}
 #tab-evaluations *{min-width:0}
@@ -39,7 +39,7 @@
 <p class="ev-meta">Sélectionnez la classe, le trimestre et la matière pour consulter les notes ou saisir une évaluation.</p>
 {% else %}
 <div id="ev-detail">
-{% if sheet.locked %}<p class="alert alert-warning">Saisie verrouillée pour ce trimestre.</p>{% endif %}
+{% if sheet.read_only %}<p class="alert alert-info">Consultation seule : votre école saisit directement les moyennes.</p>{% elif sheet.locked %}<p class="alert alert-warning">Saisie verrouillée ou date limite dépassée pour ce trimestre.</p>{% endif %}
 {% if sheet.overview %}
 <div class="table-responsive my-3" tabindex="0" role="region" aria-label="Notes par évaluation">
 <table class="table table-hover mb-0">

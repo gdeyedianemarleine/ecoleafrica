@@ -1,17 +1,6 @@
 {# Styles locaux aux écrans financiers. En l’absence de JS, les tableaux restent défilables. #}
 <style>
-  .finance-menu-toggle {display:none}
   @media screen and (max-width:767px) {
-    #mainContent .finance-nav {grid-template-columns:repeat(2,minmax(0,1fr))}
-    #mainContent .finance-nav a {min-width:0; min-height:44px; overflow-wrap:anywhere; text-align:center}
-    #mainContent .finance-menu-toggle {
-      display:flex; align-items:center; justify-content:space-between; width:100%; min-height:44px;
-      margin:0 0 12px; border:1px solid #cddbed; border-radius:10px; padding:9px 14px;
-      font:inherit; font-weight:700; color:#1c4d94; background:white; text-align:left;
-    }
-    #mainContent .finance-menu-toggle::after {content:'⌄'; font-size:1.1em}
-    #mainContent .finance-menu-toggle[aria-expanded=true]::after {transform:rotate(180deg)}
-    #mainContent .finance-menu-toggle[aria-expanded=false] + .finance-nav {display:none}
     #mainContent .container-fluid.py-4 {padding-top:0!important}
     #mainContent :is(.grid,.flex,.school-line,.row) > * {min-width:0}
     #mainContent :is(.school-panel,.school-line,.stat-value,h1,h2,.welcome-banner) {overflow-wrap:anywhere}
@@ -82,21 +71,6 @@
 </style>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  const menu = document.querySelector('#mainContent .finance-nav');
-  if (menu) {
-    menu.id = 'finance-links';
-    const current = menu.querySelector('[aria-current]') || Array.from(menu.children).find(link => link.pathname === location.pathname);
-    const toggle = document.createElement('button');
-    toggle.className = 'finance-menu-toggle';
-    toggle.type = 'button';
-    toggle.textContent = current ? 'Finances · ' + current.textContent.trim() : 'Menu des finances';
-    toggle.setAttribute('aria-controls', menu.id);
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.addEventListener('click', () => {
-      toggle.setAttribute('aria-expanded', toggle.getAttribute('aria-expanded') !== 'true');
-    });
-    menu.before(toggle);
-  }
   document.querySelectorAll('#mainContent table.table, main .scroll table').forEach(table => {
     if (!table.tHead || table.tHead.rows.length !== 1) return;
     const headings = Array.from(table.tHead.rows[0].cells, cell => cell.textContent.trim());

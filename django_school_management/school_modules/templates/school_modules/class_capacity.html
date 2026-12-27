@@ -7,10 +7,10 @@
     <div class="space-y-2">
       {% for message in messages %}
         <div class="rounded-xl px-4 py-3 text-sm font-semibold flex items-center gap-2.5 border
-          {% if 'error' in message.tags %}bg-red-50 text-red-700 border-red-200
-          {% elif 'warning' in message.tags %}bg-amber-50 text-amber-800 border-amber-200
+          {% if message.level == 40 %}bg-red-50 text-red-700 border-red-200
+          {% elif message.level == 30 %}bg-amber-50 text-amber-800 border-amber-200
           {% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
-          <i class="fas {% if 'error' in message.tags %}fa-exclamation-circle{% elif 'warning' in message.tags %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
+          <i class="fas {% if message.level == 40 %}fa-exclamation-circle{% elif message.level == 30 %}fa-exclamation-triangle{% else %}fa-check-circle{% endif %}"></i>
           <span>{{ message }}</span>
         </div>
       {% endfor %}
@@ -25,10 +25,10 @@
           <i class="fas fa-sliders-h"></i> Scolarité &amp; Capacités
         </span>
         <h2 class="font-display text-2xl font-extrabold text-white mb-1">
-          <i class="fas fa-users-cog text-amber-300 mr-2"></i>Fixation des effectifs &amp; Réinscription
+          <i class="fas fa-users-cog text-amber-300 mr-2"></i>Effectifs des classes
         </h2>
         <p class="text-blue-100/90 text-sm mb-0">
-          Définissez la capacité maximale par classe, reconduisez les anciens élèves sur la nouvelle année et recherchez rapidement un dossier.
+          Fixez le nombre maximal d’élèves par classe, puis ouvrez la réinscription d’un ancien élève.
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -236,7 +236,7 @@
         </div>
         <div>
           <h3 class="font-display font-bold text-ecole-navy text-lg mb-0">Réinscrire un élève</h3>
-          <p class="text-xs text-slate-500 mb-0">Recherchez un ancien élève par nom ou matricule puis reconduisez son inscription.</p>
+          <p class="text-xs text-slate-500 mb-0">Recherchez un ancien élève par nom ou matricule puis vérifiez son passage.</p>
         </div>
       </div>
 
@@ -290,28 +290,25 @@
           <span><i class="fas fa-layer-group mr-1" style="color:#1D63ED;"></i>Niveau actuel : <strong id="previewSemester">&mdash;</strong></span>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label for="reinscrireSessionSelect">Nouvelle année académique</label>
-            <select name="ac_session" id="reinscrireSessionSelect">
-              {% for sess in sessions %}
-                <option value="{{ sess.pk }}">{{ sess }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div>
-            <label for="reinscrireSemesterSelect">Nouveau semestre / niveau</label>
-            <select name="semester" id="reinscrireSemesterSelect">
-              {% for sem in semesters %}
-                <option value="{{ sem.pk }}">{{ sem }}</option>
-              {% endfor %}
-            </select>
-          </div>
-        </div>
-
         <button type="submit" class="btn btn-primary w-full" {% if not students %}disabled{% endif %}>
-          <i class="fas fa-check-circle mr-1.5"></i>Valider la réinscription
+          <i class="fas fa-check-circle mr-1.5"></i>Continuer la réinscription
         </button>
+      </form>
+      <p class="text-xs text-slate-500">La moyenne annuelle, la décision du conseil et les places disponibles sont vérifiées à l’étape suivante.</p>
+
+      <!-- Même année : changer seulement la période de l'élève choisi -->
+      <form method="POST" data-no-double-submit class="ecole-form space-y-3" id="periodeForm">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="reinscrire">
+        <input type="hidden" name="student_id" id="periodeStudent" value="{{ students.0.pk|default:'' }}">
+        <label for="reinscrireSemesterSelect">Changer la période de cet élève
+          <select name="semester" id="reinscrireSemesterSelect" required>
+            {% for sem in semesters %}
+              <option value="{{ sem.pk }}">{{ sem }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn btn-outline-primary w-full" {% if not students %}disabled{% endif %}>Enregistrer la période</button>
       </form>
 
       <!-- Sélection rapide dans la liste des élèves -->
@@ -428,6 +425,7 @@
     if (!studentSelect) return;
     var opt = studentSelect.options[studentSelect.selectedIndex];
     if (!opt || !opt.value) return;
+    document.getElementById('periodeStudent').value = opt.value;
     if (previewReg) previewReg.textContent = opt.getAttribute('data-reg') || '—';
     if (previewSession) previewSession.textContent = opt.getAttribute('data-session') || '—';
     if (previewSemester) previewSemester.textContent = opt.getAttribute('data-semester') || '—';

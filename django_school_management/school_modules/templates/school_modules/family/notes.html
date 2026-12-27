@@ -31,6 +31,12 @@
           <span class="family-muted">Coefficient {{ grade.weight|floatformat:"-1" }}{% if grade.scale != 20 %} · Note d’origine {{ grade.raw|floatformat:"-2" }}/{{ grade.scale }}{% endif %}</span>
         </article>
       {% endfor %}
+      {% if term.conduct != None %}
+        <article class="family-item">
+          <div class="family-row"><strong>Conduite</strong><span class="family-badge">{{ term.conduct|floatformat:"-2" }}/20</span></div>
+          <span class="family-muted">Coefficient 1</span>
+        </article>
+      {% endif %}
     </div>
   </section>
   {% endfor %}

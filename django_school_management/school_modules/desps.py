@@ -8,6 +8,7 @@ from zipfile import ZipFile
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
@@ -52,6 +53,13 @@ DFA_PROFILES = {
     'dfa_3eme': ('3EME', DFA_BASE + (('FAC(OUI /NON)', None),)),
     'dfa_tle': ('TLE', DFA_BASE),
 }
+
+
+def year_students(space):
+    """Élèves de l'année en cours. Les dossiers sans année renseignée restent visibles."""
+    if not space.session:
+        return space.students
+    return space.students.filter(Q(ac_session=space.session) | Q(ac_session=None))
 
 
 def token(text):
@@ -266,13 +274,13 @@ def desps_view(request):
         return download(REFERENCE_COLUMNS, [], 'modele_controle_desps')
     report_filter = request.POST.get('report_filter', '')
     context = dict(space=space, school=space.school, official=official, code=code, query=query, can_export=can_export,
-                   departments=space.populated_departments(space.students), department=department,
+                   departments=space.populated_departments(year_students(space)), department=department,
                    profile=request.POST.get('profile'), report_filter=report_filter)
     if request.method == 'POST':
         try:
             if code and not re.fullmatch('[A-Z0-9-]{1,32}', code):
                 raise ValidationError('Code MENA invalide.')
-            students = space.students.select_related('extended_profile').order_by('admission_student__name')
+            students = year_students(space).select_related('extended_profile').order_by('admission_student__name')
             if department:
                 if department not in {str(d.pk) for d in context['departments']}:
                     raise ValidationError('Classe non disponible dans cet établissement.')

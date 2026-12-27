@@ -110,6 +110,7 @@ class InKindFeeSerializer(serializers.ModelSerializer):
 class GradeDeadlineSerializer(serializers.ModelSerializer):
     class Meta:
         model = GradeDeadline
+        read_only_fields = ('institute',)
         fields = '__all__'
 
 
@@ -184,13 +185,15 @@ class StaffAttendanceSerializer(serializers.ModelSerializer):
 class SMSMessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = SMSMessage
-        read_only_fields = ('institute', 'direction', 'sent_by', 'status', 'sms_count')
+        read_only_fields = ('institute', 'direction', 'sent_by', 'status', 'sms_count', 'queued_at', 'sent_at',
+                            'attempts', 'provider_id', 'error')
         fields = '__all__'
 
 
 class AutoReminderScheduleSerializer(serializers.ModelSerializer):
     class Meta:
         model = AutoReminderSchedule
+        read_only_fields = ('institute', 'last_run_on')
         fields = '__all__'
 
 

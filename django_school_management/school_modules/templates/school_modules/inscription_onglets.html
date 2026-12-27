@@ -1,0 +1,89 @@
+{% comment %}
+Onglets internes d'une page : <div class="onglets" role="tablist"> et boutons role="tab" data-onglet="clé" aria-controls="panneau".
+Le serveur choisit l'onglet ouvert ; ce script ajoute le clavier, l'adresse ?tab= et les ancres (#id d'un élément du panneau).
+Filtres : <div role="group" data-filtres="sélecteur des blocs"> et boutons data-filter ou data-domain ; un bloc sans contenu perd son bouton.
+{% endcomment %}
+<style>
+  .onglets {display:flex;flex-wrap:wrap;gap:6px;padding:6px;background:#fff;border:1px solid #e2e8f0;border-radius:14px}
+  .onglets button {min-height:44px;padding:8px 14px;border:0;border-radius:10px;background:transparent;color:#334155;font-size:.875rem;font-weight:700;cursor:pointer}
+  .onglets button:is([aria-selected=true],[aria-pressed=true]) {background:#1d63ed;color:#fff}
+  .onglets button:focus-visible {outline:3px solid #f59e0b;outline-offset:2px}
+  .onglets b {margin-left:6px;padding:1px 8px;border-radius:99px;background:#e2e8f0;color:#0f172a;font-size:.75rem}
+  [role=tabpanel][hidden],.onglets button[hidden],[data-domain][hidden] {display:none!important}
+  @media (max-width:480px) {.onglets button {flex:1 1 40%;padding:8px}}
+</style>
+<script>
+(function () {
+  document.querySelectorAll('.onglets[role=tablist]').forEach(function (list) {
+    var tabs = Array.prototype.slice.call(list.querySelectorAll('[role=tab]'));
+    function open(tab, remember) {
+      tabs.forEach(function (item) {
+        item.setAttribute('aria-selected', item === tab ? 'true' : 'false');
+        item.tabIndex = item === tab ? 0 : -1;
+      });
+      // Plusieurs onglets peuvent partager un panneau : fermer d'abord, ouvrir ensuite.
+      tabs.forEach(function (item) { document.getElementById(item.getAttribute('aria-controls')).hidden = true; });
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = false;
+      if (remember) {
+        var url = new URL(location.href);
+        url.searchParams.set('tab', tab.dataset.onglet);
+        url.hash = '';
+        history.replaceState(null, '', url);
+      }
+      document.dispatchEvent(new CustomEvent('onglet', {detail: tab.dataset.onglet}));
+    }
+    tabs.forEach(function (tab, index) {
+      tab.addEventListener('click', function () { open(tab, true); });
+      tab.addEventListener('keydown', function (event) {
+        var target = {ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1}[event.key];
+        if (target === undefined) return;
+        event.preventDefault();
+        target = tabs[(target + tabs.length) % tabs.length];
+        open(target, true);
+        target.focus();
+      });
+    });
+    function follow() {
+      var anchor = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+      var tab = anchor && tabs.filter(function (item) {
+        return document.getElementById(item.getAttribute('aria-controls')).contains(anchor);
+      })[0];
+      if (tab) {
+        open(tab, false);
+        anchor.scrollIntoView();
+      }
+    }
+    window.addEventListener('hashchange', follow);
+    open(tabs.filter(function (tab) { return tab.getAttribute('aria-selected') === 'true'; })[0] || tabs[0], false);
+    follow();
+  });
+
+  document.querySelectorAll('[data-filtres]').forEach(function (group) {
+    var blocks = Array.prototype.slice.call(document.querySelectorAll(group.dataset.filtres));
+    var buttons = Array.prototype.slice.call(group.querySelectorAll('button'));
+    function key(item) { return item.dataset.filter || item.dataset.domain || item.dataset.category; }
+    blocks = blocks.filter(function (block) {
+      var used = block.querySelector('a,button');
+      if (!used) block.hidden = true;
+      return used;
+    });
+    function apply(value, remember) {
+      buttons.forEach(function (item) { item.setAttribute('aria-pressed', key(item) === value ? 'true' : 'false'); });
+      blocks.forEach(function (block) { block.style.display = value === 'all' || key(block) === value ? '' : 'none'; });
+      if (!remember) return;
+      document.querySelectorAll('[data-filtre-courant]').forEach(function (input) { input.value = value; });
+      var url = new URL(location.href);
+      url.searchParams.set('tab', value);
+      history.replaceState(null, '', url);
+    }
+    buttons = buttons.filter(function (item) {
+      var used = key(item) === 'all' || blocks.some(function (block) { return key(block) === key(item); });
+      item.hidden = !used;
+      return used;
+    });
+    buttons.forEach(function (item) { item.addEventListener('click', function () { apply(key(item), true); }); });
+    var asked = new URLSearchParams(location.search).get('tab');
+    apply(buttons.some(function (item) { return key(item) === asked; }) ? asked : 'all', false);
+  });
+})();
+</script>

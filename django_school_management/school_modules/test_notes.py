@@ -67,8 +67,13 @@ class GradeScopeTests(SchoolModulesFixtureMixin, TestCase):
         self.client.post(self.notes, dict(self.data, subject=self.other_subject.pk, raw_score='5'))
         row = self.client.get(self.notes).context['annual_rows'][0]
         self.assertEqual(row['t1'], Decimal('12.50'))
-        self.assertEqual(self.client.post(self.notes, dict(action='toggle_lock_trimestre', trimestre=1)).status_code, 403)
+        # Le verrou commun s'applique tant que l'école n'a pas le sien.
         GradeDeadline.objects.update_or_create(trimestre=1, defaults=dict(is_locked=True))
         result = Result.objects.get(student=self.student, subject=self.subject)
         self.client.post(self.notes, dict(action='delete_grade', result_id=result.pk))
         self.assertTrue(Result.objects.filter(pk=result.pk).exists())
+        # L'école déverrouille sa propre période sans modifier le calendrier commun.
+        self.client.post(self.notes, dict(action='toggle_lock_trimestre', trimestre=1))
+        self.assertTrue(GradeDeadline.objects.get(institute=None, trimestre=1).is_locked)
+        self.client.post(self.notes, dict(action='delete_grade', result_id=result.pk))
+        self.assertFalse(Result.objects.filter(pk=result.pk).exists())

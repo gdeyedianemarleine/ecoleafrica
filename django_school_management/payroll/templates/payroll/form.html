@@ -1,0 +1,12 @@
+{% extends "payroll/base.html" %}{% load payroll_tags %}
+{% block page_title %}{{ title }}{% endblock %}{% block heading %}{{ title }}{% endblock %}
+{% block body %}
+<section class="panel">
+  {% if notice %}<p class="note">{{ notice }}</p>{% endif %}
+  <form method="post" class="grid" novalidate>{% csrf_token %}
+    {% for error in form.non_field_errors %}<p class="note bad wide" role="alert">{{ error }}</p>{% endfor %}
+    {% for f in form %}{% if f.name == 'parameters' or f.name == 'note' %}{% field f 'wide' %}{% else %}{% field f %}{% endif %}{% endfor %}
+    <div class="wide row"><button class="btn2 main">{{ action }}</button><a class="btn2" href="{% url cancel %}">Annuler</a></div>
+  </form>
+</section>
+{% endblock %}

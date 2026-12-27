@@ -116,6 +116,9 @@ def settle(space, receipt, lines):
     invoices = list(locked.order_by('pk'))
     if len(invoices) != len(entries):
         raise ValidationError("Une facture est déjà réglée ou indisponible.")
+    # Un versement non rapproché fausse le solde : même blocage que dans le dossier de l'élève.
+    if reconciled_allocations(invoices)[2]:
+        raise ValidationError("Rapprochez les versements de l’élève avant tout encaissement.")
     receipts = []
     for invoice in invoices:
         amount = entries[invoice.pk]
