@@ -16,12 +16,12 @@ Tant qu’un barème requis est absent, expiré ou non validé, le calcul est un
 
 | Barème | État |
 | --- | --- |
-| ITS | Tranches de l’ordonnance n° 2023-719. **Réduction pour charges de famille à saisir** : un salarié ayant plus d’une part reste bloqué. |
+| ITS | Tranches et réduction pour charges de famille de l’ordonnance n° 2023-719 |
 | CNPS retraite | 6,3 % salarié, 7,7 % employeur, plafond 3 375 000 |
-| CNPS prestations familiales et maternité | 5 % et 0,75 %, plafond à trancher : 70 000 ou 75 000 selon les sources |
+| CNPS prestations familiales et maternité | 5 % et 0,75 %, plafond 70 000 selon la CNPS et le CLEISS ; une autre source indique 75 000. La régularisation annuelle du plafond n’est pas automatisée |
 | CNPS accidents du travail | **Non proposé** : taux propre à l’établissement |
 | CMU | 500 et 500 pour le salarié seul |
-| SMIG | 75 000, source secondaire |
+| SMIG | 75 000 pour 40 heures par semaine |
 | FDFP, taxe d’apprentissage, prime d’ancienneté | **Non proposés** : aucune source vérifiée |
 
 Un barème validé ne se modifie plus. Une nouvelle version, avec sa date d’effet, s’applique aux périodes suivantes et laisse les anciens bulletins intacts.

@@ -164,6 +164,13 @@ class RunTest(PayrollFixture, TestCase):
         taken = [int(self.issued(date(2026, m, 1)).lines.get().advances) for m in (9, 10, 11, 12)]
         self.assertEqual(taken, [10000, 10000, 5000, 0])
 
+    def test_proposed_family_reduction(self):
+        self.validate_scales()
+        self.person(marital_status='married', children=1, tax_parts=D('2.5'), tax_parts_justified=True)
+        line = self.issued().lines.get()
+        self.assertEqual(line.result['totals']['tax'], 20000 - 16500)
+        self.assertFalse(line.anomalies.filter(code='parts_unusual').exists())
+
     def test_scale_change_during_the_year(self):
         self.validate_scales()
         self.person()

@@ -147,6 +147,16 @@ def segment_days(start, end, proration):
     return max(0, finish - min(start.day, 30) + 1), 30
 
 
+def family_parts(status, children):
+    """Parts usuelles selon l’article 120 du CGI. Les cas particuliers (infirmité, 1,5 part) restent à justifier."""
+    children = children or 0
+    if status == 'married' or (status == 'widowed' and children):
+        parts = 2 + Decimal(children) / 2
+    else:
+        parts = Decimal('1.5') + Decimal(children) / 2 if children else Decimal(1)
+    return min(parts, Decimal(5))
+
+
 def income_tax(taxable, scale, parts):
     """Impôt brut, réduction pour charges de famille, impôt net. None si la réduction est inconnue."""
     mode = scale.parameters.get('rounding', 'half_up')

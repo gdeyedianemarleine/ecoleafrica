@@ -75,6 +75,11 @@ class EngineTest(SimpleTestCase):
         self.assertEqual(pay(parts=D(2))['totals']['tax'], pay()['totals']['tax'] - 5500)
         self.assertIn('family_reduction', codes(pay(parts=D('2.5'))))
 
+    def test_family_parts(self):
+        for status, children, parts in (('single', 0, 1), ('single', 1, 2), ('divorced', 4, 3.5), ('widowed', 0, 1),
+                                        ('widowed', 1, 2.5), ('married', 0, 2), ('married', 3, 3.5), ('married', 9, 5)):
+            self.assertEqual(e.family_parts(status, children), D(str(parts)), (status, children))
+
     def test_hourly_and_mixed(self):
         hourly = pay(profile={'mode': 'hourly', 'base_salary': D(0), 'course_rate': D(3000)}, variables={'course': (D(40), None)})
         self.assertEqual(hourly['totals']['gross'], 120000)

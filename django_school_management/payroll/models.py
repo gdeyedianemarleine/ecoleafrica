@@ -48,7 +48,8 @@ class PayrollSettings(TimeStampedModel):
     max_deduction_percent = models.DecimalField(
         'Plafond des retenues non obligatoires (% du net avant retenues)', max_digits=5, decimal_places=2,
         null=True, blank=True, validators=[MinValueValidator(0), MaxValueValidator(100)],
-        help_text='À fixer selon les textes applicables. Sans plafond, un avertissement est affiché.')
+        help_text='À fixer avec le responsable de paie. Décret n° 2014-370 : 33 % pour une saisie, 35 à 57 % pour une cession '
+                  'à l’employeur selon le salaire. Sans plafond, un avertissement est affiché.')
     require_cnps_number = models.BooleanField('N° CNPS obligatoire avant émission', default=True)
     accounts_validated_by = author(verbose_name='Plan de comptes validé par')
     accounts_validated_at = models.DateTimeField(null=True, blank=True)

@@ -37,8 +37,6 @@ class PayrollFixture:
             parameters={'employer_rate': '0.02', 'ceiling': 70000}, source='https://exemple.test/', legal_reference='Test')
         for scale in RegulatoryScale.objects.filter(institute=school, status='proposed'):
             scale.legal_reference = 'Référence de test'
-            if scale.code == 'ITS':
-                scale.parameters = {**scale.parameters, 'family_reduction': {'2': 5500}}
             scale.save()
             setup.validate_scale(scale, cls.accountant, 'Expert de test', 'Avis de test')
         ledger.validate_accounts(school, cls.accountant)

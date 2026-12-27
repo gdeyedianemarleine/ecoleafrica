@@ -2168,7 +2168,7 @@ class Migration(migrations.Migration):
                     models.DecimalField(
                         blank=True,
                         decimal_places=2,
-                        help_text="À fixer selon les textes applicables. Sans plafond, un avertissement est affiché.",
+                        help_text="À fixer avec le responsable de paie. Décret n° 2014-370 : 33 % pour une saisie, 35 à 57 % pour une cession à l’employeur selon le salaire. Sans plafond, un avertissement est affiché.",
                         max_digits=5,
                         null=True,
                         validators=[

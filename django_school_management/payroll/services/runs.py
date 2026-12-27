@@ -152,6 +152,9 @@ def compute_staff(staff, data, *, ignore_deduction=()):
         add('warning', 'tax_profile', 'Situation matrimoniale non renseignée : profil fiscal incomplet.')
     if staff.tax_parts > 1 and not staff.tax_parts_justified:
         add('warning', 'parts_unjustified', 'Parts fiscales non justifiées : impôt calculé avec une seule part.')
+    usual = engine.family_parts(staff.marital_status, staff.children)
+    if staff.marital_status and staff.tax_parts != usual:
+        add('warning', 'parts_unusual', f'{staff.tax_parts.normalize():f} part(s) saisie(s), {usual.normalize():f} attendue(s) selon la situation de famille.')
     if staff.status == 'left':
         add('warning', 'staff_left', 'Salarié sorti : vérifiez congés, préavis et éléments restant dus.')
     if staff.user_id in data.legacy_users and staff.user_id or staff.teacher_id in data.legacy_teachers and staff.teacher_id:
