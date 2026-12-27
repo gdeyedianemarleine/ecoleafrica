@@ -2,6 +2,15 @@
 
 Toutes les modifications notables apportées à ce projet seront documentées dans ce fichier.
 
+## [Transferts, dérogations et caisse] - 2026-12-27
+
+### Corrigé
+- **Transferts** : l’école d’accueil choisit la classe et le statut. L’élève quitte alors l’effectif de son ancienne école et son matricule le suit. Notes, versements et reçus restent dans l’école d’origine. Un retour rouvre l’ancien dossier. Les transferts acceptés auparavant sont à terminer depuis la page Transferts.
+- **Dérogations** : l’auteur d’une demande ne peut plus l’approuver. Une demande décidée ne se modifie plus.
+- **Caisse** : une sortie supérieure au solde est refusée.
+- **Dossiers d’élèves** : les anciennes pages de modification, d’admission, de refus et de suppression acceptaient le numéro d’un élève d’une autre école. Elles le déclarent introuvable.
+- « Supprimer un élève » demande confirmation et le retire de l’effectif sans effacer son dossier.
+
 ## [Navigation par rubrique] - 2026-12-27
 
 ### Modifié

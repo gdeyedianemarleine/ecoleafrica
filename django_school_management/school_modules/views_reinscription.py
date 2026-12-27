@@ -547,6 +547,36 @@ def reinscription_collective_view(request):
     })
 
 
+@transaction.atomic
+def _decide_derogation(request, institute, action):
+    if not _can_approve_derogation(workspace(request)):
+        raise PermissionDenied("Seule la direction habilitée peut statuer sur une dérogation.")
+    derog = selected(ReenrollmentDerogation.objects.select_for_update().filter(institute=institute),
+                     request.POST.get('derogation_id'))
+    if derog.status != ReenrollmentDerogation.STATUS_PENDING:
+        messages.warning(request, 'Cette dérogation a déjà fait l’objet d’une décision.')
+        return redirect('school_modules:reinscription_admin')
+    if action == 'approve_derogation' and derog.requested_by_id == request.user.pk:
+        messages.error(request, 'Une autre personne de la direction doit approuver votre demande.')
+        return redirect('school_modules:reinscription_admin')
+    note = (request.POST.get('review_note') or '').strip()
+    derog.status = (
+        ReenrollmentDerogation.STATUS_APPROVED
+        if action == 'approve_derogation'
+        else ReenrollmentDerogation.STATUS_REJECTED
+    )
+    derog.approved_by = request.user
+    derog.approved_at = timezone.now()
+    derog.review_note = note
+    derog.save()
+    messages.success(
+        request,
+        f"Dérogation #{derog.pk} marquée comme « {derog.get_status_display()} ». "
+        "La MGA originale de l'élève n'a pas été modifiée."
+    )
+    return redirect('school_modules:reinscription_admin')
+
+
 @login_required
 def reinscription_admin_view(request):
     """
@@ -700,29 +730,7 @@ def reinscription_admin_view(request):
             return redirect('school_modules:reinscription_admin')
 
         if action in ('approve_derogation', 'reject_derogation'):
-            if not _can_approve_derogation(workspace(request)):
-                raise PermissionDenied("Seule la direction habilitée peut statuer sur une dérogation.")
-            derog = selected(
-                ReenrollmentDerogation.objects.filter(institute=institute), request.POST.get('derogation_id'))
-            if derog.status != ReenrollmentDerogation.STATUS_PENDING:
-                messages.warning(request, 'Cette dérogation a déjà fait l’objet d’une décision.')
-                return redirect('school_modules:reinscription_admin')
-            note = (request.POST.get('review_note') or '').strip()
-            derog.status = (
-                ReenrollmentDerogation.STATUS_APPROVED
-                if action == 'approve_derogation'
-                else ReenrollmentDerogation.STATUS_REJECTED
-            )
-            derog.approved_by = request.user
-            derog.approved_at = timezone.now()
-            derog.review_note = note
-            derog.save()
-            messages.success(
-                request,
-                f"Dérogation #{derog.pk} marquée comme « {derog.get_status_display()} ». "
-                "La MGA originale de l'élève n'a pas été modifiée."
-            )
-            return redirect('school_modules:reinscription_admin')
+            return _decide_derogation(request, institute, action)
 
     results_qs = AnnualAcademicResult.objects.filter(institute=institute).select_related(
         'student__admission_student', 'academic_session', 'validated_by'

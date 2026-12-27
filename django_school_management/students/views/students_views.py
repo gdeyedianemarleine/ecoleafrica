@@ -3,6 +3,7 @@ from collections import OrderedDict
 
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import Q
 from django.core.exceptions import PermissionDenied
 from django_school_management.school_modules.workspace import workspace
 from django.shortcuts import render, redirect, get_object_or_404
@@ -46,12 +47,28 @@ from permission_handlers.basic import user_is_student, user_is_teacher, user_is_
 from django_school_management.mixins.institute import get_user_institute, get_active_institute
 
 
+def _school(request):
+    """École sélectionnée. Sans école, aucune liste : jamais les dossiers de toutes les écoles."""
+    space = workspace(request)
+    if not space.school or not space.enrollment:
+        raise PermissionDenied
+    return space.school
+
+
+def _applicant(request, pk):
+    """Dossier d'un candidat de l'école sélectionnée. Celui d'une autre école est introuvable."""
+    school = _school(request)
+    return get_object_or_404(AdmissionStudent.objects.filter(
+        Q(choosen_department__institute=school)
+        | Q(choosen_department=None, department_choice__institute=school)), pk=pk)
+
+
 @user_passes_test(user_is_admin_su_or_ac_officer)
 def students_dashboard_index(request):
     """
     Dashboard for online admission system.
     """
-    institute = get_user_institute(request.user)
+    institute = _school(request)
 
     # List of months since first application registration date
     try:
@@ -97,7 +114,7 @@ def students_dashboard_index(request):
 @user_passes_test(user_is_admin_su_or_ac_officer)
 def all_applicants(request):
     """Display all registered students list"""
-    institute = get_user_institute(request.user)
+    institute = _school(request)
     registrants = AdmissionStudent.objects.all().order_by("-created")
     if institute:
         registrants = registrants.filter(department_choice__institute=institute)
@@ -132,7 +149,7 @@ def paid_registrants(request):
     """
     Returns list of students already paid from online registration.
     """
-    institute = get_user_institute(request.user)
+    institute = _school(request)
     paid_students = AdmissionStudent.objects.filter(paid=True, admitted=False)
     if institute:
         paid_students = paid_students.filter(
@@ -149,7 +166,7 @@ def unpaid_registrants(request):
     """
     Returns list of students haven't paid admission fee yet.
     """
-    institute = get_user_institute(request.user)
+    institute = _school(request)
     unpaid_registrants_list = AdmissionStudent.objects.filter(paid=False)
     if institute:
         unpaid_registrants_list = unpaid_registrants_list.filter(
@@ -163,7 +180,7 @@ def unpaid_registrants(request):
 
 @user_passes_test(user_is_admin_su_or_ac_officer)
 def rejected_registrants(request):
-    institute = get_user_institute(request.user)
+    institute = _school(request)
     rejected = AdmissionStudent.objects.filter(rejected=True)
     if institute:
         rejected = rejected.filter(department_choice__institute=institute)
@@ -195,7 +212,7 @@ def admission_confirmation(request):
     assigned to a department; filter by department (and batch for active session).
     For school/madrasah: use institute's current_session. For polytechnic: use latest session.
     """
-    institute = get_user_institute(request.user)
+    institute = _school(request)
     if institute and institute.current_session_id:
         active_session = institute.current_session
     else:
@@ -356,7 +373,7 @@ def admit_student(request, pk):
     For polytechnic: show form to set choosen_department (counselling).
     For school/madrasah: no counselling; choosen_department is set to department_choice.
     """
-    applicant = get_object_or_404(AdmissionStudent, pk=pk)
+    applicant = _applicant(request, pk)
     institute = getattr(applicant.department_choice, 'institute', None) if applicant.department_choice_id else None
     is_polytechnic = institute and institute.is_polytechnic
 
@@ -401,7 +418,7 @@ def admit_student(request, pk):
 @user_passes_test(user_is_admin_su_or_ac_officer)
 def reject_applicant(request, pk):
     """Reject an applicant with an optional reason."""
-    applicant = get_object_or_404(AdmissionStudent, pk=pk)
+    applicant = _applicant(request, pk)
     if request.method == "POST":
         applicant.rejected = True
         applicant.admitted = False
@@ -414,8 +431,10 @@ def reject_applicant(request, pk):
 def mark_as_paid_or_unpaid(request):
     """Change student applicants payment status"""
     if request.method == "POST":
-        registrant_pk = request.POST.get("registrant_id")
-        applicant = get_object_or_404(AdmissionStudent, pk=registrant_pk)
+        registrant_pk = request.POST.get("registrant_id") or ""
+        if not registrant_pk.isdecimal() or len(registrant_pk) > 18:
+            return JsonResponse({"data": False}, status=404)
+        applicant = _applicant(request, registrant_pk)
         if not applicant.paid:
             # If applicant didn't pay fee already, change to paid
             applicant.paid = True
@@ -430,7 +449,7 @@ def mark_as_paid_or_unpaid(request):
 @user_passes_test(user_is_admin_su_or_ac_officer)
 def update_online_registrant(request, pk):
     """Update applicant details and counseling information (counseling only for polytechnic)."""
-    applicant = get_object_or_404(AdmissionStudent, pk=pk)
+    applicant = _applicant(request, pk)
     institute = getattr(applicant.department_choice, 'institute', None) if applicant.department_choice_id else None
     show_counseling = institute and institute.is_polytechnic
 
@@ -467,7 +486,7 @@ def update_online_registrant(request, pk):
 
 @user_passes_test(user_is_admin_su_or_ac_officer)
 def add_counseling_data(request, student_id):
-    registrant = get_object_or_404(AdmissionStudent, id=student_id)
+    registrant = _applicant(request, student_id)
     institute = getattr(registrant.department_choice, 'institute', None) if registrant.department_choice_id else None
     if institute and not institute.is_polytechnic:
         return redirect("students:update_online_registrant", pk=student_id)
@@ -485,7 +504,7 @@ def add_counseling_data(request, student_id):
 @user_passes_test(user_is_admin_su_or_ac_officer)
 def add_student_view(request):
     """Offline admission form."""
-    institute = get_user_institute(request.user)
+    institute = _school(request)
     if request.method == "POST":
         form = StudentForm(request.POST, request.FILES, institute=institute)
         if form.is_valid():
@@ -539,12 +558,8 @@ class StudentUpdateView(
         user = self.request.user
         return user_is_admin_su_or_ac_officer(user)
 
-    def post(self, request, pk, *args, **kwargs):
-        obj = get_object_or_404(Student, pk=pk)
-        form = StudentUpdateForm(request.POST, instance=obj)
-        if form.is_valid():
-            form.save()
-            return redirect("students:student_sis", pk=obj.pk)
+    def get_queryset(self):
+        return Student._base_manager.filter(admission_student__choosen_department__institute=_school(self.request))
 
     def get_success_url(self):
         student_id = self.kwargs["pk"]
@@ -727,14 +742,19 @@ class StudentListView(
 
 @user_passes_test(user_is_admin_su_or_ac_officer)
 def student_delete_view(request, pk):
-    try:
-        student = Student.objects.get(pk=pk)
-        student.delete()
-        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-            return JsonResponse({'status': 'ok'})
-    except Student.DoesNotExist:
-        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-            return JsonResponse({'status': 'error', 'message': 'Student not found'}, status=404)
+    """Retirer un élève de l'effectif. Ses notes, versements et reçus sont conservés."""
+    space = workspace(request)
+    student = get_object_or_404(
+        Student.objects.filter(admission_student__choosen_department__institute=_school(request)), pk=pk)
+    if space.permissions and not space.permissions.can_delete:
+        raise PermissionDenied
+    if request.method != 'POST':
+        return render(request, 'students/confirm_removal.html', {'student': student})
+    student.is_dropped = True
+    student.save(update_fields=['is_dropped'])
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return JsonResponse({'status': 'ok'})
+    messages.warning(request, f'{student.admission_student.name} est retiré(e) de l’effectif. Son dossier est conservé.')
     return redirect("students:all_student")
 
 

@@ -209,7 +209,8 @@
               <form method="post" class="d-inline">
                 {% csrf_token %}
                 <input type="hidden" name="derogation_id" value="{{ d.pk }}">
-                <button type="submit" name="action" value="approve_derogation" class="btn btn-xs btn-success">Approuver</button>
+                {% if d.requested_by_id != request.user.pk %}<button type="submit" name="action" value="approve_derogation" class="btn btn-xs btn-success">Approuver</button>
+                {% else %}<small class="text-muted">Votre demande : une autre personne doit l’approuver</small>{% endif %}
                 <button type="submit" name="action" value="reject_derogation" class="btn btn-xs btn-danger">Rejeter</button>
               </form>
               {% else %}

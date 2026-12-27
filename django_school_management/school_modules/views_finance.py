@@ -336,7 +336,11 @@ def _hub_action(request, action):
             messages.success(request, 'Relance activée.' if reminder.is_active else 'Relance suspendue.')
 
     elif action == 'reinstate':
+        from .transfers import departed
+
         student = selected(school_students(space).filter(is_dropped=True), post.get('student_id'))
+        if departed(Student._base_manager.filter(pk=student.pk)).exists():
+            raise ValidationError('Cet élève a été transféré. Son école actuelle doit demander un transfert de retour.')
         student.is_dropped = False
         student.save(update_fields=['is_dropped'])
         messages.success(request, f"{student.admission_student.name} est de nouveau dans l'effectif.")
@@ -1213,6 +1217,14 @@ def cash_register_close(request, pk):
     )
 
 
+def _within_cash(form, session):
+    """Une sortie ne dépasse jamais l'argent présent dans la caisse, verrouillée par l'appelant."""
+    data, balance = form.cleaned_data, session.current_balance
+    if data['movement_type'] == 'outflow' and data['amount'] > balance:
+        form.add_error('amount', f"La caisse contient {balance:.0f} FCFA. La sortie de {data['amount']:.0f} FCFA est refusée.")
+    return not form.errors
+
+
 def _within_document(form):
     """Une même pièce ne peut entrer ou sortir de la caisse pour plus que son montant."""
     data = form.cleaned_data
@@ -1243,7 +1255,7 @@ def cash_movement_create(request, pk):
     )
     form.fields['related_expense'].queryset = school_expenses(request.space.school)
     if request.method == 'POST':
-        if form.is_valid() and _within_document(form):
+        if form.is_valid() and _within_document(form) and _within_cash(form, session):
             movement = form.save(commit=False)
             movement.session = session
             movement.recorded_by = request.user

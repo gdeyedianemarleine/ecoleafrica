@@ -1,0 +1,12 @@
+{% extends 'dashboard.html' %}
+{% block title %}Retirer un élève{% endblock %}
+{% block dashboard-body %}
+<section class="bg-white rounded-2xl border border-slate-200 p-6">
+  <h1 class="h4">Retirer {{ student.admission_student.name }} de l’effectif ?</h1>
+  <p>Son dossier, ses notes et ses versements sont conservés. La comptabilité peut le réintégrer.</p>
+  <form method="post">{% csrf_token %}
+    <button class="btn btn-danger">Retirer l’élève</button>
+    <a class="btn btn-light" href="{% url 'students:student_sis' pk=student.pk %}">Annuler</a>
+  </form>
+</section>
+{% endblock %}

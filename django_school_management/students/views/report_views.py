@@ -138,18 +138,23 @@ def counsel_monthly_report(request, response_type='html', date_param=None):
     return render(request, 'students/reports/counsel_monthly_report.html', ctx)
 
 
+@login_required
 def yearly_graph_api(request):
-    applications = AdmissionStudent.objects.annotate(
+    space = workspace(request)
+    if not space.school or not space.enrollment:
+        raise PermissionDenied
+    own = AdmissionStudent.objects.filter(department_choice__institute=space.school)
+    applications = own.annotate(
         month=ExtractMonth('created')).values('month').annotate(
             count=Count('id')).order_by('month')
-    admissions = AdmissionStudent.objects.filter(
+    admissions = own.filter(
         admitted=True, paid=True).annotate(
         month=ExtractMonth('created')).values('month').annotate(
             count=Count('id')).order_by('month')
-    pendings = AdmissionStudent.objects.filter(paid=False, admitted=False).annotate(
+    pendings = own.filter(paid=False, admitted=False).annotate(
         month=ExtractMonth('created')).values('month').annotate(
             count=Count('id')).order_by('month')
-    rejections = AdmissionStudent.objects.filter(rejected=True).annotate(
+    rejections = own.filter(rejected=True).annotate(
         month=ExtractMonth('created')).values('month').annotate(
             count=Count('id')).order_by('month')
     ctx = {

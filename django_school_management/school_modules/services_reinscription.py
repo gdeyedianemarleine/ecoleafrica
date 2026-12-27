@@ -437,11 +437,8 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
         return ev
 
     # 3. Transfert sortant approuvé -> élève transféré
-    outgoing_transfer = StudentTransferRequest.objects.filter(
-        student=student,
-        from_institute=institute,
-        status=StudentTransferRequest.STATUS_APPROVED,
-    ).first()
+    from .transfers import departures
+    outgoing_transfer = departures().filter(student=student, from_institute=institute).first()
     if outgoing_transfer:
         ev.status_badge = 'BLOQUE'
         ev.status_label = 'Élève transféré'

@@ -67,3 +67,5 @@ Pour recevoir les réponses, déclarer chez Twilio l’adresse `https://<domaine
 - **Notes par année** : à la mise à jour, chaque note existante rejoint l’année en cours de son élève. Aucune valeur n’est modifiée. Les années quittées ensuite restent en base et servent aux résultats annuels.
 - **Date limite des notes** : passée la date du calendrier de l’école, les professeurs ne saisissent plus. Une date individuelle prévaut. La direction n’est arrêtée que par le verrou.
 - **Suppression d’un versement** : un agent doté de droits détaillés doit avoir « supprimer ».
+- **Transfert** : seuls l’état civil et les contacts passent à l’école d’accueil. La santé, la situation sociale, les notes et les versements n’y passent pas. L’élève apparaît « Transféré » dans les élèves sortis de l’ancienne école, avec ses versements.
+- **Dérogation** : il faut deux personnes habilitées, une qui demande et une qui approuve.

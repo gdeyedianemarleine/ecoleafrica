@@ -133,13 +133,15 @@ def _rows(space, kind, query):
                   'Active' if r.is_active else 'Annulée', str(r.granted_by or ''), str(r.cancelled_by or ''), r.cancelled_at]
                  for r in data], None)
     if kind == 'abandons':
+        from .transfers import departed
+        moved = set(departed(Student._base_manager.filter(**{PUPIL: school})).values_list('pk', flat=True))
         data = _find(Student._base_manager.filter(Q(is_dropped=True) | Q(is_alumni=True), **{PUPIL: school}), query,
                      'admission_student__name', 'registration_number').select_related(
                          'admission_student__choosen_department', 'ac_session').prefetch_related(
                          Prefetch('tuition_payments', TuitionPayment.objects.filter(is_deleted=False), 'kept_payments')
                          ).order_by('admission_student__name')
         return ([*ID, 'Année', 'Situation', 'Versements', 'Total versé (FCFA)'],
-                [[*_identity(s), str(s.ac_session or ''), 'Abandon' if s.is_dropped else 'Ancien élève',
+                [[*_identity(s), str(s.ac_session or ''), 'Transféré' if s.pk in moved else 'Abandon' if s.is_dropped else 'Ancien élève',
                   ', '.join(p.receipt_number for p in s.kept_payments), sum(p.amount for p in s.kept_payments)]
                  for s in data], 6)
     if kind in ('sans-versement', 'reliquats'):

@@ -866,6 +866,20 @@ class ReenrollmentDerogationViewSet(EnrollmentResource, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(requested_by=self.request.user)
 
+    def _open(self, row):
+        # Une décision prise ne se réécrit pas : le niveau accordé doit rester celui qui a été approuvé.
+        if row.status != ReenrollmentDerogation.STATUS_PENDING:
+            raise serializers.ValidationError('Cette dérogation a déjà fait l’objet d’une décision.')
+
+    def perform_update(self, serializer):
+        self._open(serializer.instance)
+        # Qui modifie la demande en devient l'auteur et ne peut donc plus l'approuver.
+        serializer.save(requested_by=self.request.user)
+
+    def perform_destroy(self, instance):
+        self._open(instance)
+        instance.delete()
+
 
 class ReenrollmentAuditLogViewSet(EnrollmentResource, viewsets.ReadOnlyModelViewSet):
     queryset = ReenrollmentAuditLog.objects.select_related('institute', 'student__admission_student', 'performed_by').all()

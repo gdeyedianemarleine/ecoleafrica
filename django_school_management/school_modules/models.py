@@ -1815,6 +1815,10 @@ class StudentTransferRequest(TimeStampedModel):
         related_name='incoming_transfers',
     )
     reason = models.TextField(blank=True)
+    # Dossier ouvert dans l'école d'accueil. Vide tant que l'élève n'a pas changé d'école.
+    new_student = models.ForeignKey(
+        Student, on_delete=models.SET_NULL, null=True, blank=True, related_name='arrivals')
+    matricule = models.CharField(max_length=20, blank=True, default='')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

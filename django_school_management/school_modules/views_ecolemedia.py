@@ -17,7 +17,7 @@ from django.core.paginator import Paginator
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from .workspace import workspace
 from .planning import school_subjects, school_assignments, selected
 from .services import calculate_sms_segments
@@ -32,6 +32,7 @@ from django_school_management.students.models import Student
 from .models import (
     CLASS_INDICES_ALPHA,
     CLASS_INDICES_NUMERIC,
+    STATUT_ELEVE_CHOICES,
     CahierDeTexteEntry,
     DevoirMaison,
     SMSMessage,
@@ -39,6 +40,7 @@ from .models import (
     StudentExtendedProfile,
     StudentTransferRequest,
 )
+from .transfers import accept, class_choices, to_process as transfers_to_process
 
 
 def _can_teach(space):
@@ -273,7 +275,7 @@ def transferts_eleves_view(request):
             if student_id and to_id:
                 student = selected(space.students.select_for_update(of=('self',)), student_id)
                 selected(destinations, to_id)
-                if transfers.filter(student=student, status='pending').exists():
+                if transfers.filter(student=student, status=StudentTransferRequest.STATUS_PENDING).exists():
                     messages.warning(request, 'Une demande est déjà en attente pour cet élève.')
                     return redirect('school_modules:transferts_eleves')
                 StudentTransferRequest.objects.create(
@@ -289,31 +291,35 @@ def transferts_eleves_view(request):
             return redirect('school_modules:transferts_eleves')
 
         if action in ('approve', 'reject'):
-            tr = selected(transfers.select_for_update().filter(
-                to_institute=space.school, status=StudentTransferRequest.STATUS_PENDING,
-            ), request.POST.get('transfer_id'))
-            tr.status = (
-                StudentTransferRequest.STATUS_APPROVED
-                if action == 'approve'
-                else StudentTransferRequest.STATUS_REJECTED
-            )
-            tr.processed_by = request.user
-            tr.processed_at = timezone.now()
-            tr.save(update_fields=['status', 'processed_by', 'processed_at'])
-            if action == 'approve':
-                ext, _ = StudentExtendedProfile.objects.get_or_create(student=tr.student)
-                ext.etablissement_anterieur = tr.from_institute.name
-                ext.save(update_fields=['etablissement_anterieur'])
-                messages.success(request, f"Transfert de {tr.student.admission_student.name} accepté.")
+            tr = selected(transfers_to_process(space.school).select_for_update(), request.POST.get('transfer_id'))
+            name = Student._base_manager.select_related('admission_student').get(pk=tr.student_id).admission_student.name
+            if action == 'reject':
+                tr.status = StudentTransferRequest.STATUS_REJECTED
+                tr.processed_by, tr.processed_at = request.user, timezone.now()
+                tr.save(update_fields=['status', 'processed_by', 'processed_at'])
+                messages.warning(request, f"Transfert de {name} refusé. L’élève reste dans son école.")
+                return redirect('school_modules:transferts_eleves')
+            try:
+                with transaction.atomic():
+                    student, reused = accept(
+                        space, tr, request.POST.get('niveau_label', ''), request.POST.get('classe_indice', ''),
+                        request.POST.get('statut_affecte', ''), request.user)
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
             else:
-                messages.warning(request, f"Transfert de {tr.student.admission_student.name} refusé.")
+                messages.success(request, f"{name} rejoint votre école en {student.batch.department.name}"
+                                 + (' : son dossier existant a été repris.' if reused else '.'))
             return redirect('school_modules:transferts_eleves')
 
+    _, levels, indices = class_choices(space.school)
     return render(request, 'school_modules/transferts_eleves.html', {
         'school': space.school,
         'transfers': transfers.select_related(
-            'student__admission_student', 'from_institute', 'to_institute'
-        ).all()[:60],
+            'student__admission_student', 'from_institute', 'to_institute', 'new_student__batch__department'
+        ).order_by('-created')[:60],
+        'to_process': transfers_to_process(space.school).select_related(
+            'student__admission_student__choosen_department', 'from_institute').order_by('created'),
+        'levels': levels, 'indices': indices, 'statuses': STATUT_ELEVE_CHOICES,
         'students': space.current_students.select_related('admission_student').order_by('admission_student__name', 'pk'),
         'institutes': destinations.order_by('name'),
     })

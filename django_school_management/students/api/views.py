@@ -105,6 +105,10 @@ class StudentViewSet(viewsets.ModelViewSet):
         count = students.count()
         
         if action == 'activate':
+            from django_school_management.school_modules.transfers import departed
+            # Un élève transféré ne revient que par un transfert de retour.
+            students = students.exclude(pk__in=departed(students).values('pk'))
+            count = students.count()
             students.update(is_alumni=False, is_dropped=False)
             message = f"Activated {count} students"
         elif action == 'deactivate':

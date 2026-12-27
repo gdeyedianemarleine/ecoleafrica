@@ -280,6 +280,14 @@ class StudentUpdateForm(forms.ModelForm):
             'is_alumni', 'is_dropped'
         )
 
+    def clean(self):
+        from django_school_management.school_modules.transfers import departed
+
+        data = super().clean()
+        if not data.get('is_dropped') and departed(Student._base_manager.filter(pk=self.instance.pk)).exists():
+            self.add_error('is_dropped', 'Cet élève a été transféré dans une autre école.')
+        return data
+
 
 class StudentSearchForm(forms.Form):
     """Form for filtering students by various criteria."""
