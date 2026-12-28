@@ -32,6 +32,40 @@ def complete_catalogue():
     print(f"Catalogue du secondaire · {len(catalogue)} rubriques, {created} ajouts.")
 
 
+# Toute nouvelle migration s'ajoute ici, dans l'ordre d'exécution. `test_production_migrations` signale un oubli.
+TARGETS = [
+    ('students', '0040_private_portrait'),
+    ('school_modules', '0020_family_portal'),
+    ('school_modules', '0021_family_alerts'),
+    ('school_modules', '0022_configuration_ecole'),
+    ('school_modules', '0023_evaluations'),
+    ('school_modules', '0024_coefficients_niveau'),
+    ('school_modules', '0025_modules_par_ecole'),
+    ('school_modules', '0026_transfert_dossier'),
+    ('school_modules', '0027_demarches_officielles'),
+    ('result', '0012_annee_des_moyennes'),
+    ('financial_documents', '0002_payrollentry_engine_detail'),
+    ('payroll', '0001_initial'),
+    ('school_modules', '0028_conseils_classe'),
+    ('school_modules', '0029_patrimoine_plages'),
+    ('school_modules', '0030_regles_secondaire'),
+    ('school_modules', '0031_fichiers_echange'),
+    ('school_modules', '0032_primaire'),
+    ('school_modules', '0033_enseignement_technique'),
+    ('school_modules', '0034_assistant'),
+    ('curriculum', '0004_enseignement_technique'),
+    ('institute', '0020_enseignement_technique'),
+    ('students', '0041_enseignement_technique'),
+    ('school_modules', '0035_presence'),
+    ('school_modules', '0036_pointeuses'),
+    ('school_modules', '0037_cartes'),
+    ('school_modules', '0038_paiements'),
+    ('school_modules', '0039_enseignements'),
+    ('school_modules', '0040_obligations'),
+    ('school_modules', '0041_seances_preinscriptions'),
+]
+
+
 def migrate_private_tables():
     """Seules les tables de portraits, du portail familial, de la configuration, des évaluations, des coefficients par niveau et des conseils de classe sont autorisées."""
     if os.environ.get('VERCEL_ENV') != 'production' or os.environ.get('VERCEL_GIT_COMMIT_REF') != 'main':
@@ -44,14 +78,13 @@ def migrate_private_tables():
     from django.db import connection, transaction
     from django.db.migrations.executor import MigrationExecutor
 
-    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal'), ('school_modules', '0021_family_alerts'), ('school_modules', '0022_configuration_ecole'), ('school_modules', '0023_evaluations'), ('school_modules', '0024_coefficients_niveau'), ('school_modules', '0025_modules_par_ecole'), ('school_modules', '0026_transfert_dossier'), ('school_modules', '0027_demarches_officielles'), ('result', '0012_annee_des_moyennes'), ('financial_documents', '0002_payrollentry_engine_detail'), ('payroll', '0001_initial'), ('school_modules', '0028_conseils_classe'), ('school_modules', '0029_patrimoine_plages'), ('school_modules', '0030_regles_secondaire'), ('school_modules', '0031_fichiers_echange'), ('school_modules', '0032_primaire'), ('school_modules', '0033_enseignement_technique'), ('school_modules', '0034_assistant'), ('school_modules', '0035_presence'), ('school_modules', '0036_pointeuses'), ('school_modules', '0037_cartes'), ('school_modules', '0038_paiements'), ('school_modules', '0039_enseignements'), ('school_modules', '0040_obligations'), ('school_modules', '0041_seances_preinscriptions')]
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_schema(), pg_advisory_xact_lock(724364, 811905)")
             if cursor.fetchone()[0] != 'ecoleafrica':
                 raise RuntimeError('Schéma inattendu.')
         executor = MigrationExecutor(connection)
-        pending = [t for t in targets if t not in executor.loader.applied_migrations]
+        pending = [t for t in TARGETS if t not in executor.loader.applied_migrations]
         if pending:
             plan = executor.migration_plan(pending)
             if [(m.app_label, m.name, reverse) for m, reverse in plan] != [(*t, False) for t in pending]:
