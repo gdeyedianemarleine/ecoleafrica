@@ -94,7 +94,7 @@
         <select name="department">
           <option value="">Tous les niveaux</option>
           {% for d in departments %}
-            <option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+            <option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.nom_classe }}</option>
           {% endfor %}
         </select>
       </div>

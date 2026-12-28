@@ -1053,20 +1053,24 @@
         <div class="saas-card">
           <div class="saas-card-header">
             <h6 class="mb-0 font-weight-bold"><i class="fas fa-database text-primary mr-2"></i>Sauvegardes plateforme</h6>
-            <form method="POST">{% csrf_token %}<input type="hidden" name="action" value="trigger_backup"><button type="submit" class="btn btn-sm btn-primary">Lancer une sauvegarde</button></form>
           </div>
+          <div class="saas-card-body small">
+            <p class="mb-0">L’application ne sauvegarde pas elle-même la base. Les sauvegardes et la restauration se font chez l’hébergeur de la base de données : vérifiez-y leur fréquence et testez une restauration.</p>
+          </div>
+          {% if backups %}
           <div class="table-responsive">
             <table class="table table-sm mb-0 small">
               <thead class="bg-light"><tr><th>Date</th><th>Périmètre</th><th>Checksum</th><th>Statut</th></tr></thead>
               <tbody>
                 {% for b in backups %}
-                <tr><td data-label="Date">{{ b.created|date:"d/m/Y H:i" }}</td><td data-label="Périmètre">{{ b.scope }}</td><td data-label="Checksum"><code>{{ b.checksum_sha256|slice:":16" }}...</code></td><td data-label="Statut"><span class="badge badge-success">{{ b.status }}</span></td></tr>
+                <tr><td data-label="Date">{{ b.created|date:"d/m/Y H:i" }}</td><td data-label="Périmètre">{{ b.scope }}</td><td data-label="Checksum"><code>{{ b.checksum_sha256|slice:":16" }}...</code></td><td data-label="Statut"><span class="badge badge-secondary">Non vérifiée</span></td></tr>
                 {% empty %}
                 <tr><td colspan="4" class="text-center text-muted py-3">Aucune sauvegarde enregistrée.</td></tr>
                 {% endfor %}
               </tbody>
             </table>
           </div>
+          {% endif %}
         </div>
       </div>
 

@@ -1,0 +1,85 @@
+{% extends 'dashboard.html' %}
+{% load payroll_tags %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/_patrimoine_style.html' %}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home patrimoine">
+  <section class="school-banner"><div><p>Patrimoine de l’école</p><h1>{{ title }}</h1>
+    {% if space.can_export %}<a class="btn btn-light" href="?{% if params %}{{ params }}&amp;{% endif %}export=1">Exporter en Excel</a>{% endif %}</div></section>
+  {% for message in messages %}<p role="status" class="alert alert-{% if message.level >= 30 %}warning{% else %}success{% endif %}">{{ message }}</p>{% endfor %}
+
+  {% if missing and space.can_create %}
+  <form method="post" class="alert alert-info">{% csrf_token %}<input type="hidden" name="action" value="add_known">
+    <p>{{ missing|length }} salle{{ missing|length|pluralize }} déjà utilisée{{ missing|length|pluralize }} dans l’emploi du temps : {{ missing|join:", " }}.</p>
+    <button class="btn btn-primary">Reprendre ces salles</button></form>
+  {% endif %}
+
+  {% if retiring %}
+  <form method="post" class="school-panel" id="reforme">{% csrf_token %}
+    <h2>Réformer « {{ retiring.name }} »</h2><p>Le matériel sort de l’inventaire actif. La date, le motif et l’auteur restent enregistrés.</p>
+    <input type="hidden" name="action" value="retire"><input type="hidden" name="item" value="{{ retiring.pk }}">
+    {% include 'school_modules/_champs.html' with form=retire_form %}
+    <div class="line"><button class="btn btn-primary">Enregistrer la réforme</button><a class="btn btn-light" href="{% url 'school_modules:patrimoine_equipements' %}">Annuler</a></div>
+  </form>
+  {% elif can_save %}
+  <details class="school-panel" id="fiche" {% if open_form or not items %}open{% endif %}>
+    <summary><strong>{% if editing %}Modifier « {{ editing.name }} »{% else %}Ajouter {{ one }}{% endif %}</strong></summary>
+    <form method="post" class="mt-3">{% csrf_token %}
+      <input type="hidden" name="action" value="{% if editing %}edit_item{% else %}add_item{% endif %}">
+      {% if editing %}<input type="hidden" name="item" value="{{ editing.pk }}">{% endif %}
+      {% include 'school_modules/_champs.html' with form=form %}
+      <div class="line"><button class="btn btn-primary">Enregistrer</button>{% if editing %}<a class="btn btn-light" href="{{ request.path }}">Annuler</a>{% endif %}</div>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if kind == 'equipements' %}
+  <form method="get" class="school-panel">
+    <div class="fields">
+      <div><label for="f-q">Désignation</label><input id="f-q" type="search" name="q" maxlength="100" value="{{ query }}"></div>
+      <div><label for="f-s">Salle</label><select id="f-s" name="salle"><option value="">Toutes les salles</option>{% for r in rooms %}<option value="{{ r.pk }}" {% if r.pk == room.pk %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></div>
+      <div><label for="f-e">Inventaire</label><select id="f-e" name="etat"><option value="">En service</option><option value="reformes" {% if view == 'reformes' %}selected{% endif %}>Réformés</option><option value="tous" {% if view == 'tous' %}selected{% endif %}>Tout l’inventaire</option></select></div>
+    </div>
+    <button class="btn btn-outline-primary">Afficher</button>
+  </form>
+  <div class="school-stats">
+    <div><strong>{{ totals.units|default:0|fcfa }}</strong>Unités affichées</div>
+    <div><strong>{{ totals.value|default:0|fcfa }}</strong>Valeur d’acquisition (FCFA)</div>
+    {% if unpriced %}<div><strong>{{ unpriced }}</strong>Ligne{{ unpriced|pluralize }} sans valeur</div>{% endif %}
+  </div>
+  {% endif %}
+
+  <section class="school-panel"><h2>{{ title }}{% if kind == 'salles' and places %} · {{ places }} places en salles de classe{% endif %}</h2>
+    {% if items %}<div class="scroll"><table>
+      {% if kind == 'equipements' %}
+      <thead><tr><th>Désignation</th><th class="num">Quantité</th><th>État</th><th>Salle</th><th>Acquisition</th><th class="num">Valeur totale</th><th>Actions</th></tr></thead>
+      <tbody>{% for a in items %}<tr>
+        <td><strong>{{ a.name }}</strong>{% if a.note %}<small>{{ a.note }}</small>{% endif %}{% if a.retired_on %}<small>Réformé le {{ a.retired_on|date:"d/m/Y" }} · {{ a.retired_reason }}{% if a.retired_by %} · {% firstof a.retired_by.get_full_name a.retired_by.username %}{% endif %}</small>{% endif %}</td>
+        <td class="num" data-label="Quantité">{{ a.quantity }}</td><td data-label="État">{{ a.get_condition_display }}</td>
+        <td data-label="Salle">{{ a.room.name|default:"Non précisée" }}</td><td data-label="Acquisition">{{ a.acquired_on|date:"d/m/Y"|default:"Non précisée" }}</td>
+        <td class="num" data-label="Valeur totale">{% if a.total_value is None %}Non précisée{% else %}{{ a.total_value|fcfa }} FCFA{% endif %}</td>
+        <td>{% if space.can_edit and not a.retired_on %}<div class="line"><a class="btn btn-light" href="?modifier={{ a.pk }}#fiche">Modifier</a><a class="btn btn-light" href="?reformer={{ a.pk }}#reforme">Réformer</a></div>{% endif %}</td></tr>{% endfor %}</tbody>
+      {% elif kind == 'salles' %}
+      <thead><tr><th>Salle</th><th>Type</th><th>Bâtiment</th><th class="num">Capacité</th><th>État</th><th>Actions</th></tr></thead>
+      <tbody>{% for r in items %}<tr>
+        <td><strong>{{ r.name }}</strong>{% if r.note %}<small>{{ r.note }}</small>{% endif %}</td><td data-label="Type">{{ r.get_kind_display }}</td>
+        <td data-label="Bâtiment">{{ r.building.name|default:"Non précisé" }}</td><td class="num" data-label="Capacité">{% if r.capacity %}{{ r.capacity }} place{{ r.capacity|pluralize }}{% else %}À préciser{% endif %}</td>
+        <td data-label="État">{{ r.get_condition_display }}</td>
+        <td><div class="line">{% if space.can_edit %}<a class="btn btn-light" href="?modifier={{ r.pk }}#fiche">Modifier</a>{% endif %}
+          {% if space.can_plan %}<a class="btn btn-light" href="{% url 'school_modules:schedule_grid' %}?salle={{ r.pk }}">Voir le planning</a>{% endif %}
+          {% if r.items %}<a class="btn btn-light" href="{% url 'school_modules:patrimoine_equipements' %}?salle={{ r.pk }}">Équipements</a>{% endif %}</div></td></tr>{% endfor %}</tbody>
+      {% else %}
+      <thead><tr><th>Bâtiment</th><th class="num">Salles</th><th>État</th><th>Actions</th></tr></thead>
+      <tbody>{% for b in items %}<tr><td><strong>{{ b.name }}</strong>{% if b.note %}<small>{{ b.note }}</small>{% endif %}</td>
+        <td class="num" data-label="Salles">{{ b.total }}</td><td data-label="État">{{ b.get_condition_display }}</td>
+        <td>{% if space.can_edit %}<a class="btn btn-light" href="?modifier={{ b.pk }}#fiche">Modifier</a>{% endif %}</td></tr>{% endfor %}</tbody>
+      {% endif %}
+    </table></div>
+    {% if items.has_other_pages %}<nav class="line mt-3" aria-label="Pages">
+      {% if items.has_previous %}<a class="btn btn-light" href="?{% if params %}{{ params }}&amp;{% endif %}page={{ items.previous_page_number }}">Page précédente</a>{% endif %}
+      <span>Page {{ items.number }} sur {{ items.paginator.num_pages }}</span>
+      {% if items.has_next %}<a class="btn btn-light" href="?{% if params %}{{ params }}&amp;{% endif %}page={{ items.next_page_number }}">Page suivante</a>{% endif %}</nav>{% endif %}
+    {% else %}<p>Rien à afficher pour le moment.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

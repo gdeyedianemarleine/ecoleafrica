@@ -44,6 +44,23 @@
     </form>
     {% endif %}
   </section>
+  {% if has_defaults %}
+  <section class="sheet">
+    <h2>Référence officielle {{ official_year }}</h2>
+    <p>Circulaire n° 3029 du 11/09/2026, secondaire général. {% if gaps %}<strong class="warn">{{ gaps }} coefficient{{ gaps|pluralize }} de votre école s’en écarte{{ gaps|pluralize:"nt" }}.</strong>{% else %}Aucun écart avec les coefficients que vous avez réglés.{% endif %}</p>
+    {% if official_notes %}<ul class="pl-4 list-disc">{% for note in official_notes %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
+    {% if space.can_edit %}
+    <form method="post" class="line">
+      {% csrf_token %}
+      <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+      <input type="hidden" name="level" value="{{ level }}">
+      <input type="hidden" name="revision" value="{{ revision }}">
+      {% if gaps %}<label class="grow"><input type="checkbox" name="confirmer" value="oui" required style="width:20px;min-height:20px"> Remplacer {{ gaps }} valeur{{ gaps|pluralize }} de l’école par la valeur officielle</label>{% endif %}
+      <button name="action" value="apply_official">Appliquer les coefficients officiels · {{ level }}</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
   <section class="sheet">
     <h2>{{ level }} · {{ class_count }} classe{{ class_count|pluralize }}</h2>
     <p>Un coefficient de 0 exclut la matière de la moyenne. Un champ vide conserve le réglage actuel. Sans réglage, le coefficient est de 1.</p>
@@ -57,6 +74,8 @@
       <div class="row-weight line">
         <div class="grow">
           <label for="coef-{{ row.subject.pk }}">{{ row.subject.name }}</label>
+          {% if row.gap %}<small class="warn">Officiel : {{ row.suggested|floatformat:"-1" }}</small>
+          {% elif row.outside %}<small>Hors du tableau officiel</small>{% endif %}
           {% if row.saved %}<small class="saved">Barème du niveau</small>
           {% elif row.values|length > 1 %}<small class="warn">Écart à résoudre · {{ row.values|join:" / " }}. Saisissez la valeur commune.</small>
           {% elif row.legacy %}<small>Ancien barème commun</small>

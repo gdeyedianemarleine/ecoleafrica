@@ -1,0 +1,2 @@
+{% if form.non_field_errors %}<div role="alert">{{ form.non_field_errors }}</div>{% endif %}
+<div class="fields">{% for field in form %}<div><label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} (facultatif){% endif %}</label>{{ field }}{{ field.errors }}</div>{% endfor %}</div>

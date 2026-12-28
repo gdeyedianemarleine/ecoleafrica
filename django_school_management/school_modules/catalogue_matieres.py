@@ -23,6 +23,7 @@ from .models import CahierDeTexteEntry, DevoirMaison, TeacherAssignment, Timetab
 from .coefficients import level_of, store_levels, weights_for
 from .planning import school_assignments, school_subjects, selected
 from .disciplines import compact, discipline_name, identify
+from .classes_ecole import nom_court
 from .workspace import management_required
 
 
@@ -61,7 +62,7 @@ class ProgrammeForm(forms.Form):
     def __init__(self, space, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['matiere'].queryset = school_subjects(space.school)
-        self.fields['classes'].queryset = space.departments.order_by('name')
+        self.fields['classes'].queryset = space.populated_departments()
         if 'coefficients' in space.denied or not space.can_edit:
             self.fields.pop('coefficient')
 
@@ -288,20 +289,20 @@ def matieres(request):
                 return redirect('school_modules:matieres')
 
     query = request.GET.get('q', '').strip()[:50]
-    departments = space.departments.order_by('name')
+    departments = space.populated_departments()
     key = request.GET.get('classe')
-    chosen = selected(departments, key) if key else None
+    chosen = selected(space.departments, key) if key else None
     by_subject = defaultdict(dict)
     for subject_id, dept_id, label, term in SubjectGroup.objects.filter(
             department__in=space.departments, subjects__in=catalog, semester__number__lte=3
     ).order_by('department__name', 'semester__number').values_list(
             'subjects', 'department', 'department__name', 'semester__number'):
-        by_subject[subject_id].setdefault(dept_id, {'name': label, 'terms': [], 'teachers': set()})['terms'].append(term)
+        by_subject[subject_id].setdefault(dept_id, {'name': nom_court(label), 'terms': [], 'teachers': set()})['terms'].append(term)
     for link in school_assignments(space.school).filter(subject__in=catalog):
         dept = link.department or (link.batch.department if link.batch_id else None)
         if dept:
             by_subject[link.subject_id].setdefault(
-                dept.pk, {'name': dept.name, 'terms': [], 'teachers': set()})['teachers'].add(link.teacher.name)
+                dept.pk, {'name': dept.nom_classe, 'terms': [], 'teachers': set()})['teachers'].add(link.teacher.name)
     if 'coefficients' not in space.denied:
         weights = weights_for(space.school)
         for subject_id, classes in by_subject.items():

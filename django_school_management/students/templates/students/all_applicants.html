@@ -1,112 +1,57 @@
 {% extends 'dashboard.html' %}
-{% load static %}
-
-{% block extra_header %}
-<link rel="stylesheet" href="{% static 'css/dataTables.bootstrap4.min.css' %}">
-{% endblock %}
-
+{% block title %}Candidatures | {{ space.school.name }}{% endblock %}
 {% block dashboard-body %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
-        <li class="breadcrumb-item">
-            <a href="{% url 'students:students_dashboard_index' %}">Candidats</a>
-        </li>
-        <li class="breadcrumb-item active" aria-current="page">Tous</li>
-    </ol>
-</nav>
-
-<div class="row">
-    <div class="col-12 mb-2">
-        <h4 class="mb-1">Tous les candidats</h4>
-        <small class="mb-3">
-          Cliquez sur les informations d'un étudiant pour modifier ses données.
-        </small>
-    </div>
-  <div class="col-12">
-    <div class="table-responsive">
-      <table class="table table-bordered table-hover" id="applicantsTable">
-        <thead class="thead-light">
-          <tr>
-            <th scope="col">SYL</th>
-            <th scope="col">Nom</th>
-            <th scope="col">Date de candidature</th>
-            <th scope="col">Statut de paiement</th>
-            <th scope="col">Statut</th>
-            <th scope="col">Contact</th>
-            <th scope="col">Actions</th>
-          </tr>
-        </thead>
+<div class="school-home" style="overflow-wrap:anywhere">
+  {% for message in messages %}<div role="status" class="alert {% if message.level == 40 %}alert-danger{% else %}alert-success{% endif %}">{{ message }}</div>{% endfor %}
+  <header class="school-banner"><div><p>{{ space.school.name }}</p><h1>Candidatures</h1></div>
+    {% if space.can_create %}<a class="btn" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève</a>{% endif %}
+  </header>
+  <nav class="mb-3" aria-label="Filtrer les candidatures">
+    {% for key, label, count in tabs %}<a class="btn btn-sm mb-1 {% if key == state %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{% url 'students:all_applicants' %}?etat={{ key }}"{% if key == state %} aria-current="page"{% endif %}>{{ label }} ({{ count }})</a> {% endfor %}
+    <a class="btn btn-sm btn-light mb-1" href="{% url 'students:counsel_monthly_report' %}">Rapport du mois</a>
+  </nav>
+  <section class="school-panel">
+    {% if state == 'admises' and page.object_list and space.can_create %}
+    <form id="inscrire" method="post" action="{% url 'students:admission_confirmation' %}">{% csrf_token %}
+      <p>Cochez les candidats, puis inscrivez-les dans leur classe d’admission pour l’année {{ space.session|default:"à configurer" }}.</p>
+      <button class="btn btn-primary mb-3">Inscrire les candidats cochés</button>
+    </form>
+    {% endif %}
+    <div style="overflow-x:auto">
+      <table class="table">
+        <thead><tr>
+          {% if state == 'admises' and space.can_create %}<th scope="col">Inscrire</th>{% endif %}
+          <th scope="col">Candidat</th><th scope="col">Classe demandée</th><th scope="col">Reçue le</th><th scope="col">Frais</th><th scope="col">Décision</th><th scope="col">Contact</th><th scope="col">Actions</th>
+        </tr></thead>
         <tbody>
-          {% for applicant in registrants %}
-          <tr{% if applicant.rejected %} class="table-danger"{% endif %}>
-            <th scope="row">
-              <a href="{% url 'students:update_online_registrant' pk=applicant.id %}">
-                {{ forloop.counter }}
-              </a>
-            </th>
-            <td>
-              <a href="{% url 'students:update_online_registrant' pk=applicant.id %}">
-                {{ applicant.name }}
-              </a>
-            </td>
-            <td>{{ applicant.created }}</td>
-            <td class="text-center">
-              {% if applicant.paid %}
-                <img src="{% static 'images/checked.png' %}" width="16" alt="Payé">
-              {% else %}
-                <img src="{% static 'images/cross.png' %}" width="16" alt="Non payé">
-              {% endif %}
-            </td>
-            <td class="text-center">
-              {% if applicant.rejected %}
-                <span class="badge badge-danger">Rejeté</span>
-              {% elif applicant.admitted %}
-                <span class="badge badge-success">Admis</span>
-              {% else %}
-                <span class="badge badge-warning">En attente</span>
-              {% endif %}
-            </td>
-            <td>{{ applicant.mobile_number }}</td>
-            <td>
-              <a href="{% url 'students:update_online_registrant' pk=applicant.id %}" class="btn btn-sm btn-outline-primary" title="Modifier">
-                <i class="fas fa-edit"></i>
-              </a>
-              {% if not applicant.rejected and not applicant.admitted %}
-              <form method="post" action="{% url 'students:reject_applicant' pk=applicant.pk %}" class="d-inline"
-                    onsubmit="return confirm('Rejeter {{ applicant.name }} ?');">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-danger" title="Rejeter">
-                  <i class="fas fa-ban"></i>
-                </button>
-              </form>
-              {% endif %}
-              {% if not applicant.admitted and applicant.paid and not applicant.rejected %}
-              <a href="{% url 'students:admit_student' pk=applicant.pk %}" class="btn btn-sm btn-outline-success" title="Admettre">
-                <i class="fas fa-check"></i>
-              </a>
-              {% endif %}
-            </td>
-          </tr>
-          {% empty %}
+        {% for applicant in page %}
           <tr>
-            <td colspan="7" class="text-center text-muted py-4">Aucun candidat trouvé.</td>
+            {% if state == 'admises' and space.can_create %}<td><input form="inscrire" type="checkbox" name="registrant_choice" value="{{ applicant.pk }}" aria-label="Choisir {{ applicant.name }}" style="width:22px;height:22px"></td>{% endif %}
+            <th scope="row">{{ applicant.name }}</th>
+            <td>{{ applicant.choosen_department.name|default:applicant.department_choice.name|default:"—" }}</td>
+            <td>{{ applicant.created|date:"d/m/Y" }}</td>
+            <td>{{ applicant.paid|yesno:"Réglés,Non réglés" }}</td>
+            <td>{% if applicant.rejected %}Refusée{% elif applicant.admitted %}Admise{% else %}En attente{% endif %}</td>
+            <td>{{ applicant.guardian_mobile_number|default:applicant.mobile_number|default:"—" }}</td>
+            <td>
+              <a class="btn btn-sm btn-outline-primary" href="{% url 'students:update_online_registrant' pk=applicant.pk %}">Modifier</a>
+              {% if space.can_edit and not applicant.admitted and not applicant.rejected %}
+              <form method="post" action="{% url 'students:mark_as_paid_or_unpaid' %}" class="d-inline">{% csrf_token %}<input type="hidden" name="registrant_id" value="{{ applicant.pk }}"><button class="btn btn-sm btn-outline-secondary">{% if applicant.paid %}Annuler le règlement{% else %}Marquer réglé{% endif %}</button></form>
+              {% if applicant.paid %}<a class="btn btn-sm btn-success" href="{% url 'students:admit_student' pk=applicant.pk %}">Admettre</a>{% endif %}
+              <form method="post" action="{% url 'students:reject_applicant' pk=applicant.pk %}" class="d-inline" onsubmit="return confirm('Refuser cette candidature ?')">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Refuser</button></form>
+              {% endif %}
+            </td>
           </tr>
-          {% endfor %}
+        {% empty %}<tr><td colspan="8">Aucune candidature dans cette liste.</td></tr>
+        {% endfor %}
         </tbody>
       </table>
     </div>
-  </div>
+  </section>
+  {% if page.has_other_pages %}<nav class="school-pager" aria-label="Pagination">
+    {% if page.has_previous %}<a href="{% url 'students:all_applicants' %}?etat={{ state }}&amp;page={{ page.previous_page_number }}">Précédent</a>{% endif %}
+    {{ page.number }} / {{ page.paginator.num_pages }}
+    {% if page.has_next %}<a href="{% url 'students:all_applicants' %}?etat={{ state }}&amp;page={{ page.next_page_number }}">Suivant</a>{% endif %}
+  </nav>{% endif %}
 </div>
-
 {% endblock %}
-
-{% block extrajs %}
-<script src="{% static 'js/jquery.dataTables.min.js' %}"></script>
-<script src="{% static 'js/dataTables.bootstrap4.min.js' %}"></script>
-<script>
-$(document).ready(function() {
-  $('#applicantsTable').dataTable({"order": [[2, "desc"]]});
-});
-</script>
-{% endblock extrajs %}

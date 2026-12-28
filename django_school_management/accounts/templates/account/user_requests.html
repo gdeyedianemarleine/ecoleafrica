@@ -5,11 +5,11 @@
   <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
       <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
-      <li class="breadcrumb-item active" aria-current="page">Demandes d'utilisateurs</li>
+      <li class="breadcrumb-item active" aria-current="page">Demandes d’accès</li>
     </ol>
   </nav>
 
-  <h4>Demandes d'utilisateurs</h4>
+  <h4>Demandes d’accès</h4>
 
   {% if messages %}
       {% for message in messages %}
@@ -27,6 +27,7 @@
       <thead>
         <tr>
           <th scope="col">#</th>
+          <th scope="col">Nom</th>
           <th scope="col">Adresse e-mail</th>
           <th scope="col">Matricule</th>
           <th scope="col">Statut</th>
@@ -35,31 +36,32 @@
         </tr>
       </thead>
       <tbody>
-        {% for user in users %}
+        {% for account in pending %}
         <tr>
           <th scope="row">{{ forloop.counter }}</th>
-          <td>{{ user.email|default:user.username }}</td>
-          <td>{{ user.employee_or_student_id }}</td>
-          {% with req_role=user.approval_status %}
+          <td>{{ account.get_full_name|default:account.username }}</td>
+          <td>{{ account.email|default:account.username }}</td>
+          <td>{{ account.employee_or_student_id }}</td>
+          {% with req_role=account.approval_status %}
             <td class="{% if req_role == 'd' %}bg-warning{% endif %}">
-              {{ user.get_approval_status_display }}
+              {{ account.get_approval_status_display }}
             </td>
           {% endwith %}
-          <td>{{ user.get_requested_role_display }}</td>
+          <td>{{ account.get_requested_role_display }}</td>
           <td>
             <form class="d-inline" method="post"
-              action="{% url account_urls.user_approval pk=user.pk approved=1 %}">
+              action="{% url account_urls.user_approval pk=account.pk approved=1 %}">
               {% csrf_token %}
               <button type="submit" class="btn btn-sm btn-success">Approuver</button>
             </form>
             <a
-              href="{% url account_urls.approval_with_modification pk=user.pk %}"
+              href="{% url account_urls.approval_with_modification pk=account.pk %}"
               class="btn btn-sm btn-primary"
-              data-user-pk="{{ user.pk }}">
+              data-user-pk="{{ account.pk }}">
               Modifier et approuver
             </a>
             <form class="d-inline" method="post"
-              action="{% url account_urls.user_approval pk=user.pk approved=0 %}">
+              action="{% url account_urls.user_approval pk=account.pk approved=0 %}">
               {% csrf_token %}
               <button type="submit" class="btn btn-sm btn-danger">Refuser</button>
             </form>
@@ -67,7 +69,7 @@
         </tr>
         {% empty %}
         <tr>
-          <td colspan="6" class="text-center text-muted py-4">Aucune demande d'utilisateur en attente.</td>
+          <td colspan="7" class="text-center text-muted py-4">Aucune demande en attente.</td>
         </tr>
         {% endfor %}
       </tbody>

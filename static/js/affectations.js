@@ -52,20 +52,6 @@
     window.addEventListener('pageshow', update);
   }
 
-  const principal = panel.querySelector('#pa-pp');
-  if (principal) {
-    const department = principal.elements.department;
-    const index = principal.elements.classe_indice;
-    function syncIndex() {
-      const indexed = Boolean(department.selectedOptions[0]?.dataset.indexed);
-      index.closest('label').hidden = index.disabled = indexed;
-      if (indexed) index.value = '';
-    }
-    department.addEventListener('change', syncIndex);
-    syncIndex();
-    window.addEventListener('pageshow', syncIndex);
-  }
-
   panel.addEventListener('submit', event => {
     const message = event.target.dataset.confirm;
     if (message && !window.confirm(message)) event.preventDefault();

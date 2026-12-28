@@ -7,14 +7,14 @@
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
         <li class="breadcrumb-item">
-            <a href="{% url 'students:students_dashboard_index' %}">Candidats</a>
+            <a href="{% url 'students:all_applicants' %}">Candidatures</a>
         </li>
-        <li class="breadcrumb-item active" aria-current="page">Admettre l'étudiant</li>
+        <li class="breadcrumb-item active" aria-current="page">Admettre l’élève</li>
     </ol>
 </nav>
 
 <div class="alert alert-warning">
-    <strong>Veuillez confirmer que vous admettez {{ applicant.name }}{% if show_department_choice %} dans le {{ department_label|lower }} suivant{% endif %} :</strong>
+    <strong>Veuillez confirmer l’admission de {{ applicant.name }}{% if show_department_choice %} dans le {{ department_label|lower }} suivant{% endif %} :</strong>
 </div>
 <div class="row">
     <div class="col-md-7">
@@ -26,21 +26,18 @@
                 <p class="mb-2"><strong>{{ department_label }}:</strong> {{ applicant.department_choice }}</p>
             {% endif %}
             <div>
-                <button type="submit" class="btn btn-primary">Admettre l'étudiant</button>
+                <button type="submit" class="btn btn-primary">Admettre l’élève</button>
             </div>
         </form>
     </div>
     <div class="col-md-5">
-        <h4>Informations de l'étudiant</h4>
+        <h4>Informations de l’élève</h4>
         <div class="card p-3">
             <p><strong>Nom :</strong> {{ applicant.name }}</p>
             <p><strong>Choix du {{ department_label }} :</strong> {{ applicant.department_choice }}</p>
-            <p><strong>Candidature le :</strong> {{ applicant.created }}</p>
+            <p><strong>Candidature le :</strong> {{ applicant.created|date:"j F Y" }}</p>
             <p>
-                <strong>Aujourd'hui :</strong>
-                <span id="date">
-                    <script>document.write(new Date().toLocaleDateString('en-US', {year:'numeric', month:'short', day:'numeric'}))</script>
-                </span>
+                <strong>Aujourd’hui :</strong> {% now "j F Y" %}
             </p>
         </div>
     </div>

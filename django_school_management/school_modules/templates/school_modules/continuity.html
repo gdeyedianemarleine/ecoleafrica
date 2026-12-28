@@ -55,7 +55,7 @@ Simulez une ou plusieurs absences avant de contacter les remplaçants. Le planni
 <div class="bar metrics"><b>{{ rows|length }} cours concerné{{ rows|length|pluralize }}</b><b class="ok">{{ covered }} avec solution</b><b class="warn">{{ missing }} sans solution</b><b>{{ minutes }} min couvertes</b></div>
 {% for slot, teacher, reason in rows %}
 <div class="lesson">
-<div><b>{{ slot.start_time|time:"H:i" }} – {{ slot.end_time|time:"H:i" }} · {{ slot.department.name }}</b><small>{{ slot.subject.name }} {% if slot.room %}· Salle {{ slot.room }}{% endif %}</small></div>
+<div><b>{{ slot.start_time|time:"H:i" }} – {{ slot.end_time|time:"H:i" }} · {{ slot.department.nom_classe }}</b><small>{{ slot.subject.name }} {% if slot.room %}· Salle {{ slot.room }}{% endif %}</small></div>
 <div>{{ slot.teacher.name }}<small>Absent</small></div>
 <div>{% if teacher %}<b class="ok">{{ teacher.name }} · {{ teacher.employee_id }}</b>{% else %}<b class="warn">À organiser</b>{% endif %}<small>{{ reason }}</small></div>
 </div>
@@ -69,7 +69,7 @@ Simulez une ou plusieurs absences avant de contacter les remplaçants. Le planni
 <h2>Diagnostic hebdomadaire · {{ page.paginator.count }} cours à vérifier</h2>
 <p>Chaque séance est examinée séparément, avant simulation. Sont signalés les cours sans titulaire ou sans autre enseignant disponible pour la même matière.</p>
 {% for slot, reason in page %}
-<div class="lesson"><div><b>{{ slot.get_day_of_week_display }} · {{ slot.start_time|time:"H:i" }} – {{ slot.end_time|time:"H:i" }}</b><small>{{ slot.department.name }} · {{ slot.subject.name }} · {{ slot.teacher.name|default:"Sans titulaire" }}</small></div><div class="warn">{{ reason }}</div></div>
+<div class="lesson"><div><b>{{ slot.get_day_of_week_display }} · {{ slot.start_time|time:"H:i" }} – {{ slot.end_time|time:"H:i" }}</b><small>{{ slot.department.nom_classe }} · {{ slot.subject.name }} · {{ slot.teacher.name|default:"Sans titulaire" }}</small></div><div class="warn">{{ reason }}</div></div>
 {% empty %}{% if week_count %}Chaque cours dispose d’une alternative individuelle.{% else %}Ajoutez des cours au planning pour lancer le diagnostic.{% endif %}{% endfor %}
 {% if page.has_other_pages %}<div class="bar">{% if page.has_previous %}<a href="?{{ query }}&amp;page={{ page.previous_page_number }}#risques">Précédent</a>{% endif %}{{ page.number }} / {{ page.paginator.num_pages }}{% if page.has_next %}<a href="?{{ query }}&amp;page={{ page.next_page_number }}#risques">Suivant</a>{% endif %}</div>{% endif %}
 </section>

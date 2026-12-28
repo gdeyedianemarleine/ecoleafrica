@@ -1,7 +1,7 @@
 {% extends 'layout.html' %}
 {% load static %}
 
-{% block title %}Dossier {{ enrollment.matricule }}{% endblock %}
+{% block title %}Dossier {{ enrollment.matricule|default:enrollment.full_name }}{% endblock %}
 
 {% block headrefs %}
   <style>
@@ -48,8 +48,8 @@
       <h1 class="text-2xl font-bold text-slate-900">Dossier d'inscription</h1>
       <p class="text-slate-600">
         Matricule : <strong>{{ enrollment.matricule|default:"—" }}</strong> |
-        Établissement : <strong>{{ enrollment.institute.name }}</strong> |
-        Année : <strong>{{ enrollment.academic_session }}</strong>
+        Établissement : <strong>{{ enrollment.institute.name|default:"—" }}</strong> |
+        Année : <strong>{{ enrollment.academic_session|default:"—" }}</strong>
       </p>
     </div>
     <div class="d-flex gap-2">
@@ -76,8 +76,8 @@
       {% if enrollment.nationality %}
       <p>Nationalité : <span class="value">{{ enrollment.nationality }}</span></p>
       {% endif %}
-      <p>Fils/père : <span class="value">{{ enrollment.fathers_name|default:"—" }}</span></p>
-      <p>Fille/mère : <span class="value">{{ enrollment.mothers_name|default:"—" }}</span></p>
+      <p>Père : <span class="value">{{ enrollment.fathers_name|default:"—" }}</span></p>
+      <p>Mère : <span class="value">{{ enrollment.mothers_name|default:"—" }}</span></p>
       {% if enrollment.mobile_number %}
       <p>Téléphone : <span class="value">{{ enrollment.mobile_number }}</span></p>
       {% endif %}
@@ -101,7 +101,7 @@
       <p>Moyenne : <span class="value">{{ enrollment.gpa }}</span></p>
       {% endif %}
       {% if enrollment.ssc_roll %}
-      <p>Roll diplôme : <span class="value">{{ enrollment.ssc_roll }}</span></p>
+      <p>Numéro du diplôme : <span class="value">{{ enrollment.ssc_roll }}</span></p>
       {% endif %}
       {% if enrollment.ssc_registration %}
       <p>Numéro d'inscription : <span class="value">{{ enrollment.ssc_registration }}</span></p>
@@ -110,8 +110,8 @@
 
     <div class="detail-card">
       <h3>Statuts</h3>
-      <p>Boursier : <span class="value">{{ enrollment.get_is_scholarship_display }}</span></p>
-      <p>Orphelin(e) : <span class="value">{{ enrollment.get_orphan_status_display }}</span></p>
+      <p>Boursier : <span class="value">{% if enrollment.is_scholarship %}{{ enrollment.get_is_scholarship_display }}{% else %}—{% endif %}</span></p>
+      <p>Orphelin(e) : <span class="value">{% if enrollment.orphan_status %}{{ enrollment.get_orphan_status_display }}{% else %}—{% endif %}</span></p>
       <p>Affecté :
         {% if enrollment.assigned_status == 'Y' %}
           <span class="badge badge-success">Oui</span>
@@ -125,13 +125,13 @@
 
     <div class="detail-card">
       <h3>Statut &amp; dates</h3>
-      <p>Type : <span class="value">{{ enrollment.get_enrollment_type_display }}</span></p>
-      <p>Niveau : <span class="value">{{ enrollment.get_level_display }}</span></p>
+      <p>Type : <span class="value">{% if enrollment.enrollment_type %}{{ enrollment.get_enrollment_type_display }}{% else %}—{% endif %}</span></p>
+      <p>Niveau : <span class="value">{% if enrollment.level %}{{ enrollment.get_level_display }}{% else %}—{% endif %}</span></p>
       <p>Statut : <span class="value">{{ enrollment.get_status_display }}</span></p>
       <p>Créé le : <span class="value">{{ enrollment.created|date:"d/m/Y H:i" }}</span></p>
       {% if enrollment.approved_at %}
         <p>Approuvé le : <span class="value">{{ enrollment.approved_at|date:"d/m/Y H:i" }}</span></p>
-        <p>Par : <span class="value">{{ enrollment.approved_by }}</span></p>
+        <p>Par : <span class="value">{{ enrollment.approved_by|default:"—" }}</span></p>
       {% endif %}
       {% if enrollment.rejection_reason %}
         <p>Motif rejet : <span class="value text-red-600">{{ enrollment.rejection_reason }}</span></p>
@@ -143,15 +143,15 @@
   <div class="detail-grid">
     <div class="detail-card">
       <h3>Informations académiques</h3>
-      <p>Département : <span class="value">{{ enrollment.department.name }}</span></p>
-      <p>Batch : <span class="value">{{ enrollment.batch|default:"—" }}</span></p>
-      <p>Semestre : <span class="value">{{ enrollment.semester|default:"—" }}</span></p>
+      <p>Classe : <span class="value">{{ enrollment.department.nom_classe|default:"À choisir" }}</span></p>
+      <p>Promotion : <span class="value">{{ enrollment.batch|default:"—" }}</span></p>
+      <p>Trimestre d’entrée : <span class="value">{{ enrollment.semester|default:"—" }}</span></p>
     </div>
     <div class="detail-card">
       <h3>Finances</h3>
-      <p>Frais totaux : <span class="value">{{ enrollment.total_fees }} F</span></p>
-      <p>Payé : <span class="value">{{ enrollment.fees_paid }} F</span></p>
-      <p>Reste : <span class="value">{{ enrollment.balance }} F</span></p>
+      <p>Frais totaux : <span class="value">{{ enrollment.total_fees }} FCFA</span></p>
+      <p>Payé : <span class="value">{{ enrollment.fees_paid }} FCFA</span></p>
+      <p>Reste : <span class="value">{{ enrollment.balance }} FCFA</span></p>
       <p>État : <span class="value">{% if enrollment.is_paid %}Payé{% else %}En attente{% endif %}</span></p>
     </div>
   </div>
@@ -166,7 +166,7 @@
         {% for g in guardians %}
         <tr>
           <td>{{ g.full_name }}</td>
-          <td>{{ g.get_relation_display }}</td>
+          <td>{% if g.relation %}{{ g.get_relation_display }}{% else %}—{% endif %}</td>
           <td>{{ g.phone }}</td>
           <td>{{ g.email|default:"—" }}</td>
           <td>{{ g.profession|default:"—" }}</td>
@@ -215,7 +215,7 @@
         <tr>
           <td>{{ f.get_fee_type_display }}</td>
           <td>{{ f.label }}</td>
-          <td>{{ f.amount }} F</td>
+          <td>{{ f.amount }} FCFA</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -233,7 +233,7 @@
         {% for i in installments %}
         <tr>
           <td>{{ i.due_date|date:"d/m/Y" }}</td>
-          <td>{{ i.amount }} F</td>
+          <td>{{ i.amount }} FCFA</td>
           <td>{{ i.is_paid|yesno:"Oui,Non" }}</td>
           <td>{{ i.receipt_number|default:"—" }}</td>
         </tr>

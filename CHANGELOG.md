@@ -2,6 +2,63 @@
 
 Toutes les modifications notables apportées à ce projet seront documentées dans ce fichier.
 
+## [Établissement complet] - 2026-12-28
+
+### Ajouté
+- **Primaire et préscolaire** : compositions, bilans, résultats de l’année, dossiers CEPE, barèmes de l’école.
+- **Technique et professionnel** : niveaux CAP, BEP, BT et séries techniques, filières, stages en entreprise.
+- **Conseils de classe et rapports** : décisions, procès-verbaux, rapports de l’établissement et états pour le CIO.
+- **Formulaires officiels de la DESPS** remplis à partir des dossiers.
+- **Importer et exporter** : élèves, enseignants, administratifs, notes, et moyennes dans le fichier AGFNE de l’école. Voir `docs/DESPS.md`.
+- **Patrimoine** : salles, bâtiments, équipements. Emploi du temps en grille avec plages horaires.
+
+### Modifié
+- **Classes** : ouvertes uniquement à l’inscription, par niveau et indice, ou à l’import des élèves. Ailleurs, elles s’affichent sans choisir l’indice.
+- **Moyenne annuelle** : une seule formule partout, (T1 + 2×T2 + 2×T3) / 5. Aucune moyenne si un trimestre manque.
+- **Menu** : huit sections, de l’usage quotidien à l’administration.
+- **Anciennes pages en double** : leurs adresses mènent à la page actuelle.
+
+### Corrigé
+- Marges écrasées et bords coupés sur les pages Notes, Inscription, Comptabilité et autres.
+- L’action « Sauvegarde » de la plateforme n’en réalisait aucune. Elle est retirée et la page indique que l’hébergeur de la base s’en charge.
+- Fuites entre écoles dans d’anciennes pages de comptes, paiements et promotions.
+- **Primaire** : plus de notes trimestrielles sur 20 ni de décision calculée sur elles. Les anciennes restent consultables.
+- **Rang annuel** : celui de la classe, comme sur le bulletin. Conseil, rapports et CIO suivent la même pondération que le bulletin. Elle ne se choisit plus à l’impression.
+- **Effectif maximum** respecté depuis les candidatures. Les promotions s’ouvrent avec la classe, à l’inscription.
+- **Salaires** : une caissière voit le total des salaires sans le nom des bénéficiaires. Le super-admin n’a plus accès aux données d’une école ni aux salaires individuels.
+- **Candidatures** : impossible de choisir la classe d’une autre école. Le journal des notes supprimées reste à l’école de la note.
+- **Import** : un classeur piégé ou démesuré est refusé.
+
+## [Points à traiter] - 2026-12-28
+
+### Ajouté
+- **À traiter** : le tableau de bord et une page dédiée listent, selon les droits de chacun, ce qui reste à faire en scolarité, pédagogie et finances. Chaque point donne son nombre, sa règle de calcul et un lien pour agir.
+- **Élèves à suivre** : liste réservée à la direction et aux professeurs concernés. Les seuils se règlent par école.
+- **Devoirs** : état à venir, effectué, rendu ou non rendu, avec un filtre.
+
+## [API] - 2026-12-28
+
+Voir `docs/API.md`.
+
+### Ajouté
+- Consultation des classes avec effectifs, absences, moyennes et bulletins, professeurs, factures, reçus et restes à payer.
+- Historique réel d'un élève et export Excel de la liste, à la place de réponses vides ou fictives.
+
+### Corrigé
+- Un identifiant d'une autre école est refusé en lecture comme en écriture. Une valeur invalide donne une erreur 400 ou 404, plus une erreur 500.
+- L'API applique les règles des pages : reçus numérotés par l'école, montants annulés et non réécrits, trimestres verrouillés, moyennes annuelles et décisions en lecture seule.
+- Plateforme : chaque action exige la permission du rôle. Personne n'approuve sa propre demande et une sauvegarde ne se déclare plus vérifiée par une simple requête.
+- La documentation de l'API est réservée à la direction et à la plateforme.
+
+## [Transferts, dérogations et caisse] - 2026-12-27
+
+### Corrigé
+- **Transferts** : l’école d’accueil choisit la classe et le statut. L’élève quitte alors l’effectif de son ancienne école et son matricule le suit. Notes, versements et reçus restent dans l’école d’origine. Un retour rouvre l’ancien dossier. Les transferts acceptés auparavant sont à terminer depuis la page Transferts.
+- **Dérogations** : l’auteur d’une demande ne peut plus l’approuver. Une demande décidée ne se modifie plus.
+- **Caisse** : une sortie supérieure au solde est refusée.
+- **Dossiers d’élèves** : les anciennes pages de modification, d’admission, de refus et de suppression acceptaient le numéro d’un élève d’une autre école. Elles le déclarent introuvable.
+- « Supprimer un élève » demande confirmation et le retire de l’effectif sans effacer son dossier.
+
 ## [Navigation par rubrique] - 2026-12-27
 
 ### Modifié

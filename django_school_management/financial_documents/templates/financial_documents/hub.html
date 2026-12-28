@@ -62,9 +62,9 @@
             <span class="badge badge-light border px-2 py-1">{{ receipt_tpl.get_paper_format_display }}</span>
           </div>
           <div class="d-flex flex-wrap gap-2">
-            <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&format=A5_LANDSCAPE" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu A5 Paysage</a>
-            <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&format=A5_PORTRAIT" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu A5 Portrait</a>
-            <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&two_up=1" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Aperçu 2×A5 sur A4</a>
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&format=A5_LANDSCAPE" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Spécimen A5 paysage</a>
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&format=A5_PORTRAIT" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Spécimen A5 portrait</a>
+            <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&two_up=1" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Spécimen 2×A5 sur A4</a>
             <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&format=THERMAL_80" target="_blank" class="btn btn-sm btn-outline-secondary mr-1 mb-1">Ticket 80 mm</a>
             <a href="{% url 'financial_documents:preview_pdf' %}?type=receipt&format=A5_LANDSCAPE&blank=1" target="_blank" class="btn btn-sm btn-outline-info mb-1">Modèle vierge PDF</a>
           </div>

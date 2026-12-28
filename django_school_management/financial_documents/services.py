@@ -471,7 +471,7 @@ def build_payslip_snapshot(payroll_entry, institute, template, doc_number):
 
 
 def build_sample_snapshot(doc_type, institute, template):
-    """Données fictives de prévisualisation fidèles aux modèles de démonstration."""
+    """Aperçu de mise en page. La marque `specimen` impose le filigrane et interdit l'émission."""
     if doc_type == DOC_TYPE_PAYSLIP:
         base_salary = Decimal('220000')
         primes = Decimal('20000')
@@ -481,21 +481,22 @@ def build_sample_snapshot(doc_type, institute, template):
         employer = 19250 + 5425
         other = 1500
         return _payroll_bases({
-            'document_number': 'BP-2026-11-0042',
+            'specimen': True,
+            'document_number': 'SPÉCIMEN',
             'employer_name': template.get_effective_school_name(),
-            'employer_address': template.school_address or "Abidjan, Côte d'Ivoire",
-            'employer_cnps': template.cnps_employer_number or 'DEMO-EMP-001',
-            'employer_tax_number': template.tax_number or 'DÉMO / Enseignement',
-            'employee_name': 'KONÉ Awa (exemple)',
-            'employee_matricule': 'EMP-00042',
-            'employee_cnps': 'DEMO-SAL-042',
-            'employee_address': 'Abidjan',
-            'job_title': 'Enseignante',
-            'professional_category': 'Catégorie fictive',
-            'period_label': 'Novembre 2026',
-            'payment_date': '30/11/2026',
+            'employer_address': template.school_address or '',
+            'employer_cnps': template.cnps_employer_number or 'À renseigner',
+            'employer_tax_number': template.tax_number or 'À renseigner',
+            'employee_name': 'NOM Prénoms (exemple)',
+            'employee_matricule': 'EXEMPLE',
+            'employee_cnps': 'EXEMPLE',
+            'employee_address': 'Adresse du salarié',
+            'job_title': 'Fonction',
+            'professional_category': 'Catégorie',
+            'period_label': 'Mois (exemple)',
+            'payment_date': 'JJ/MM/AAAA',
             'payment_method': 'Virement',
-            'payment_reference': 'DEMO-042',
+            'payment_reference': 'EXEMPLE',
             'base_qty_label': '1 mois',
             'base_salary': int(base_salary),
             'primes': int(primes),
@@ -519,18 +520,19 @@ def build_sample_snapshot(doc_type, institute, template):
             'observations': 'Simulation fictive • ITS à une part • CMU individuelle • Charges patronales indicatives.',
         })
     return {
-        'document_number': 'REC-2026-000125',
+        'specimen': True,
+        'document_number': 'SPÉCIMEN',
         'school_name': template.get_effective_school_name(),
-        'school_address': template.school_address or "Abidjan, Côte d'Ivoire",
-        'school_phone': template.school_phone or '+225 07 00 00 00 00',
-        'academic_year': '2026-2027',
-        'payment_datetime': '11/12/2026 - 10:15',
-        'student_name': 'KOUASSI Jean Emmanuel',
-        'student_matricule': 'EPA-000125',
+        'school_address': template.school_address or '',
+        'school_phone': template.school_phone or '',
+        'academic_year': 'AAAA-AAAA',
+        'payment_datetime': 'JJ/MM/AAAA',
+        'student_name': 'NOM Prénoms (exemple)',
+        'student_matricule': 'EXEMPLE',
         'student_national_matricule': '',
-        'student_class': '5ème A',
-        'student_status': 'Affecté',
-        'payer_info': 'Mme Kouassi / Mère',
+        'student_class': 'Classe',
+        'student_status': 'Statut',
+        'payer_info': 'Nom du payeur',
         'fee_lines': [
             {'label': 'Inscription', 'due': 25000, 'paid': 25000, 'balance': 0},
             {'label': 'Scolarité', 'due': 150000, 'paid': 50000, 'balance': 100000},
@@ -541,10 +543,10 @@ def build_sample_snapshot(doc_type, institute, template):
         'remaining_balance': 100000,
         'amount_in_words': amount_to_fcfa_words(75000),
         'payment_method': 'Espèces',
-        'payment_reference': 'C-0125',
-        'next_due_date': '10/01/2027',
-        'cashier_name': 'A. Traoré',
-        'observations': 'Paiement partiel de la scolarité.',
+        'payment_reference': 'EXEMPLE',
+        'next_due_date': 'JJ/MM/AAAA',
+        'cashier_name': 'Nom du caissier',
+        'observations': 'Exemple sans valeur.',
     }
 
 

@@ -1,5 +1,3 @@
-import csv
-import io
 from datetime import date
 from urllib.parse import urlencode
 
@@ -8,14 +6,13 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from .photo_upload import portrait
 from .planning import school_subjects, selected
+from .classes_ecole import classes_de, filtrer, libelle, libelle_eleve, lire_classe
 from .workspace import workspace
-from .services import csv_value
-from django.db.models import Avg, Q, Sum
+from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from django_school_management.academics.models import Semester
-from django_school_management.result.models import Result
 
 from .models import (
     ProfesseurPrincipal,
@@ -25,28 +22,10 @@ from .models import (
 )
 from .services import (
     calculate_sms_segments,
+    csv_response,
     export_photos_zip_response,
     export_tabular_response,
 )
-
-
-def _weighted_avg_for_student(student, coeff_map, trim_num=None):
-    qs = Result.objects.filter(student=student).select_related('scale_record', 'semester')
-    if trim_num is not None:
-        qs = qs.filter(semester__number=trim_num)
-    dept_id = getattr(student.admission_student, 'choosen_department_id', None)
-    total_w = 0.0
-    total_c = 0.0
-    for r in qs:
-        mark = r.scale_record.normalized_20 if hasattr(r, 'scale_record') else r.total_marks
-        if mark is None:
-            continue
-        val = float(mark)
-        c = coeff_map.get((dept_id, r.subject_id), 1.0)
-        total_w += val * c
-        total_c += c
-    # Aucune note n'est pas un zéro : l'élève est non classé.
-    return round(total_w / total_c, 2) if total_c > 0 else None
 
 
 # =====================================================================
@@ -90,15 +69,7 @@ def exports_excel_hub(request):
 
         def _respond(base_name, headers, rows):
             if ext_suffix == 'csv':
-                from django.http import HttpResponse
-
-                resp = HttpResponse(content_type='text/csv; charset=utf-8-sig')
-                resp['Content-Disposition'] = f'attachment; filename="{base_name}.csv"'
-                writer = csv.writer(resp, delimiter=';')
-                writer.writerow(headers)
-                for row in rows:
-                    writer.writerow([csv_value(v) for v in row])
-                return resp
+                return csv_response(base_name, headers, rows)
             return export_tabular_response(f'{base_name}.xlsx', headers, rows)
 
         if export_type == 'personnels':
@@ -111,18 +82,16 @@ def exports_excel_hub(request):
                     getattr(t, 'email', ''),
                     getattr(t, 'mobile', ''),
                     str(getattr(t, 'designation', '') or ''),
-                    t.created.strftime('%Y-%m-%d') if getattr(t, 'created', None) else '',
+                    t.created,
                 ]
                 for t in space.teachers.select_related('designation').all()
             ]
             return _respond('export_personnels_enseignants', headers, rows)
 
         if dept_id:
-            if not dept_id.isdecimal() or len(dept_id) > 18:
+            if lire_classe(dept_id)[0] is None:
                 return HttpResponseBadRequest('Classe invalide.')
-            roster = roster.filter(admission_student__choosen_department_id=dept_id)
-        if indice:
-            roster = roster.filter(section=indice)
+        roster = filtrer(roster, dept_id, indice)
         if not roster.exists():
             return HttpResponseBadRequest('Aucun élève inscrit pour cette sélection.')
         if export_type == 'personnels_pp':
@@ -135,11 +104,10 @@ def exports_excel_hub(request):
                 admission_student__choosen_department_id=OuterRef('department_id'),
                 section=OuterRef('classe_indice'),
             )))
-            headers = ['Classe', 'Indice', 'Professeur Principal', 'Téléphone', 'Email', 'Année scolaire']
+            headers = ['Classe', 'Professeur Principal', 'Téléphone', 'Email', 'Année scolaire']
             rows = [
                 [
-                    pp.department.name,
-                    pp.classe_indice or '—',
+                    libelle(pp.department.name, pp.classe_indice),
                     pp.teacher.name,
                     getattr(pp.teacher, 'mobile', ''),
                     getattr(pp.teacher, 'email', ''),
@@ -159,15 +127,17 @@ def exports_excel_hub(request):
         if date_end:
             students = students.filter(created__date__lte=date_end)
 
-        from .coefficients import weights_for
-        coeff_map = {pair: float(value) for pair, value in weights_for(space.school).items()}
+        def averages():
+            """Mêmes moyennes que les bulletins. Aucune note n'est pas un zéro : l'élève est non classé."""
+            from .moyennes import term_averages
+            return term_averages(space.school, students)
 
         if export_type == 'contacts_whatsapp':
             headers = ['Matricule', 'Nom Élève', 'Classe', 'Téléphone Élève', 'WhatsApp / Tuteur']
             rows = []
             for s in students:
                 ext = getattr(s, 'extended_profile', None)
-                cls = f"{s.admission_student.choosen_department or ''} {ext.classe_indice if ext else ''}".strip()
+                cls = libelle_eleve(s)
                 rows.append([
                     s.registration_number or s.temporary_id,
                     s.admission_student.name,
@@ -186,7 +156,7 @@ def exports_excel_hub(request):
                 [
                     s.registration_number or s.temporary_id,
                     s.admission_student.name,
-                    f"{s.admission_student.choosen_department or ''} {getattr(getattr(s, 'extended_profile', None), 'classe_indice', '')}".strip(),
+                    libelle_eleve(s),
                     subj.name if subj else '',
                     '20',
                     '',
@@ -203,7 +173,7 @@ def exports_excel_hub(request):
             rows = []
             for s in boursiers:
                 ext = getattr(s, 'extended_profile', None)
-                cls = f"{s.admission_student.choosen_department or ''} {ext.classe_indice if ext else ''}".strip()
+                cls = libelle_eleve(s)
                 rows.append([
                     s.registration_number or s.temporary_id,
                     s.admission_student.name,
@@ -218,18 +188,26 @@ def exports_excel_hub(request):
         if export_type in ('moyennes_annuelles', 'rapport_annuel_classe', 'cio_fin_annee'):
             headers = ['Matricule', 'Nom & Prénoms', 'Sexe', 'Classe', 'Moy. T1', 'Moy. T2', 'Moy. T3', 'Moy. Annuelle (/20)', 'Décision']
             rows = []
+            from .models import AnnualAcademicResult
+            from .moyennes import yearly
+            from .secondaire import Rules
+            means, rules = averages(), Rules(space.school)
+            official = {(r.student_id, r.academic_session_id): r for r in AnnualAcademicResult.objects.filter(
+                institute=space.school, student__in=students,
+                validation_status__in=(AnnualAcademicResult.STATUS_VALIDATED, AnnualAcademicResult.STATUS_CORRECTED))}
             for s in students:
                 ext = getattr(s, 'extended_profile', None)
-                cls = f"{s.admission_student.choosen_department or ''} {ext.classe_indice if ext else ''}".strip()
-                t1 = _weighted_avg_for_student(s, coeff_map, 1)
-                t2 = _weighted_avg_for_student(s, coeff_map, 2)
-                t3 = _weighted_avg_for_student(s, coeff_map, 3)
-                present = [v for v in (t1, t2, t3) if v is not None]
-                ann = round(sum(present) / len(present), 2) if present else None
-                if len(present) < 3:
-                    decision = 'Non classé' if not present else 'Année incomplète'
+                cls = libelle_eleve(s)
+                t1, t2, t3 = (means[s.pk].get(n) for n in (1, 2, 3))
+                result = official.get((s.pk, s.ac_session_id))
+                if result:
+                    ann, decision = result.mga, result.get_council_decision_display()
                 else:
-                    decision = 'Passe en classe supérieure' if ann >= 10 else 'Redouble / Ajourné'
+                    # Sans résultat validé, l'export ne décide rien à la place du conseil.
+                    present = [v for v in (t1, t2, t3) if v is not None]
+                    ann = yearly(means[s.pk], rules.weights(s.admission_student.choosen_department))
+                    decision = ('Non classé' if not present else 'Année incomplète' if len(present) < 3
+                                else 'À décider par le conseil')
                 rows.append([
                     s.registration_number or s.temporary_id,
                     s.admission_student.name,
@@ -244,12 +222,13 @@ def exports_excel_hub(request):
             'desps_moyennes', 'transfert_desps', 'rapport_trimestriel',
             'rapport_trim_1', 'rapport_trim_2', 'cio', 'dob_moyennes', 'dob_actu_moyenne',
         ):
-            headers = ['Matricule', 'Nom & Prénoms', 'Genre', 'Classe', 'Statut', f'Moyenne Pondérée T{trimestre} (/20)', 'Décision']
+            headers = ['Matricule', 'Nom & Prénoms', 'Genre', 'Classe', 'Statut', f'Moyenne Pondérée T{trimestre} (/20)', 'Observation']
             rows = []
+            means = averages()
             for s in students:
                 ext = getattr(s, 'extended_profile', None)
-                cls = f"{s.admission_student.choosen_department or ''} {ext.classe_indice if ext else ''}".strip()
-                avg = _weighted_avg_for_student(s, coeff_map, int(trimestre))
+                cls = libelle_eleve(s)
+                avg = means[s.pk].get(int(trimestre))
                 rows.append([
                     s.registration_number or s.temporary_id,
                     s.admission_student.name,
@@ -257,7 +236,7 @@ def exports_excel_hub(request):
                     cls,
                     ext.statut_affecte if ext else 'Non Affecté',
                     '' if avg is None else avg,
-                    'Non classé' if avg is None else 'Admis' if avg >= 10 else 'Ajourné',
+                    'Non classé' if avg is None else '10 et plus' if avg >= 10 else 'Moins de 10',
                 ])
             return _respond(f'{export_type}_T{trimestre}', headers, rows)
 
@@ -267,7 +246,7 @@ def exports_excel_hub(request):
                 [
                     a.student.registration_number or a.student.temporary_id,
                     a.student.admission_student.name,
-                    str(a.student.admission_student.choosen_department),
+                    libelle_eleve(a.student),
                     a.absence_hours,
                     a.conduct_score if a.conduct_score is not None else '',
                     a.get_trimestre_display(),
@@ -281,7 +260,7 @@ def exports_excel_hub(request):
         rows = []
         for s in students:
             ext = getattr(s, 'extended_profile', None)
-            cls = f"{s.admission_student.choosen_department or ''} {ext.classe_indice if ext else ''}".strip()
+            cls = libelle_eleve(s)
             rows.append([
                 s.registration_number or '',
                 s.temporary_id or s.roll or '',
@@ -301,8 +280,7 @@ def exports_excel_hub(request):
 
     return render(request, 'school_modules/exports_excel_hub.html', {
         'years': years, 'year': year,
-        'departments': space.populated_departments(roster),
-        'indices': roster.exclude(section='').order_by('section').values_list('section', flat=True).distinct(),
+        'classes': classes_de(roster),
         'semesters': Semester.objects.all().order_by('number'),
         'subjects': school_subjects(space.school).all().order_by('name'),
         'trimestres': TRIMESTRE_CHOICES,

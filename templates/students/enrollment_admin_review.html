@@ -32,7 +32,7 @@
 
     <div class="info-row"><span class="label">Élève :</span><span class="value">{{ enrollment.student.admission_student.name|default:"—" }}</span></div>
     <div class="info-row"><span class="label">Niveau :</span><span class="value">{{ enrollment.get_level_display }}</span></div>
-    <div class="info-row"><span class="label">Département :</span><span class="value">{{ enrollment.department.name }}</span></div>
+    <div class="info-row"><span class="label">Département :</span><span class="value">{{ enrollment.department.nom_classe }}</span></div>
     <div class="info-row"><span class="label">Statut actuel :</span><span class="value">{{ enrollment.get_status_display }}</span></div>
     <div class="info-row"><span class="label">Frais totaux :</span><span class="value">{{ enrollment.total_fees }} F</span></div>
 

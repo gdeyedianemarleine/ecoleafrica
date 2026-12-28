@@ -81,6 +81,7 @@ class SchoolModuleSettings(TimeStampedModel):
         ('1', '1er Cycle'),
         ('2', '2nd Cycle'),
         ('9', "Classes d'Examen"),
+        ('pro', 'Formation professionnelle'),
     )
     institute = models.OneToOneField(
         'institute.InstituteProfile', on_delete=models.CASCADE, null=True, blank=True, related_name='module_settings')
@@ -468,7 +469,7 @@ class FeeSchedule(TimeStampedModel):
         related_name='fee_schedules',
         help_text="Session académique associée"
     )
-    level = models.CharField(max_length=10, choices=LEVEL_CHOICES, help_text="Niveau d'étude")
+    level = models.CharField(max_length=40, choices=LEVEL_CHOICES, help_text="Niveau d'étude")
     batch = models.ForeignKey(
         Batch,
         on_delete=models.CASCADE,
@@ -530,6 +531,13 @@ class FeeSchedule(TimeStampedModel):
     class Meta:
         ordering = ['-created', 'level', 'assignment_status']
         unique_together = ['level', 'batch', 'assignment_status', 'academic_session', 'valid_from']
+
+    def clean_fields(self, exclude=None):
+        # Les niveaux techniques et professionnels viennent des filières de l’école.
+        from .fee_rules import fee_levels
+        if self.institute_id and self.level in dict(fee_levels(self.institute)):
+            exclude = {*(exclude or ()), 'level'}
+        super().clean_fields(exclude=exclude)
 
     @property
     def total_fees(self):
@@ -1815,6 +1823,10 @@ class StudentTransferRequest(TimeStampedModel):
         related_name='incoming_transfers',
     )
     reason = models.TextField(blank=True)
+    # Dossier ouvert dans l'école d'accueil. Vide tant que l'élève n'a pas changé d'école.
+    new_student = models.ForeignKey(
+        Student, on_delete=models.SET_NULL, null=True, blank=True, related_name='arrivals')
+    matricule = models.CharField(max_length=20, blank=True, default='')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1901,7 +1913,7 @@ class ProfesseurPrincipal(TeachingWrite, TimeStampedModel):
 
     @property
     def class_label(self):
-        return f"{self.department.name} {self.classe_indice}".strip()
+        return f"{self.department.nom_classe} {self.classe_indice}".strip()
 
     def __str__(self):
         return f"PP {self.class_label} : {self.teacher}"
@@ -2115,6 +2127,12 @@ class PromotionRuleConfig(TimeStampedModel):
         help_text="Exiger une validation d'admission/orientation pour CM2 -> 6ème et 3ème -> 2nde.",
     )
     max_repeats_per_level = models.PositiveSmallIntegerField(default=2)
+    # Secondaire général, circulaire n° 3027 : MGA = (T1 + 2 × T2 + 2 × T3) / 5.
+    annual_weighting = models.CharField(
+        max_length=3, default='122', choices=[('122', 'T1 × 1, T2 × 2, T3 × 2'), ('111', 'Trois trimestres à poids égal')])
+    # Vides : valeurs de la circulaire si le seuil d'admission est resté à 10, sinon aucune zone supplémentaire.
+    council_threshold = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True)
+    exclusion_threshold = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True)
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
@@ -2212,6 +2230,16 @@ class AnnualAcademicResult(TimeStampedModel):
     )
     validated_at = models.DateTimeField(null=True, blank=True)
     correction_reason = models.TextField(blank=True, default='')
+    # Secondaire général : proposition calculée, puis décision motivée du conseil.
+    MENTIONS = (
+        ('redouble', 'Élève autorisé(e) à redoubler en cas d’échec'),
+        ('exclu', 'Élève exclu(e) de l’établissement en cas d’échec'),
+        ('report', 'Élève bénéficiant d’un report de scolarité'),
+    )
+    proposed_decision = models.CharField(max_length=30, blank=True, default='')
+    proposal_note = models.CharField(max_length=255, blank=True, default='')
+    exam_mention = models.CharField(max_length=10, choices=MENTIONS, blank=True, default='')
+    council_reason = models.TextField(blank=True, default='')
 
     class Meta:
         unique_together = ('institute', 'student', 'academic_session')
@@ -2220,6 +2248,15 @@ class AnnualAcademicResult(TimeStampedModel):
     @property
     def is_published(self):
         return self.validation_status in (self.STATUS_VALIDATED, self.STATUS_CORRECTED)
+
+    @property
+    def decision_text(self):
+        """Décision imprimée, avec la mention exigée en 3ème et Terminale une fois le conseil clôturé."""
+        label = self.get_council_decision_display()
+        if not self.council_closed or not self.exam_mention:
+            return label
+        mention = self.get_exam_mention_display()
+        return mention if self.council_decision == self.DECISION_EN_ATTENTE else f'{label} · {mention}'
 
     def __str__(self):
         return f"{self.student.admission_student.name} ({self.academic_session}) - {self.level_code} MGA={self.mga}"
@@ -2363,8 +2400,14 @@ class SchoolPolicy(models.Model):
 from .personnel_models import StaffDay, ZKTimeConfig, ClockBadge, Payslip
 from .vie_models import DailyAttendance, SchoolAnnouncement, AnnouncementReceipt
 from .planning_models import TeacherUnavailability
+from .patrimoine_models import Asset, Building, Room, TimetablePeriod
 from .family_models import FamilyAlert, FamilyLink, FamilyMeeting, FamilyMessage, StudentSanction
 from .school_profile import SchoolConfiguration
+from .formulaires_models import DemarcheOfficielle
+from .conseil_models import ClassCouncil, CouncilEvent, CouncilSettings
+from .exchange_models import ExchangeSettings, StaffPost
+from .technique_models import Filiere, MatiereFiliere, Stage
+from .assistant_models import AssistantSettings
 
 
 class EvaluationMark(TimeStampedModel):
@@ -2383,3 +2426,6 @@ class EvaluationMark(TimeStampedModel):
             models.CheckConstraint(check=models.Q(scale__in=(10, 20, 40), score__gte=0, score__lte=models.F('scale')),
                                    name='valid_evaluation_score'),
         ]
+
+
+from .primaire_models import CepeFile, Composition, CompositionMark, CompositionSubject, PrimarySubject

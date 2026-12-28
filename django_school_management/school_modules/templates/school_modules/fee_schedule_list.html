@@ -26,7 +26,7 @@
     <a href="{% url 'school_modules:fee_schedule_list' %}">Réinitialiser</a>
   </form>
   {% for fs in fee_schedules %}<article>
-    <b>{{ fs.get_level_display }} · {{ fs.get_assignment_status_display }} · {% if fs.batch %}{{ fs.batch.department.name }} · groupe {{ fs.batch.number }}{% else %}Toutes les classes{% endif %}</b>
+    <b>{{ fs.get_level_display }} · {{ fs.get_assignment_status_display }} · {% if fs.batch %}{{ fs.batch.department.nom_classe }} · groupe {{ fs.batch.number }}{% else %}Toutes les classes{% endif %}</b>
     <p>{{ fs.get_status_display }} · Du {{ fs.valid_from|date:"d/m/Y" }}{% if fs.valid_to %} au {{ fs.valid_to|date:"d/m/Y" }}{% endif %}</p>
     <p>Inscription {{ fs.registration_fee|floatformat:"0g" }} · Annexes {{ fs.annex_fee|floatformat:"0g" }}
       {% if fs.tuition_fee %} · Scolarité {{ fs.tuition_fee|floatformat:"0g" }}{% endif %}
@@ -61,7 +61,7 @@
         {% if value == 'unassigned' %}<strong>{{ rate.tuition_fee|floatformat:"0g" }} F</strong>{% endif %}
         {% if edit_rate %}<a aria-label="Modifier le tarif {{ label }} {{ name }}" href="{% url 'school_modules:fee_schedule_update' rate.pk %}">Modifier</a>{% else %}<span>Configuré</span>{% endif %}
         {% endwith %}
-        {% elif create_rate %}<a aria-label="Configurer le tarif {{ label }} {{ name }}" href="{% url 'school_modules:fee_schedule_create' %}?annee={{ session.pk }}&amp;level={{ key }}&amp;assignment_status={{ value }}">+ Configurer</a>
+        {% elif create_rate %}<a aria-label="Configurer le tarif {{ label }} {{ name }}" href="{% url 'school_modules:fee_schedule_create' %}?annee={{ session.pk }}&amp;level={{ key|urlencode }}&amp;assignment_status={{ value }}">+ Configurer</a>
         {% else %}<span>Sans tarif</span>{% endif %}
       </div>{% endfor %}
     </div>{% endfor %}

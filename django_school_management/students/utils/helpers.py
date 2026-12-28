@@ -11,8 +11,8 @@ def render_to_pdf(template_src, context_dict={}):
     html = template.render(context_dict)
     result = BytesIO()
     pdf = pisa.pisaDocument(BytesIO(
-        html.encode('ISO-8859-1')),
-        result)
+        html.encode('utf-8')),
+        result, encoding='utf-8')
     if not pdf.err:
         return HttpResponse(result.getvalue(), content_type='application/pdf')
     return None

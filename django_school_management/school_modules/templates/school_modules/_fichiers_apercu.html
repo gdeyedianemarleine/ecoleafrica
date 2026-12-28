@@ -1,0 +1,27 @@
+{# Vérifie le fichier sans quitter la page : le fichier choisi reste disponible pour la confirmation. #}
+<script>
+(() => {
+  const form = document.getElementById('fichier-form'), preview = document.getElementById('fichier-apercu');
+  let version = 0;
+  form.addEventListener('change', event => {
+    if (!preview.contains(event.target)) { version++; preview.replaceChildren(); }
+  });
+  form.addEventListener('submit', async event => {
+    if (event.submitter?.value !== 'preview') return;
+    event.preventDefault();
+    const current = ++version, data = new FormData(form);
+    data.set('action', 'preview');
+    preview.textContent = 'Vérification en cours…';
+    try {
+      const response = await fetch(window.location.pathname, {method: 'POST', body: data});
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html').getElementById('fichier-apercu');
+      if (current !== version) return;
+      if (!response.ok || !page || !page.children.length) throw Error();
+      preview.replaceChildren(...page.children);
+      preview.focus();
+    } catch {
+      if (current === version) preview.textContent = 'Vérification interrompue. Actualisez la page puis réessayez.';
+    }
+  });
+})();
+</script>

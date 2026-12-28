@@ -18,7 +18,7 @@ class AlumniFilter(django_filters.FilterSet):
     def __init__(self, *args, **kwargs):
         request = kwargs.pop('request', None)
         super(AlumniFilter, self).__init__(*args, **kwargs)
-        self.filters['admission_student__name'].label = 'Name'
+        self.filters['admission_student__name'].label = 'Nom'
         if request:
             space = workspace(request)
             departments = space.populated_departments()
@@ -27,4 +27,6 @@ class AlumniFilter(django_filters.FilterSet):
             classes.label = space.school.department_label
             self.filters['batch'].queryset = self.filters['batch'].queryset.filter(
                 department__in=departments, pk__in=space.current_students.values('batch_id'))
+        self.filters['roll'].label = 'Numéro'
+        self.filters['batch'].label = 'Promotion'
         self.filters['ac_session'].label = 'Année scolaire'

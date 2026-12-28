@@ -123,7 +123,7 @@ class BulletinTests(SchoolModulesFixtureMixin, TestCase):
         council.council_closed = True
         council.save()
         text = self.pdf(**data).pages[0].extract_text()
-        for expected in ('BILAN ANNUEL', '10,00', '13,00 / 20', '16,00', '2 / 2', 'Admis en classe supérieure'):
+        for expected in ('BILAN ANNUEL', '10,00', '13,60 / 20', '16,00', '2 / 2', 'Admis en classe supérieure'):
             self.assertIn(expected, text)
         council.validation_status = 'corrected'
         council.mga = Decimal('19.5')
@@ -147,9 +147,13 @@ class BulletinTests(SchoolModulesFixtureMixin, TestCase):
         self.assertIn('Non classé', report.pages[2].extract_text())
 
     def test_print_catalog_and_scope(self):
+        from .conseil_models import CouncilSettings
+        from .models import StudentConductAbsence
         from .printing import DOCUMENTS
         self.three_terms()
         self.assertEqual(len(DOCUMENTS), 11)
+        CouncilSettings.objects.create(institute=self.institute, tableau_honneur=12)
+        StudentConductAbsence.objects.create(student=self.student, trimestre=3, conduct_score=15)
         for slug, (label, _) in DOCUMENTS.items():
             with self.subTest(slug=slug):
                 self.assertContains(self.client.get(self.menu, {'document': slug}), label)
@@ -161,8 +165,10 @@ class BulletinTests(SchoolModulesFixtureMixin, TestCase):
                 if slug == 'fiche_inscription':
                     self.assertContains(result, 'Tarif à vérifier')
         honors = reverse('school_modules:print_document', args=['tableau_honneur'])
+        # Le seuil vient de l'école : l'ancien 12/20 n'était fondé sur aucun texte.
+        CouncilSettings.objects.all().delete()
         response = self.client.get(honors, dict(self.params, student=self.student.pk))
-        self.assertContains(response, '12/20', status_code=400)
+        self.assertContains(response, 'Réglez d’abord le seuil', status_code=400)
 
     def test_council_entry_without_manual_annual_average(self):
         from .models import AnnualAcademicResult
@@ -172,9 +178,9 @@ class BulletinTests(SchoolModulesFixtureMixin, TestCase):
                     council_closed='on', validation_status='validated')
         self.assertEqual(self.client.post(url, data).status_code, 302)
         record = AnnualAcademicResult.objects.get(student=self.student)
-        self.assertEqual(record.mga, Decimal('12'))
+        self.assertEqual(record.mga, Decimal('12.4'))  # (10 + 2×12 + 2×14) / 5
         text = self.pdf(idee='MAT001', trimestre='annuel').pages[0].extract_text()
-        self.assertIn('12,00 / 20', text)
+        self.assertIn('12,40 / 20', text)
         self.assertIn('Admis en classe supérieure', text)
         self.client.post(url, dict(data, avg_t1='25'))
         record.refresh_from_db()

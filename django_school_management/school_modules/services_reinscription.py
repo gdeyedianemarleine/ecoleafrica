@@ -4,6 +4,7 @@ basé sur la Moyenne Générale Annuelle (MGA), les règles configurables par é
 les 17 situations particulières, les dérogations contrôlées et la journalisation complète.
 """
 
+from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal
 import re
@@ -12,11 +13,12 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from django_school_management.academics.models import AcademicSession, Batch, Department
-from django_school_management.result.models import Result
+from django_school_management.academics.models import AcademicSession, Department
+from django_school_management.institute.models import InstituteProfile
 from django_school_management.students.models import Enrollment, Student
 
-from .school_setup import configured_classes
+from .niveaux import enrollment_code, parse
+from .technique_rules import passage, tracks_of
 from .models import (
     AnnualAcademicResult,
     ClassCapacity,
@@ -26,7 +28,6 @@ from .models import (
     ReenrollmentAuditLog,
     ReenrollmentDerogation,
     StudentExtendedProfile,
-    StudentTransferRequest,
     TERMINAL_CYCLE_LEVELS,
 )
 
@@ -42,7 +43,14 @@ class ReenrollmentRuleError(Exception):
 
 
 # Correspondance entre niveau canonique et codes courts Enrollment.LEVEL_CHOICES
+# Le préscolaire n'est pas noté : l'enfant passe à la section suivante sans moyenne annuelle.
+PRESCHOOL_NEXT = {'PS': 'MS', 'MS': 'GS', 'GS': 'CP1'}
+PRIMARY_LEVELS = {'CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2'}
+
 CANONICAL_TO_ENROLLMENT_LEVEL = {
+    'PS': 'PS',
+    'MS': 'MS',
+    'GS': 'GS',
     'CP1': 'CP',
     'CP2': 'CP',
     'CE1': 'CE1',
@@ -59,6 +67,10 @@ CANONICAL_TO_ENROLLMENT_LEVEL = {
 }
 
 
+def enrollment_level(canonical):
+    return CANONICAL_TO_ENROLLMENT_LEVEL.get(canonical) or enrollment_code(canonical)
+
+
 def normalize_level_and_serie(raw_label):
     """
     Normalise un libellé libre (ex: '6ème A', '3eme 2', '2nde C', 'Tle D', 'CP1')
@@ -67,6 +79,9 @@ def normalize_level_and_serie(raw_label):
     if not raw_label:
         return '', ''
     txt = str(raw_label).strip()
+    found = parse(txt)
+    if found:
+        return found.canonical, found.serie
     upper = txt.upper()
 
     # Extraire série éventuelle (A1, A2, A, B, C, D, F2, G1, G2)
@@ -76,6 +91,9 @@ def normalize_level_and_serie(raw_label):
         serie = serie_match.group(1)
 
     patterns = [
+        (r'^PS\b', 'PS'),
+        (r'^MS\b', 'MS'),
+        (r'^GS\b', 'GS'),
         (r'\bCP\s*1\b', 'CP1'),
         (r'\bCP\s*2\b', 'CP2'),
         (r'\bCP\b', 'CP1'),
@@ -119,47 +137,22 @@ def get_active_and_previous_sessions(institute=None):
     return active, prev
 
 
-def compute_student_trimester_averages(student, academic_session=None, coeff_map=None):
-    """Calcule les moyennes avec le même barème de niveau que les bulletins."""
-    from .coefficients import weights_for
+def compute_student_trimester_averages(student, academic_session=None, coeff_map=None, rules=None):
+    """Moyennes des bulletins de l'élève ; la dernière valeur est provisoire si un trimestre manque."""
+    from .moyennes import term_averages
+    from .secondaire import Rules, provisional
 
     department = student.admission_student.choosen_department
-    dept_id = department.pk if department else None
-    if coeff_map is None:
-        coeff_map = weights_for(department.institute) if department and department.institute_id else {}
-
-    marks = Result.objects.all()
-    if academic_session and academic_session.pk != student.ac_session_id:
-        marks = Result.every_year.filter(ac_session=academic_session)
-    res_qs = marks.filter(student=student).select_related('semester', 'scale_record')
-    by_trim = {1: [], 2: [], 3: []}
-    for r in res_qs:
-        t_num = getattr(r.semester, 'number', 1)
-        if t_num not in by_trim:
-            t_num = 1
-        val_20 = float(r.scale_record.normalized_20) if hasattr(r, 'scale_record') else float(r.total_marks or 0)
-        c_val = float(coeff_map.get((dept_id, r.subject_id), 1))
-        by_trim[t_num].append((val_20, c_val))
-
-    avgs = {}
-    for t_num in (1, 2, 3):
-        items = by_trim[t_num]
-        if items:
-            tw = sum(v * c for v, c in items)
-            tc = sum(c for _, c in items)
-            avgs[t_num] = Decimal(str(round(tw / tc, 2))) if tc > 0 else None
-        else:
-            avgs[t_num] = None
-
-    present = [v for v in (avgs[1], avgs[2], avgs[3]) if v is not None]
-    mga = Decimal(str(round(sum(float(v) for v in present) / len(present), 2))) if present else None
-    return avgs[1], avgs[2], avgs[3], mga
+    school = department.institute if department and department.institute_id else None
+    terms = term_averages(school, [student], academic_session, coeff_map)[student.pk]
+    values = [terms.get(n) for n in (1, 2, 3)]
+    return (*values, provisional(values, (rules or Rules(school)).weights(department.name if department else '')))
 
 
 def compute_and_sync_annual_results(institute, academic_session, user=None, publish=False):
     """
     Calcule/synchronise les AnnualAcademicResult pour tous les élèves d'une session
-    à partir des notes enregistrées, en calculant rang annuel et effectif par niveau.
+    à partir des notes enregistrées, en calculant le rang annuel et l'effectif de la classe.
     """
     config = PromotionRuleConfig.for_institute(institute)
     # Une année n'est complète qu'avec toutes ses périodes, comme sur les bulletins annuels.
@@ -184,43 +177,86 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
         ]
 
     from .bulletins import ranks
-    from .coefficients import weights_for
-    coeff_map = weights_for(institute) if institute else None
+    from .moyennes import term_averages
+    from .secondaire import ADVICE, Rules, is_repeating, provisional, science_mean
+    rules = Rules(institute)
+    earlier = Counter(AnnualAcademicResult.objects.filter(
+        student__in=students, academic_session__year__lt=academic_session.year).values_list('student_id', 'level_code'))
+    averages = term_averages(institute, students, academic_session)
     created_or_updated = []
-    by_level = {}
+    by_class = {}
+    frozen = set()
+    tracks = tracks_of(institute)
     for st in students:
         ext = getattr(st, 'extended_profile', None)
         dept = st.admission_student.choosen_department
         raw_lvl = (ext.niveau_label if ext and ext.niveau_label else '') or (dept.name if dept else '')
         canon_lvl, serie = normalize_level_and_serie(raw_lvl)
-        if canon_lvl not in LEVEL_PROGRESSION_MAP:
-            canon_lvl = '6ème'
-        t1, t2, t3, mga = compute_student_trimester_averages(st, academic_session, coeff_map)
+        if canon_lvl in PRESCHOOL_NEXT or canon_lvl in PRIMARY_LEVELS:
+            continue  # Bilan des compositions, validé par « Primaire » : jamais de notes trimestrielles sur 20.
+        rule = passage(institute, canon_lvl, serie, config.passing_threshold, tracks)
+        # Un niveau inconnu garde son nom : le classer en 6ème ouvrirait la 5ème à la réinscription.
+        canon_lvl = canon_lvl[:20]
+        t1, t2, t3 = (averages[st.pk].get(n) for n in (1, 2, 3))
+        label = dept.name if dept else raw_lvl
+        mga = provisional((t1, t2, t3), rules.weights(label))
+        general = rules.applies(label)
         classe_lbl = f"{dept.name if dept else canon_lvl} {ext.classe_indice if ext else ''}".strip()
 
+        division = dept.pk if dept else None, ext.classe_indice if ext else ''
         previous = existing.get(st.pk)
-        if previous and (
-            previous.validation_status == AnnualAcademicResult.STATUS_CORRECTED
-            or (previous.validation_status == AnnualAcademicResult.STATUS_VALIDATED and not publish)
-            or (mga is None and previous.mga is not None)
+        if previous and previous.mga is not None and (
+            previous.is_published or previous.council_closed or mga is None
         ):
-            # Un résultat corrigé, déjà publié ou saisi sans notes n'est jamais recalculé.
-            by_level.setdefault(previous.level_code, []).append(previous)
+            # Un résultat corrigé, déjà publié, clos par le conseil ou saisi sans notes n'est jamais recalculé.
+            if (previous.is_published or previous.council_closed) and previous.annual_rank:
+                frozen.add(previous.pk)
+            by_class.setdefault(division, []).append(previous)
             continue
 
         if mga is None or sum(v is not None for v in (t1, t2, t3)) < periods:
             decision = AnnualAcademicResult.DECISION_EN_ATTENTE
             val_status = AnnualAcademicResult.STATUS_INCOMPLETE
-        elif canon_lvl in TERMINAL_CYCLE_LEVELS and mga >= config.passing_threshold:
+            mga = None  # une année incomplète n'a pas de moyenne annuelle
+        elif rule and rule.seuil is None:
+            # Aucun seuil saisi par l'école : seul le conseil décide.
+            decision = previous.council_decision if previous else AnnualAcademicResult.DECISION_EN_ATTENTE
+            val_status = (AnnualAcademicResult.STATUS_VALIDATED
+                          if publish and decision != AnnualAcademicResult.DECISION_EN_ATTENTE
+                          else AnnualAcademicResult.STATUS_DRAFT)
+        elif (canon_lvl in TERMINAL_CYCLE_LEVELS or (rule and rule.fin)) and mga >= (rule.seuil if rule else config.passing_threshold):
             decision = AnnualAcademicResult.DECISION_FIN_CYCLE
             val_status = AnnualAcademicResult.STATUS_VALIDATED if publish else AnnualAcademicResult.STATUS_DRAFT
-        elif mga >= config.passing_threshold:
+        elif mga >= (rule.seuil if rule else config.passing_threshold):
             decision = AnnualAcademicResult.DECISION_ADMIS
             val_status = AnnualAcademicResult.STATUS_VALIDATED if publish else AnnualAcademicResult.STATUS_DRAFT
         else:
             decision = AnnualAcademicResult.DECISION_REDOUBLANT
             val_status = AnnualAcademicResult.STATUS_VALIDATED if publish else AnnualAcademicResult.STATUS_DRAFT
-        if previous and previous.council_decision in human_decisions:
+        human = bool(previous and (previous.council_decision in human_decisions or previous.council_reason))
+        extra = {}
+        if general:
+            oriented = bool(previous and previous.orientation_approved)
+            science = None
+            if canon_lvl == '2nde' and serie == 'C' and mga is not None:
+                science = science_mean(st, academic_session, rules.weights(dept.name if dept else raw_lvl))
+            repeating = is_repeating(previous or AnnualAcademicResult(student=st, academic_session=academic_session))
+            proposal = rules.propose(canon_lvl, serie, repeating, mga, oriented, science)
+            extra = {'proposed_decision': proposal.decision, 'proposal_note': proposal.note}
+            if mga is not None and not human:
+                # Avis du conseil et exclusion restent provisoires : personne n'est exclu par un calcul.
+                pending = (ADVICE, AnnualAcademicResult.DECISION_EXCLU)
+                decision = AnnualAcademicResult.DECISION_EN_ATTENTE if proposal.decision in pending else proposal.decision
+                if proposal.hold:
+                    val_status = AnnualAcademicResult.STATUS_DRAFT
+                extra['exam_mention'] = proposal.mention
+                if proposal.level:
+                    extra.update(oriented_level=proposal.level, oriented_serie=proposal.serie or (
+                        previous.oriented_serie if previous and oriented else ''))
+                    extra['orientation_approved'] = oriented or (publish and not proposal.hold)
+                elif not oriented:
+                    extra.update(oriented_level='', oriented_serie='')
+        if human:
             decision = previous.council_decision
         final = publish and val_status == AnnualAcademicResult.STATUS_VALIDATED
 
@@ -237,23 +273,29 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
                 'avg_t2': t2,
                 'avg_t3': t3,
                 'mga': mga,
+                # Années déjà passées au même niveau. La fiche signale un redoublement antérieur à l'application.
+                'repeat_count': max(earlier[st.pk, canon_lvl], int(bool(
+                    ext and ext.est_redoublant and st.ac_session_id == academic_session.pk))),
                 'council_decision': decision,
                 'council_closed': final,
                 'validation_status': val_status,
                 'validated_by': user if final else None,
                 'validated_at': timezone.now() if final else None,
+                **extra,
             },
         )
-        by_level.setdefault(canon_lvl, []).append(res_obj)
+        by_class.setdefault(division, []).append(res_obj)
         created_or_updated.append(res_obj)
 
-    # Calcul des rangs annuels et effectifs par niveau
-    for lvl_objs in by_level.values():
+    # Rang et effectif de la classe, comme sur le bulletin.
+    for lvl_objs in by_class.values():
         # Même classement que les bulletins : ex æquo au même rang, année incomplète non classée.
         order = ranks({o.pk: o.mga for o in lvl_objs if o.mga is not None
                        and o.validation_status != AnnualAcademicResult.STATUS_INCOMPLETE})
         size = len(lvl_objs)
         for obj in lvl_objs:
+            if obj.pk in frozen:
+                continue
             obj.annual_rank = order.get(obj.pk)
             obj.class_size = size
             obj.save(update_fields=['annual_rank', 'class_size'])
@@ -281,6 +323,7 @@ class ReenrollmentEvaluation:
     previous_serie: str = ''
     authorized_level: str = ''
     authorized_serie: str = ''
+    allowed_series: frozenset = frozenset()  # séries techniques possibles si aucune n'est imposée
     mga: object = None
     avg_t1: object = None
     avg_t2: object = None
@@ -294,6 +337,7 @@ class ReenrollmentEvaluation:
     warnings: list = field(default_factory=list)
     compatible_departments: list = field(default_factory=list)
     incompatible_departments: list = field(default_factory=list)
+    niveaux_ouvrables: list = field(default_factory=list)
     enrollment_history: list = field(default_factory=list)
 
     def to_dict(self):
@@ -337,11 +381,11 @@ class ReenrollmentEvaluation:
         }
 
 
-def class_headcount(dept, session, exclude=None):
+def class_headcount(dept, session, exclude=None, dossier=None):
     """Élèves non retirés de la classe, ou dossiers approuvés sans fiche élève, comme au catalogue des classes."""
     pending = Enrollment.objects.filter(
         department=dept, academic_session=session, status__in=('approved', 'completed'), student=None,
-    ).count()
+    ).exclude(pk=dossier).count()
     pupils = Student.objects.filter(
         admission_student__choosen_department=dept, ac_session=session,
     ).exclude(pk=exclude).count()
@@ -437,11 +481,8 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
         return ev
 
     # 3. Transfert sortant approuvé -> élève transféré
-    outgoing_transfer = StudentTransferRequest.objects.filter(
-        student=student,
-        from_institute=institute,
-        status=StudentTransferRequest.STATUS_APPROVED,
-    ).first()
+    from .transfers import departures
+    outgoing_transfer = departures().filter(student=student, from_institute=institute).first()
     if outgoing_transfer:
         ev.status_badge = 'BLOQUE'
         ev.status_label = 'Élève transféré'
@@ -523,6 +564,13 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
     ev.previous_level = prev_level
     ev.previous_serie = prev_serie
     ev.previous_classe = f"{raw_prev_level} {ext.classe_indice if ext else ''}".strip()
+
+    if prev_level in PRESCHOOL_NEXT:
+        ev.status_badge = 'ADMIS'
+        ev.status_label = 'Section suivante (préscolaire, sans note)'
+        ev.authorized_level = PRESCHOOL_NEXT[prev_level]
+        ev.rule_applied = f'PRESCOLAIRE_{prev_level}_VERS_{ev.authorized_level}'
+        return _match_classes(ev, institute, student_dept, target_session)
 
     # 5. Récupération du résultat annuel officiel (AnnualAcademicResult)
     annual_res = AnnualAcademicResult.objects.filter(
@@ -618,6 +666,15 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
         ev.rule_applied = 'MGA_ABSENTE_BLOCAGE'
         return ev
 
+    # Filière technique ou professionnelle : seuil saisi par l'école, sinon décision du conseil.
+    rule = passage(institute, ev.previous_level, ev.previous_serie, threshold)
+    if rule:
+        threshold = rule.seuil
+    if threshold is None:
+        passed = annual_res.council_decision != AnnualAcademicResult.DECISION_REDOUBLANT
+    else:
+        passed = annual_res.mga >= threshold
+
     # Vérifier dérogation officielle approuvée (uniquement si activée dans config)
     approved_derogation = None
     if config and config.allow_derogations:
@@ -630,9 +687,36 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
         ).first()
     ev.derogation = approved_derogation
 
+    # Secondaire général : le conseil décide dans les limites de la circulaire n° 3027, ou motive son écart.
+    from .secondaire import EXAM_LEVELS, Rules, is_repeating
+    rules = Rules(institute)
+    decision = annual_res.council_decision
+    general = (not rule and rules.applies(annual_res.level_code, annual_res.serie, annual_res.classe_label)
+               and bool(annual_res.proposed_decision or rules.applies(raw_prev_level)))
+    repeating = is_repeating(annual_res)
+    justified = general and (
+        bool(annual_res.council_reason)
+        or (decision == AnnualAcademicResult.DECISION_ADMIS and annual_res.mga >= rules.council and not repeating)
+        or (decision == AnnualAcademicResult.DECISION_REDOUBLANT and annual_res.level_code in EXAM_LEVELS)
+        or (annual_res.level_code == '3ème' and annual_res.orientation_approved)
+    )
+
     # Détection de résultats contradictoires (MGA vs décision du conseil)
-    if not approved_derogation:
-        if annual_res.mga >= threshold and annual_res.council_decision == AnnualAcademicResult.DECISION_REDOUBLANT:
+    # Primaire : sous 5/10, l'avis du conseil des maîtres décide (circulaire n°3027 du 11/09/2026).
+    council_decides = ev.previous_level in PRIMARY_LEVELS and annual_res.council_decision in (
+        AnnualAcademicResult.DECISION_ADMIS, AnnualAcademicResult.DECISION_REDOUBLANT)
+    if not approved_derogation and not justified and not council_decides:
+        if threshold is None and annual_res.council_decision == AnnualAcademicResult.DECISION_EN_ATTENTE:
+            ev.status_badge = 'EN_ATTENTE'
+            ev.status_label = 'Décision du conseil attendue'
+            ev.blocking_code = 'COUNCIL_DECISION_REQUIRED'
+            ev.blocking_reason = (
+                "Aucune moyenne de passage n'est enregistrée pour cette filière. "
+                "Saisissez la décision du conseil ou complétez la filière."
+            )
+            ev.rule_applied = 'FILIERE_SANS_SEUIL'
+            return ev
+        if threshold is not None and annual_res.mga >= threshold and annual_res.council_decision == AnnualAcademicResult.DECISION_REDOUBLANT:
             ev.status_badge = 'EN_ATTENTE'
             ev.status_label = 'Résultats contradictoires'
             ev.blocking_code = 'CONTRADICTORY_RESULTS'
@@ -642,7 +726,7 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
             )
             ev.rule_applied = 'CONTRADICTION_MGA_CONSEIL'
             return ev
-        if annual_res.mga < threshold and annual_res.council_decision == AnnualAcademicResult.DECISION_ADMIS:
+        if threshold is not None and annual_res.mga < threshold and annual_res.council_decision == AnnualAcademicResult.DECISION_ADMIS:
             ev.status_badge = 'EN_ATTENTE'
             ev.status_label = 'Résultats contradictoires'
             ev.blocking_code = 'CONTRADICTORY_RESULTS'
@@ -655,7 +739,36 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
 
     # 7. Application de la règle de passage automatique (ou dérogation officielle approuvée)
     prev_lvl = ev.previous_level
-    next_lvl = LEVEL_PROGRESSION_MAP.get(prev_lvl)
+    next_lvl = rule.suivant if rule else LEVEL_PROGRESSION_MAP.get(prev_lvl)
+    if council_decides:
+        passed = annual_res.council_decision == AnnualAcademicResult.DECISION_ADMIS
+    if general and not approved_derogation:
+        if decision in (AnnualAcademicResult.DECISION_ADMIS, AnnualAcademicResult.DECISION_FIN_CYCLE):
+            passed = True
+        elif decision == AnnualAcademicResult.DECISION_REDOUBLANT:
+            passed = False
+            if repeating:
+                ev.warnings.append('Élève déjà redoublant : la circulaire n° 3027 ne permet pas de tripler.')
+        elif prev_lvl == '3ème' and annual_res.orientation_approved:
+            passed = True
+        elif decision == AnnualAcademicResult.DECISION_EN_ATTENTE:
+            blocked = None
+            if prev_lvl == 'Terminale' and annual_res.exam_mention:
+                blocked = ('EXAM_RESULT_REQUIRED', 'En attente du baccalauréat',
+                           'Enregistrez le résultat : fin de cycle si l’élève est admis, sinon la décision prévue en cas d’échec.')
+            elif prev_lvl == '3ème' and (not config or config.require_orientation_for_exam_classes):
+                blocked = ('ORIENTATION_REQUIRED', "En attente d'orientation (3ème -> 2nde)",
+                           'Enregistrez l’orientation de la CNO, sinon la décision prévue en cas d’échec.')
+            elif not passed and rules.propose(prev_lvl, annual_res.serie, repeating, annual_res.mga).hold:
+                blocked = ('COUNCIL_DECISION_REQUIRED', 'Décision du conseil attendue',
+                           'La moyenne annuelle exige une décision du conseil de classe avant la réinscription.')
+            if blocked:
+                ev.status_badge = 'EN_ATTENTE'
+                ev.blocking_code, ev.status_label, ev.blocking_reason = blocked
+                ev.rule_applied = f'CIRCULAIRE_3027_{blocked[0]}'
+                return ev
+    by_council = threshold is None or passed != (annual_res.mga >= threshold)
+    criterion = 'DECISION_CONSEIL' if by_council else f"MGA{'>=' if passed else '<'}{threshold}"
 
     if approved_derogation:
         ev.status_badge = 'ADMIS'
@@ -663,18 +776,18 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
         ev.authorized_level = approved_derogation.requested_level
         ev.authorized_serie = approved_derogation.requested_serie
         ev.rule_applied = f"DEROGATION_APPROUVEE:{approved_derogation.official_reference}"
-    elif prev_lvl in TERMINAL_CYCLE_LEVELS:
-        if annual_res.mga >= threshold or annual_res.council_decision == AnnualAcademicResult.DECISION_FIN_CYCLE:
+    elif prev_lvl in TERMINAL_CYCLE_LEVELS or (rule and rule.fin):
+        if passed or annual_res.council_decision == AnnualAcademicResult.DECISION_FIN_CYCLE:
             ev.status_badge = 'FIN_CYCLE'
-            ev.status_label = 'Fin de cycle (Terminale)'
+            ev.status_label = f'Fin de cycle ({prev_lvl})'
             ev.blocking_code = 'END_OF_CYCLE'
             ev.blocking_reason = (
-                f"L'élève a achevé la classe de Terminale (MGA {annual_res.mga}/20). "
+                f"L'élève a achevé la classe de {prev_lvl} (MGA {annual_res.mga}/20). "
                 "Orientation supérieure ou sortie définitive de l'établissement."
             )
             ev.rule_applied = 'TERMINALE_FIN_DE_CYCLE'
             return ev
-        if config and not config.allow_terminale_repeat:
+        if prev_lvl in TERMINAL_CYCLE_LEVELS and config and not config.allow_terminale_repeat:
             ev.status_badge = 'FIN_CYCLE'
             ev.status_label = 'Fin de cycle (Redoublement non autorisé)'
             ev.blocking_code = 'TERMINALE_REPEAT_DISABLED'
@@ -682,11 +795,18 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
             ev.rule_applied = 'TERMINALE_REDOUBLEMENT_INTERDIT'
             return ev
         ev.status_badge = 'REDOUBLANT'
-        ev.status_label = 'Redoublant (Terminale)'
-        ev.authorized_level = 'Terminale'
+        ev.status_label = f'Redoublant ({prev_lvl})'
+        ev.authorized_level = prev_lvl
         ev.authorized_serie = annual_res.oriented_serie or ev.previous_serie
-        ev.rule_applied = f"MGA<{threshold}_REDOUBLEMENT_TERMINALE"
-    elif annual_res.mga >= threshold:
+        ev.rule_applied = f"{criterion}_REDOUBLEMENT_{prev_lvl.upper()}"
+    elif passed:
+        if rule and not next_lvl:
+            ev.status_badge = 'EN_ATTENTE'
+            ev.status_label = 'Durée de la formation à préciser'
+            ev.blocking_code = 'TRACK_LENGTH_UNKNOWN'
+            ev.blocking_reason = f"Créez la filière de cet élève et indiquez son nombre d'années après {prev_lvl}."
+            ev.rule_applied = 'FILIERE_ABSENTE'
+            return ev
         # Classes à examen nécessitant admission/orientation (CM2 -> 6ème, 3ème -> 2nde)
         if (
             prev_lvl in EXAM_ORIENTATION_LEVELS
@@ -703,13 +823,33 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
             ev.rule_applied = f"CLASSE_EXAMEN_{prev_lvl}_ORIENTATION_REQUISE"
             return ev
 
+        if not (annual_res.oriented_level or next_lvl):
+            ev.status_label = 'En attente (niveau suivant à préciser)'
+            ev.blocking_code = 'NEXT_LEVEL_UNKNOWN'
+            ev.blocking_reason = (
+                f"Le niveau qui suit « {prev_lvl or 'non renseigné'} » n'est pas connu de l'application. "
+                "Indiquez le niveau d'orientation dans les résultats annuels de l'élève."
+            )
+            return ev
+
         ev.status_badge = 'ADMIS'
         ev.status_label = 'Admis en classe supérieure'
         ev.authorized_level = annual_res.oriented_level or next_lvl or ''
         ev.authorized_serie = annual_res.oriented_serie or (
             ev.previous_serie if ev.authorized_level in ('1ère', 'Terminale') else ''
         )
-        ev.rule_applied = f"MGA>={threshold}_ADMIS_{prev_lvl}_VERS_{ev.authorized_level}"
+        if general and prev_lvl == '2nde' and annual_res.serie == 'C' and not annual_res.oriented_serie:
+            from .secondaire import SCIENCE_MINIMUM, science_mean
+            science = science_mean(student, previous_session, rules.weights(prev_lvl, 'C'))
+            if science is None:
+                ev.warnings.append('Série de 1ère non vérifiée : moyennes annuelles de mathématiques ou de '
+                                   'physique-chimie incomplètes (11 requis pour la 1ère C).')
+            else:
+                ev.authorized_serie = 'C' if science >= SCIENCE_MINIMUM else 'D'
+        if rule and not annual_res.oriented_level and not annual_res.oriented_serie:
+            ev.allowed_series = rule.series
+            ev.authorized_serie = next(iter(rule.series)) if len(rule.series) == 1 else ''
+        ev.rule_applied = f"{criterion}_ADMIS_{prev_lvl}_VERS_{ev.authorized_level}"
     else:
         # MGA < seuil -> Redoublement strictement dans le même niveau
         if config and ev.repeat_count >= config.max_repeats_per_level:
@@ -720,62 +860,68 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
         ev.status_label = 'Redoublant (Même niveau obligatoire)'
         ev.authorized_level = prev_lvl
         ev.authorized_serie = annual_res.oriented_serie or ev.previous_serie
-        ev.rule_applied = f"MGA<{threshold}_REDOUBLANT_{prev_lvl}"
+        ev.rule_applied = f"{criterion}_REDOUBLANT_{prev_lvl}"
 
+    return _match_classes(ev, institute, student_dept, target_session)
+
+
+def _match_classes(ev, institute, student_dept, target_session):
     # 8. Filtrage strict des classes/départements compatibles dans l'établissement
-    plan = configured_classes(institute)
+    from .classes_ecole import decouper, niveaux_par_cycle, par_ordre
     scope = Q(institute=institute)
-    # Sans plan, un redoublant peut conserver sa propre classe historique sans établissement.
-    if not plan and student_dept and student_dept.institute_id is None:
+    # Un redoublant peut conserver sa propre classe historique sans établissement.
+    if student_dept and student_dept.institute_id is None:
         scope |= Q(pk=student_dept.pk, institute__isnull=True)
-    inst_depts = Department.objects.filter(scope).order_by('name')
 
     compatible = []
     incompatible = []
-    for d in inst_depts:
-        configured = plan.get(d.name.split(' · ')[0])
-        if plan and not configured:
-            continue
-        d_lvl, d_serie = normalize_level_and_serie(configured[0] if configured else d.name)
-        is_lvl_match = (d_lvl == ev.authorized_level)
-        is_serie_match = (
-            not ev.authorized_serie
-            or not d_serie
-            or d_serie.upper() == ev.authorized_serie.upper()
-            or (ev.authorized_serie.upper() in ('A1', 'A2') and d_serie.upper() == 'A')
-        )
+    for d in par_ordre(Department.objects.filter(scope)):
         info = _department_capacity_info(d, target_session)
-        info["configured_class"] = configured
-        if is_lvl_match and is_serie_match:
-            compatible.append(info)
-        else:
-            incompatible.append(info)
+        (compatible if _level_allowed(ev, d.name) else incompatible).append(info)
 
     ev.compatible_departments = compatible
     ev.incompatible_departments = incompatible
+    # Une nouvelle classe peut naître à la réinscription, dans un cycle que l'école enseigne déjà.
+    existing = {decouper(info['department'].name) for info in compatible + incompatible}
+    known = {level for level, _ in existing}
+    ev.niveaux_ouvrables = [
+        level for levels in niveaux_par_cycle(institute, existing).values() if known.intersection(levels)
+        for level in levels if _level_allowed(ev, level)]
 
-    if not compatible:
+    if not compatible and not ev.niveaux_ouvrables:
         ev.status_badge = 'BLOQUE'
         ev.status_label = f"Niveau {ev.authorized_level} indisponible"
         ev.blocking_code = 'LEVEL_UNAVAILABLE_IN_SCHOOL'
         ev.blocking_reason = (
             f"Le niveau autorisé « {ev.authorized_level} »"
             f"{(' série ' + ev.authorized_serie) if ev.authorized_serie else ''} "
-            f"n'est pas disponible dans l'établissement {institute.name}."
+            f"n'est pas enseigné dans l'établissement {institute.name}."
         )
         return ev
 
-    if all(c['is_full'] for c in compatible):
-        ev.status_badge = 'BLOQUE'
-        ev.status_label = 'Classes saturées'
-        ev.blocking_code = 'CLASS_CAPACITY_FULL'
-        ev.blocking_reason = (
-            f"Toutes les classes du niveau « {ev.authorized_level} » ont atteint leur effectif maximal."
-        )
-        return ev
+    if compatible and all(c['is_full'] for c in compatible):
+        if not ev.niveaux_ouvrables:
+            ev.status_badge = 'BLOQUE'
+            ev.status_label = 'Classes saturées'
+            ev.blocking_code = 'CLASS_CAPACITY_FULL'
+            ev.blocking_reason = (
+                f"Toutes les classes du niveau « {ev.authorized_level} » ont atteint leur effectif maximal."
+            )
+            return ev
+        ev.warnings.append(
+            f"Toutes les classes du niveau « {ev.authorized_level} » sont complètes : choisissez un nouvel indice.")
 
     ev.can_reenroll = True
     return ev
+
+
+def _level_allowed(ev, name):
+    """La classe ou le niveau correspond-il à la décision de fin d'année ?"""
+    level, serie = normalize_level_and_serie(name)
+    allowed = ev.authorized_serie.upper()
+    return level == ev.authorized_level and (
+        (not allowed and (not ev.allowed_series or serie.upper() in ev.allowed_series))
+        or (not serie and not level.startswith(('CAP', 'BEP', 'BT', 'BP'))) or serie.upper() == allowed or (allowed in ('A1', 'A2') and serie.upper() == 'A'))
 
 
 def _log_reenrollment_attempt(ev, requested_level, outcome, user, refusal_reason='', new_enrollment=None, is_collective=False):
@@ -811,11 +957,13 @@ def execute_reenrollment(
     previous_session=None,
     extra_profile_data=None,
     is_collective=False,
+    classe=None,
 ):
     """
     Exécute la réinscription dans une transaction atomique après recalcul intégral
     côté serveur. Toute tentative illégale (bypass API, redoublant vers niveau supérieur,
     classe pleine, double inscription, autre école) est refusée et journalisée.
+    `classe` (niveau, indice) remplace `target_department` : la classe est ouverte si elle n'existe pas.
     """
     ev = evaluate_student_reenrollment(
         student=student,
@@ -823,7 +971,9 @@ def execute_reenrollment(
         target_session=target_session,
         previous_session=previous_session,
     )
-    req_lvl, _ = normalize_level_and_serie(target_department.name if target_department else '')
+    from .classes_ecole import decouper, ouvrir_classe
+    requested = ' '.join(classe).strip() if classe else target_department.nom_classe if target_department else ''
+    req_lvl, _ = normalize_level_and_serie(requested)
 
     # Blocage si l'élève n'est pas éligible
     if not ev.can_reenroll:
@@ -838,17 +988,21 @@ def execute_reenrollment(
         raise ReenrollmentRuleError(ev.blocking_code or 'BLOCKED', ev.blocking_reason, audit_log=log)
 
     # Vérifier que la classe/département demandé est STRICTEMENT dans la liste autorisée
-    allowed_map = {c['department'].pk: c for c in ev.compatible_departments}
-    if not target_department or target_department.pk not in allowed_map:
+    if classe:
+        allowed = classe[0] in ev.niveaux_ouvrables
+    else:
+        allowed = bool(target_department) and target_department.pk in {
+            c['department'].pk for c in ev.compatible_departments}
+    if not allowed:
         reason = (
             f"Réinscription refusée : l'élève a le statut « {ev.status_label} » "
             f"(MGA {ev.mga}/20) et ne peut être réinscrit qu'en niveau « {ev.authorized_level} »"
             f"{(' série ' + ev.authorized_serie) if ev.authorized_serie else ''}. "
-            f"Le niveau demandé « {target_department.name if target_department else 'inconnu'} » est interdit."
+            f"Le niveau demandé « {requested or 'inconnu'} » est interdit."
         )
         log = _log_reenrollment_attempt(
             ev,
-            requested_level=req_lvl or (target_department.name if target_department else ''),
+            requested_level=req_lvl or requested,
             outcome=ReenrollmentAuditLog.OUTCOME_REFUSED,
             user=user,
             refusal_reason=reason,
@@ -861,8 +1015,6 @@ def execute_reenrollment(
     with transaction.atomic():
         # Verrouiller l'élève puis la classe : deux validations simultanées ne prennent pas la même place.
         Student._base_manager.select_for_update().get(pk=student.pk)
-        Department.objects.select_for_update().get(pk=target_department.pk)
-        cap_info = _department_capacity_info(target_department, ev.active_session)
         if Enrollment.objects.select_for_update().filter(
             student=student,
             academic_session=ev.active_session,
@@ -872,17 +1024,25 @@ def execute_reenrollment(
                 'ALREADY_REENROLLED',
                 f"Double inscription détectée pour {student.admission_student.name} en {ev.active_session}.",
             )
-        elif cap_info['is_full']:
-            conflict = (
-                'CLASS_CAPACITY_FULL',
-                f"La classe « {target_department.name} » a atteint sa capacité maximale "
-                f"({cap_info['enrolled']}/{cap_info['capacity']} élèves).",
-            )
         else:
-            new_enr, audit = _apply_reenrollment(
-                ev, target_department, user, classe_indice, extra_profile_data, is_collective,
-                allowed_map[target_department.pk]['configured_class'],
-            )
+            if classe:
+                # Deux réinscriptions simultanées n'ouvrent pas deux fois la même classe.
+                InstituteProfile.objects.select_for_update().get(pk=institute.pk)
+                target_department = ouvrir_classe(institute, user, *classe, ev.active_session)
+            Department.objects.select_for_update().get(pk=target_department.pk)
+            cap_info = _department_capacity_info(target_department, ev.active_session)
+            if cap_info['is_full']:
+                conflict = (
+                    'CLASS_CAPACITY_FULL',
+                    f"La classe « {target_department.nom_classe} » a atteint sa capacité maximale "
+                    f"({cap_info['enrolled']}/{cap_info['capacity']} élèves).",
+                )
+            else:
+                level, index = classe or decouper(target_department.name)
+                new_enr, audit = _apply_reenrollment(
+                    ev, target_department, user, classe_indice, extra_profile_data, is_collective,
+                    (level, index) if classe or index else None,
+                )
     if conflict:
         # Journaliser hors transaction : la trace du refus doit être conservée.
         log = _log_reenrollment_attempt(
@@ -896,8 +1056,8 @@ def execute_reenrollment(
 def _apply_reenrollment(ev, target_department, user, classe_indice, extra_profile_data, is_collective, configured):
     """Écritures de la réinscription, dans la transaction ouverte par `execute_reenrollment`."""
     student, institute = ev.student, ev.institute
-    enr_level_code = CANONICAL_TO_ENROLLMENT_LEVEL.get(ev.authorized_level, '6eme')
-    prev_enr_code = CANONICAL_TO_ENROLLMENT_LEVEL.get(ev.previous_level, '')
+    enr_level_code = enrollment_level(ev.authorized_level) or '6eme'
+    prev_enr_code = enrollment_level(ev.previous_level) or ''
     # Figer ce qui reste dû avant de changer l'élève de classe et d'année.
     from .finance_lists import carry_balance
     carry_balance(institute, student, ev.active_session)
@@ -946,13 +1106,9 @@ def _apply_reenrollment(ev, target_department, user, classe_indice, extra_profil
     adm.admitted = True
     adm.save(update_fields=['choosen_department', 'department_choice', 'admitted'])
 
-    target_batch, _ = Batch.objects.get_or_create(
-        year=ev.active_session,
-        department=target_department,
-        defaults={'number': 1 if configured else target_department.code},
-    )
+    from .classes_ecole import lot_annuel
     student.ac_session = ev.active_session
-    student.batch = target_batch
+    student.batch = lot_annuel(target_department, ev.active_session)
     student.is_dropped = False
     student.is_alumni = False
     student.save(update_fields=['ac_session', 'batch', 'is_dropped', 'is_alumni'])
@@ -962,7 +1118,7 @@ def _apply_reenrollment(ev, target_department, user, classe_indice, extra_profil
     if configured:
         ext.niveau_label, ext.classe_indice = configured
     else:
-        ext.niveau_label = target_department.name
+        ext.niveau_label = target_department.nom_classe
         if classe_indice:
             ext.classe_indice = classe_indice
     ext.est_redoublant = (ev.status_badge == 'REDOUBLANT')
@@ -979,6 +1135,25 @@ def _apply_reenrollment(ev, target_department, user, classe_indice, extra_profil
     return new_enr, audit
 
 
+PREVIEW_LIMIT = 200
+
+
+def reenrollment_candidates(institute, previous_session, previous_department_id=None):
+    """Élèves de cette école inscrits l'année précédente, réinscrits compris."""
+    enrolled = Enrollment.objects.filter(
+        institute=institute, academic_session=previous_session, status__in=('approved', 'completed'),
+        student__isnull=False,
+    ).values('student_id')
+    qs = school_alumni(institute).filter(
+        Q(pk__in=enrolled) | Q(ac_session=previous_session, is_dropped=False))
+    if previous_department_id:
+        qs = qs.filter(
+            Q(admission_student__choosen_department_id=previous_department_id)
+            | Q(enrollments__department_id=previous_department_id, enrollments__academic_session=previous_session)
+        )
+    return qs.distinct()
+
+
 def preview_collective_reenrollment(institute, previous_department_id=None, target_session=None, previous_session=None):
     """
     Prépare l'aperçu de réinscription collective par niveau/classe :
@@ -992,26 +1167,11 @@ def preview_collective_reenrollment(institute, previous_department_id=None, targ
     if not previous_session:
         return {'admis': [], 'redoublants': [], 'bloques': [], 'deja_reinscrits': []}
 
-    enr_student_ids = set(
-        Enrollment.objects.filter(
-            institute=institute,
-            academic_session=previous_session,
-            status__in=('approved', 'completed'),
-            student__isnull=False,
-        ).values_list('student_id', flat=True)
-    )
-    qs = Student._base_manager.filter(
-        Q(pk__in=enr_student_ids) | Q(ac_session=previous_session, is_dropped=False)
-    ).select_related('admission_student__choosen_department', 'extended_profile').distinct()
-
-    if previous_department_id:
-        qs = qs.filter(
-            Q(admission_student__choosen_department_id=previous_department_id)
-            | Q(enrollments__department_id=previous_department_id, enrollments__academic_session=previous_session)
-        ).distinct()
+    qs = reenrollment_candidates(institute, previous_session, previous_department_id).select_related(
+        'admission_student__choosen_department', 'extended_profile')
 
     buckets = {'admis': [], 'redoublants': [], 'bloques': [], 'deja_reinscrits': []}
-    for st in qs.order_by('admission_student__name')[:200]:
+    for st in qs.order_by('admission_student__name', 'pk')[:PREVIEW_LIMIT]:
         ev = evaluate_student_reenrollment(
             student=st,
             institute=institute,

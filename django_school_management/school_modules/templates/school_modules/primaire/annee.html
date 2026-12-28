@@ -1,0 +1,46 @@
+{% extends "school_modules/primaire/base.html" %}
+{% block heading %}Résultats de l’année{% endblock %}
+{% block action %}{% if item and can_print %}<a class="btn" target="_blank" rel="noopener" href="{% url 'school_modules:primaire_livret_pdf' item.key %}">Imprimer les livrets</a>{% endif %}{% endblock %}
+{% block body %}
+{% include "school_modules/primaire/_classe.html" with vide="Aucune classe du primaire n’a d’élève à votre disposition." %}
+{% if item %}
+<section class="school-panel">
+  <h2>{{ item.label }}</h2>
+  <p>MGA sur 10 = (moyenne des compositions mensuelles + 2 × composition de passage) ÷ 3. À partir de 5/10, l’élève passe en classe supérieure. En dessous, l’avis du conseil des maîtres est requis (circulaire n°3027 du 11/09/2026).</p>
+  <p>À confirmer avec votre inspection : une composition où l’élève est entièrement absent n’entre pas dans sa moyenne mensuelle.</p>
+  {% if item.level == 'CM2' %}<p>En CM2, l’entrée en 6ème reste soumise à une admission officielle, à valider dans les règles de passage.</p>{% endif %}
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="classe" value="{{ item.key }}">
+    <div class="prim-table" tabindex="0" role="region" aria-label="Moyennes annuelles"><table>
+      <thead><tr><th scope="col">Élève</th>
+        {% for composition in columns %}<th scope="col" class="num">{{ composition.get_period_display }}</th>{% endfor %}
+        <th scope="col" class="num">Moyenne mensuelle</th><th scope="col" class="num">MGA / 10</th><th scope="col" class="num">Rang</th><th scope="col">Décision</th></tr></thead>
+      <tbody>{% for row in rows %}<tr>
+        <th scope="row">{{ row.student.admission_student.name }}{% if can_print %}<small><a target="_blank" rel="noopener" href="{% url 'school_modules:primaire_livret_pdf' item.key %}?eleve={{ row.student.pk }}">Livret</a></small>{% endif %}</th>
+        {% for cell in row.cells %}<td class="num">{% if cell.average != None %}{{ cell.average|floatformat:2 }}{% elif cell.state == 'incomplet' %}Incomplet{% else %}—{% endif %}</td>{% endfor %}
+        <td class="num">{% if row.monthly != None %}{{ row.monthly|floatformat:2 }}<small>{{ row.count }} composition{{ row.count|pluralize }}</small>{% else %}—{% endif %}</td>
+        <td class="num">{% if row.mga != None %}<strong>{{ row.mga|floatformat:2 }}</strong>{% else %}<small>{{ row.reason }}</small>{% endif %}</td>
+        <td class="num">{{ row.rank|default:"—" }}</td>
+        <td>
+          {% if row.official != None %}<span class="prim-tag ok">{{ row.record.get_council_decision_display }}</span><small>Validé à {{ row.official|floatformat:2 }}/10{% if row.changed %} · la MGA a changé depuis{% endif %}</small>{% endif %}
+          {% if row.mga != None and row.mga < 5 and lead and space.can_edit %}
+            <select class="form-control" name="decision_{{ row.student.pk }}" aria-label="Avis du conseil des maîtres pour {{ row.student.admission_student.name }}">
+              <option value="">Avis du conseil…</option>
+              {% for value, label in decisions %}<option value="{{ value }}" {% if row.official != None and row.record.council_decision == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          {% elif row.official == None and row.mga != None %}{% if row.mga < 5 %}Avis du conseil des maîtres requis{% else %}Passage, à valider{% endif %}
+          {% elif row.official == None %}—{% endif %}
+        </td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% if lead and space.can_edit %}
+    <div class="prim-form">
+      <label>Motif de correction <input class="form-control" name="motif" maxlength="500" placeholder="Seulement pour modifier un résultat déjà validé"></label>
+      <button class="btn btn-primary">Valider les résultats de l’année</button>
+    </div>
+    <p class="mt-3 mb-0">La validation transmet la décision à la réinscription, où la MGA est conservée sur 20.</p>
+    {% endif %}
+  </form>
+</section>
+{% endif %}
+{% endblock %}

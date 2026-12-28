@@ -112,9 +112,11 @@ def print_sheet(request, doc_type):
                     raise ValidationError('Trimestre invalide.')
                 cards = cards_for(space, students, int(term))
                 if doc_type == 'tableau_honneur':
-                    cards = [c for c in cards if c['average'] is not None and c['average'] >= 12]
+                    from .conseils import honoured
+                    cards = honoured(space, cards, int(term))
                     if not any(not key or c['student'].pk == key for c in cards):
-                        raise ValidationError('Aucun élève sélectionné n’atteint le seuil de 12/20.')
+                        raise ValidationError('Aucun élève sélectionné n’a droit au tableau d’honneur : moyenne sous le seuil de l’école, '
+                                              'ou conduite manquante, inférieure ou égale à 10.')
                 if params.get('sort') != 'alpha':
                     cards.sort(key=lambda c: c['rank'] or len(students)+1)
             else:

@@ -1,0 +1,70 @@
+{% extends "school_modules/vie/base.html" %}
+{% block title %}{{ info.titre }} | {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+{{ block.super }}
+<style>
+.preparer .school-panel {margin-bottom:1rem}
+.preparer .grid-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.9rem}
+.preparer .grid-fields>div {min-width:0}
+.preparer .grid-fields label {display:block;margin:0 0 .3rem;font-weight:600}
+.preparer form :is(input:not([type=checkbox]),select) {width:100%;min-height:44px;font-size:1rem;border:1px solid #b8c8dc;border-radius:.5rem;padding:.4rem .6rem;background:#fff}
+.preparer .grid-fields input[type=checkbox] {width:20px;height:20px;margin-right:.5rem;vertical-align:middle}
+.preparer .grid-fields div div label {font-weight:400;padding:.4rem 0}
+.preparer .cursus {overflow-x:auto}
+.preparer .cursus table {min-width:52rem;width:100%}
+.preparer .cursus :is(th,td) {padding:.25rem;text-align:left;white-space:nowrap}
+.preparer .errorlist {color:#a11629;margin:.3rem 0 0;padding:0;list-style:none}
+.preparer .actions {display:flex;flex-wrap:wrap;gap:.6rem}
+</style>
+{% endblock %}
+{% block heading %}{{ info.titre }}{% endblock %}
+{% block action %}<a class="btn" href="{% url 'school_modules:formulaires_officiels' %}">Retour aux formulaires</a>{% endblock %}
+{% block body %}
+<div class="preparer">
+  <section class="school-panel">
+    <h2>{{ student.admission_student.name }}</h2>
+    <p>{{ info.campagne }} · <a href="{{ info.source }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Source DESPS</a></p>
+    {% for alert in alerts %}<div class="alert alert-warning">{{ alert }}</div>{% endfor %}
+    <p>{{ info.note }}</p>
+    {% if check %}<p><strong>À vérifier :</strong> {{ check|join:", " }}.</p>{% endif %}
+    {% if missing %}<p><strong>À compléter, inconnus de l’application :</strong> {{ missing|join:", " }}.</p>{% endif %}
+    <p>Une rubrique laissée vide reste vide sur le papier. La date du jour, les signatures et les cachets se mettent à la main.</p>
+    <details><summary>Pièces à joindre</summary><ul>{% for piece in info.pieces %}<li>{{ piece }}</li>{% endfor %}</ul></details>
+    {% if calendar %}<details><summary>Calendrier publié</summary><ul>{% for step, dates in calendar %}<li>{{ step }} : {{ dates }}</li>{% endfor %}</ul></details>{% endif %}
+  </section>
+  {% if slug == 'renoncement' %}
+  <section class="school-panel">
+    <form method="get" class="grid-fields" style="align-items:end">
+      <div><label for="role">Dans cette démarche, votre école est</label>
+        <select id="role" name="role"><option value="accueil" {% if role == 'accueil' %}selected{% endif %}>l’établissement privé d’accueil</option>
+        <option value="origine" {% if role == 'origine' %}selected{% endif %}>l’établissement d’origine</option></select></div>
+      <div><button class="btn btn-outline-primary">Actualiser les établissements</button></div>
+    </form>
+  </section>
+  {% endif %}
+  <form method="post">{% csrf_token %}
+    {% if form.errors %}<div role="alert" class="alert alert-danger">Le PDF n’a pas été créé. Corrigez les rubriques signalées.{{ form.non_field_errors }}</div>{% endif %}
+    {% for title, fields in form.sections %}
+      <section class="school-panel"><h2>{{ title }}</h2><div class="grid-fields">
+        {% for field in fields %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
+      </div></section>
+    {% endfor %}
+    {% if slug == 'immatriculation' %}
+      <section class="school-panel"><h2>Cursus scolaire</h2>
+        <p>Pour une année sans école, écrivez INTERRUPTION dans la colonne « Cours ou niveau ».</p>
+        <div class="cursus" tabindex="0" role="region" aria-label="Cursus scolaire"><table>
+          <thead><tr><th scope="col">Année</th>{% for c in columns %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+          <tbody>{% for year, fields in form.cursus %}<tr><th scope="row">{{ year }}</th>{% for field in fields %}<td>{{ field }}{{ field.errors }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table></div>
+      </section>
+    {% endif %}
+    <section class="school-panel"><h2>Télécharger le PDF</h2>
+      {% if space.can_print %}<div class="actions">
+        {% for key, label, pages in info.documents %}<button class="btn {% if forloop.first %}btn-primary{% else %}btn-outline-primary{% endif %}" name="document" value="{{ key }}">Télécharger : {{ label|lower }}</button>{% endfor %}
+      </div>{% else %}<p>Votre compte ne permet pas l’impression.</p>{% endif %}
+      <p>Les compléments saisis ici servent au PDF seulement. Ils ne modifient pas le dossier de l’élève.</p>
+    </section>
+  </form>
+  {% include 'school_modules/formulaires/demarches.html' %}
+</div>
+{% endblock %}

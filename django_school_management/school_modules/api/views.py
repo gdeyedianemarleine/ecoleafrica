@@ -1,6 +1,9 @@
+import uuid
 from collections.abc import Mapping
+from hashlib import sha256
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
@@ -13,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from django_school_management.academics.models import Department
+from django_school_management.api.support import Conflict, IdFilter, SchoolFilterSet, body
 from django_school_management.accounts.views_school_auth import revoke_school_sessions
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.school_modules.models import (
@@ -56,6 +60,7 @@ from django_school_management.school_modules.services_reinscription import (
     ReenrollmentRuleError,
     evaluate_student_reenrollment,
     execute_reenrollment,
+    get_active_and_previous_sessions,
     preview_collective_reenrollment,
 )
 from django_school_management.students.models import Student
@@ -63,7 +68,7 @@ from django_school_management.teachers.models import Teacher
 
 from ..planning_api import PlanningAccess
 from ..workspace import workspace
-from .scope import SchoolResource, action_allowed
+from .scope import NoChange, NoDelete, SchoolResource, action_allowed
 from .serializers import (
     AnnualAcademicResultSerializer,
     AutoReminderScheduleSerializer,
@@ -100,12 +105,17 @@ from .serializers import (
 )
 
 
-class SchoolModuleSettingsViewSet(SchoolResource, viewsets.ModelViewSet):
+class SchoolModuleSettingsViewSet(NoDelete, SchoolResource, viewsets.ModelViewSet):
     module = 'parametrage'
     school_path = 'institute'
     queryset = SchoolModuleSettings.objects.all()
     serializer_class = SchoolModuleSettingsSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    def perform_create(self, serializer):
+        serializer.save(updated_by=self.request.user)
+
+    perform_update = perform_create
 
 
 class FeeConfigViewSet(SchoolResource, viewsets.ModelViewSet):
@@ -127,9 +137,19 @@ class OpenFinancePermission(permissions.BasePermission):
         ))
 
 
+def _not_future(value):
+    if value > timezone.localdate():
+        raise serializers.ValidationError('La date ne peut pas être dans le futur.')
+    return value
+
+
 class ScopedPaymentSerializer(TuitionPaymentSerializer):
+    payment_date = serializers.DateField(required=False, validators=[_not_future])
+    jeton = serializers.CharField(write_only=True, required=False, max_length=64, help_text=(
+        'Identifiant de la saisie choisi par l’appelant : un second envoi identique renvoie le même reçu.'))
+
     class Meta(TuitionPaymentSerializer.Meta):
-        read_only_fields = ('recorded_by', 'is_deleted', 'deleted_by', 'deleted_at')
+        read_only_fields = ('receipt_number', 'recorded_by', 'is_deleted', 'deleted_by', 'deleted_at')
 
     def get_fields(self):
         fields = super().get_fields()
@@ -137,27 +157,40 @@ class ScopedPaymentSerializer(TuitionPaymentSerializer):
         return fields
 
 
-class PaymentFilter(filters.FilterSet):
+class PaymentFilter(SchoolFilterSet):
     # A numeric filter avoids exposing a dropdown of students from other schools.
-    student = filters.NumberFilter(field_name='student_id')
+    student = IdFilter(field_name='student_id')
 
     class Meta:
         model = TuitionPayment
         fields = ['student', 'payment_type', 'is_deleted']
 
 
-class TuitionPaymentViewSet(viewsets.ModelViewSet):
+class TuitionPaymentViewSet(NoChange, viewsets.ModelViewSet):
     queryset = TuitionPayment.objects.select_related('student__admission_student').all()
     serializer_class = ScopedPaymentSerializer
     permission_classes = [permissions.IsAuthenticated, OpenFinancePermission]
     filterset_class = PaymentFilter
 
     def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return self.queryset.none()
         return super().get_queryset().filter(student__in=workspace(self.request).students)
 
-    def perform_create(self, serializer):
-        serializer.save(recorded_by=self.request.user,
-                        payment_date=serializer.validated_data.get('payment_date', timezone.localdate()))
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        token = data.pop('jeton', '') or uuid.uuid4().hex
+        # Même numérotation que le formulaire de la comptabilité : l'école attribue le reçu, pas l'appelant.
+        digest = sha256(repr((workspace(request).school.pk, request.user.pk, token, sorted(
+            (key, getattr(value, 'pk', str(value))) for key, value in data.items()))).encode()).hexdigest()
+        payment, created = TuitionPayment.objects.get_or_create(
+            receipt_number=f'REC-{timezone.localdate():%Y%m%d}-{digest[:12].upper()}',
+            defaults={'payment_date': timezone.localdate(), **data, 'recorded_by': request.user},
+        )
+        return Response(self.get_serializer(payment).data,
+                        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
     @transaction.atomic
     def perform_destroy(self, payment):
@@ -178,13 +211,16 @@ class TuitionPaymentViewSet(viewsets.ModelViewSet):
         return Response({'status': 'deleted', 'receipt_number': payment.receipt_number})
 
 
-class FeeReductionViewSet(SchoolResource, viewsets.ModelViewSet):
+class FeeReductionViewSet(NoChange, SchoolResource, viewsets.ModelViewSet):
     module = 'comptabilite'
     school_path = 'student__admission_student__choosen_department__institute'
     queryset = FeeReduction.objects.select_related('student__admission_student').all()
     serializer_class = FeeReductionSerializer
     permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ['student', 'reduction_type', 'is_active']
+
+    def perform_create(self, serializer):
+        serializer.save(granted_by=self.request.user)
 
     def perform_destroy(self, reduction):
         # Conserver la trace, avec l'auteur de la première annulation.
@@ -199,6 +235,8 @@ class FeeReductionViewSet(SchoolResource, viewsets.ModelViewSet):
 
 
 class ScopedExpenseSerializer(SchoolExpenseSerializer):
+    expense_date = serializers.DateField(required=False, validators=[_not_future])
+
     class Meta(SchoolExpenseSerializer.Meta):
         read_only_fields = ('recorded_by',)
 
@@ -214,12 +252,15 @@ class ScopedExpenseSerializer(SchoolExpenseSerializer):
             raise serializers.ValidationError('Montant positif obligatoire.')
         return value
 
+    def to_representation(self, expense):
+        from ..views_finance import anonymous_salaries
+        return super().to_representation(anonymous_salaries(workspace(self.context['request']), [expense])[0])
 
-class SchoolExpenseViewSet(viewsets.ModelViewSet):
+
+class SchoolExpenseViewSet(NoDelete, viewsets.ModelViewSet):
     def get_object(self):
         expense = super().get_object()
         if self.request.method not in permissions.SAFE_METHODS and (hasattr(expense, "payslip") or hasattr(expense, "payroll_entry") or hasattr(expense, "salary_payment")):
-            from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Cette dépense est liée à un bulletin de paie.")
         return expense
 
@@ -229,6 +270,8 @@ class SchoolExpenseViewSet(viewsets.ModelViewSet):
     filterset_fields = ['category']
 
     def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return self.queryset.none()
         school = workspace(self.request).school
         return super().get_queryset().filter(
             Q(institute=school) | Q(institute=None, recorded_by__institute=school)
@@ -251,23 +294,31 @@ class InKindFeeViewSet(SchoolResource, viewsets.ModelViewSet):
 
 
 class GradeDeadlineViewSet(SchoolResource, viewsets.ModelViewSet):
+    """Calendrier de l'école, complété par le calendrier commun que personne ne modifie depuis une école."""
     module = 'trimestres'
-
-    def initial(self, request, *args, **kwargs):
-        super().initial(request, *args, **kwargs)
-        from ..views_academic import _shared_calendar_editable
-        if request.method not in permissions.SAFE_METHODS and not _shared_calendar_editable(workspace(request)):
-            from rest_framework.exceptions import PermissionDenied
-            raise PermissionDenied('Calendrier partagé en lecture seule.')
-
-    def get_queryset(self):
-        from django.db.models import Q
-        return super().get_queryset().filter(Q(institute=workspace(self.request).school) | Q(institute=None))
-
-    school_path = ''
+    school_path = 'institute'
     queryset = GradeDeadline.objects.all()
     serializer_class = GradeDeadlineSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return self.queryset.none()
+        return GradeDeadline.objects.filter(Q(institute=workspace(self.request).school) | Q(institute=None))
+
+    def check_object_permissions(self, request, obj):
+        from ..views_academic import _shared_calendar_editable
+
+        super().check_object_permissions(request, obj)
+        if (request.method not in permissions.SAFE_METHODS and not obj.institute_id
+                and not _shared_calendar_editable(workspace(request))):
+            raise PermissionDenied('Calendrier commun en lecture seule : créez l’échéance de votre école.')
+
+    def perform_create(self, serializer):
+        school = workspace(self.request).school
+        if GradeDeadline.objects.filter(institute=school, trimestre=serializer.validated_data['trimestre']).exists():
+            raise serializers.ValidationError({'trimestre': 'Votre école a déjà cette échéance : modifiez-la.'})
+        serializer.save(institute=school)
 
 
 class SubjectCoefficientViewSet(SchoolResource, viewsets.ModelViewSet):
@@ -275,6 +326,8 @@ class SubjectCoefficientViewSet(SchoolResource, viewsets.ModelViewSet):
 
     def get_queryset(self):
         from ..planning import school_subjects
+        if getattr(self, 'swagger_fake_view', False):
+            return self.queryset.none()
         return super().get_queryset().filter(subject__in=school_subjects(workspace(self.request).school))
 
     school_path = 'institute'
@@ -295,13 +348,45 @@ class StudentConductAbsenceViewSet(SchoolResource, viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ['student', 'trimestre']
 
+    def _record(self, serializer):
+        from ..attendance import record_month
+
+        space, row, values = workspace(self.request), serializer.instance, serializer.validated_data
+        fixed = ('student', 'trimestre', 'month_label')
+        entry = {'action': 'single'}
+        for field in (*fixed, 'absence_hours', 'conduct_score', 'appreciation'):
+            value = getattr(row, field) if row and (field in fixed or field not in values) else values.get(field)
+            entry[field] = str(getattr(value, 'pk', value)) if value is not None else ''
+        entry['trimestre'] = entry['trimestre'] or '1'
+        entry['absence_hours'] = entry['absence_hours'] or '0'
+        # Même contrôle que la saisie mensuelle : trimestre ouvert, mois passé, bornes et périmètre.
+        record_month(entry, space.current_students, self.request.user, self._closed(space))
+        serializer.instance = StudentConductAbsence.objects.filter(
+            student_id=entry['student'], trimestre=entry['trimestre'], month_label=entry['month_label']).first()
+
+    perform_create = perform_update = _record
+
+    def _closed(self, space):
+        return {term for term, row in GradeDeadline.calendar(space.school).items() if row.is_locked}
+
+    def perform_destroy(self, instance):
+        if instance.trimestre in self._closed(workspace(self.request)):
+            raise serializers.ValidationError('La saisie de ce trimestre est verrouillée par la direction.')
+        instance.delete()
+
 
 class DeletedGradeLogViewSet(SchoolResource, viewsets.ReadOnlyModelViewSet):
     module = 'notes'
-    school_path = 'deleted_by__institute'
     queryset = DeletedGradeLog.objects.all()
     serializer_class = DeletedGradeLogSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        # L'école de la note, inscrite dans le motif, et non celle du compte qui l'a supprimée.
+        rows = super().get_queryset()
+        if getattr(self, 'swagger_fake_view', False):
+            return rows
+        return rows.filter(reason__startswith=f'[École {workspace(self.request).school.pk}] ')
 
 
 class TeacherAssignmentViewSet(PlanningAccess, viewsets.ModelViewSet):
@@ -331,8 +416,8 @@ class ScopedAttendanceSerializer(StaffAttendanceSerializer):
         return fields
 
 
-class AttendanceFilter(filters.FilterSet):
-    user = filters.NumberFilter(field_name='user_id')
+class AttendanceFilter(SchoolFilterSet):
+    user = IdFilter(field_name='user_id')
 
     class Meta:
         model = StaffAttendance
@@ -346,10 +431,20 @@ class StaffAttendanceViewSet(viewsets.ModelViewSet):
     filterset_class = AttendanceFilter
 
     def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return self.queryset.none()
         return super().get_queryset().filter(user__in=attendance_users(self.request))
 
     def perform_create(self, serializer):
         serializer.save(date=serializer.validated_data.get('date', timezone.localdate()))
+
+
+def _day(request, name):
+    value = request.query_params.get(name)
+    try:
+        return serializers.DateField().run_validation(value) if value else None
+    except serializers.ValidationError as exc:
+        raise serializers.ValidationError({name: exc.detail})
 
 
 class SMSMessageViewSet(SchoolResource, viewsets.ModelViewSet):
@@ -361,27 +456,29 @@ class SMSMessageViewSet(SchoolResource, viewsets.ModelViewSet):
     filterset_fields = ['direction', 'category', 'status']
 
     def perform_create(self, serializer):
-        body = serializer.validated_data.get('body', '')
-        info = calculate_sms_segments(body)
+        info = calculate_sms_segments(serializer.validated_data.get('body', ''))
         serializer.save(institute=workspace(self.request).school, sent_by=self.request.user,
                         status='pending', direction='outbound', sms_count=max(1, info['segments']))
 
     def perform_update(self, serializer):
         if serializer.instance.status != 'pending':
             raise PermissionDenied()
-        body = serializer.validated_data.get('body', serializer.instance.body)
-        serializer.save(sms_count=max(1, calculate_sms_segments(body)['segments']))
+        text = serializer.validated_data.get('body', serializer.instance.body)
+        serializer.save(sms_count=max(1, calculate_sms_segments(text)['segments']))
+
+    def perform_destroy(self, instance):
+        if instance.direction != 'outbound' or instance.status != 'pending' or instance.queued_at:
+            raise Conflict('Seul un message préparé et non envoyé peut être supprimé.')
+        instance.delete()
 
     @action(detail=False, methods=['post'])
     def calculate_size(self, request):
-        text = request.data.get('text', '')
-        return Response(calculate_sms_segments(text))
+        return Response(calculate_sms_segments(str(body(request).get('text') or '')))
 
     @action(detail=False, methods=['get'])
     def stats(self, request):
         qs = self.get_queryset().filter(direction='outbound', status='sent')
-        start = request.query_params.get('start')
-        end = request.query_params.get('end')
+        start, end = _day(request, 'start'), _day(request, 'end')
         if start:
             qs = qs.filter(created__date__gte=start)
         if end:
@@ -401,10 +498,19 @@ class AutoReminderScheduleViewSet(SchoolResource, viewsets.ModelViewSet):
     serializer_class = AutoReminderScheduleSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    def _save(self, serializer, **owner):
+        row, data, today = serializer.instance, serializer.validated_data, timezone.localdate()
+        day = data.get('day_of_month', row.day_of_month if row else 25)
+        started = not row or 'day_of_month' in data or (data.get('is_active') and not row.is_active)
+        # Un jour déjà passé reporte la relance au mois suivant, au lieu d'un envoi immédiat.
+        if started and day <= today.day:
+            owner['last_run_on'] = today
+        serializer.save(**owner)
+
     def perform_create(self, serializer):
-        if self.request.user.institute_id != workspace(self.request).school.pk:
-            raise PermissionDenied()
-        serializer.save(created_by=self.request.user, institute=workspace(self.request).school)
+        self._save(serializer, created_by=self.request.user, institute=workspace(self.request).school)
+
+    perform_update = _save
 
 
 class ClassCapacityViewSet(SchoolResource, viewsets.ModelViewSet):
@@ -413,6 +519,19 @@ class ClassCapacityViewSet(SchoolResource, viewsets.ModelViewSet):
     queryset = ClassCapacity.objects.select_related('department', 'ac_session').all()
     serializer_class = ClassCapacitySerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    def perform_create(self, serializer):
+        # Un seul plafond par classe et par année, comme dans la page des effectifs.
+        data = dict(serializer.validated_data)
+        serializer.instance, _ = ClassCapacity.objects.update_or_create(
+            department=data.pop('department'), ac_session=data.pop('ac_session', None), defaults=data)
+
+    def perform_update(self, serializer):
+        row, data = serializer.instance, serializer.validated_data
+        keys = {key: data.get(key, getattr(row, key)) for key in ('department', 'ac_session')}
+        if ClassCapacity.objects.filter(**keys).exclude(pk=row.pk).exists():
+            raise serializers.ValidationError('Cette classe a déjà un plafond pour cette année.')
+        serializer.save()
 
 
 class LoginAuditLogViewSet(SchoolResource, viewsets.ReadOnlyModelViewSet):
@@ -432,6 +551,11 @@ class TeacherGradeDeadlineViewSet(SchoolResource, viewsets.ModelViewSet):
     serializer_class = TeacherGradeDeadlineSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    def perform_create(self, serializer):
+        serializer.save(set_by=self.request.user)
+
+    perform_update = perform_create
+
 
 class QuartierViewSet(SchoolResource, viewsets.ModelViewSet):
     module = 'parametrage'
@@ -442,6 +566,8 @@ class QuartierViewSet(SchoolResource, viewsets.ModelViewSet):
 
 
 class StudentExtendedProfileViewSet(SchoolResource, viewsets.ModelViewSet):
+    """La fiche naît à l'inscription de l'élève. L'API complète seulement l'état civil et les contacts."""
+    http_method_names = ['get', 'put', 'patch', 'head', 'options']
     module = 'inscription'
     school_path = 'student__admission_student__choosen_department__institute'
     queryset = StudentExtendedProfile.objects.select_related('student__admission_student').all()
@@ -494,7 +620,7 @@ class SchoolAccessCodeViewSet(SchoolManagementViewSet):
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         school = InstituteProfile.objects.select_for_update().get(pk=workspace(request).school.pk)
-        if str(request.data.get('institute', school.pk)) != str(school.pk):
+        if str(body(request).get('institute', school.pk)) != str(school.pk):
             raise serializers.ValidationError({'institute': 'Établissement incorrect.'})
         if SchoolAccessCode.objects.filter(institute=school).exists():
             raise serializers.ValidationError('Un code existe déjà pour cet établissement.')
@@ -645,9 +771,7 @@ class StudentStatisticsAPIView(APIView):
     def get(self, request):
         if not workspace(request).statistics:
             raise PermissionDenied()
-        students = workspace(request).students.select_related(
-            'admission_student__choosen_department', 'semester', 'ac_session'
-        )
+        students = workspace(request).current_students.select_related(None).order_by()
         total = students.count()
         by_department = list(
             students.values('admission_student__choosen_department__name')
@@ -694,16 +818,35 @@ class GradeScaleRecordViewSet(SchoolResource, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         if serializer.instance:
             self._check_result(serializer.instance.result)
-        if 'result' in serializer.validated_data:
-            self._check_result(serializer.validated_data['result'])
-        serializer.save(recorded_by=self.request.user)
+        data, row = serializer.validated_data, serializer.instance
+        result = data.get('result') or row.result
+        if row and row.result_id != result.pk:
+            raise serializers.ValidationError({'result': 'La moyenne d’une note est fixe.'})
+        if not row:
+            self._check_result(result)
+        from ..views_academic import _parse_and_save_scaled_grade
+        try:
+            # Même service que la saisie des notes : barème contrôlé et moyenne du bulletin mise à jour.
+            _, serializer.instance = _parse_and_save_scaled_grade(
+                result.student_id, result.semester_id, result.subject_id,
+                data.get('raw_score', row.raw_score if row else None),
+                data.get('scale', row.scale if row else 20), user=self.request.user)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc))
 
     perform_update = perform_create
 
     @transaction.atomic
     def perform_destroy(self, instance):
+        # Comme « Supprimer la moyenne » : la note disparaît du bulletin et reste dans l'historique.
         self._check_result(instance.result)
-        instance.delete()
+        result = instance.result
+        DeletedGradeLog.objects.create(
+            student_name=result.student.admission_student.name, subject_name=result.subject.name,
+            semester_label=str(result.semester),
+            previous_marks=f'{instance.raw_score}/{instance.scale} ({instance.normalized_20}/20)',
+            reason=f'[École {workspace(self.request).school.pk}] Suppression par API', deleted_by=self.request.user)
+        result.delete()
 
 
 class ProfesseurPrincipalViewSet(SchoolResource, viewsets.ModelViewSet):
@@ -738,8 +881,8 @@ class ExamCenterViewSet(ExamResource, viewsets.ModelViewSet):
     filterset_fields = ['exam_type']
 
 
-class ExamCandidateFilter(filters.FilterSet):
-    center = filters.NumberFilter(field_name='center_id')
+class ExamCandidateFilter(SchoolFilterSet):
+    center = IdFilter(field_name='center_id')
 
     class Meta:
         model = DecoExamCandidate
@@ -753,6 +896,8 @@ class DecoExamCandidateViewSet(ExamResource, viewsets.ModelViewSet):
     filterset_class = ExamCandidateFilter
 
     def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return self.queryset.none()
         school = workspace(self.request).school
         return super().get_queryset().filter(
             Q(center=None) | Q(center__institute=school),
@@ -764,6 +909,16 @@ class DecoExamCandidateViewSet(ExamResource, viewsets.ModelViewSet):
         if not kwargs.get('many'):
             serializer.fields['center'].queryset = ExamCenter.objects.filter(institute=workspace(self.request).school)
         return serializer
+
+    def perform_create(self, serializer):
+        row, data = serializer.instance, serializer.validated_data
+        exam, number = (data.get(key, getattr(row, key, '')) for key in ('exam_type', 'matricule'))
+        same = self.get_queryset().filter(exam_type=exam or 'BEPC', matricule__iexact=number)
+        if same.exclude(pk=getattr(row, 'pk', None)).exists():
+            raise serializers.ValidationError({'matricule': 'Ce candidat est déjà inscrit à cet examen.'})
+        serializer.save()
+
+    perform_update = perform_create
 
 
 class DespsCrossCheckRunViewSet(SchoolResource, viewsets.ReadOnlyModelViewSet):
@@ -832,7 +987,7 @@ def _api_resolve_institute(request):
     return space.school
 
 
-class PromotionRuleConfigViewSet(SchoolResource, viewsets.ModelViewSet):
+class PromotionRuleConfigViewSet(NoDelete, SchoolResource, viewsets.ModelViewSet):
     module = 'inscription'
     school_path = 'institute'
     queryset = PromotionRuleConfig.objects.select_related('institute').all()
@@ -840,16 +995,25 @@ class PromotionRuleConfigViewSet(SchoolResource, viewsets.ModelViewSet):
     permission_classes = [permissions.IsAdminUser]
     filterset_fields = ['institute']
 
+    def perform_create(self, serializer):
+        serializer.save(updated_by=self.request.user)
+
+    perform_update = perform_create
+
 
 class EnrollmentResource(SchoolResource):
     module = 'inscription'
     school_path = 'institute'
 
     def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return self.queryset.none()
         return super().get_queryset().filter(student__in=school_alumni(workspace(self.request).school))
 
 
-class AnnualAcademicResultViewSet(EnrollmentResource, viewsets.ModelViewSet):
+class AnnualAcademicResultViewSet(EnrollmentResource, viewsets.ReadOnlyModelViewSet):
+    """Moyennes annuelles et décisions du conseil. Le calcul et la correction versionnée se font dans
+    « Règles et résultats de réinscription », jamais par une valeur transmise à l'API."""
     required_modules = ('notes',)
     queryset = AnnualAcademicResult.objects.select_related('institute', 'student__admission_student', 'academic_session').all()
     serializer_class = AnnualAcademicResultSerializer
@@ -864,7 +1028,33 @@ class ReenrollmentDerogationViewSet(EnrollmentResource, viewsets.ModelViewSet):
     filterset_fields = ['institute', 'status', 'student']
 
     def perform_create(self, serializer):
+        institute, student = workspace(self.request).school, serializer.validated_data['student']
+        if not PromotionRuleConfig.for_institute(institute).allow_derogations:
+            raise serializers.ValidationError('Les demandes de dérogation sont désactivées dans votre école.')
+        active, previous = get_active_and_previous_sessions(institute)
+        if not active or not previous:
+            raise serializers.ValidationError('L’année scolaire précédente n’est pas configurée.')
+        ev = evaluate_student_reenrollment(
+            student=student, institute=institute, target_session=active, previous_session=previous)
+        serializer.save(
+            requested_by=self.request.user, institute=institute, from_session=previous, to_session=active,
+            annual_result=ev.annual_result, from_level=ev.previous_level or '')
+
+    def _open(self, row):
+        # Une décision prise ne se réécrit pas : le niveau accordé doit rester celui qui a été approuvé.
+        if row.status != ReenrollmentDerogation.STATUS_PENDING:
+            raise serializers.ValidationError('Cette dérogation a déjà fait l’objet d’une décision.')
+
+    def perform_update(self, serializer):
+        self._open(serializer.instance)
+        if serializer.validated_data.get('student', serializer.instance.student) != serializer.instance.student:
+            raise serializers.ValidationError({'student': 'L’élève d’une dérogation est fixe.'})
+        # Qui modifie la demande en devient l'auteur et ne peut donc plus l'approuver.
         serializer.save(requested_by=self.request.user)
+
+    def perform_destroy(self, instance):
+        self._open(instance)
+        instance.delete()
 
 
 class ReenrollmentAuditLogViewSet(EnrollmentResource, viewsets.ReadOnlyModelViewSet):
@@ -893,6 +1083,19 @@ class ReenrollmentEvaluateAPIView(APIView):
         return Response(ev.to_dict(), status=status.HTTP_200_OK)
 
 
+def _requested_class(institute, data):
+    """Niveau et indice choisis librement ; la classe est ouverte si elle n'existe pas encore."""
+    if not data.get('niveau_label'):
+        return None
+    from ..classes_ecole import ChoixClasse
+    from ..school_setup import school_session
+    try:
+        return ChoixClasse(institute, school_session(institute)).lire(
+            str(data['niveau_label']), str(data.get('classe_indice') or ''))
+    except DjangoValidationError as error:
+        raise serializers.ValidationError({'niveau_label': error.messages})
+
+
 class ReenrollmentExecuteAPIView(APIView):
     """
     Exécute la réinscription individuelle côté serveur en recalculant systématiquement
@@ -902,9 +1105,10 @@ class ReenrollmentExecuteAPIView(APIView):
 
     def post(self, request):
         institute = _api_resolve_institute(request)
-        student_id = _number(request.data.get('student_id'))
-        target_dept_id = _number(request.data.get('target_department_id'))
-        classe_indice = str(request.data.get('classe_indice') or '').strip()
+        data = body(request)
+        student_id = _number(data.get('student_id'))
+        target_dept_id = _number(data.get('target_department_id'))
+        classe_indice = str(data.get('classe_indice') or '').strip()
 
         student = school_alumni(institute).select_related('admission_student').filter(pk=student_id).first()
         if not student:
@@ -919,6 +1123,7 @@ class ReenrollmentExecuteAPIView(APIView):
                 user=request.user,
                 classe_indice=classe_indice,
                 is_collective=False,
+                classe=_requested_class(institute, request.data) if not target_dept else None,
             )
             return Response({
                 'status': 'approved',
@@ -942,7 +1147,10 @@ class CollectiveReenrollmentPreviewAPIView(APIView):
     def get(self, request):
         institute = _api_resolve_institute(request)
         dept_id = request.query_params.get('previous_department_id')
-        dept_id = int(dept_id) if dept_id and str(dept_id).isdigit() else None
+        if dept_id:
+            dept_id = _number(dept_id)
+            if not Department.objects.filter(institute=institute, pk=dept_id).exists():
+                return Response({'detail': 'Classe introuvable.'}, status=status.HTTP_404_NOT_FOUND)
         buckets = preview_collective_reenrollment(institute=institute, previous_department_id=dept_id)
         return Response({
             k: [ev.to_dict() for ev in v] for k, v in buckets.items()
@@ -955,7 +1163,7 @@ class CollectiveReenrollmentExecuteAPIView(APIView):
 
     def post(self, request):
         institute = _api_resolve_institute(request)
-        items = request.data.get('items') or []
+        items = body(request).get('items') or []
         if not isinstance(items, list):
             raise serializers.ValidationError('Une liste d’élèves est attendue.')
         succeeded = []
@@ -979,6 +1187,7 @@ class CollectiveReenrollmentExecuteAPIView(APIView):
                     user=request.user,
                     classe_indice=indice,
                     is_collective=True,
+                    classe=_requested_class(institute, item) if not target_dept else None,
                 )
                 succeeded.append({
                     'student_id': student.pk,

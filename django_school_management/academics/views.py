@@ -107,30 +107,30 @@ class PromotionForm(BatchForm):
 
 @management_required
 @require_http_methods(['GET', 'POST'])
-def _promotion(request, pk=None):
+def update_batch(request, pk):
     space = request.space
-    if 'profs' in space.denied or not (space.can_edit if pk is not None else space.can_create):
+    if 'profs' in space.denied or not space.can_edit:
         raise PermissionDenied
     writing = request.method == 'POST'
     if writing and request.POST.get('ecole') != str(space.school.pk):
         raise PermissionDenied
-    instance = get_object_or_404(Batch, pk=pk, department__institute=space.school) if pk is not None else None
+    instance = get_object_or_404(Batch, pk=pk, department__institute=space.school)
     form = PromotionForm(space, request.POST if writing else None, instance=instance)
     if form.is_valid():
         try:
             with transaction.atomic():
-                if instance is None:
-                    form.save()
-                else:
-                    batch = get_object_or_404(Batch.objects.select_for_update(), pk=pk, department__institute=space.school)
-                    batch.number = form.cleaned_data['number']
-                    batch.save(update_fields=['number'])
+                batch = get_object_or_404(Batch.objects.select_for_update(), pk=pk, department__institute=space.school)
+                batch.number = form.cleaned_data['number']
+                batch.save(update_fields=['number'])
         except IntegrityError:
             form.add_error('number', 'Ce numéro existe déjà pour cette classe et cette année.')
         else:
             return redirect('academics:batch_list')
-    template = 'academics/update_batch.html' if instance else 'academics/create_batch.html'
-    return render(request, template, {'form': form, 'object': instance})
+    return render(request, 'academics/update_batch.html', {'form': form, 'object': instance})
 
 
-create_batch_view = update_batch = _promotion
+@management_required
+def create_batch_view(request):
+    """Une promotion s'ouvre avec sa classe, à l'inscription du premier élève."""
+    messages.info(request, 'La promotion s’ouvre avec sa classe, à l’inscription du premier élève.')
+    return redirect('school_modules:inscription_complete' if request.space.can_create else 'academics:batch_list')

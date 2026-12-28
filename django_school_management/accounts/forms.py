@@ -21,14 +21,6 @@ class UserChangeForm(forms.UserChangeForm):
         fields = ('requested_role', )
 
 
-class UserCreateFormDashboard(forms.UserCreationForm):
-    class Meta:
-        model = User
-        fields = (
-            'username', 'email', 'password1', 'password2',
-            'requested_role', 'approval_status', 'is_staff')
-
-
 class UserChangeFormDashboard(forms.UserChangeForm):
     password = None
 
@@ -38,7 +30,6 @@ class UserChangeFormDashboard(forms.UserChangeForm):
             'username', 'email',
             'first_name', 'last_name',
             'requested_role', 'approval_status',
-            'is_staff',
         )
 
 

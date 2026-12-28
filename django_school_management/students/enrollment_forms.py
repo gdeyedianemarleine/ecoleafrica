@@ -2,8 +2,8 @@ import re
 
 from django import forms
 
-from .models import Enrollment, EnrollmentGuardian, EnrollmentDocument
-from django_school_management.academics.models import Department, AcademicSession
+from .models import VOCATIONAL_LEVELS, Enrollment, EnrollmentGuardian, EnrollmentDocument
+from django_school_management.academics.models import AcademicSession
 
 MAX_UPLOAD_SIZE_MB = 5
 ALLOWED_DOC_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png']
@@ -110,44 +110,61 @@ class EnrollmentDocumentForm(forms.ModelForm):
         return f
 
 
+def offered_levels(institute, choices, current=''):
+    """Les années professionnelles n’apparaissent que dans les écoles qui les proposent."""
+    from django_school_management.school_modules.niveaux import parse
+    from django_school_management.school_modules.school_setup import levels_for
+    found = [parse(level) for level in levels_for(institute)]
+    offered = {f'{item.diploma}{item.year}' for item in found if item and item.professional} | {current}
+    hidden = {code for code, _ in VOCATIONAL_LEVELS} - offered
+    return [item for item in choices if item[0] not in hidden]
+
+
 class EnrollmentAcademicForm(forms.ModelForm):
-    """Étape scolarité : département, niveau, batch, semestre."""
+    """Étape scolarité : niveau et indice. La classe est ouverte si elle n'existe pas encore."""
+    niveau_label = forms.ChoiceField(label='Niveau', widget=forms.Select(attrs={'data-niveau': ''}))
+    classe_indice = forms.CharField(label='Indice de la classe', required=False,
+                                    widget=forms.Select(attrs={'data-indice': ''}))
 
     class Meta:
         model = Enrollment
-        labels = {'department': 'Classe', 'level': 'Niveau', 'batch': 'Groupe', 'semester': 'Période'}
-        fields = ['department', 'level', 'batch', 'semester']
+        labels = {'semester': 'Période'}
+        fields = ['semester']
 
-    def __init__(self, *args, **kwargs):
-        self.institute = kwargs.pop('institute', None)
-        self.academic_session = kwargs.pop('academic_session', None)
+    field_order = ['niveau_label', 'classe_indice', 'semester']
+
+    def __init__(self, *args, institute, academic_session, user, **kwargs):
+        from django_school_management.school_modules.classes_ecole import ChoixClasse, decouper
         super().__init__(*args, **kwargs)
-        if self.institute:
-            self.fields['department'].queryset = Department.objects.filter(
-                institute=self.institute)
-        else:
-            self.fields['department'].queryset = Department.objects.none()
-        self.fields['department'].required = True
-        self.fields['level'].required = True
-        self.fields['batch'].queryset = self.fields['batch'].queryset.filter(
-            department__in=self.fields['department'].queryset, year=self.academic_session)
-        self.fields['batch'].required = False
+        self.user = user
+        self.choix_classe = ChoixClasse(institute, academic_session)
+        self.fields['niveau_label'].choices = [('', 'Choisir le niveau')] + [
+            (cycle, [(level, level) for level in levels]) for cycle, levels in self.choix_classe.cycles.items()]
         self.fields['semester'].required = False
+        level, index = decouper(self.instance.department.name) if self.instance.level else ('', '')
+        self.fields['classe_indice'].widget.choices = [('', 'Choisir d’abord le niveau')] + [
+            (value, value) for value in (self.choix_classe.indices_de(level) if level else self.choix_classe.indices) if value]
+        self.initial.update(niveau_label=level, classe_indice=index)
 
     def clean(self):
         data = super().clean()
-        department = data.get('department')
-        batch = data.get('batch')
-        if department and batch and batch.department_id != department.id:
-            raise forms.ValidationError('Le groupe ne correspond pas à la classe choisie.')
-        if department and data.get('level'):
-            from django_school_management.school_modules.fee_rules import level_code
-            code = level_code(department.name)
-            expected = next((level for level in ('6eme','5eme','4eme','3eme','2nde','1ere','Tle')
-                             if code.startswith(level)), None)
-            if expected and expected != data['level']:
-                self.add_error('level', 'Le niveau ne correspond pas à la classe choisie.')
+        if data.get('niveau_label'):
+            try:
+                data['classe'] = self.choix_classe.lire(data['niveau_label'], data.get('classe_indice'))
+            except forms.ValidationError as error:
+                self.add_error('classe_indice', error)
         return data
+
+    def save(self, commit=True):
+        from django_school_management.institute.models import InstituteProfile
+        from django_school_management.school_modules.classes_ecole import niveau_dossier, ouvrir_classe
+        level, index = self.cleaned_data['classe']
+        InstituteProfile.objects.select_for_update().get(pk=self.choix_classe.school.pk)
+        department = ouvrir_classe(self.choix_classe.school, self.user, level, index, self.choix_classe.year)
+        if self.instance.batch_id and self.instance.batch.department_id != department.pk:
+            self.instance.batch = None
+        self.instance.department, self.instance.level = department, niveau_dossier(level)
+        return super().save(commit)
 
 
 class EnrollmentFinancialForm(forms.ModelForm):
@@ -229,6 +246,11 @@ class EnrollmentSearchForm(forms.Form):
         required=False, label='Transport', initial=False)
     has_canteen = forms.BooleanField(
         required=False, label='Cantine', initial=False)
+
+    def __init__(self, *args, institute=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if institute:
+            self.fields['level'].choices = offered_levels(institute, self.fields['level'].choices)
 
 
 class DuplicateCheckForm(forms.Form):

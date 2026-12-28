@@ -44,7 +44,7 @@
           <ul class="list-group list-group-flush small">
             {% for s in execution_report.succeeded %}
             <li class="list-group-item px-0 d-flex justify-content-between">
-              <span><strong>{{ s.student.admission_student.name }}</strong> &rarr; {{ s.target_department.name }} {{ s.classe_indice }}</span>
+              <span><strong>{{ s.student.admission_student.name }}</strong> &rarr; {{ s.classe }}</span>
               <span class="badge badge-success">{{ s.status_label }} ({{ s.mga }}/20)</span>
             </li>
             {% empty %}
@@ -78,9 +78,9 @@
         <div class="col-md-8 mb-2">
           <label class="small font-weight-bold text-uppercase text-muted">Filtrer par classe / niveau de l'année précédente</label>
           <select name="previous_department" class="form-control" style="width:100%;">
-            <option value="">-- Tous les niveaux ({{ total_candidates }} élèves) --</option>
+            <option value="">-- Tous les niveaux --</option>
             {% for dept in departments %}
-              <option value="{{ dept.pk }}" {% if selected_department_id == dept.pk %}selected{% endif %}>{{ dept.name }}</option>
+              <option value="{{ dept.pk }}" {% if selected_department_id == dept.pk %}selected{% endif %}>{{ dept.nom_classe }}</option>
             {% endfor %}
           </select>
         </div>
@@ -143,8 +143,7 @@
               <th>Ancien niveau</th>
               <th>MGA</th>
               <th>Niveau autorisé</th>
-              <th>Classe cible compatible</th>
-              <th style="width:110px;">Indice</th>
+              <th>Classe</th>
             </tr>
           </thead>
           <tbody>
@@ -159,18 +158,9 @@
               <td><span class="badge badge-success">{{ ev.mga }}/20</span></td>
               <td><strong class="text-primary">{{ ev.authorized_level }}</strong></td>
               <td>
-                <select name="target_dept_{{ ev.student.pk }}" class="form-control form-control-sm">
-                  {% for item in ev.compatible_departments %}
-                    <option value="{{ item.department.pk }}" {% if item.is_full %}disabled{% endif %}>
-                      {{ item.department.name }} ({{ item.enrolled }}/{{ item.capacity }})
-                    </option>
-                  {% endfor %}
-                </select>
-              </td>
-              <td>
-                {% if not indices %}Inclus dans la classe{% endif %}<select {% if not indices %}hidden disabled{% endif %} name="target_indice_{{ ev.student.pk }}" class="form-control form-control-sm">
-                  <option value="">--</option>
-                  {% for idx in indices %}<option value="{{ idx }}">{{ idx }}</option>{% endfor %}
+                <select name="classe_{{ ev.student.pk }}" aria-label="Classe de {{ ev.student.admission_student.name }}" class="form-control form-control-sm">
+                  {% if ev.classes.ouvertes %}<optgroup label="Classes ouvertes">{% for c in ev.classes.ouvertes %}<option value="{{ c.value }}"{% if c.full %} disabled{% endif %}>{{ c.label }}</option>{% endfor %}</optgroup>{% endif %}
+                  <optgroup label="Nouvelle classe, ouverte à l’enregistrement">{% for c in ev.classes.nouvelles %}<option value="{{ c.value }}">{{ c.label }}</option>{% endfor %}</optgroup>
                 </select>
               </td>
             </tr>
@@ -199,8 +189,7 @@
               <th>Ancien niveau</th>
               <th>MGA</th>
               <th>Niveau maintenu</th>
-              <th>Classe cible compatible (même niveau)</th>
-              <th style="width:110px;">Indice</th>
+              <th>Classe (même niveau)</th>
             </tr>
           </thead>
           <tbody>
@@ -215,18 +204,9 @@
               <td><span class="badge badge-danger">{{ ev.mga }}/20</span></td>
               <td><strong class="text-danger">{{ ev.authorized_level }}</strong></td>
               <td>
-                <select name="target_dept_{{ ev.student.pk }}" class="form-control form-control-sm">
-                  {% for item in ev.compatible_departments %}
-                    <option value="{{ item.department.pk }}" {% if item.is_full %}disabled{% endif %}>
-                      {{ item.department.name }} ({{ item.enrolled }}/{{ item.capacity }})
-                    </option>
-                  {% endfor %}
-                </select>
-              </td>
-              <td>
-                {% if not indices %}Inclus dans la classe{% endif %}<select {% if not indices %}hidden disabled{% endif %} name="target_indice_{{ ev.student.pk }}" class="form-control form-control-sm">
-                  <option value="">--</option>
-                  {% for idx in indices %}<option value="{{ idx }}">{{ idx }}</option>{% endfor %}
+                <select name="classe_{{ ev.student.pk }}" aria-label="Classe de {{ ev.student.admission_student.name }}" class="form-control form-control-sm">
+                  {% if ev.classes.ouvertes %}<optgroup label="Classes ouvertes">{% for c in ev.classes.ouvertes %}<option value="{{ c.value }}"{% if c.full %} disabled{% endif %}>{{ c.label }}</option>{% endfor %}</optgroup>{% endif %}
+                  <optgroup label="Nouvelle classe, ouverte à l’enregistrement">{% for c in ev.classes.nouvelles %}<option value="{{ c.value }}">{{ c.label }}</option>{% endfor %}</optgroup>
                 </select>
               </td>
             </tr>

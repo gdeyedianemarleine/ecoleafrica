@@ -23,7 +23,7 @@
     {% else %}
     <a class="list-group-item list-group-item-action" href="{% url 'students:enrollment_detail' dossier.pk %}">
     {% endif %}
-      <strong>{{ dossier.full_name }}</strong> · {{ dossier.department.name }} · {{ dossier.matricule|default:"Sans matricule" }}
+      <strong>{{ dossier.full_name }}</strong> · {{ dossier.department.nom_classe }} · {{ dossier.matricule|default:"Sans matricule" }}
       <span class="badge badge-info">{{ dossier.get_status_display }}</span>
     </a>
     {% empty %}<p>Aucun dossier trouvé.</p>{% endfor %}
@@ -37,7 +37,7 @@
     {% else %}
     <div class="list-group-item">
     {% endif %}
-      <strong>{{ student.admission_student.name }}</strong> · {{ student.admission_student.choosen_department.name }} · {{ student.registration_number|default:student.temporary_id }}
+      <strong>{{ student.admission_student.name }}</strong> · {{ student.admission_student.choosen_department.nom_classe }} · {{ student.registration_number|default:student.temporary_id }}
     {% if can_edit %}</a>{% else %}</div>{% endif %}
     {% empty %}<p>Aucune inscription directe trouvée.</p>{% endfor %}
     {% include 'school_modules/renew_pages.html' with page=students param='local' %}

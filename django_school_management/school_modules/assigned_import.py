@@ -13,15 +13,19 @@ from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models.functions import Upper
-from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
-from openpyxl import Workbook, load_workbook
+from openpyxl import load_workbook
 
+from django_school_management.institute.models import InstituteProfile
 from django_school_management.students.models import Enrollment, Student
+from .classes_ecole import ChoixClasse, decouper, niveau_dossier, ouvrir_classe
 from .desps import cell_text, token
+from .school_setup import class_name
+from .services import export_tabular_response
+from .niveaux import parse as niveau
 from .views_reinscription import _ASSIGNMENT_LEVEL
 from .workspace import workspace
 
@@ -32,24 +36,16 @@ SALT = 'school.assigned-import.v1'
 
 
 def grade(name):
+    found = niveau(name)
+    if found:
+        return '2nde' if not found.professional and found.year == 1 else None
     match = re.fullmatch(_ASSIGNMENT_LEVEL, name, flags=re.I)
     if match:
         return '6eme' if match[1].lower().startswith(('6', 'six')) else '2nde'
 
 
 def sample():
-    book = Workbook()
-    sheet = book.active
-    sheet.title = 'Affectés'
-    sheet.append(COLUMNS)
-    sheet.freeze_panes = 'C2'
-    for cell in sheet[1]:
-        sheet.column_dimensions[cell.column_letter].width = 23
-        sheet.column_dimensions[cell.column_letter].number_format = '@'
-    response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = 'attachment; filename="Affectes.xlsx"'
-    book.save(response)
-    return response
+    return export_tabular_response('Affectes', COLUMNS, [], 'Affectés')
 
 
 def rows_of(upload):
@@ -70,7 +66,7 @@ def rows_of(upload):
                    for cell in row]
 
 
-def parse(upload, dept, official_code):
+def parse(upload, label, official_code):
     records = {}
     errors = []
     try:
@@ -98,7 +94,7 @@ def parse(upload, dept, official_code):
                         raise ValueError('matricule répété dans ce fichier')
                     if not row.get('nom') or len(name) > 100 or any(len(v) > 100 for v in values):
                         raise ValueError('nom obligatoire et champs limités à 100 caractères')
-                    if row.get('classe') and token(row['classe']) != token(dept.name.split(' · ')[0]):
+                    if row.get('classe') and token(row['classe']) != token(label):
                         raise ValueError('classe différente du choix effectué')
                     if row.get('codeetab') and row['codeetab'].upper() != official_code:
                         raise ValueError('code établissement différent ou non configuré')
@@ -152,34 +148,41 @@ def import_assigned(request):
     if request.method == 'GET' and 'modele' in request.GET:
         return sample()
     session = space.session
-    classes = {str(d.pk): d for d in space.departments.order_by('name') if grade(d.name)}
-    ctx = {'classes': classes.values(), 'year': session}
+    choix = ChoixClasse(space.school, session, grade)
+    ctx = {'choix_classe': choix, 'year': session}
     if request.method == 'POST':
         upload = request.FILES.get('file')
-        dept = classes.get(request.POST.get('department'))
-        ctx['selected'] = dept
+        level, index = request.POST.get('niveau_label', ''), request.POST.get('classe_indice', '')
+        old = request.POST.get('department', '')
+        if not level and old.isdecimal() and len(old) < 19:
+            # Ancien formulaire : une classe déjà ouverte.
+            dept = space.departments.filter(pk=old).first()
+            level, index = decouper(dept.name) if dept else ('', '')
+        ctx.update(niveau_retenu=level, indice_retenu=index)
         try:
-            if not session or not dept:
+            if not session or not level:
                 raise ValidationError('Choisissez une classe de 6e ou de 2nde pour l’année active.')
+            level, index = choix.lire(level, index)
+            label = ctx['classe'] = class_name(level, index)
             if not upload or not 0 < upload.size <= 2 * 1024**2:
                 raise ValidationError('Sélectionnez un fichier non vide de 2 Mo maximum.')
-            key = [request.user.pk, space.school.pk, session.pk, dept.pk, dept.name,
+            key = [request.user.pk, space.school.pk, session.pk, label,
                    hashlib.sha256(upload.read()).hexdigest()]
             upload.seek(0)
-            records = parse(upload, dept, space.policy.official_code.strip().upper())
+            records = parse(upload, label, space.policy.official_code.strip().upper())
             if request.POST.get('action') == 'confirm':
                 if signing.loads(request.POST.get('ticket', ''), salt=SALT, max_age=900) != key:
                     raise signing.BadSignature
                 with transaction.atomic():
-                    if not space.departments.select_for_update().filter(pk=dept.pk, name=dept.name).exists():
-                        raise ValidationError('La classe a changé. Vérifiez le fichier à nouveau.')
                     check_duplicates(records)
+                    InstituteProfile.objects.select_for_update().get(pk=space.school.pk)
+                    dept = ouvrir_classe(space.school, request.user, level, index, session)
                     Enrollment.objects.bulk_create([
                         Enrollment(institute=space.school, academic_session=session, department=dept,
-                                   level=grade(dept.name), assigned_status='Y', created_by=request.user, **data)
+                                   level=niveau_dossier(level), assigned_status='Y', created_by=request.user, **data)
                         for data in records.values()
                     ], batch_size=100)
-                messages.success(request, f'{len(records)} brouillon(s) créé(s) en {dept.name}.')
+                messages.success(request, f'{len(records)} brouillon(s) créé(s) en {label}.')
                 return redirect('school_modules:nouveaux_affectes')
             check_duplicates(records)
             ctx.update(records=list(records.values()), ticket=signing.dumps(key, salt=SALT))

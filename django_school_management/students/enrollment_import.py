@@ -52,7 +52,9 @@ def _read_sheet(upload):
 def _create_drafts(space, rows):
     if not rows or any(rows[0].count(label) != 1 for label in COLUMNS):
         raise ValidationError('En-têtes manquants ou en double. Utilisez le format de la liste exportée.')
-    departments = {d.name: d for d in space.departments.select_for_update()}
+    departments = {}
+    for department in space.departments.select_for_update():
+        departments[department.name] = departments[department.nom_classe] = department
     sessions = {}
     for session in AcademicSession.objects.filter(
         Q(pk=space.school.current_session_id) | Q(batch__department__institute=space.school)

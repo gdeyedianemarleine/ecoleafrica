@@ -63,7 +63,7 @@ class ProgrammeLyceeForm(forms.Form):
 
     def __init__(self, classes, core, options, data=None):
         super().__init__(data)
-        self.fields['classes'].choices = [(d.pk, d.name) for d in classes]
+        self.fields['classes'].choices = [(d.pk, d.nom_classe) for d in classes]
         self.fields['classes'].initial = [d.pk for d in classes]
         self.fields['matieres'].choices = [(s.pk, s.name) for s in core + options]
         self.fields['matieres'].initial = [s.pk for s in core]
@@ -101,7 +101,7 @@ def lycee(request):
         raise PermissionDenied
 
     by_level = defaultdict(list)
-    for department in space.departments.order_by('name'):
+    for department in space.populated_departments():
         by_level[lycee_level(department.name)].append(department)
     classes = by_level[key]
     catalog = school_subjects(space.school)

@@ -1,0 +1,1 @@
+{% for cycle, niveaux in choix_classe.cycles.items %}<optgroup label="{{ cycle }}">{% for n in niveaux %}<option value="{{ n }}"{% if n == niveau_retenu %} selected{% endif %}>{{ n }}</option>{% endfor %}</optgroup>{% endfor %}

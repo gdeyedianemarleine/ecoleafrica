@@ -26,7 +26,7 @@ class PrintRosterTests(SchoolModulesFixtureMixin, TestCase):
         for url in (self.menu, self.xlsx, self.legacy):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).context['classes'], [])
-        self.assertFalse(self.client.get(self.legacy, {'autres': 1}).context['departments'])
+        self.assertFalse(self.client.get(self.legacy, {'autres': 1}).context['classes'])
         self.assertEqual(self.client.post(self.legacy, {'department': self.department.pk}).status_code, 400)
         for slug in ('bulletin', 'liste_classe', 'certificat_scolarite', 'badges_eleves'):
             url = reverse('school_modules:print_document', args=[slug])

@@ -1,0 +1,16 @@
+{# Une seule classe possible : elle est déjà choisie. #}
+{% if not options %}
+<section class="school-panel"><p class="mb-0">{{ vide }}</p></section>
+{% elif options|length > 1 %}
+<section class="school-panel">
+  <form class="prim-form">
+    <label>Classe
+      <select class="form-control" name="classe" required>
+        {% if not item %}<option value="">Choisir une classe</option>{% endif %}
+        {% for option in options %}<option value="{{ option.key }}" {% if option.key == item.key %}selected{% endif %}>{{ option.label }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-primary">Afficher la classe</button>
+  </form>
+</section>
+{% endif %}

@@ -101,7 +101,6 @@ class PublicRegistrationTests(TestCase):
         self.assertFalse(User.objects.filter(username='mkouadio').exists())
 
     def test_pages_publiques_retirees(self):
-        for path in ('/accounts/signup/', '/accounts/password/reset/', '/password-reset/',
-                     '/articles/', '/blog/', '/admission/', '/notices/'):
+        for path in ('/accounts/signup/', '/articles/', '/blog/', '/admission/', '/notices/'):
             with self.subTest(path=path):
                 self.assertIn(self.client.get(path).status_code, (404, 410))

@@ -1,0 +1,52 @@
+{% extends "school_modules/primaire/base.html" %}
+{% block heading %}Matières et barèmes{% endblock %}
+{% block body %}
+{% if not level %}
+<section class="school-panel"><p class="mb-0">Aucune classe du primaire ou du préscolaire n’a d’élève. Une classe apparaît dès l’inscription de son premier élève.</p></section>
+{% else %}
+{% if levels|length > 1 %}
+<section class="school-panel">
+  <form class="prim-form">
+    <label>Niveau<select class="form-control" name="niveau">{% for value in levels %}<option {% if value == level %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+    <button class="btn btn-primary">Afficher le niveau</button>
+  </form>
+</section>
+{% endif %}
+<section class="school-panel">
+  <h2>{{ level }}{% if total %} · barème total {{ total }}{% endif %}</h2>
+  {% if preschool %}<p>Indiquez les domaines que votre école suit. Aucune liste officielle n’a été trouvée pour le préscolaire.</p>
+  {% else %}<p>Matières proposées depuis la circulaire n°3033 du 11/09/2026. Elle ne fixe pas de barème : indiquez celui de votre école. Une matière sans barème n’entre pas dans les compositions.</p>{% endif %}
+  {% if rows %}
+  <form method="post">
+    {% csrf_token %}<input type="hidden" name="niveau" value="{{ level }}">
+    <div class="prim-table" tabindex="0" role="region" aria-label="Matières de {{ level }}"><table>
+      <thead><tr><th scope="col">{% if preschool %}Domaine{% else %}Matière{% endif %}</th>{% if not preschool %}<th scope="col">Barème</th>{% endif %}<th scope="col">Retirer</th></tr></thead>
+      <tbody>{% for subject in rows %}<tr>
+        <th scope="row">{{ subject.name }}{% if subject.domain %}<small>{{ subject.domain }}</small>{% endif %}</th>
+        {% if not preschool %}<td><input class="form-control note" type="number" min="1" max="200" name="scale_{{ subject.pk }}" value="{{ subject.scale|default_if_none:'' }}" aria-label="Barème de {{ subject.name }}" placeholder="—"></td>{% endif %}
+        <td><button class="btn btn-outline-primary" name="action" value="delete_{{ subject.pk }}" formnovalidate aria-label="Retirer {{ subject.name }}">Retirer</button></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% if not preschool %}<button class="btn btn-primary" name="action" value="save">Enregistrer les barèmes</button>{% endif %}
+  </form>
+  {% else %}
+  <div class="prim-actions">
+    {% if not preschool %}<form method="post">{% csrf_token %}<input type="hidden" name="niveau" value="{{ level }}"><button class="btn btn-primary" name="action" value="load">Charger les matières de la circulaire</button></form>{% endif %}
+    {% for source in sources %}<form method="post">{% csrf_token %}<input type="hidden" name="niveau" value="{{ level }}"><input type="hidden" name="source" value="{{ source }}"><button class="btn btn-outline-primary" name="action" value="copy">Copier depuis {{ source }}</button></form>{% endfor %}
+  </div>
+  {% endif %}
+</section>
+<section class="school-panel">
+  <h2>{% if preschool %}Ajouter un domaine{% else %}Ajouter une matière{% endif %}</h2>
+  <form method="post" class="prim-form">
+    {% csrf_token %}<input type="hidden" name="niveau" value="{{ level }}">
+    <label>Nom <input class="form-control" name="name" maxlength="80" required></label>
+    {% if not preschool %}
+    <label>Groupe (facultatif) <input class="form-control" name="domain" maxlength="60"></label>
+    <label>Barème (facultatif) <input class="form-control" type="number" name="scale" min="1" max="200"></label>
+    {% endif %}
+    <button class="btn btn-primary" name="action" value="add">Ajouter</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

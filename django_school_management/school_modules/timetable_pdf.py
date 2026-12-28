@@ -19,6 +19,7 @@ from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph
 
 from .models import TimetableSlot
+from .patrimoine_models import Room, room_key
 from .planning import pdf_targets, selected, visible_slots
 from .workspace import workspace
 
@@ -46,19 +47,24 @@ def _paragraph(text, size, color, bold=False):
     return part
 
 
-def _card(slot, by_class, size):
-    counterpart = (slot.teacher.name if slot.teacher else 'Enseignant à préciser') if by_class else slot.department.name
+CATEGORIES = {'department': 'Classe', 'teacher': 'Enseignant', 'salle': 'Salle'}
+
+
+def _card(slot, kind, size):
+    teacher = slot.teacher.name if slot.teacher else 'Enseignant à préciser'
+    counterpart = {'department': teacher, 'teacher': slot.department.name,
+                   'salle': f'{slot.department.name} · {teacher}'}[kind]
     lines = [
         _paragraph(f'{slot.start_time:%H:%M} – {slot.end_time:%H:%M}', size, GREEN, True),
         _paragraph(slot.subject.name, size, NAVY, True),
         _paragraph(counterpart, size - 0.5, MUTED),
     ]
-    if slot.room:
+    if slot.room and kind != 'salle':
         lines.append(_paragraph(f'Salle · {slot.room}', size - 0.5, MUTED))
     return sum(line.height for line in lines) + 12, lines
 
 
-def _pages(week, by_class):
+def _pages(week, kind):
     """Réduire légèrement la taille si nécessaire, puis reporter les fiches entières."""
     for size in (10, 9, 8):
         columns = []
@@ -68,7 +74,7 @@ def _pages(week, by_class):
             for slot in week:
                 if slot.day_of_week != day:
                     continue
-                height, lines = _card(slot, by_class, size)
+                height, lines = _card(slot, kind, size)
                 if height > available and pages[-1]:
                     pages.append([])
                     available = TOP - BOTTOM
@@ -80,14 +86,14 @@ def _pages(week, by_class):
     return columns
 
 
-def render_week(school, session, target, by_class, week):
+def render_week(school, session, target, kind, week):
     buffer = BytesIO()
     pdf = Canvas(buffer, pagesize=(WIDTH, HEIGHT))
-    category = 'Classe' if by_class else 'Enseignant'
+    category = CATEGORIES[kind]
     pdf.setTitle(f'Emploi du temps · {category} · {target.name}')
     pdf.setAuthor(school.name)
     logo = getattr(getattr(school, 'configuration_ecole', None), 'logo_png', None)
-    columns = _pages(week, by_class)
+    columns = _pages(week, kind)
     total = max(map(len, columns))
     minutes = sum((s.end_time.hour-s.start_time.hour)*60 + s.end_time.minute-s.start_time.minute for s in week)
     timestamp = timezone.localtime().strftime('%d/%m/%Y à %H:%M')
@@ -149,18 +155,22 @@ def timetable_pdf(request):
     space = workspace(request)
     if not space.can_plan or not space.can_print:
         raise PermissionDenied
-    if set(request.GET) not in ({'department'}, {'teacher'}):
+    if len(request.GET) != 1 or not set(request.GET) <= CATEGORIES.keys():
         raise Http404
     key = next(iter(request.GET))
     if len(request.GET.getlist(key)) != 1:
         raise Http404
     classes, teachers = pdf_targets(space)
-    by_class = key == 'department'
-    target = selected(classes if by_class else teachers, request.GET[key])
-    week = list(visible_slots(space).filter(**{key: target}).select_related(
-        'department', 'subject', 'teacher').order_by('day_of_week', 'start_time', 'pk'))
-    pdf = render_week(space.school, space.session, target, by_class, week)
-    kind = 'classe' if by_class else 'enseignant'
+    rooms = Room.objects.none() if space.role in ('teacher', 'student') else Room.objects.filter(institute=space.school)
+    target = selected({'department': classes, 'teacher': teachers, 'salle': rooms}[key], request.GET[key])
+    slots = visible_slots(space).select_related('department', 'subject', 'teacher').order_by(
+        'day_of_week', 'start_time', 'pk')
+    if key == 'salle':
+        week = [slot for slot in slots if room_key(slot.room) == target.key]
+    else:
+        week = list(slots.filter(**{key: target}))
+    pdf = render_week(space.school, space.session, target, key, week)
+    kind = CATEGORIES[key].lower()
     filename = f'emploi-du-temps-{kind}-{slugify(target.name)[:60] or target.pk}.pdf'
     return HttpResponse(pdf, content_type='application/pdf',
                         headers={'Content-Disposition': f'inline; filename="{filename}"'})

@@ -1,11 +1,14 @@
 from django.contrib import admin
 from django.http import HttpResponseGone
-from django.urls import path, include
+from django.urls import path, include, re_path
+from django.views.generic import RedirectView
+from django.shortcuts import redirect
 from django.conf import settings
 from django.conf.urls.static import static
-from django.contrib.auth import views as auth_views
+from tinymce.views import compressor
 
 from django_school_management.institute.models import InstituteProfile
+from django_school_management.accounts import password_views
 from django_school_management.accounts.views import dashboard
 from django_school_management.accounts.views_school_auth import super_admin_login_view
 from django_school_management.school_modules.configuration import logo_ecole
@@ -46,35 +49,31 @@ urlpatterns = [
     path(DJANGO_ADMIN_URL, admin.site.urls),
     path('super-admin/', super_admin_login_view, name='super_admin_portal'),
     path('', include('django_school_management.pages.urls')),
-    path('api-auth/', include('rest_framework.urls')),
+    # La connexion passe par la page de l'école, qui contrôle le code et l'établissement.
+    path('api-auth/<path:page>', lambda request, page: redirect('index_view')),
     path('api/', include('django_school_management.api.urls')),
     path('dashboard/', dashboard, name='index_view'),
     # Seule la demande liée à un établissement est ouverte au public.
     path('accounts/signup/', retired_page),
-    path('accounts/password/reset/', retired_page),
+    re_path(r'^accounts/password/reset/', RedirectView.as_view(pattern_name='password_reset')),
+    re_path(r'^accounts/password/(change|set)/$', RedirectView.as_view(url='/account/auth/password_change/')),
+    path('accounts/email/', RedirectView.as_view(pattern_name='school_modules:espace_personnel')),
     path('accounts/', include('allauth.urls')),
     path('ckeditor/', include('ckeditor_uploader.urls')),
     path('account/', include('django_school_management.accounts.urls')),
     path('academics/', include('django_school_management.academics.urls')),
     path('students/', include('django_school_management.students.urls')),
-    path('tinymce/', include('tinymce.urls')),
+    # Le navigateur de fichiers et les pages statiques de TinyMCE ne sont pas installés.
+    path('tinymce/compressor/', compressor, name='tinymce-compressor'),
+    path('tinymce/filebrowser/', retired_page, name='tinymce-filebrowser'),
+    path('tinymce/flatpages_link_list/', retired_page, name='tinymce-linklist'),
     path('teachers/', include('django_school_management.teachers.urls')),
     path('result/', include('django_school_management.result.urls')),
     path('institute/', include('django_school_management.institute.urls')),
-    path(
-        'password-reset-confirm/<uidb64>/<token>/',
-        auth_views.PasswordResetConfirmView.as_view(
-            template_name='account/password/password_reset_confirm.html'
-        ),
-        name='password_reset_confirm',
-    ),
-    path(
-        'password-reset-complete/',
-        auth_views.PasswordResetCompleteView.as_view(
-            template_name='account/password/password-reset-complete.html'
-        ),
-        name='password_reset_complete'
-    ),
+    path('password-reset/', password_views.RequestReset.as_view(), name='password_reset'),
+    path('password-reset/envoye/', password_views.reset_done, name='password_reset_done'),
+    path('password-reset-confirm/<uidb64>/<token>/', password_views.reset_confirm, name='password_reset_confirm'),
+    path('password-reset-complete/', password_views.reset_complete, name='password_reset_complete'),
     path('dashboard/payments/', include('django_school_management.payments.urls')),
     path('parents/', include('django_school_management.school_modules.parent_urls')),
     path('modules/', include('django_school_management.school_modules.urls')),

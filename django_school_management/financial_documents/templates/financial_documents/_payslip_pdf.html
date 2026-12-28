@@ -3,7 +3,7 @@
   {% if model_preview %}<input type="hidden" name="type" value="payslip">{% endif %}
   {% include 'financial_documents/_payslip_format.html' %}
   <button type="submit" class="btn btn-sm btn-outline-primary">
-    {% if model_preview or not issued %}Aperçu PDF{% else %}Ouvrir le PDF{% endif %}
+    {% if model_preview %}Spécimen PDF{% elif not issued %}Aperçu PDF{% else %}Ouvrir le PDF{% endif %}
   </button>
   {% if model_preview %}
     <button type="submit" name="blank" value="1" class="btn btn-sm btn-outline-secondary">Modèle vierge PDF</button>

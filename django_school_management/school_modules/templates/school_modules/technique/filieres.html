@@ -1,0 +1,35 @@
+{% extends 'school_modules/technique/base.html' %}
+{% block title %}Filières · {{ space.school.name }}{% endblock %}
+{% block heading %}Filières{% endblock %}
+{% block body %}
+<section class="school-panel">
+  <h2>{{ tracks|length }} filière{{ tracks|length|pluralize }}</h2>
+  <p>Les niveaux d’une filière sont proposés à l’inscription. La classe est créée quand vous y inscrivez le premier élève.</p>
+  {% if tracks %}<div class="scroll"><table>
+    <thead><tr><th>Filière</th><th>Niveaux</th><th>Classes ouvertes</th><th>Passage</th><th>Actions</th></tr></thead>
+    <tbody>{% for track in tracks %}<tr>
+      <td><strong>{{ track.nom }}</strong><small>{{ track.get_diplome_display }}{% if not track.active %} · Retirée des inscriptions{% endif %}</small></td>
+      <td>{{ track.levels|join:", " }}</td>
+      <td>{% for dept in track.classes %}{{ dept.name }}{% if not forloop.last %}, {% endif %}{% empty %}Aucune{% endfor %}</td>
+      <td>{% if track.seuil != None %}{{ track.seuil }} / 20{% else %}Décision du conseil{% endif %}</td>
+      <td><div class="actions">
+        <a class="btn btn-outline-primary" href="{% url 'school_modules:filiere' track.pk %}" aria-label="Voir les matières de {{ track.nom }}">Matières ({{ track.matieres.all|length }})</a>
+        {% if space.can_edit %}<a class="btn btn-outline-primary" href="?modifier={{ track.pk }}#edition" aria-label="Modifier {{ track.nom }}">Modifier</a>{% endif %}
+        {% if can_delete %}<form method="post" onsubmit="return confirm('Supprimer cette filière ?')">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="filiere" value="{{ track.pk }}">
+          <button class="btn btn-outline-danger" name="action" value="delete_track" aria-label="Supprimer {{ track.nom }}">Supprimer</button></form>{% endif %}
+      </div></td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}<p>Aucune filière enregistrée. Les niveaux courants restent proposés à l’inscription.</p>{% endif %}
+</section>
+{% if can_write %}<section class="school-panel" id="edition">
+  <h2>{% if current %}Modifier {{ current.nom }}{% else %}Ajouter une filière{% endif %}</h2>
+  <p>Aucune moyenne de passage n’est proposée : reprenez celle de votre texte officiel, ou laissez le champ vide.</p>
+  <form method="post" action="{% url 'school_modules:filieres' %}#edition">{% csrf_token %}
+    <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+    {% if current %}<input type="hidden" name="filiere" value="{{ current.pk }}">{% endif %}
+    {% include 'school_modules/technique/_champs.html' %}
+    <div class="actions mt-3"><button class="btn btn-primary" name="action" value="{% if current %}edit_track{% else %}create_track{% endif %}">Enregistrer la filière</button>
+    {% if current %}<a href="{% url 'school_modules:filieres' %}">Annuler</a>{% endif %}</div>
+  </form>
+</section>{% endif %}
+{% endblock %}

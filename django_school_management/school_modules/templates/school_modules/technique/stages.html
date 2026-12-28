@@ -1,0 +1,43 @@
+{% extends 'school_modules/technique/base.html' %}
+{% block title %}Stages en entreprise · {{ space.school.name }}{% endblock %}
+{% block heading %}Stages en entreprise{% endblock %}
+{% block body %}
+<section class="school-panel">
+  <form method="get" class="fields">
+    <div><label for="annee">Année scolaire</label><select id="annee" name="annee">{% for item in years %}<option value="{{ item.pk }}" {% if item.pk == year.pk %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></div>
+    <div><label for="classe">Classe</label><select id="classe" name="classe"><option value="">Toutes les classes</option>{% for name in classes %}<option {% if name == classe %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+    <div><label for="q">Élève ou entreprise</label><input id="q" type="search" name="q" value="{{ query }}"></div>
+    <div class="actions"><button class="btn btn-outline-primary">Rechercher</button></div>
+  </form>
+  <h2 class="mt-3">{{ page.paginator.count }} stage{{ page.paginator.count|pluralize }}</h2>
+  {% if page.object_list %}<div class="scroll"><table>
+    <thead><tr><th>Élève</th><th>Entreprise</th><th>Période</th><th>Convention</th><th>Note</th><th>Actions</th></tr></thead>
+    <tbody>{% for stage in page %}<tr>
+      <td><strong>{{ stage.student.admission_student.name }}</strong><small>{{ stage.classe }}</small></td>
+      <td>{{ stage.entreprise }}<small>Tuteur : {{ stage.tuteur }}{% if stage.contact %} · {{ stage.contact }}{% endif %}</small></td>
+      <td>{{ stage.debut|date:"d/m/Y" }} – {{ stage.fin|date:"d/m/Y" }}</td>
+      <td>{% if stage.convention_date %}Signée le {{ stage.convention_date|date:"d/m/Y" }}{% else %}À signer{% endif %}<small>{{ stage.convention }}</small></td>
+      <td>{% if stage.note != None %}{{ stage.note }} / 20{% else %}—{% endif %}</td>
+      <td><div class="actions">
+        {% if space.can_edit %}<a class="btn btn-outline-primary" href="?modifier={{ stage.pk }}#edition" aria-label="Modifier le stage de {{ stage.student.admission_student.name }}">Modifier</a>{% endif %}
+        {% if space.can_print %}{% if stage.fin <= today %}<a class="btn btn-outline-primary" target="_blank" rel="noopener" href="{% url 'school_modules:print_stage' stage.pk %}">Attestation PDF</a>{% else %}<small>Attestation à la fin du stage</small>{% endif %}{% endif %}
+        {% if can_delete %}<form method="post" onsubmit="return confirm('Supprimer ce stage ?')">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="stage" value="{{ stage.pk }}"><button class="btn btn-outline-danger" name="action" value="delete_stage" aria-label="Supprimer le stage de {{ stage.student.admission_student.name }}">Supprimer</button></form>{% endif %}
+      </div></td>
+    </tr>{% endfor %}</tbody></table></div>
+    {% if page.paginator.num_pages > 1 %}<nav class="actions mt-3" aria-label="Pages">
+      {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&amp;annee={{ year.pk }}&amp;classe={{ classe|urlencode }}&amp;q={{ query|urlencode }}">Page précédente</a>{% endif %}
+      <span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a href="?page={{ page.next_page_number }}&amp;annee={{ year.pk }}&amp;classe={{ classe|urlencode }}&amp;q={{ query|urlencode }}">Page suivante</a>{% endif %}</nav>{% endif %}
+  {% else %}<p>Aucun stage pour cette sélection.</p>{% endif %}
+</section>
+{% if can_write %}<section class="school-panel" id="edition">
+  <h2>{% if current %}Stage de {{ current.student.admission_student.name }}{% else %}Enregistrer un stage{% endif %}</h2>
+  <form method="post" action="{% url 'school_modules:stages' %}#edition">{% csrf_token %}
+    <input type="hidden" name="ecole" value="{{ space.school.pk }}">
+    {% if current %}<input type="hidden" name="stage" value="{{ current.pk }}">{% endif %}
+    {% include 'school_modules/technique/_champs.html' %}
+    <div class="actions mt-3"><button class="btn btn-primary" name="action" value="{% if current %}edit_stage{% else %}create_stage{% endif %}">Enregistrer le stage</button>
+    {% if current %}<a href="{% url 'school_modules:stages' %}">Annuler</a>{% endif %}</div>
+  </form>
+</section>{% endif %}
+{% endblock %}

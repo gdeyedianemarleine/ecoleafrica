@@ -27,13 +27,16 @@ Le menu latéral, la barre d’onglets de chaque rubrique et les accès rapides 
 
 | Section | Rubriques |
 | --- | --- |
-| Scolarité | Inscriptions, Absences et conduite, Prise de vue |
-| Pédagogie | Classes et professeurs, Cours et planning, Notes et moyennes, Impressions, Fiches pour examens, DESPS et DECO |
+| Au quotidien | À traiter, Recherche, Statistiques élèves |
+| Scolarité | Inscriptions, Élèves et classes, Absences et conduite, Prise de vue |
+| Pédagogie | Matières et profs, Cours et planning, Notes et moyennes, Primaire et préscolaire, Technique et professionnel |
+| Documents officiels | Impressions, Examens, DESPS et DECO, Rapports, Excel, Archives |
 | Personnel | Espace du personnel, Paie du personnel |
 | Finances | Comptabilité, Documents financiers |
 | Communication | Messages, Familles |
-| Pilotage | Recherche, Statistiques élèves, Génération en Excel, Archives |
-| Administration | Paramétrage, Autres actions |
+| Administration | Paramétrage, Patrimoine, Autres actions |
+
+« Primaire » et « Technique » n’apparaissent que si l’école propose ces enseignements dans sa configuration.
 
 ## Mettre les SMS en service
 
@@ -67,3 +70,25 @@ Pour recevoir les réponses, déclarer chez Twilio l’adresse `https://<domaine
 - **Notes par année** : à la mise à jour, chaque note existante rejoint l’année en cours de son élève. Aucune valeur n’est modifiée. Les années quittées ensuite restent en base et servent aux résultats annuels.
 - **Date limite des notes** : passée la date du calendrier de l’école, les professeurs ne saisissent plus. Une date individuelle prévaut. La direction n’est arrêtée que par le verrou.
 - **Suppression d’un versement** : un agent doté de droits détaillés doit avoir « supprimer ».
+- **Transfert** : seuls l’état civil et les contacts passent à l’école d’accueil. La santé, la situation sociale, les notes et les versements n’y passent pas. L’élève apparaît « Transféré » dans les élèves sortis de l’ancienne école, avec ses versements.
+- **Dérogation** : il faut deux personnes habilitées, une qui demande et une qui approuve.
+
+## Classes
+
+- Une classe s’ouvre à l’inscription d’un élève, en choisissant le niveau et l’indice, ou à l’import d’un fichier d’élèves. Aucun autre écran n’en crée.
+- Partout ailleurs, les classes ouvertes s’affichent d’elles-mêmes dans l’ordre des niveaux.
+- « Répartition automatique » place les élèves inscrits sans indice en alternant filles et garçons. Rien n’est enregistré avant confirmation.
+
+## Règles par enseignement
+
+| Enseignement | Moyenne annuelle | Passage |
+| --- | --- | --- |
+| Secondaire | (T1 + 2×T2 + 2×T3) / 5. Vide si un trimestre manque | Seuils de l’école, puis décision du conseil de classe |
+| Primaire | Moyenne sur 10 des compositions, barèmes saisis par l’école | 5/10 et plus : passage. En dessous : avis du conseil des maîtres |
+| Technique et professionnel | Même formule | Seuil saisi pour la filière. Sans seuil, décision du conseil |
+
+Une décision n’est imprimée que si le conseil l’a prise. À défaut, le document indique « À décider par le conseil ».
+
+## Valeurs que l’école doit saisir
+
+L’application n’invente pas ces valeurs : seuil du tableau d’honneur, barèmes et dispenses du primaire, durée et règles des filières techniques, code officiel de l’établissement, code DRENA, poids du devoir.

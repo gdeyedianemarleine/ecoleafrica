@@ -1,5 +1,6 @@
 {% extends "school_modules/base.html" %}
 {% block content %}
+{% load receipt_tags %}{% cancelled_receipts as revoked %}
 {% include 'school_modules/finance_mobile.html' %}
 <section class="school-panel">
   <h1 class="h3">Reçu {{ payment.receipt_number }}</h1>
@@ -12,10 +13,10 @@
   <div class="d-print-none">
     {% if payment.transaction_status == 'completed' %}
       {% if not space.permissions or space.permissions.can_print %}
-      <a class="btn btn-primary" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}" target="_blank" rel="noopener">Ouvrir le reçu PDF</a>
+      {% if payment.pk in revoked.allocation %}<span class="badge badge-secondary">Reçu annulé</span>{% else %}<a class="btn btn-primary" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}" target="_blank" rel="noopener">Ouvrir le reçu PDF</a>
       {% if not space.permissions or space.permissions.can_export %}
         <a class="btn btn-outline-primary" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}?download=1">Télécharger le PDF</a>
-      {% endif %}
+      {% endif %}{% endif %}
       {% endif %}
     {% endif %}
     {% if payment.transaction_status == 'completed' and space.management and space.can_collect %}

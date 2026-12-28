@@ -95,6 +95,7 @@
 {% endblock %}
 
 {% block dashboard-body %}
+{% load receipt_tags %}{% cancelled_receipts as revoked %}
 {% include 'school_modules/finance_mobile.html' %}
 {% for message in messages %}<p role="status" class="alert {% if message.level == 40 %}alert-danger{% elif message.level == 30 %}alert-warning{% else %}alert-info{% endif %}">{{ message }}</p>{% endfor %}
 {% if space.policy.finance_mode == 'closed' %}<p class="alert alert-info">Exercice clôturé. Les écritures restent consultables, sans modification possible.</p>{% endif %}
@@ -316,9 +317,9 @@
                     <a href="{% url 'school_modules:print_receipt' p.pk %}"  target="_blank" class="btn btn-sm btn-outline-primary" title="Réimprimer le reçu">
                       <i class="fas fa-print mr-1"></i>Reçu
                     </a>
-                    <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}" target="_blank" class="btn btn-sm btn-outline-success" title="Reçu PDF officiel (A5 / QR Code / Duplicata)">
+                    {% if p.pk in revoked.direct %}<span class="badge badge-secondary">Reçu annulé</span>{% else %}<a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}" target="_blank" class="btn btn-sm btn-outline-success" title="Reçu PDF officiel (A5 / QR Code / Duplicata)">
                       <i class="fas fa-file-pdf mr-1"></i>Reçu PDF
-                    </a>
+                    </a>{% endif %}
                     {% endif %}
                     {% if droits.retirer %}<form method="POST" style="display:inline;" onsubmit="return confirm('Confirmer la suppression (archivée) du versement {{ p.receipt_number }} ?');">
                       {% csrf_token %}

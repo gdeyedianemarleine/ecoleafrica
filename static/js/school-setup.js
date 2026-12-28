@@ -45,16 +45,6 @@
     const levels = root.querySelector('[data-field=niveaux_programme]');
     levels.hidden = !el.programme.value;
     levels.querySelectorAll('input').forEach(input => input.disabled = levels.hidden);
-    const names = [];
-    form.querySelectorAll('[data-level]').forEach(input => {
-      const count = Math.min(26, Number(input.value));
-      for (let i = 1; i <= count; i++) {
-        names.push(input.dataset.level + ' ' + (el.nommage.value === 'lettres' ? String.fromCharCode(64+i) : i));
-      }
-    });
-    root.querySelector('#ec-summary').textContent = names.length ?
-      names.length + ' classe(s) · ' + names.slice(0, 8).join(', ') + (names.length > 8 ? '…' : '') :
-      'Aucune classe à créer';
   }
   form.addEventListener('input', preview);
   preview();

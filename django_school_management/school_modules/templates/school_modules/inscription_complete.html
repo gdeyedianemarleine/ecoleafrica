@@ -2,10 +2,7 @@
 {% block title %}Nouvelle inscription d'un élève | ECOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
-{% if options_classes %}{% load static %}
-{{ options_classes|json_script:"options-classes" }}
-<script defer src="{% static 'js/indices-classes.js' %}"></script>
-{% endif %}
+{% include "school_modules/_choix_classe_js.html" %}
 <style>
   @media screen and (max-width:480px) {
     .enrollment-tools {flex-wrap:wrap; width:100%}
@@ -336,18 +333,18 @@
               </div>
               <div class="epa-insc-field">
                 <label for="niveau_label">Niveau actuel <span class="text-rose-600 font-extrabold">*</span></label>
-                <select name="niveau_label" id="niveau_label" required onchange="toggleLV2(this.value)">
-                  {% for n in niveaux %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+                <select name="niveau_label" id="niveau_label" required data-niveau onchange="toggleLV2(this.value)">
+                  <option value="">Choisir le niveau</option>
+                  {% include "school_modules/_niveaux_options.html" %}
                 </select>
               </div>
               <div class="epa-insc-field">
-                <label for="id_classe_indice">Indice de classe</label>
-                <select id="id_classe_indice" name="classe_indice">
-                  <option value="">— Sans indice —</option>
-                  {% for idx in indices %}
-                    <option value="{{ idx }}">{{ idx }}</option>
-                  {% endfor %}
+                <label for="id_classe_indice">Indice de la classe <span class="text-rose-600 font-extrabold">*</span></label>
+                <select id="id_classe_indice" name="classe_indice" data-indice aria-describedby="etat-classe">
+                  <option value="">Choisir d’abord le niveau</option>
+                  {% for idx in choix_classe.indices %}<option value="{{ idx }}">{{ idx }}</option>{% endfor %}
                 </select>
+                <p id="etat-classe" data-etat-classe aria-live="polite" class="text-[11px] text-slate-600 mt-1 mb-0"></p>
               </div>
               <div class="epa-insc-field">
                 <label for="lv2_select">Langue Vivante 2 (LV2)</label>
@@ -857,8 +854,8 @@
     var prenoms = getFieldVal('prenoms').toUpperCase();
     var fullName = (nom + ' ' + prenoms).trim() || 'Non renseigné';
 
-    var niveau = getSelectText('niveau_label') || getFieldVal('niveau_label');
-    var indice = getFieldVal('classe_indice');
+    var niveau = getFieldVal('niveau_label');
+    var indice = getFieldVal('classe_indice').replace('-', '');
     var classeTxt = niveau ? (indice ? niveau + ' ' + indice : niveau) : '—';
 
     var statutTxt = getSelectText('statut_affecte') || '—';

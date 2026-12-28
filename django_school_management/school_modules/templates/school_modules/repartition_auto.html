@@ -5,7 +5,7 @@
 <div class="space-y-6">
   {% if messages %}
     {% for message in messages %}
-      <div class="rounded-xl px-4 py-3 text-sm font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">{{ message }}</div>
+      <div class="rounded-xl px-4 py-3 text-sm font-medium {% if message.level == 40 %}bg-red-50 text-red-800 border border-red-200{% else %}bg-emerald-50 text-emerald-800 border border-emerald-200{% endif %}" role="status">{{ message }}</div>
     {% endfor %}
   {% endif %}
 
@@ -13,7 +13,7 @@
     <div class="acl-hero-left">
       <span class="acl-hero-year-tag"><i class="fas fa-magic mr-1"></i> Attribution des classes</span>
       <h2 class="acl-hero-title">Répartition automatique des élèves</h2>
-      <p class="acl-hero-sub">Attribuez automatiquement les classes d'un niveau en équilibrant les effectifs et la mixité garçons/filles.</p>
+      <p class="acl-hero-sub">Répartissez les élèves d’un niveau entre ses classes ouvertes, en équilibrant les effectifs et la mixité.</p>
     </div>
     <div class="acl-hero-right">
       <div class="acl-hero-icon"><i class="fas fa-sitemap"></i></div>
@@ -24,32 +24,26 @@
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
       <h3 class="font-bold text-slate-900 text-lg mb-4"><i class="fas fa-sliders-h text-blue-600 mr-2"></i>Paramètres de répartition</h3>
-      <form method="POST" class="ecole-form space-y-3">
-        {% csrf_token %}
-        <div>
-          <label>Niveau à répartir *</label>
-          <select name="department" required>
-            <option value="">— Choisir un niveau —</option>
-            {% for d in departments %}
-              <option value="{{ d.pk }}" {% if selected_dept_id == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div>
-          <label>Nombre de classes (jusqu'à 20 en numérique, 13 de A à M) *</label>
-          <input type="number" name="num_classes" min="1" max="20" value="2" required />
-        </div>
-        <div>
-          <label>Nommage des classes</label>
-          <select name="naming_style">
-            <option value="numeric">Numérique (1 à 20)</option>
-            <option value="alpha">Alphabétique (A à M)</option>
-          </select>
-        </div>
-        <button type="submit" class="btn btn-primary w-full">
-          <i class="fas fa-magic mr-1.5"></i> Lancer la répartition automatique
-        </button>
+      {% if levels %}
+      <form method="get" class="ecole-form space-y-3">
+        <label for="niveau">Niveau</label>
+        <select id="niveau" name="niveau" required onchange="this.form.submit()">
+          {% if not level %}<option value="">Choisir le niveau</option>{% endif %}
+          {% for n in levels %}<option value="{{ n }}"{% if n == level %} selected{% endif %}>{{ n }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn btn-outline-primary w-full">Afficher les classes</button></noscript>
       </form>
+      {% if level and can_edit %}
+      <form method="post" class="mt-4" onsubmit="return confirm('Répartir à nouveau tous les élèves de {{ level|escapejs }} ? Des élèves changeront de classe.')">
+        {% csrf_token %}<input type="hidden" name="niveau" value="{{ level }}">
+        <button type="submit" class="btn btn-primary w-full">Répartir les élèves de {{ level }}</button>
+      </form>
+      {% endif %}
+      <p class="text-sm text-slate-600 mt-4 mb-0">Les plafonds sont respectés. La répartition n’est plus possible dès que des notes sont saisies.</p>
+      {% else %}
+      <p class="text-sm text-slate-600">Aucun niveau ne compte encore deux classes ouvertes. Une classe s’ouvre à l’inscription d’un élève.</p>
+      <a class="btn btn-primary" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève</a>
+      {% endif %}
     </div>
 
     <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -60,22 +54,22 @@
         <table class="table table-hover mb-0">
           <thead>
             <tr>
-              <th>Indice / Classe</th>
+              <th>Classe</th>
               <th class="text-center">Garçons</th>
               <th class="text-center">Filles</th>
               <th class="text-center">Total</th>
             </tr>
           </thead>
           <tbody>
-            {% for idx, row in summary %}
+            {% for row in summary %}
               <tr>
-                <td class="font-bold text-blue-900">Classe {{ idx }}</td>
+                <td class="font-bold text-blue-900">{{ row.name }}</td>
                 <td class="text-center">{{ row.boys }}</td>
                 <td class="text-center">{{ row.girls }}</td>
-                <td class="text-center"><span class="badge badge-primary">{{ row.total }}</span></td>
+                <td class="text-center"><span class="badge badge-primary">{{ row.total }}{% if row.limit != None %} / {{ row.limit }}{% endif %}</span></td>
               </tr>
             {% empty %}
-              <tr><td colspan="4" class="text-center text-slate-500 py-8">Sélectionnez un niveau et lancez la répartition automatique.</td></tr>
+              <tr><td colspan="4" class="text-center text-slate-500 py-8">Choisissez un niveau pour voir ses classes.</td></tr>
             {% endfor %}
           </tbody>
         </table>

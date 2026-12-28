@@ -98,10 +98,10 @@ class AdmissionStudent(ExportModelOperationsMixin('admission_student'), StudentB
         ('2', 'Offline')
     )
     EXAM_NAMES = (
-        ('HSC', 'Higher Secondary Certificate'),
-        ('SSC', 'Secondary School Certificate'),
-        ('DAKHIL', 'Dakhil Exam'),
-        ('VOCATIONAL', 'Vocational'),
+        ('HSC', 'Baccalauréat'),
+        ('SSC', 'BEPC'),
+        ('DAKHIL', 'Examen d’école franco-arabe'),
+        ('VOCATIONAL', 'Diplôme professionnel'),
     )
     gender = models.CharField(
         max_length=1,
@@ -315,6 +315,11 @@ class RegularStudent(ExportModelOperationsMixin('regular_student'), TimeStampedM
 # Module d'inscription / réinscription (ÉCOLE PRO AFRICA - établissements ivoiriens)
 # =====================================================================
 
+# Années des diplômes professionnels ; l’école précise la spécialité dans ses filières.
+VOCATIONAL_LEVELS = [(f'{diploma}{year}', f'{diploma} {year}')
+                     for diploma in ('CAP', 'BEP', 'BT', 'BP') for year in range(1, 5)]
+
+
 class Enrollment(TimeStampedModel):
     """
     Dossier d'inscription / réinscription / transfert d'un élève.
@@ -339,6 +344,7 @@ class Enrollment(TimeStampedModel):
         ('CP', 'CP'), ('CE1', 'CE1'), ('CE2', 'CE2'), ('CM1', 'CM1'), ('CM2', 'CM2'),
         ('6eme', '6ème'), ('5eme', '5ème'), ('4eme', '4ème'), ('3eme', '3ème'),
         ('2nde', '2nde'), ('1ere', '1ère'), ('Tle', 'Terminale'),
+        *VOCATIONAL_LEVELS,
     ]
     GENDER_CHOICES = [
         ('M', 'Mâle'),

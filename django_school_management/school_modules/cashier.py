@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .billing import balances, PAYABLE
-from .fee_rules import billing_students, previously_billed, student_terms, student_quote, issue_student_fees
+from .fee_rules import billing_students, is_terminale, previously_billed, student_terms, student_quote, issue_student_fees
 from .models import FeeInvoice, FeeSchedule, PaymentAllocation
 
 LABELS = dict(FeeInvoice.INVOICE_TYPE_CHOICES, tuition='Scolarité annuelle')
@@ -103,7 +103,7 @@ def account(space, student, invoice_id):
     # Afficher le coût complet et l’avance, sans la déduire deux fois.
     advance = 0
     if schedule:
-        exam = 'bepc' if level == '3eme' else 'bac' if level in ('TleA', 'TleC', 'TleD') else None
+        exam = 'bepc' if level == '3eme' else 'bac' if is_terminale(level) else None
         if exam and not any(b.invoice_type == 'total' or (
             b.invoice_type == exam and b.fee_schedule_id != schedule.pk
         ) for b in bills):

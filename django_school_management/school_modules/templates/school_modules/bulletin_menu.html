@@ -29,7 +29,7 @@
   <small>PDF A4 · Pour le bilan annuel, choisissez « Bulletin annuel » dans la période.</small>
   {% if show_council %}<div><a href="{% url 'school_modules:reinscription_admin' %}">Décisions du conseil de classe</a></div>{% endif %}
   {% else %}<h3>{{ title }}</h3>
-  {% if current == 'tableau_honneur' %}<small>Élèves ayant au moins 12/20 sur le trimestre choisi.</small>{% endif %}
+  {% if current == 'tableau_honneur' %}<small>Décision signée du conseil de classe ou, à défaut, seuil fixé par votre école. Une conduite inférieure ou égale à 10 exclut l’élève.</small>{% endif %}
   {% endif %}
   {% if current == 'badges_personnel' %}
     <form action="{% url 'school_modules:print_document' current %}" target="_blank" rel="noopener" style="margin-top:15px"><button>Imprimer les badges du personnel</button></form>
@@ -43,6 +43,7 @@
       <option value="1" {% if cycle == '1' %}selected{% endif %}>1er cycle</option>
       <option value="2" {% if cycle == '2' %}selected{% endif %}>2nd cycle</option>
       <option value="9" {% if cycle == '9' %}selected{% endif %}>Classes d’examen</option>
+      {% if space.technical or cycle == 'pro' %}<option value="pro" {% if cycle == 'pro' %}selected{% endif %}>Formation professionnelle</option>{% endif %}
     </select></label>
     <button>Appliquer</button>
     <a href="?document={{ current }}&amp;cycle=all&amp;year={{ year }}{% if classic %}&amp;vue=classique{% endif %}#bulletins" style="padding:10px 4px">Réinitialiser</a>
@@ -64,7 +65,7 @@
           <input name="idee" type="text" required maxlength="100" autocomplete="off" placeholder="Saisir un identifiant exact" list="bulletin-pupils">
           <datalist id="bulletin-pupils">
             {% for s in students %}{% if s.ac_session_id == year %}
-            <option value="{{ s.registration_number|default:s.temporary_id|default:s.roll }}">{{ s.admission_student.name }} · {{ s.admission_student.choosen_department.name }}</option>
+            <option value="{{ s.registration_number|default:s.temporary_id|default:s.roll }}">{{ s.admission_student.name }} · {{ s.admission_student.choosen_department.nom_classe }}</option>
             {% endif %}{% endfor %}
           </datalist>
         </label>
@@ -80,7 +81,6 @@
       {% if classes or mode == 'i' %}
         {% if current == 'bulletin' %}<label>Période<select name="trimestre" required>{% for num, label in periods %}<option value="{{ num }}">{{ label }}</option>{% endfor %}</select></label>
         <label class="full">Modèle trimestriel<select name="modele"><option value="trimestriel">Avec bilans par discipline</option><option value="simple">École Africa simplifié</option></select></label>
-        <label class="full">Calcul annuel hors moyenne validée<select name="ponderation"><option value="122">T1 × 1, T2 × 2, T3 × 2</option><option value="111">Trois trimestres à poids égal</option></select></label>
         {% elif by_term %}<label>Trimestre<select name="trimestre" required>{% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}</select></label>
         {% endif %}
         {% if mode == 'c' and current == 'bulletin' or mode == 'c' and by_term %}<label>Ordre d’impression<select name="sort"><option value="merite">Mérite</option><option value="alpha">Alphabétique</option></select></label>{% endif %}
@@ -99,11 +99,9 @@
         tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === mode)));
       }
       menu.querySelectorAll('select[name="modele"]').forEach(model => {
-        const { trimestre, ponderation } = model.form.elements;
+        const { trimestre } = model.form.elements;
         function refresh() {
           model.closest('label').hidden = trimestre.value === 'annuel';
-          ponderation.closest('label').hidden = !(trimestre.value === 'annuel' ||
-            (trimestre.value === '3' && model.value === 'trimestriel'));
         }
         model.form.addEventListener('change', refresh);
         refresh();

@@ -1,0 +1,77 @@
+{% extends "school_modules/rapports/base.html" %}
+{% load l10n %}
+{% block heading %}Conseil de la {{ group.name }} · {{ council.get_term_display }}{% endblock %}
+{% block action %}<a class="btn" href="{% url 'school_modules:conseils_classe' %}?year={{ council.ac_session_id|unlocalize }}">Toutes les classes</a>{% endblock %}
+{% block body %}
+{% if errors or form.errors %}<div class="alert alert-danger mb-0" role="alert"><strong>Rien n’a été enregistré. Corrigez ces points :</strong><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}{% if form.errors %}<li>Vérifiez les champs signalés plus bas.</li>{% endif %}</ul></div>{% endif %}
+<div class="school-stats">
+  <div><strong>{{ summary.mean|default_if_none:"—" }}</strong>Moyenne de la classe</div>
+  <div><strong>{{ summary.high }} / {{ summary.ranked }}</strong>Élèves à 10 ou plus</div>
+  <div><strong>{{ summary.middle }}</strong>De 8,50 à 9,99</div>
+  <div><strong>{{ summary.low }}</strong>Moins de 8,50</div>
+  <div><strong>{{ summary.unranked }}</strong>Non classés</div>
+  <div><strong>{{ summary.hours }}</strong>Heures d’absence</div>
+</div>
+<section class="school-panel">
+  <h2>Notes manquantes</h2>
+  {% if missing or no_conduct %}
+  {% for m in missing %}<details><summary>{{ m.subject }} · {% if m.all %}aucune note{% else %}{{ m.count }} élève{{ m.count|pluralize }}{% endif %}</summary>{% if not m.all %}<p>{{ m.names|join:", " }}</p>{% else %}<p>Aucun élève attendu n’a de note dans cette matière.</p>{% endif %}</details>{% endfor %}
+  {% if no_conduct %}<details><summary>Conduite · {{ no_conduct|length }} élève{{ no_conduct|length|pluralize }}</summary><p>{{ no_conduct|join:", " }}</p><p class="muted">Sans note de conduite, aucune distinction ne peut être accordée.</p></details>{% endif %}
+  <p class="mb-0"><a href="{% url 'school_modules:notes_hub' %}">Compléter les notes</a> · <a href="{% url 'school_modules:conduite_absences' %}">Compléter la conduite</a></p>
+  {% else %}<p class="mb-0">Toutes les notes attendues sont saisies.</p>{% endif %}
+</section>
+<section class="school-panel">
+  <h2 id="hard">Élèves en difficulté (moins de 10) · {{ struggling|length }}</h2>
+  {% if struggling %}
+  <div class="table-scroll" role="region" aria-labelledby="hard" tabindex="0"><table>
+    <thead><tr><th scope="col">Élève</th><th scope="col">Moyenne</th>{% if council.term > 1 %}<th scope="col">Trimestre précédent</th>{% endif %}<th scope="col">Absences (h)</th><th scope="col" class="text">Matières sous 10</th></tr></thead>
+    <tbody>{% for p in struggling %}<tr><th scope="row">{{ p.name }}</th><td>{{ p.average }}</td>{% if council.term > 1 %}<td>{{ p.previous|default_if_none:"—" }}</td>{% endif %}<td>{{ p.hours|default_if_none:"—" }}</td><td class="text">{{ p.weak|join:", "|default:"—" }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="mb-0">Aucun élève classé n’a moins de 10.</p>{% endif %}
+</section>
+<form method="post" class="school-home">
+  {% csrf_token %}
+  <section class="school-panel">
+    <h2 id="pupils">Distinctions et observations par élève</h2>
+    {% if no_limits %}<p class="model mb-3">Votre école n’a fixé aucun seuil : l’application ne propose pas de distinction. <a href="{% url 'school_modules:conseils_classe' %}#seuils">Régler les seuils</a></p>{% endif %}
+    <div class="table-scroll" role="region" aria-labelledby="pupils" tabindex="0"><table>
+      <thead><tr><th scope="col">Élève</th><th scope="col">Rang</th><th scope="col">Moyenne</th><th scope="col">Conduite</th>{% if council.term == 3 %}<th scope="col">Moyenne annuelle</th><th scope="col" class="text">Décision annuelle</th>{% endif %}<th scope="col" class="text">Distinction</th><th scope="col" class="text">Observation</th></tr></thead>
+      <tbody>{% for p in pupils %}<tr>
+        <th scope="row">{{ p.name }}</th><td>{{ p.rank|default_if_none:"—" }}</td><td>{{ p.average|default_if_none:"—" }}</td><td>{{ p.conduct|default_if_none:"—" }}</td>
+        {% if council.term == 3 %}<td>{{ p.annual|default_if_none:"—" }}</td><td class="text">{{ p.decision }}</td>{% endif %}
+        <td class="text" style="min-width:210px">{% if p.blocked %}<span class="muted">Refusée : {{ p.blocked }}</span>{% else %}
+          <select class="form-control" name="d_{{ p.id|unlocalize }}" aria-label="Distinction de {{ p.name }}">
+            <option value="">Aucune</option>{% for key, label in distinctions %}<option value="{{ key }}" {% if p.distinction == key %}selected{% endif %}>{{ label }}{% if p.proposed == key %} (proposée){% endif %}</option>{% endfor %}</select>{% for key, label in distinctions %}{% if p.proposed == key and p.distinction != key %}<span class="muted">Proposée : {{ label }}</span>{% endif %}{% endfor %}{% endif %}</td>
+        <td class="text" style="min-width:240px"><input class="form-control" name="o_{{ p.id|unlocalize }}" maxlength="300" value="{{ p.remark }}" aria-label="Observation pour {{ p.name }}"></td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% if not no_limits %}<p class="mt-3 mb-0"><button type="button" class="btn btn-outline-primary" id="apply" hidden>Retenir les distinctions proposées</button></p>{% endif %}
+    {% if council.term == 3 and space.management and space.enrollment %}<p class="muted mt-2 mb-0">Les décisions annuelles se saisissent dans <a href="{% url 'school_modules:reinscription_admin' %}">Règles de passage</a>.</p>{% endif %}
+  </section>
+  <section class="school-panel">
+    <h2>Procès-verbal</h2>
+    <div class="fields wide">
+      {% for field in form %}<label for="{{ field.id_for_label }}">{{ field.label }}{{ field }}{% if field.help_text %}<span class="muted">{{ field.help_text }}</span>{% endif %}{{ field.errors }}</label>{% endfor %}
+    </div>
+    {% if space.can_edit %}
+    <div class="actions mt-3">
+      <button class="btn btn-primary" name="action" value="save">Enregistrer le brouillon</button>
+      {% if may_sign %}<button class="btn btn-outline-primary" name="action" value="sign" onclick="return confirm('Signer et verrouiller ce procès-verbal ? Il ne sera plus modifiable sans réouverture par la direction.')">Signer et verrouiller</button>{% endif %}
+      {% if council.pk %}<a class="btn btn-light" href="{% url 'school_modules:conseil_pv' council.pk %}?year={{ council.ac_session_id|unlocalize }}">Voir le brouillon enregistré</a>{% endif %}
+    </div>
+    <p class="muted mt-2 mb-0">La signature enregistre votre nom, la date et l’heure. {% if not may_sign %}Seuls la direction et le directeur des études peuvent signer.{% endif %}</p>
+    {% endif %}
+  </section>
+</form>
+<script>
+(() => {
+  const button = document.getElementById('apply');
+  if (!button) return;
+  button.hidden = false;
+  button.addEventListener('click', () => document.querySelectorAll('select[name^="d_"]').forEach(select => {
+    const option = Array.from(select.options).find(item => item.text.includes('(proposée)'));
+    if (option && !select.value) select.value = option.value;
+  }));
+})();
+</script>
+{% endblock %}

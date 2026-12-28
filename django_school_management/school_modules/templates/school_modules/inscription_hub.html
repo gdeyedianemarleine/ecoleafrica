@@ -42,7 +42,7 @@
 
   <!-- Navigation rapide & Indicateurs clés -->
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-    <a href="{% url 'students:add_student' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block group">
+    <a href="{% url 'school_modules:inscription_complete' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block group">
       <div class="flex items-center justify-between mb-3">
         <div class="w-10 h-10 rounded-xl bg-ecole-emerald text-white flex items-center justify-center">
           <i class="fas fa-user-plus"></i>
@@ -64,7 +64,7 @@
       <div class="text-xs text-slate-500 mt-0.5">Tous les dossiers candidats</div>
     </a>
 
-    <a href="{% url 'students:admitted_student_list' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block">
+    <a href="{% url 'school_modules:student_directory' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block">
       <div class="flex items-center justify-between mb-2">
         <div class="w-10 h-10 rounded-xl bg-ecole-emerald-soft text-ecole-emerald flex items-center justify-center">
           <i class="fas fa-user-graduate"></i>
@@ -72,10 +72,10 @@
         <span class="text-xs font-bold uppercase text-slate-400">Inscrits</span>
       </div>
       <div class="font-display font-extrabold text-ecole-emerald text-2xl">{{ total_enrolled }}</div>
-      <div class="text-xs text-slate-500 mt-0.5">Liste des élèves admis</div>
+      <div class="text-xs text-slate-500 mt-0.5">Liste des élèves inscrits</div>
     </a>
 
-    <a href="{% url 'students:unpaid_registrants' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block">
+    <a href="{% url 'students:all_applicants' %}?etat=impayees" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block">
       <div class="flex items-center justify-between mb-2">
         <div class="w-10 h-10 rounded-xl bg-amber-50 text-ecole-gold flex items-center justify-center">
           <i class="fas fa-clock"></i>
@@ -192,7 +192,7 @@
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <a href="{% url 'students:admitted_student_list' %}" class="btn btn-sm btn-outline-primary">
+        <a href="{% url 'school_modules:student_directory' %}" class="btn btn-sm btn-outline-primary">
           <i class="fas fa-external-link-alt mr-1"></i>Liste complète
         </a>
         {% if space.can_create %}<a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-sm btn-outline-secondary">
@@ -209,7 +209,7 @@
         <select name="department" class="form-control">
           <option value="">Toutes les classes</option>
           {% for d in student_departments %}
-          <option value="{{ d.pk }}" {% if student_filters.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+          <option value="{{ d.pk }}" {% if student_filters.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.nom_classe }}</option>
           {% endfor %}
         </select>
       </label>
@@ -261,7 +261,7 @@
               </td>
               <td class="text-sm text-slate-600 font-mono">{{ s.roll|default:"—" }}</td>
               <td>
-                <div class="font-medium text-slate-700 text-sm">{{ dept.name|default:"Non assignée" }}</div>
+                <div class="font-medium text-slate-700 text-sm">{{ dept.nom_classe|default:"Non assignée" }}</div>
                 {% if s.semester %}
                   <div class="text-xs text-slate-400">{{ s.semester }}{% if s.batch %} &bull; {{ s.batch }}{% endif %}</div>
                 {% endif %}
@@ -280,7 +280,7 @@
                         title="Modifier le matricule ou N° Roll">
                   <i class="fas fa-id-badge mr-1"></i>Matricule
                 </button>
-                <a href="{% url 'students:student_details' s.pk %}" class="btn btn-sm btn-outline-secondary ml-1" title="Voir le dossier élève">
+                <a href="{% url 'school_modules:student_dossier' s.pk %}" class="btn btn-sm btn-outline-secondary ml-1" title="Voir le dossier élève">
                   <i class="fas fa-eye"></i>
                 </a>
               </td>

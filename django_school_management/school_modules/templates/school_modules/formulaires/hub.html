@@ -1,0 +1,82 @@
+{% extends "school_modules/vie/base.html" %}
+{% block title %}Formulaires officiels | {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+{{ block.super }}
+<style>
+.formulaires form.search {display:grid;grid-template-columns:1.3fr 1.3fr auto;gap:.8rem;align-items:end;margin-bottom:1rem}
+.formulaires label {margin:0;font-weight:700;min-width:0}
+.formulaires .form-control {margin-top:.4rem;min-height:46px;font-size:1rem}
+.formulaires .cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem;margin-bottom:1rem}
+.formulaires .cards .school-panel {margin:0}
+.formulaires .links {display:flex;flex-wrap:wrap;gap:.3rem 1rem}
+.formulaires .links a {padding:.6rem 0}
+@media(max-width:767px){.formulaires form.search {grid-template-columns:minmax(0,1fr)}}
+</style>
+{% endblock %}
+{% block heading %}Formulaires officiels{% endblock %}
+{% block body %}
+<div class="formulaires">
+  <section class="school-panel" style="margin-bottom:1rem">
+    <h2>Préparer un formulaire</h2>
+    <form method="get" class="search">
+      <label>Formulaire
+        <select class="form-control" name="formulaire" required>
+          {% for key, f in forms.items %}<option value="{{ key }}" {% if key == slug %}selected{% endif %}>{{ f.titre }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Nom ou matricule de l’élève
+        <input type="search" class="form-control" name="q" value="{{ query }}" maxlength="100" required>
+      </label>
+      <button class="btn btn-primary">Chercher l’élève</button>
+    </form>
+    {% if query and slug %}
+      {% for s in found %}
+        <a class="school-line" href="{% url 'school_modules:formulaire_officiel' slug s.pk %}">
+          <span><strong>{{ s.admission_student.name }}</strong><small>{{ s.registration_number|default:"Sans matricule" }} · {{ s.admission_student.choosen_department }}</small></span>
+          <span class="text-primary">Préparer →</span></a>
+      {% empty %}<p>Aucun élève trouvé cette année. Vérifiez l’orthographe ou le matricule.</p>{% endfor %}
+      {% if found|length == 20 %}<p>Seuls les 20 premiers élèves sont affichés. Précisez la recherche.</p>{% endif %}
+    {% endif %}
+  </section>
+  <div class="cards">
+    {% for key, f in forms.items %}
+      <section class="school-panel">
+        <h2>{{ f.titre }}</h2>
+        <p>{{ f.resume }}</p>
+        <p><strong>{{ f.campagne }}</strong></p>
+        <div class="links"><a href="{% url 'school_modules:formulaire_vierge' key %}">Ouvrir le modèle vierge</a>
+        <a href="{{ f.source }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Voir la source DESPS</a></div>
+      </section>
+    {% endfor %}
+    <section class="school-panel">
+      <h2>Transfert 2026-2027</h2>
+      <p>L’application ne remplit pas ces fiches. Téléchargez-les sur le site de la DESPS.</p>
+      <div class="links">{% for label, link in transfer_links %}<a href="{{ link }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{{ label }}</a>{% endfor %}
+      <a href="{{ transfer_page }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Page officielle des transferts</a></div>
+    </section>
+  </div>
+  <section class="school-panel">
+    <h2>Démarches suivies</h2>
+    <form method="get" class="search">
+      <label>Statut
+        <select class="form-control" name="statut"><option value="">Tous les statuts</option>
+          {% for key, label in statuts %}<option value="{{ key }}" {% if key == statut %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <button class="btn btn-outline-primary">Filtrer</button>
+    </form>
+    {% for d in demarches %}
+      <div class="school-line"><span>
+        {% if open_dossier %}<a href="{% url 'school_modules:student_dossier' d.student_id %}#demarches">{{ d.student.admission_student.name }}</a>
+        {% elif d.type != 'transfert' %}<a href="{% url 'school_modules:formulaire_officiel' d.type d.student_id %}#demarches">{{ d.student.admission_student.name }}</a>
+        {% else %}{{ d.student.admission_student.name }}{% endif %}
+        <small>{{ d.get_type_display }} · {{ d.date|date:"d/m/Y" }}{% if d.numero %} · {{ d.numero }}{% endif %}</small></span>
+        <strong>{{ d.get_statut_display }}</strong></div>
+    {% empty %}<p>Aucune démarche. Ajoutez-en une depuis le dossier d’un élève ou après avoir préparé un formulaire.</p>{% endfor %}
+    {% if demarches.has_other_pages %}<nav class="school-pager" aria-label="Pagination des démarches">
+      {% if demarches.has_previous %}<a href="?statut={{ statut }}&amp;page={{ demarches.previous_page_number }}">Précédent</a>{% endif %}
+      {{ demarches.number }} / {{ demarches.paginator.num_pages }}
+      {% if demarches.has_next %}<a href="?statut={{ statut }}&amp;page={{ demarches.next_page_number }}">Suivant</a>{% endif %}</nav>{% endif %}
+  </section>
+</div>
+{% endblock %}

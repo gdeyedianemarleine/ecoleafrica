@@ -1,0 +1,8 @@
+{% extends 'school_modules/technique/base.html' %}
+{% block title %}Technique et professionnel · {{ space.school.name }}{% endblock %}
+{% block heading %}Filières et stages{% endblock %}
+{% block body %}
+<section class="school-panel"><p>Votre école n’a déclaré ni enseignement technique ni enseignement professionnel.</p>
+{% if space.configure %}<a class="btn btn-primary" href="{% url 'school_modules:configuration' %}">Déclarer les types d’enseignement</a>
+{% else %}<p>Demandez à la direction de les déclarer dans la configuration de l’école.</p>{% endif %}</section>
+{% endblock %}

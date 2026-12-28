@@ -8,14 +8,14 @@ from PIL import Image, ImageOps
 from django import forms
 from django.core.files.base import ContentFile
 from django.db import transaction
-from django.db.models import Max
 from django.utils import timezone
 from django_countries import countries
 
-from django_school_management.academics.models import AcademicSession, Batch, Department, Semester
+from django_school_management.academics.models import AcademicSession, Batch, Semester
 from django_school_management.curriculum.models import Curriculum
 from django_school_management.institute.models import InstituteProfile
 from .models import SchoolConfiguration, SchoolPolicy
+from .niveaux import BAC, GENERAL, LEGACY, TECHNICAL, TYPES, VOCATIONAL, parse, rank
 
 CYCLES = {
     'Préscolaire': ['PS', 'MS', 'GS'],
@@ -28,7 +28,7 @@ CYCLES = {
 LEVELS = [level for values in CYCLES.values() for level in values if level != '2nde D'] + ['2nde D']
 SECTIONS = [
     ('Identité', 'Établissement et administration',
-     'nom logo devise titre_portail entete creation type_etablissement enseignement secteur code_desps drena inspection directeur fondateur'),
+     'nom logo devise titre_portail entete creation type_etablissement types_enseignement secteur code_desps drena inspection directeur fondateur'),
     ('Coordonnées', 'Contact et localisation',
      'pays ville commune adresse boite_postale telephone secondaire email site latitude longitude'),
     ('Scolarité', 'Année scolaire et classes', 'annee rentree fin nommage programme niveaux_programme'),
@@ -53,20 +53,44 @@ def school_session(school):
     return batch.year if batch else None
 
 
+def teaching_types(school):
+    """Types d’enseignement déclarés. Sans choix explicite, l’ancien réglage reste valable."""
+    config = SchoolConfiguration.objects.filter(institute=school).values('types_enseignement', 'enseignement').first()
+    if not config:
+        return GENERAL
+    return config['types_enseignement'] or LEGACY.get(config['enseignement'], GENERAL)
+
+
+def levels_for(school):
+    """Niveaux proposés par l’école : types déclarés, filières actives et classes déjà ouvertes."""
+    from .technique_models import Filiere
+    from .views_stats_inscription import _division
+
+    types = teaching_types(school)
+    cycles = {'prescolaire': ('Préscolaire',), 'primaire': ('Primaire',), 'secondaire': ('Collège', 'Lycée')}
+    wanted = {level for key in types for cycle in cycles.get(key, ()) for level in CYCLES[cycle]}
+    tracks = list(Filiere.objects.filter(institute=school, active=True))
+    if 'technique' in types:
+        wanted.update(TECHNICAL)
+    if 'professionnel' in types:
+        # Les années sans spécialité disparaissent dès que l’école décrit ses filières du même diplôme.
+        described = {track.diplome for track in tracks}
+        wanted.update(level for level in VOCATIONAL if level.split()[0] not in described)
+    for track in tracks:
+        if ('professionnel' if track.diplome != BAC else 'technique') in types:
+            wanted.update(track.levels)
+    opened = {_division(name)[0] for name in school.departments.values_list('name', flat=True)}
+    opened.update((class_plan(school) or {}).get('plan', ()))
+    wanted.update(level for level in opened if level in LEVELS or parse(level))
+    return [level for level in LEVELS if level in wanted] + sorted(wanted.difference(LEVELS), key=rank)
+
+
 def class_plan(school):
     return SchoolConfiguration.objects.filter(institute=school).values('nommage', 'plan').first()
 
 
 def class_name(level, index):
     return f'{level} {index}'.strip()
-
-
-def configured_classes(school):
-    config = class_plan(school)
-    if not config:
-        return {}
-    return {class_name(level, index): (level, index)
-            for level, count in config['plan'].items() for index in indices(config['nommage'], count)}
 
 
 def save_logo(school, config, image):
@@ -91,7 +115,10 @@ class SchoolForm(forms.ModelForm):
     devise = forms.CharField(label='Devise', max_length=255, required=False)
     creation = forms.DateField(label='Date de création', required=False)
     type_etablissement = forms.ChoiceField(label='Type d’établissement', choices=[
-        ('school','École, collège ou lycée'), ('madrasah','École franco-arabe'), ('polytechnic','Institut polytechnique')])
+        ('school','École, collège ou lycée'), ('madrasah','École franco-arabe'),
+        ('polytechnic','Établissement technique organisé en deux semestres')])
+    types_enseignement = forms.MultipleChoiceField(
+        label='Types d’enseignement proposés', choices=TYPES, required=False, widget=forms.CheckboxSelectMultiple)
     secteur = forms.ChoiceField(label='Statut administratif', choices=[('', 'Sélectionner un statut'), *SchoolPolicy._meta.get_field('sector').choices])
     code_desps = forms.CharField(label='Code officiel MENA / DESPS', max_length=32, required=False)
     drena = forms.CharField(label='Direction régionale (DRENA)', max_length=120, required=False)
@@ -122,22 +149,18 @@ class SchoolForm(forms.ModelForm):
         session = school_session(school)
         initial.update(pays=str(school.country or 'CI'), type_etablissement=school.institute_type or 'school',
                        annee=session.year if session else today.year-int(today.month<9),
-                       nommage=config.nommage or 'lettres', enseignement=config.enseignement or 'general')
+                       nommage=config.nommage or 'lettres', enseignement=config.enseignement or 'general',
+                       types_enseignement=teaching_types(school))
         super().__init__(*args, instance=config, initial=initial, **kwargs)
+        # Ancien choix unique, encore accepté des fichiers de configuration.
+        self.fields['enseignement'].required = False
         for field in self.fields.values():
             if isinstance(field, forms.DateField):
                 field.widget = forms.DateInput(format='%Y-%m-%d', attrs={'type':'date'})
-        for i, level in enumerate(LEVELS):
-            self.fields[f'classe_{i}'] = forms.IntegerField(label=level, required=False, min_value=0, max_value=26,
-                initial=config.plan.get(level), widget=forms.NumberInput(attrs={'placeholder':'0', 'data-level':level}))
 
     def sections(self):
         for title, heading, keys in SECTIONS:
             yield title, heading, [self[key] for key in keys.split()]
-
-    def cycles(self):
-        for name, levels in CYCLES.items():
-            yield name, [self[f'classe_{LEVELS.index(level)}'] for level in levels]
 
     def clean_logo(self):
         upload = self.cleaned_data.get('logo')
@@ -156,6 +179,18 @@ class SchoolForm(forms.ModelForm):
         except (Image.DecompressionBombError, OSError, ValueError, SyntaxError):
             raise forms.ValidationError('Le logo doit être une image valide de 12 mégapixels au maximum.')
 
+    def _clean_types(self, data):
+        types, single = data.get('types_enseignement') or [], data.get('enseignement')
+        if types:
+            data['enseignement'] = (
+                'mixte' if 'technique' in types and set(types) & set(GENERAL) else
+                'technique' if 'technique' in types else 'professionnel' if 'professionnel' in types else
+                next((v for v in (single, self.initial['enseignement']) if v in ('specialise', 'autre')), 'general'))
+        elif not single:
+            self.add_error('types_enseignement', 'Choisissez au moins un type d’enseignement.')
+        elif single == self.initial['enseignement']:
+            data['types_enseignement'] = self.instance.types_enseignement
+
     def clean_code_desps(self):
         code = self.cleaned_data['code_desps'].upper()
         if code and SchoolPolicy.objects.filter(official_code__iexact=code).exclude(institute=self.space.school).exists():
@@ -164,6 +199,7 @@ class SchoolForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
+        self._clean_types(data)
         for field in ('telephone','secondaire'):
             value = data.get(field)
             if value and not re.fullmatch(r'\+?[0-9]{7,15}', re.sub(r'[ .()-]', '', value)):
@@ -185,17 +221,13 @@ class SchoolForm(forms.ModelForm):
                 self.add_error(key, f'La valeur doit être comprise entre −{bound} et {bound}.')
         if data.get('niveaux_programme') and not data.get('programme'):
             self.add_error('programme','Sélectionnez le programme à charger.')
-        self.plan = {level:data[f'classe_{i}'] for i,level in enumerate(LEVELS) if data.get(f'classe_{i}')}
+        if data.get('niveaux_programme') and not self.space.school.departments.exists():
+            self.add_error('niveaux_programme',
+                           'Inscrivez d’abord des élèves : les matières se chargent pour les classes ouvertes.')
         if self.space.permissions and not self.space.permissions.can_create:
-            if self.plan != self.instance.plan or data.get('nommage') != self.instance.nommage or data.get('niveaux_programme'):
-                self.add_error('nommage', 'Droit de création requis pour modifier le plan ou charger les matières.')
-        if sum(self.plan.values()) > 200:
-            self.add_error('nommage', 'Le plan dépasse 200 classes.')
+            if data.get('nommage') != self.instance.nommage or data.get('niveaux_programme'):
+                self.add_error('nommage', 'Droit de création requis pour changer l’indice des classes ou charger les matières.')
         return data
-
-    def planned_names(self):
-        return [class_name(level,i) for level,n in self.plan.items()
-                for i in indices(self.cleaned_data['nommage'],n)]
 
     @transaction.atomic
     def apply(self):
@@ -210,26 +242,13 @@ class SchoolForm(forms.ModelForm):
                 value = data['nom'][:100]
             setattr(school, v, value)
         school.current_session, _ = AcademicSession.objects.get_or_create(year=data['annee'], defaults={'created_by':user})
-        config.plan, config.updated_by = self.plan, user
+        config.updated_by = user
         save_logo(school, config, data['logo'])
         config.save()
         SchoolPolicy.objects.update_or_create(institute=school, defaults={
             **{v:data[k] for k,v in POLICY.items()}, 'updated_by':user})
         for n in (1,2,3):
             Semester.objects.get_or_create(number=n, defaults={'created_by':user})
-        names = self.planned_names() if not self.space.permissions or self.space.permissions.can_create else []
-        existing = set(school.departments.values_list('name',flat=True))
-        used = set(Department.objects.filter(name__in=names).values_list('name',flat=True))
-        code = Department.objects.aggregate(n=Max('code'))['n'] or 100
-        created = 0
-        for name in names:
-            scoped = f'{name} · {school.pk}'
-            if name in existing or scoped in existing:
-                continue
-            code += 1
-            Department.objects.create(name=scoped if name in used else name, institute=school, code=code,
-                short_name=re.sub('[^A-Z0-9]', '', name.upper())[:5], created_by=user)
-            created += 1
         if data['niveaux_programme']:
             from django_school_management.curriculum.helpers import load_subjects_from_curriculum
             result = load_subjects_from_curriculum(school, school.curriculum, list(map(int,data['niveaux_programme'])), user)
@@ -237,4 +256,3 @@ class SchoolForm(forms.ModelForm):
                 raise forms.ValidationError('Chargement des matières impossible. Vérifiez le programme choisi.')
         school.onboarding_completed = True
         school.save(update_fields=[*PROFILE.values(),'logo','current_session','onboarding_completed'])
-        return created

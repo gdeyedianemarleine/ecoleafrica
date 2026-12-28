@@ -22,7 +22,7 @@ from .models import (
 
 
 from .fee_rules import (
-    FEE_FIELDS, LEVELS, billing_students, breakdown, level_code, matches, previously_billed, restriction, student_terms,
+    FEE_FIELDS, billing_students, fee_levels, breakdown, level_code, matches, previously_billed, restriction, student_terms,
 )
 
 
@@ -83,14 +83,14 @@ class FeeScheduleForm(forms.ModelForm):
     def __init__(self, *args, institute=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['batch'].queryset = self.fields['batch'].queryset.filter(department__institute=institute)
-        self.institute = institute
+        self.institute = self.instance.institute = institute
         self.fields['batch'].queryset = self.fields['batch'].queryset.select_related('department', 'year')
         self.fields['batch'].empty_label = 'Toutes les classes du niveau'
         self.fields['batch'].label_from_instance = (
             lambda b: f'{b.department.name} · groupe {b.number} · {b.year}'
         )
         self.fields['academic_session'].queryset = self.fields['academic_session'].queryset.order_by('-year')
-        self.fields['level'].choices = [('', 'Choisir un niveau'), *LEVELS]
+        self.fields['level'].choices = [('', 'Choisir un niveau'), *fee_levels(institute)]
         self.fields['valid_from'].initial = timezone.localdate
         for field in FEE_FIELDS.values():
             self.fields[field].required = False

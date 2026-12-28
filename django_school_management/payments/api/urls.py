@@ -1,12 +1,12 @@
-from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
-# Create router and register viewsets here
+from django_school_management.school_modules.api.reading import BalanceViewSet, InvoiceViewSet, ReceiptViewSet
+
 router = DefaultRouter()
-# router.register(r'payments', PaymentViewSet, basename='payment')
+router.register('invoices', InvoiceViewSet, basename='invoice')
+router.register('receipts', ReceiptViewSet, basename='receipt')
+router.register('balances', BalanceViewSet, basename='balance')
 
 app_name = 'payments_api'
 
-urlpatterns = [
-    path('', include(router.urls)),
-]
+urlpatterns = router.urls

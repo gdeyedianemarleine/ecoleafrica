@@ -66,10 +66,12 @@ class SchoolCatalogueRedirectTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(self.client.get(reverse('academics:update_batch', args=[foreign.pk])).status_code, 404)
         create = reverse('academics:create_batch')
         data = dict(department=dept.pk, number=4, year=self.session.pk, ecole=self.institute.pk)
-        self.assertEqual(self.client.post(create, data).status_code, 200)
-        self.assertEqual(Batch.objects.filter(department=dept).count(), 1)
-        self.assertRedirects(self.client.post(create, dict(data, department=self.department.pk)),
-                             reverse('academics:batch_list'))
+        # Une promotion s'ouvre à l'inscription : l'ancien formulaire n'en crée plus.
+        before = Batch.objects.count()
+        for pk in (dept.pk, self.department.pk):
+            self.assertRedirects(self.client.post(create, dict(data, department=pk)),
+                                 reverse('school_modules:inscription_complete'))
+        self.assertEqual(Batch.objects.count(), before)
         path = reverse('academics:update_batch', args=[self.batch.pk])
         self.assertRedirects(self.client.post(path, dict(data, number=5)), reverse('academics:batch_list'))
         self.batch.refresh_from_db()

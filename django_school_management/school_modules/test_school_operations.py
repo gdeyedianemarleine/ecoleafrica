@@ -30,7 +30,8 @@ class SchoolOperationsTests(SchoolModulesFixtureMixin, TestCase):
         for _ in range(2):
             self.assertEqual(self.client.post(path, body).status_code, 302)
         transfer = StudentTransferRequest.objects.get()
-        accept = {'action': 'approve', 'transfer_id': transfer.pk}
+        accept = {'action': 'approve', 'transfer_id': transfer.pk, 'niveau_label': '6ème', 'classe_indice': 'A',
+                  'statut_affecte': 'Non Affecté'}
         self.assertEqual(self.client.post(path, accept).status_code, 404)
         self.client.force_login(self.other_user)
         self.assertEqual(self.client.post(path, accept).status_code, 302)

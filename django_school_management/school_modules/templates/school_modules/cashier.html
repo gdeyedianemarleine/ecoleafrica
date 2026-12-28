@@ -1,4 +1,4 @@
-{% load static %}
+{% load static receipt_tags %}
 <link rel="stylesheet" href="{% static 'css/caisse-eleve.css' %}">
 <div id="student-cash">
 <form class="sc-find" method="get" role="search">
@@ -11,7 +11,7 @@
   <p>{{ matches.paginator.count }} résultat{{ matches.paginator.count|pluralize }} pour « {{ search_name }} »</p>
   {% for s in matches %}
     <a class="sc-row" href="?student={{ s.pk }}"><span><strong>{{ s.admission_student.name }}</strong>
-      <small>{{ s.registration_number|default:s.temporary_id }} · {{ s.admission_student.choosen_department.name }} · {{ s.ac_session }}</small></span><b>Sélectionner →</b></a>
+      <small>{{ s.registration_number|default:s.temporary_id }} · {{ s.admission_student.choosen_department.nom_classe }} · {{ s.ac_session }}</small></span><b>Sélectionner →</b></a>
   {% empty %}<p>Vérifiez l’orthographe ou recherchez une partie du nom.</p>{% endfor %}
   {% if matches.has_previous %}<a href="?q={{ search_name|urlencode }}&amp;page={{ matches.previous_page_number }}">← Précédent</a>{% endif %}
   {% if matches.has_next %}<a href="?q={{ search_name|urlencode }}&amp;page={{ matches.next_page_number }}">Suivant →</a>{% endif %}
@@ -20,7 +20,7 @@
   <div class="sc-id">
     <label>Élève<input readonly value="{{ pupil.admission_student.name }}"></label>
     <label>Matricule<input readonly value="{{ pupil.registration_number|default:pupil.temporary_id }}"></label>
-    <label>Classe<input readonly value="{{ pupil.admission_student.choosen_department.name }}"></label>
+    <label>Classe<input readonly value="{{ pupil.admission_student.choosen_department.nom_classe }}"></label>
     <label>Niveau<input readonly value="{{ level_name }}"></label>
     <label>Statut<input readonly value="{{ assignment_name }}"></label>
     <label>Année du dossier<input readonly value="{{ pupil.ac_session }}"></label>
@@ -62,7 +62,7 @@
   {% endfor %}
   <p><a href="{% url 'school_modules:payment_history' %}?student={{ pupil.pk }}">Tous les paiements de cet élève →</a></p>
   {% if receipts and space.can_print %}<h2>Derniers reçus de l’élève</h2>
-    {% for receipt in receipts %}<a class="sc-row" target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' receipt.pk %}"><span>{{ receipt.payment_date|date:"d/m/Y" }} · {{ receipt.amount|floatformat:"0g" }} FCFA<small>{{ receipt.receipt_number }}</small></span><b>Reçu PDF ↗</b></a>{% endfor %}
+    {% cancelled_receipts as revoked %}{% for receipt in receipts %}{% if receipt.pk in revoked.allocation %}<span class="sc-row"><span>{{ receipt.payment_date|date:"d/m/Y" }} · {{ receipt.amount|floatformat:"0g" }} FCFA<small>{{ receipt.receipt_number }}</small></span><b>Reçu annulé</b></span>{% else %}<a class="sc-row" target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' receipt.pk %}"><span>{{ receipt.payment_date|date:"d/m/Y" }} · {{ receipt.amount|floatformat:"0g" }} FCFA<small>{{ receipt.receipt_number }}</small></span><b>Reçu PDF ↗</b></a>{% endif %}{% endfor %}
   {% endif %}
 {% endif %}
 </div>

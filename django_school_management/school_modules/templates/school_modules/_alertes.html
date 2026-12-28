@@ -1,0 +1,14 @@
+{% for alert in alerts %}
+<div class="school-line flex-wrap">
+  <span style="flex:1 1 230px">
+    <span class="badge {% if alert.level == 'urgent' %}badge-danger{% elif alert.level == 'important' %}badge-warning{% else %}badge-secondary{% endif %}">{{ alert.level_label }}</span>
+    <strong>{% if alert.domain != 'pedagogie' or alert.rows %}{{ alert.count }} {% endif %}{{ alert.label }}</strong>
+    <small>{{ alert.reason }}</small>
+    {% if rules %}
+      <details><summary style="cursor:pointer;padding:6px 0">Comment ce point est calculé</summary><small>{{ alert.rule }}</small></details>
+    {% endif %}
+  </span>
+  <a href="{{ alert.url }}">{{ alert.action }} →</a>
+  {% if rules and alert.detail and alert.detail != alert.url %}<a href="{{ alert.detail }}">Voir la liste →</a>{% endif %}
+</div>
+{% endfor %}

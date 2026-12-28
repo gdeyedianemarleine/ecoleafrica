@@ -1,0 +1,27 @@
+<style>
+.fichiers{max-width:1100px;margin:auto;color:#123453}
+.fichiers h1{font-size:clamp(1.35rem,3vw,1.85rem);font-weight:800;margin:.5rem 0}
+.fichiers h2{font-size:1.15rem;font-weight:700;margin:0 0 .5rem}
+.fichiers section{padding:clamp(14px,3vw,24px);border-radius:16px;background:#fff;border:1px solid #dae6ed;margin:1rem 0;overflow-wrap:anywhere}
+.fichiers-tabs{display:flex;gap:.4rem;overflow-x:auto;padding-bottom:.35rem;margin:1rem 0}
+.fichiers-tabs a{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 1rem;border:1px solid #c8d8e6;border-radius:10px;background:#fff;color:#164c93;font-weight:650;text-decoration:none}
+.fichiers-tabs a[aria-current]{background:#123453;color:#fff;border-color:#123453}
+.fichiers .ligne{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end;margin:.75rem 0}
+.fichiers .ligne>*{min-width:0;margin:0}
+.fichiers label{display:block;font-weight:600}
+.fichiers .ligne label{flex:1 1 13rem}
+.fichiers :is(input,select){display:block;width:100%;max-width:100%;min-height:44px;margin-top:.3rem;font-size:16px;border:1px solid #9fb4c7;border-radius:8px;padding:.45rem;background:#fff}
+.fichiers .btn{min-height:44px;display:inline-flex;align-items:center;white-space:normal}
+.fichiers .cadre{overflow-x:auto;max-height:32rem;border:1px solid #dae6ed;border-radius:10px}
+.fichiers table{width:100%;border-collapse:collapse;font-size:.92rem;overflow-wrap:normal}
+.fichiers :is(th,td){padding:.5rem .65rem;border-bottom:1px solid #e4eff6;text-align:left;vertical-align:top}
+.fichiers thead th{position:sticky;top:0;background:#eef4f9;white-space:nowrap}
+.fichiers .erreur{color:#a11629;font-weight:600}
+.fichiers .attention{color:#7a4b00}
+.fichiers .correct{color:#04654f;font-weight:600}
+.fichiers .colonnes{columns:15rem;padding-left:1.4rem;font-size:.92rem}
+.fichiers small{display:block;color:#516783;font-weight:400}
+</style>
+{% if tabs %}<nav class="fichiers-tabs" aria-label="Type de fichier">
+  {% for item in tabs %}<a href="{{ item.url }}" {% if item.active %}aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}
+</nav>{% endif %}

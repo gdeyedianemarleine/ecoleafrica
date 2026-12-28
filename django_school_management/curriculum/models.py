@@ -47,10 +47,10 @@ class Curriculum(ExportModelOperationsMixin('curriculum'), TimeStampedModel):
         blank=True,
         null=True,
         choices=[
-            ('', 'Any'),
-            ('school', 'School (SSC/HSC)'),
-            ('madrasah', 'Madrasah (Ebtedayi/Dakhil/Alim)'),
-            ('polytechnic', 'Polytechnic'),
+            ('', 'Tous'),
+            ('school', 'École, collège ou lycée'),
+            ('madrasah', 'École franco-arabe'),
+            ('polytechnic', 'Établissement technique'),
         ],
         help_text='Institute type this curriculum is intended for. Blank = any.',
     )

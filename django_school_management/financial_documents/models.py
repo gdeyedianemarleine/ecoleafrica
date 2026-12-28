@@ -614,6 +614,8 @@ class IssuedFinancialDocument(TimeStampedModel):
         return hmac.compare_digest(self.verification_signature or '', expected)
 
     def save(self, *args, **kwargs):
+        if isinstance(self.snapshot_data, dict) and self.snapshot_data.get('specimen'):
+            raise ValidationError('Un spécimen ne peut pas être émis.')
         if not self.verification_signature:
             self.verification_signature = self.compute_hmac_signature()
         super().save(*args, **kwargs)

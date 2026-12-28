@@ -35,7 +35,7 @@
         <a href="{% url 'school_modules:inscription_hub' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs sm:text-sm no-underline transition">
           <i class="fas fa-arrow-left"></i> Retour Inscription
         </a>
-        <a href="{% url 'students:add_student' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-ecole-navy font-bold text-xs sm:text-sm shadow-soft hover:bg-blue-50 no-underline transition">
+        <a href="{% url 'school_modules:inscription_complete' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-ecole-navy font-bold text-xs sm:text-sm shadow-soft hover:bg-blue-50 no-underline transition">
           <i class="fas fa-user-plus" style="color:#1D63ED;"></i> Nouvelle inscription
         </a>
       </div>
@@ -124,7 +124,7 @@
           <label for="capacityDeptSelect">Classe / Département *</label>
           <select name="department" id="capacityDeptSelect" required>
             {% for d in departments %}
-              <option value="{{ d.pk }}">{{ d.name }}</option>
+              <option value="{{ d.pk }}">{{ d.nom_classe }}</option>
             {% endfor %}
           </select>
         </div>
@@ -192,7 +192,7 @@
               {% for c in capacities %}
                 <tr class="js-capacity-row">
                   <td>
-                    <div class="font-semibold text-ecole-navy">{{ c.department.name }}</div>
+                    <div class="font-semibold text-ecole-navy">{{ c.department.nom_classe }}</div>
                     {% if c.note %}
                       <div class="text-xs text-slate-400">{{ c.note }}</div>
                     {% endif %}

@@ -7,7 +7,7 @@
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="{% url 'index_view' %}">Tableau de bord</a></li>
         <li class="breadcrumb-item">
-            <a href="{% url 'students:students_dashboard_index' %}">Candidats</a>
+            <a href="{% url 'students:all_applicants' %}">Candidatures</a>
         </li>
         <li class="breadcrumb-item active" aria-current="page">Modifier le candidat</li>
     </ol>
@@ -39,10 +39,10 @@
             </form>
         </div>
         {% endif %}
-        <div class="list-group card mb-3">
-            <li class="list-group-item active">Informations de l'étudiant</li>
+        <ul class="list-group card mb-3">
+            <li class="list-group-item active">Informations de l’élève</li>
             <li class="list-group-item"><b>{{ department_label }} souhaité : </b>{{ applicant.department_choice }}</li>
-        </div>
+        </ul>
         {% if show_counseling %}
         <ul class="list-group card">
             <li class="list-group-item active">Informations de suivi</li>

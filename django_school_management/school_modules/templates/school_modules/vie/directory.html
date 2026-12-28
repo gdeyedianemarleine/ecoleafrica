@@ -31,7 +31,7 @@
     <label>Classe
       <select class="form-control" name="department">
         <option value="">Toutes les classes</option>
-        {% for d in classes %}<option value="{{ d.pk }}" {% if request.GET.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+        {% for d in classes %}<option value="{{ d.pk }}" {% if request.GET.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.nom_classe }}</option>{% endfor %}
       </select>
     </label>
     <button class="btn btn-primary">Rechercher</button>

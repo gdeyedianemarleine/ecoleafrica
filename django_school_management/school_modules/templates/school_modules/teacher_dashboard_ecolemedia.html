@@ -19,7 +19,7 @@
   <section class="school-panel">
     <h2>Classes et matières attribuées</h2>
     {% for c, subject, teacher in courses %}
-      <div class="school-line flex-wrap"><b>{{ c.name }} · {{ subject.name }}{% if space.role != "teacher" %} · {{ teacher.name }}{% endif %}</b>
+      <div class="school-line flex-wrap"><b>{{ c.nom_classe }} · {{ subject.name }}{% if space.role != "teacher" %} · {{ teacher.name }}{% endif %}</b>
         <a href="{% url 'school_modules:notes_hub' %}?department={{ c.pk }}">Notes</a>
 {% if space.can_plan %}        <a href="{% url 'school_modules:timetable_hub' %}?department={{ c.pk }}">Emploi du temps</a>{% endif %}
         <a href="{% url 'school_modules:cahier_de_texte' %}?department={{ c.pk }}&amp;subject={{ subject.pk }}">Cahier de textes</a>
@@ -31,12 +31,12 @@
   <div class="school-feed">
     <section class="school-panel">
       <h2>Dernières séances</h2>
-      {% for e in entries %}<div class="school-line"><span><b>{{ e.title }}</b><small>{{ e.department.name }} · {{ e.subject.name }}</small></span>{{ e.session_date|date:"d/m/Y" }}</div>
+      {% for e in entries %}<div class="school-line"><span><b>{{ e.title }}</b><small>{{ e.department.nom_classe }} · {{ e.subject.name }}</small></span>{{ e.session_date|date:"d/m/Y" }}</div>
       {% empty %}<p>Aucune séance enregistrée.</p>{% endfor %}
     </section>
     <section class="school-panel">
       <h2>Devoirs à rendre</h2>
-      {% for d in upcoming %}<div class="school-line"><span><b>{{ d.title }}</b><small>{{ d.department.name }}</small></span>{{ d.due_date|date:"d/m/Y" }}</div>
+      {% for d in upcoming %}<div class="school-line"><span><b>{{ d.title }}</b><small>{{ d.department.nom_classe }}</small></span>{{ d.due_date|date:"d/m/Y" }}</div>
       {% empty %}<p>Aucune échéance à venir.</p>{% endfor %}
       <a href="{% url 'school_modules:devoirs_notifications' %}">{% if can_post %}Programmer un devoir{% else %}Consulter les devoirs{% endif %} →</a>
     </section>

@@ -27,15 +27,19 @@ def _average(values):
     )
 
 
-def _grades(school, student, department_id, details):
+def _grades(school, student, department_id, details, only=None):
     from .bulletins import conduct_scores
     from .coefficients import weights_for
+    from .secondaire import Rules
     weights = weights_for(school, department_id)
     results = Result.objects.filter(
         student=student, subject__in=school_subjects(school),
     ).select_related('semester', 'subject', 'scale_record').order_by('semester__number', 'subject__name', 'pk')
+    if only is not None:
+        results = results.filter(pk__in=only)
     # Même moyenne que le bulletin : la conduite compte si l'école l'a choisi.
     conduct = conduct_scores(SimpleNamespace(school=school), [student])
+    year_weights = Rules(school).weights(student.admission_student.choosen_department.name)
     terms = []
     averages = []
     for number, records in groupby(results, key=lambda result: result.semester.number):
@@ -59,7 +63,7 @@ def _grades(school, student, department_id, details):
                 marks.append((behaviour, 1))
             average = _average(marks)
             if average is not None:
-                averages.append((average, 1))
+                averages.append((average, year_weights[number - 1] if number in (1, 2, 3) else 1))
             terms.append({'number': number, 'grades': grades, 'average': average, 'conduct': behaviour})
     context = {
         'study_terms': terms,
@@ -72,6 +76,11 @@ def _grades(school, student, department_id, details):
             institute=school, student=student, academic_session_id=student.ac_session_id,
             validation_status__in=(AnnualAcademicResult.STATUS_VALIDATED, AnnualAcademicResult.STATUS_CORRECTED),
         ).select_related('academic_session').order_by('-academic_session__year')
+        from .primaire import PRIMARY, published_for
+        context['study_compositions'] = published_for(school, student)
+        for report in context['study_reports']:
+            # Le bilan commun est tenu sur 20, le primaire s'affiche sur 10.
+            report.on_ten = report.mga / 2 if report.level_code in PRIMARY and report.mga is not None else None
     return context
 
 
@@ -163,8 +172,11 @@ def study_context(space, student, params):
     ).values_list('student__admission_student__choosen_department_id', 'student__ac_session_id').first()
     if not enrollment:
         raise PermissionDenied
-    department_id, session_id = enrollment
+    return study_data(space, student, params, *enrollment)
 
+
+def study_data(space, student, params, department_id, session_id):
+    """Scolarité d'un élève dont l'accès a déjà été vérifié : portail des familles et espace de l'élève."""
     denied = set(space.denied)
     if 'notes' in denied:
         denied.update(('devoirs', 'absences'))

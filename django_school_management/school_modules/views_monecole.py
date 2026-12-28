@@ -9,21 +9,24 @@ import csv
 import io
 import math
 import re
-from collections import defaultdict
+import zipfile
 from datetime import datetime
 from decimal import Decimal
+from itertools import islice
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Avg, Prefetch, Q
-from django.http import Http404, HttpResponse
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from .desps import year_students
 from .planning import school_subjects, selected
+from .classes_ecole import choix_retenu, classes_de, filtrer, libelle, libelle_eleve
+from .services import csv_response
 from .workspace import workspace
 from .teaching_rules import current_principals
 from django_school_management.academics.models import Department, Subject
@@ -33,7 +36,6 @@ from django_school_management.students.models import Student
 from django_school_management.teachers.models import Designation, Teacher
 
 from .models import (
-    CLASS_INDICES,
     EXAM_TYPE_CHOICES,
     SERIE_EXAM_CHOICES,
     DecoExamCandidate,
@@ -56,9 +58,19 @@ def _parse_tabular_upload(uploaded_file):
         try:
             import openpyxl
 
-            wb = openpyxl.load_workbook(uploaded_file, data_only=True)
+            with zipfile.ZipFile(uploaded_file) as archive:
+                if sum(part.file_size for part in archive.infolist()) > 60 * 1024 ** 2:
+                    raise ValueError('Classeur trop volumineux après décompression')
+            uploaded_file.seek(0)
+            wb = openpyxl.load_workbook(uploaded_file, data_only=True, read_only=True)
             ws = wb.active
-            all_rows = list(ws.iter_rows(values_only=True))
+            ws.reset_dimensions()
+            all_rows = list(islice(ws.iter_rows(values_only=True), 20002))
+            if len(all_rows) > 20001:
+                raise ValueError('Plus de 20 000 lignes')
+            # En lecture seule, les cellules vides de fin de ligne ne sont pas rendues.
+            width = max(map(len, all_rows), default=0)
+            all_rows = [tuple(row) + (None,) * (width - len(row)) for row in all_rows]
             if not all_rows:
                 return []
             headers = [str(h or '').strip().lower() for h in all_rows[0]]
@@ -80,7 +92,8 @@ def _parse_tabular_upload(uploaded_file):
     raw_bytes = uploaded_file.read()
     if raw_bytes.startswith(b'PK') or b'\0' in raw_bytes:
         raise ValueError('Classeur illisible')
-    decoded = raw_bytes.decode('utf-8-sig', errors='ignore')
+    from .services import decode_text
+    decoded = decode_text(raw_bytes)
     first_line = decoded.splitlines()[0] if decoded.splitlines() else ''
     delimiter = ';' if first_line.count(';') >= first_line.count(',') else ','
     reader = csv.reader(io.StringIO(decoded), delimiter=delimiter)
@@ -120,29 +133,26 @@ def _upload_rows(request, field):
     return rows
 
 
-def _school_averages(space, students):
-    """Moyennes générales calculées comme au bulletin, puis réunies à parts égales entre trimestres notés."""
-    from .bulletins import conduct_scores
-    from .coefficients import weights_for
-    from .family_study import _average
+class SchoolAverage(float):
+    def __new__(cls, value, partial):
+        number = super().__new__(cls, value)
+        number.partial = partial
+        return number
 
-    weights = weights_for(space.school)
-    marks = defaultdict(list)
-    for result in Result.objects.filter(
-        student__in=students, subject__in=school_subjects(space.school),
-    ).select_related('scale_record', 'semester', 'student__admission_student'):
-        scale = getattr(result, 'scale_record', None)
-        mark = scale.normalized_20 if scale else result.total_marks
-        weight = weights.get((result.student.admission_student.choosen_department_id, result.subject_id), Decimal(1))
-        if mark is not None and weight > 0:
-            marks[result.student_id, result.semester.number].append((Decimal(mark), weight))
-    for key, score in conduct_scores(space, students).items():
-        if key in marks:
-            marks[key].append((score, Decimal(1)))
-    terms = defaultdict(list)
-    for (student, _), values in marks.items():
-        terms[student].append((_average(values), Decimal(1)))
-    return {student: float(_average(values)) for student, values in terms.items()}
+
+def _school_averages(space, students):
+    """Moyennes générales du bulletin, réunies selon la pondération annuelle de chaque classe.
+
+    En cours d'année, la moyenne porte sur les trimestres notés et l'écart signalé la dit provisoire.
+    """
+    from .moyennes import term_averages
+    from .secondaire import Rules, provisional
+
+    students = list(students)
+    averages, rules = term_averages(space.school, students), Rules(space.school)
+    labels = {s.pk: getattr(s.admission_student.choosen_department, 'name', '') for s in students}
+    return {pk: SchoolAverage(provisional([terms.get(n) for n in (1, 2, 3)], rules.weights(labels[pk])),
+                              len(terms) < 3) for pk, terms in averages.items()}
 
 
 # =====================================================================
@@ -169,17 +179,16 @@ def controle_desps_view(request):
     runs = DespsCrossCheckRun.objects.filter(institute=space.school)
     if export_id:
         run_obj = selected(runs, export_id)
-        response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
-        response['Content-Disposition'] = f'attachment; filename="controle_desps_run_{run_obj.pk}.csv"'
-        writer = csv.writer(response, delimiter=';')
-        writer.writerow(['Categorie', 'Matricule', 'Nom Ecole', 'Nom DESPS/DECO', 'Classe', 'Detail / Ecart'])
+        headers = ['Categorie', 'Matricule', 'Nom Ecole', 'Nom DESPS/DECO', 'Classe', 'Detail / Ecart']
+        rows = []
+        filename = f'controle_desps_run_{run_obj.pk}.csv'
         for item in run_obj.missing_in_external:
-            writer.writerow(['Absent fichier DESPS/DECO', item.get('matricule', ''), item.get('name', ''), '', item.get('classe', ''), 'Présent à l’école uniquement'])
+            rows.append(['Absent fichier DESPS/DECO', item.get('matricule', ''), item.get('name', ''), '', item.get('classe', ''), 'Présent à l’école uniquement'])
         for item in run_obj.missing_in_school:
-            writer.writerow(['Absent base École', item.get('matricule', ''), '', item.get('name', ''), item.get('classe', ''), 'Présent dans DESPS/DECO uniquement'])
+            rows.append(['Absent base École', item.get('matricule', ''), '', item.get('name', ''), item.get('classe', ''), 'Présent dans DESPS/DECO uniquement'])
         for item in run_obj.discrepancies:
-            writer.writerow(['Écart détecté', item.get('matricule', ''), item.get('school_name', ''), item.get('external_name', ''), item.get('classe', ''), item.get('details', '')])
-        return response
+            rows.append(['Écart détecté', item.get('matricule', ''), item.get('school_name', ''), item.get('external_name', ''), item.get('classe', ''), item.get('details', '')])
+        return csv_response(filename, headers, rows)
 
     latest_run = runs.first()
 
@@ -209,7 +218,7 @@ def controle_desps_view(request):
             school_by_mat[mat] = {
                 'matricule': mat,
                 'name': (st.admission_student.name or '').strip().upper(),
-                'classe': f"{dept_name} {indice}".strip(),
+                'classe': libelle(dept_name, indice),
                 'statut': (ext_prof.statut_affecte if ext_prof else 'Non Affecté'),
                 'moyenne': averages.get(st.pk),
             }
@@ -272,7 +281,8 @@ def controle_desps_view(request):
                     if s_info['moyenne'] is None:
                         diffs.append(f"Moyenne absente à l'école (Fichier: {e_info['moyenne']}/20)")
                     elif abs(s_info['moyenne'] - e_info['moyenne']) > 0.05:
-                        diffs.append(f"Moyenne: École {s_info['moyenne']}/20 vs Fichier {e_info['moyenne']}/20")
+                        note = ' (provisoire, trimestre manquant)' if s_info['moyenne'].partial else ''
+                        diffs.append(f"Moyenne: École {s_info['moyenne']}/20{note} vs Fichier {e_info['moyenne']}/20")
             if diffs:
                 discrepancies.append({
                     'matricule': mat,
@@ -363,8 +373,7 @@ def recherche_globale_view(request):
                     qs = qs.exclude(extended_profile__nationalite__iexact='IVOIRIENNE')
                 if statut in ('Affecté', 'Non Affecté'):
                     qs = qs.filter(extended_profile__statut_affecte=statut)
-                if dept_id:
-                    qs = qs.filter(admission_student__choosen_department_id=dept_id)
+                qs = filtrer(qs, dept_id)
 
             elif criterion == 'idee':
                 q_idee = (request.GET.get('q_idee') or '').strip()
@@ -420,10 +429,7 @@ def recherche_globale_view(request):
                 dept_id = request.GET.get('department') or ''
                 indice = (request.GET.get('classe_indice') or '').strip()
                 statut = request.GET.get('statut') or 'TOUS'
-                if dept_id:
-                    qs = qs.filter(admission_student__choosen_department_id=dept_id)
-                if indice:
-                    qs = qs.filter(extended_profile__classe_indice=indice)
+                qs = filtrer(qs, dept_id, indice)
                 if statut in ('Affecté', 'Non Affecté'):
                     qs = qs.filter(extended_profile__statut_affecte=statut)
 
@@ -438,24 +444,22 @@ def recherche_globale_view(request):
             student_results = list(qs[:200])
 
             if request.GET.get('export') == 'csv':
-                response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
-                response['Content-Disposition'] = 'attachment; filename="recherche_eleves.csv"'
-                writer = csv.writer(response, delimiter=';')
-                writer.writerow(['Matricule', 'IDEE', 'Nom et Prénoms', 'Sexe', 'Classe', 'Indice', 'Nationalité', 'Statut', 'Contact Parent'])
+                headers = ['Matricule', 'IDEE', 'Nom et Prénoms', 'Sexe', 'Classe', 'Nationalité', 'Statut', 'Contact Parent']
+                rows = []
+                filename = 'recherche_eleves.csv'
                 for st in student_results:
                     ext = getattr(st, 'extended_profile', None)
-                    writer.writerow([
+                    rows.append([
                         st.registration_number or '',
                         st.temporary_id or '',
                         st.admission_student.name,
                         st.admission_student.gender,
-                        st.admission_student.choosen_department.name if st.admission_student.choosen_department else '',
-                        ext.classe_indice if ext else '',
+                        libelle_eleve(st),
                         ext.nationalite if ext else 'IVOIRIENNE',
                         ext.statut_affecte if ext else '',
                         (ext.whatsapp_correspondant if ext and ext.whatsapp_correspondant else st.guardian_mobile) or '',
                     ])
-                return response
+                return csv_response(filename, headers, rows)
 
     else:
         # Recherches sur les Personnels (Enseignants + Personnel Administratif)
@@ -534,17 +538,19 @@ def recherche_globale_view(request):
                 })
 
         if request.GET.get('export') == 'csv':
-            response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
-            response['Content-Disposition'] = 'attachment; filename="recherche_personnels.csv"'
-            writer = csv.writer(response, delimiter=';')
-            writer.writerow(['Catégorie', 'Matricule', 'Nom & Prénoms', 'Fonction', 'Matières', 'Classes', 'Prof. Principal', 'Contact', 'Email'])
+            headers = ['Catégorie', 'Matricule', 'Nom & Prénoms', 'Fonction', 'Matières', 'Classes', 'Prof. Principal', 'Contact', 'Email']
+            rows = []
+            filename = 'recherche_personnels.csv'
             for row in staff_results:
-                writer.writerow([
+                rows.append([
                     row['category'], row['matricule'], row['name'], row['fonction'],
                     row['matieres'], row['classes'], row['pp_label'], row['contact'], row['email'],
                 ])
-            return response
+            return csv_response(filename, headers, rows)
 
+    classes = classes_de(space.current_students) if target == 'eleves' else []
+    for st in student_results:
+        st.classe = libelle_eleve(st)
     return render(request, 'school_modules/recherche_hub.html', {
         'target': target,
         'criterion': criterion,
@@ -552,9 +558,10 @@ def recherche_globale_view(request):
         'student_results': student_results,
         'staff_results': staff_results,
         'departments': visible_classes,
+        'classes': classes,
+        'selected_dept': choix_retenu(classes, request.GET.get('department'), request.GET.get('classe_indice')),
         'subjects': Subject.objects.all().order_by('name'),
         'designations': Designation.objects.all().order_by('title'),
-        'indices': CLASS_INDICES,
         'params': request.GET,
     })
 
@@ -965,7 +972,7 @@ def remontee_moyennes_desps_view(request):
             'matricule': mat,
             'idee': st.temporary_id or '',
             'name': st.admission_student.name,
-            'classe': f"{dept_name} {indice}".strip(),
+            'classe': libelle(dept_name, indice),
             'statut': ext.statut_affecte if ext else 'Non Affecté',
             'average': avg_val,
             'nb_notes': nb_notes,
@@ -1102,7 +1109,8 @@ def diagnostic_images_pdf_view(request):
 @login_required
 def edition_rapide_lv2_matricules_view(request):
     """
-    Édition groupée rapide des Matricules, Indices (1..20 / A..M), LV2 et Statuts Affecté/Non Affecté
+    Édition groupée rapide des matricules, LV2 et statuts Affecté/Non Affecté. La classe se change par
+    « Modifier une inscription », qui contrôle les places et ouvre la classe si besoin.
     (modif_recherche_matricule.php + modif_recherche_lv2.php).
     """
     from .models import StudentExtendedProfile
@@ -1116,7 +1124,6 @@ def edition_rapide_lv2_matricules_view(request):
                 continue
             ext, _ = StudentExtendedProfile.objects.get_or_create(student=st)
             new_mat = (request.POST.get(f'mat_{sid}') or '').strip().upper()
-            new_ind = (request.POST.get(f'ind_{sid}') or '').strip()
             new_lv2 = (request.POST.get(f'lv2_{sid}') or '').strip()
             new_stat = (request.POST.get(f'stat_{sid}') or '').strip()
 
@@ -1125,9 +1132,6 @@ def edition_rapide_lv2_matricules_view(request):
                 st.save(update_fields=['registration_number'])
 
             changed_ext = False
-            if new_ind in [''] + CLASS_INDICES and ext.classe_indice != new_ind:
-                ext.classe_indice = new_ind
-                changed_ext = True
             if ext.lv2 != new_lv2:
                 ext.lv2 = new_lv2
                 changed_ext = True
@@ -1138,7 +1142,7 @@ def edition_rapide_lv2_matricules_view(request):
                 ext.save()
             updated += 1
 
-        messages.success(request, f"{updated} fiche(s) élève(s) mise(s) à jour (Matricules, Indices, LV2 & Statuts).")
+        messages.success(request, f"{updated} fiche(s) élève(s) mise(s) à jour (matricules, LV2 et statuts).")
         return redirect(request.get_full_path())
 
     dept_id = request.GET.get('department') or ''
@@ -1149,10 +1153,8 @@ def edition_rapide_lv2_matricules_view(request):
     qs = workspace(request).current_students.select_related(
         'admission_student__choosen_department', 'extended_profile'
     ).order_by('admission_student__name')
-    if dept_id:
-        qs = qs.filter(admission_student__choosen_department_id=dept_id)
-    if indice:
-        qs = qs.filter(extended_profile__classe_indice=indice)
+    classes = classes_de(qs)
+    qs = filtrer(qs, dept_id, indice)
     if filter_mode == 'sans_matricule':
         qs = qs.filter(Q(registration_number__isnull=True) | Q(registration_number=''))
     elif filter_mode == 'sans_lv2':
@@ -1164,13 +1166,14 @@ def edition_rapide_lv2_matricules_view(request):
             | Q(temporary_id__icontains=q)
         )
 
+    students = list(qs[:100])
+    for st in students:
+        st.classe = libelle_eleve(st)
     return render(request, 'school_modules/edition_rapide_lv2_matricules.html', {
-        'students': list(qs[:100]),
-        'departments': workspace(request).populated_departments(),
-        'indices': CLASS_INDICES,
+        'students': students,
+        'classes': classes,
         'lv2_choices': ['', 'Espagnol', 'Allemand', 'Anglais', 'Latin'],
-        'selected_dept': dept_id,
-        'selected_indice': indice,
+        'selected_dept': choix_retenu(classes, dept_id, indice),
         'filter_mode': filter_mode,
         'query': q,
     })

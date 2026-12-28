@@ -315,7 +315,7 @@ class TeacherAccountForm(forms.Form):
         super().__init__(*args)
         self.space = space
         self.fields['idmatiere'].queryset = school_subjects(space.school)
-        self.fields['department'].queryset = space.departments.order_by('name')
+        self.fields['department'].queryset = space.populated_departments()
 
     def clean_telephone(self):
         return mobile_number(self.cleaned_data['telephone'])

@@ -8,12 +8,10 @@ from django.core.management import call_command, CommandError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from django_school_management.academics.models import AcademicSession, Department
-from django_school_management.institute.models import InstituteProfile
+from django_school_management.academics.models import AcademicSession
 from django_school_management.students.models import Student
 from .fee_rules import level_code
 from .models import SchoolConfiguration
-from .school_setup import LEVELS
 from .tests import SchoolModulesFixtureMixin
 
 
@@ -24,7 +22,7 @@ class SetupTests(SchoolModulesFixtureMixin, TestCase):
         self.url = reverse('school_modules:configuration')
         self.data = dict(nom='Collège Démo', secteur='prive', type_etablissement='school', enseignement='general',
                          pays='CI', annee=2026, nommage='lettres', exercice='open', ecole=self.institute.pk,
-                         ville='Dabou', agrement='AG001', **{f'classe_{LEVELS.index("6ème")}': 2})
+                         ville='Dabou', agrement='AG001')
 
     def apply(self, **values):
         response = self.client.post(self.url, dict(self.data, **values))
@@ -39,20 +37,20 @@ class SetupTests(SchoolModulesFixtureMixin, TestCase):
         self.client.force_login(self.other_user)
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
-    def test_classes(self):
-        other = InstituteProfile.objects.create(name='Autre', current_session=self.session)
-        Department.objects.create(name='6ème B', short_name='6B', institute=other, code=603, created_by=self.user)
+    def test_configuration_opens_no_class_and_keeps_plan(self):
         self.apply()
-        self.apply()
-        self.assertEqual(self.institute.departments.count(), 2)
-        self.assertTrue(self.institute.departments.filter(name=f'6ème B · {self.institute.pk}').exists())
+        self.assertEqual(self.institute.departments.count(), 1)
         self.assertEqual(self.institute.current_session.year, 2026)
-        other.refresh_from_db()
-        self.assertEqual(other.current_session.year, 2025)
-        self.assertContains(self.client.get(self.url), 'value="Dabou"')
+        config = SchoolConfiguration.objects.get(institute=self.institute)
+        config.plan = {'6ème': 3}
+        config.save()
+        page = self.client.get(self.url)
+        self.assertContains(page, 'value="Dabou"')
+        self.assertNotContains(page, 'name="classe_')
         self.apply(nommage='chiffres')
-        self.assertEqual(self.institute.departments.count(), 4)
-        self.assertTrue(self.institute.departments.filter(name='6ème 2').exists())
+        config.refresh_from_db()
+        self.assertEqual((config.plan, config.nommage), ({'6ème': 3}, 'chiffres'))
+        self.assertEqual(self.institute.departments.count(), 1)
         self.assertEqual(level_code('Tle D A · 4'), 'TleD')
 
     def test_invalid(self):
@@ -79,7 +77,7 @@ class SetupTests(SchoolModulesFixtureMixin, TestCase):
         url = reverse('school_modules:inscription_complete')
         data = dict(nom='TEST', prenoms='Awa', niveau_label='6ème', matricule='25CI0012A',
                     date_naissance='2012-05-14', idsexe='F', telephonewh='0707080910')
-        self.client.post(url, dict(data, classe_indice='Z'))
+        self.client.post(url, dict(data, classe_indice='3'))
         self.assertFalse(Student.objects.filter(registration_number=data['matricule']).exists())
         self.client.post(url, dict(data, classe_indice='B'))
         student = Student.objects.get(registration_number=data['matricule'])
@@ -94,7 +92,8 @@ class SetupTests(SchoolModulesFixtureMixin, TestCase):
             call_command('configurer_ecole', **params, simuler=True)
             self.assertFalse(SchoolConfiguration.objects.exists())
             call_command('configurer_ecole', **params)
-            self.assertTrue(self.institute.departments.filter(name='5ème 2').exists())
+            self.assertEqual(self.institute.configuration_ecole.nommage, 'chiffres')
+            self.assertFalse(self.institute.departments.filter(name__startswith='5ème').exists())
             f.seek(0)
             f.truncate()
             json.dump(dict(classes={'inconnu':1}), f)

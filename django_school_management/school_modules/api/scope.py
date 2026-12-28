@@ -6,6 +6,16 @@ from django_school_management.institute.models import InstituteProfile
 from ..workspace import workspace
 
 
+class NoDelete:
+    """Une écriture comptable ou un dossier ne se supprime pas : on l'annule ou on le corrige."""
+    http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
+
+
+class NoChange:
+    """Un montant enregistré ne se réécrit pas : on annule l'écriture, puis on la saisit de nouveau."""
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
+
+
 def action_allowed(space, request, view):
     if request.method in permissions.SAFE_METHODS or not space.permissions:
         return True
@@ -37,17 +47,21 @@ class SchoolResource:
 
     def get_queryset(self):
         qs = super().get_queryset()
+        if getattr(self, 'swagger_fake_view', False):
+            return qs.none()
+        if not qs.ordered:
+            qs = qs.order_by('pk')
         if not self.school_path:
             return qs
         return qs.filter(**{self.school_path: workspace(self.request).school})
 
     def get_serializer(self, *args, **kwargs):
         serializer = super().get_serializer(*args, **kwargs)
-        if kwargs.get('many'):
+        if kwargs.get('many') or getattr(self, 'swagger_fake_view', False):
             return serializer
         space = workspace(self.request)
         for key, field in serializer.fields.items():
-            if key in ('updated_by', 'sent_by', 'granted_by', 'created_by', 'requested_by', 'recorded_by'):
+            if key in ('updated_by', 'sent_by', 'granted_by', 'created_by', 'requested_by', 'recorded_by', 'set_by'):
                 field.read_only = True
             if getattr(field, 'queryset', None) is None:
                 continue

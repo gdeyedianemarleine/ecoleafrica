@@ -96,9 +96,7 @@
               <label>Classe actuelle</label>
               <select name="department">
                 <option value="">Toutes les classes</option>
-                {% for d in departments %}
-                  <option value="{{ d.pk }}" {% if params.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
-                {% endfor %}
+                {% for c in classes %}<option value="{{ c.value }}"{% if c.value == selected_dept %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
               </select>
             </div>
             <button type="submit" class="btn btn-primary"><i class="fas fa-search mr-1.5"></i>Rechercher</button>
@@ -160,21 +158,10 @@
         {% elif criterion == 'classe' %}
           <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
             <div>
-              <label>Niveau / Filière</label>
+              <label>Classe</label>
               <select name="department">
-                <option value="">Tous les niveaux</option>
-                {% for d in departments %}
-                  <option value="{{ d.pk }}" {% if params.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div>
-              <label>Indice de classe (1..20 / A..M)</label>
-              <select name="classe_indice">
-                <option value="">Tous les indices</option>
-                {% for idx in indices %}
-                  <option value="{{ idx }}" {% if params.classe_indice == idx %}selected{% endif %}>{{ idx }}</option>
-                {% endfor %}
+                <option value="">Toutes les classes</option>
+                {% for c in classes %}<option value="{{ c.value }}"{% if c.value == selected_dept %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
               </select>
             </div>
             <div>
@@ -241,10 +228,7 @@
                 <td class="font-bold text-ecole-navy">{{ st.admission_student.name }}</td>
                 <td class="text-xs">{{ st.admission_student.gender }}</td>
                 <td class="text-xs font-semibold">
-                  {{ st.admission_student.choosen_department|default:"—" }}
-                  {% if st.extended_profile and st.extended_profile.classe_indice %}
-                    <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold">{{ st.extended_profile.classe_indice }}</span>
-                  {% endif %}
+                  {{ st.classe|default:"—" }}
                 </td>
                 <td class="text-xs">{{ st.extended_profile.nationalite|default:"IVOIRIENNE" }}</td>
                 <td>

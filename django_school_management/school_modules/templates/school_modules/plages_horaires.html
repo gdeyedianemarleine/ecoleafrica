@@ -1,0 +1,28 @@
+{% extends 'dashboard.html' %}
+{% block title %}Plages horaires{% endblock %}
+{% block extra_header %}{% include 'school_modules/_patrimoine_style.html' %}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home patrimoine">
+  <section class="school-banner"><div><p>Emploi du temps</p><h1>Plages horaires</h1>
+    <a class="btn btn-light" href="{% url 'school_modules:schedule_grid' %}">Remplir les emplois du temps</a></div></section>
+  {% for message in messages %}<p role="status" class="alert alert-{% if message.level >= 30 %}warning{% else %}success{% endif %}">{{ message }}</p>{% endfor %}
+  {% if can_save %}
+  <form method="post" class="school-panel" id="fiche">{% csrf_token %}
+    <h2>{% if editing %}Modifier « {{ editing.label }} »{% else %}Ajouter une plage{% endif %}</h2>
+    <p>Ces plages forment les lignes de tous les emplois du temps, du lundi au samedi.</p>
+    <input type="hidden" name="action" value="{% if editing %}edit_period{% else %}add_period{% endif %}">
+    {% if editing %}<input type="hidden" name="period" value="{{ editing.pk }}">{% endif %}
+    {% include 'school_modules/_champs.html' with form=form %}
+    <div class="line"><button class="btn btn-primary">Enregistrer la plage</button>
+      {% if editing %}<a class="btn btn-light" href="{% url 'school_modules:schedule_periods' %}">Annuler</a>{% endif %}</div>
+  </form>
+  {% endif %}
+  <section class="school-panel"><h2>Journée de l’école</h2>
+    {% for p in periods %}
+    <div class="school-line"><span><strong>{{ p.start_time|time:"H:i" }} – {{ p.end_time|time:"H:i" }}</strong> · {{ p.label }}<small>{{ p.get_kind_display }}</small></span>
+      <span class="line end">{% if can_edit %}<a class="btn btn-light" href="?modifier={{ p.pk }}#fiche">Modifier</a>{% endif %}
+      {% if can_delete %}<form method="post" onsubmit="return confirm('Retirer cette plage ? Les cours placés sont conservés.')">{% csrf_token %}<input type="hidden" name="action" value="delete_period"><input type="hidden" name="period" value="{{ p.pk }}"><button class="btn btn-light" aria-label="Retirer {{ p.label }}">Retirer</button></form>{% endif %}</span></div>
+    {% empty %}<p>Aucune plage définie. Commencez par la première heure de cours, puis ajoutez la récréation et la pause de midi.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

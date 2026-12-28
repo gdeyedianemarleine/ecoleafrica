@@ -1,0 +1,82 @@
+{% extends "dashboard.html" %}
+{% block title %}À traiter | {{ space.school.name }}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home" style="overflow-wrap:anywhere">
+  {% for message in messages %}<div role="status" class="alert {% if message.level == 40 %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>{% endfor %}
+  <header class="school-banner">
+    <div><p>{{ space.school.name }} · {{ active_academic_year }}</p>
+      <h1>{% if alert %}{% if alert.rows %}{{ alert.count }} {% endif %}{{ alert.label }}{% else %}À traiter{% endif %}</h1>
+      {% if detail %}<a class="btn btn-light" href="{% url 'school_modules:a_traiter' %}">Tous les points</a>{% endif %}</div>
+  </header>
+  {% if detail %}
+  <section class="school-panel" style="min-width:0">
+    {% if followed %}
+    <form method="get" class="d-flex flex-wrap align-items-end mb-3" style="gap:8px">
+      <input type="hidden" name="regle" value="suivi">
+      <div style="flex:1 1 180px"><label for="trimestre">Trimestre analysé</label>
+        <select id="trimestre" name="trimestre" class="form-control">
+          {% for number,label in terms.items %}<option value="{{ number }}" {% if number == term %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></div>
+      <button class="btn btn-outline-primary">Analyser</button>
+    </form>
+    {% endif %}
+    {% if alert %}
+      <p>{{ alert.reason }}</p>
+      <p>{{ alert.rule }}</p>
+      {% if alert.url != alert.detail %}<p><a class="btn btn-primary" href="{{ alert.url }}">{{ alert.action }}</a></p>{% endif %}
+      {% for line in lines %}
+      <div class="school-line flex-wrap">
+        <span style="flex:1 1 230px"><strong>{{ line.title }}</strong><small>{{ line.detail }}</small>
+          {% if line.reasons %}<small>{{ line.reasons }}</small>{% endif %}</span>
+        {% if alert.key == 'naissance' and can_complete %}
+          <form method="post" class="d-flex flex-wrap" style="gap:8px">
+            {% csrf_token %}<input type="hidden" name="action" value="naissance"><input type="hidden" name="eleve" value="{{ line.student.pk }}">
+            <input class="form-control" style="width:auto" type="date" name="naissance" max="{{ today|date:'Y-m-d' }}" required aria-label="Date de naissance de {{ line.title }}">
+            <button class="btn btn-outline-primary">Enregistrer</button>
+          </form>
+        {% else %}<a href="{{ line.url }}">{{ line.action }} →</a>{% endif %}
+      </div>
+      {% endfor %}
+      {% include "includes/pager.html" %}
+    {% else %}
+      <p>Rien à traiter pour ce point, ou ce point n’est pas ouvert à votre compte.</p>
+    {% endif %}
+  </section>
+  {% else %}
+  <section class="school-panel" style="min-width:0">
+    {% if total %}
+    <form method="get" class="d-flex flex-wrap align-items-end mb-3" style="gap:8px">
+      <div style="flex:1 1 180px"><label for="domaine">Domaine</label>
+        <select id="domaine" name="domaine" class="form-control"><option value="">Tous les domaines</option>
+          {% for key,label in shown_domains.items %}<option value="{{ key }}" {% if key == domain %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div style="flex:1 1 180px"><label for="gravite">Gravité</label>
+        <select id="gravite" name="gravite" class="form-control"><option value="">Toutes les gravités</option>
+          {% for key,label in levels.items %}<option value="{{ key }}" {% if key == level %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <button class="btn btn-outline-primary">Filtrer</button>
+    </form>
+    {% endif %}
+    {% include 'school_modules/_alertes.html' with rules=True %}
+    {% if not alerts %}<p>{% if total %}Aucun point pour ce filtre. <a href="{% url 'school_modules:a_traiter' %}">Afficher les {{ total }} points</a>{% else %}Aucun point à traiter selon les contrôles de l’application.{% endif %}</p>{% endif %}
+  </section>
+  {% if form %}
+  <section class="school-panel" style="min-width:0">
+    <details {% if invalid %}open{% endif %}>
+      <summary style="cursor:pointer"><strong>Régler les seuils</strong> · {% if own_settings %}seuils de votre école{% else %}valeurs par défaut de l’application{% endif %}</summary>
+      <p class="mt-3">Les valeurs par défaut sont des réglages de l’application, pas des seuils officiels. Les délais de 15 et 30 jours reprennent le guide École Média de 2018.</p>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+        <div class="d-flex flex-wrap align-items-center mb-2" style="gap:4px 12px">
+          <label for="{{ field.id_for_label }}" style="flex:1 1 240px;margin:0">{{ field.label }}</label>{{ field }}
+          {% for error in field.errors %}<span role="alert" class="text-danger" style="flex-basis:100%">{{ error }}</span>{% endfor %}
+        </div>
+        {% endfor %}
+        <button class="btn btn-primary" name="action" value="seuils">Enregistrer les seuils</button>
+        {% if own_settings %}<button class="btn btn-outline-primary" name="action" value="defaut" formnovalidate>Rétablir les valeurs par défaut</button>{% endif %}
+      </form>
+    </details>
+  </section>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

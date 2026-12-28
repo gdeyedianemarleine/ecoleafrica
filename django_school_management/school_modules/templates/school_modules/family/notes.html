@@ -11,6 +11,8 @@
           <a href="#trimestre-{{ term.number }}" class="family-btn">T{{ term.number }}{% if term.average != None %} · {{ term.average|floatformat:2 }}/20{% endif %}</a>
         {% endfor %}
       </nav>
+    {% elif study_compositions %}
+      <p class="family-muted">Les résultats publiés par l’école sont affichés ci-dessous.</p>
     {% else %}
       <p class="family-empty">Aucune note enregistrée pour cet élève.</p>
     {% endif %}
@@ -40,6 +42,26 @@
     </div>
   </section>
   {% endfor %}
+  {% for item in study_compositions %}
+  <section class="family-card">
+    <div class="family-row">
+      <h2>{{ item.composition.title }}</h2>
+      {% if item.result.average != None %}<strong>{{ item.result.average|floatformat:2 }}/10</strong>{% endif %}
+    </div>
+    <p class="family-muted">{{ item.composition.held_on|date:"d/m/Y" }}{% if item.result.rank %} · Rang {{ item.result.rank }} sur {{ item.result.ranked }}{% elif item.result.state == 'incomplet' %} · Notes incomplètes{% endif %}</p>
+    <div class="family-grid">
+      {% for subject, value in item.lines %}
+        <article class="family-item">
+          <div class="family-row">
+            <strong>{{ subject.name }}</strong>
+            {% if not item.composition.preschool %}<span class="family-badge">{% if value == 'D' %}Dispensé{% elif value %}{{ value }}/{{ subject.scale }}{% else %}Non saisie{% endif %}</span>{% endif %}
+          </div>
+          {% if item.composition.preschool %}<span>{{ value|default:"Pas encore d’appréciation" }}</span>{% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
   {% if study_reports %}
     <section class="family-card">
       <h2>Résultats annuels publiés</h2>
@@ -48,10 +70,10 @@
           <article class="family-item">
             <div class="family-row">
               <strong>{{ report.academic_session }}{% if report.classe_label %} · {{ report.classe_label }}{% endif %}</strong>
-              {% if report.mga != None %}<span class="family-badge">{{ report.mga|floatformat:2 }}/20</span>{% endif %}
+              {% if report.on_ten != None %}<span class="family-badge">{{ report.on_ten|floatformat:2 }}/10</span>{% elif report.mga != None %}<span class="family-badge">{{ report.mga|floatformat:2 }}/20</span>{% endif %}
             </div>
             {% if report.annual_rank %}<span>Rang {{ report.annual_rank }}{% if report.class_size %} sur {{ report.class_size }}{% endif %}</span>{% endif %}
-            {% if report.council_closed %}<span>{{ report.get_council_decision_display }}</span>{% endif %}
+            {% if report.council_closed %}<span>{{ report.decision_text }}</span>{% endif %}
           </article>
         {% endfor %}
       </div>

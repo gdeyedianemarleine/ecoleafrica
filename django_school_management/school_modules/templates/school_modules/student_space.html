@@ -1,0 +1,37 @@
+{% extends "dashboard.html" %}
+{% block title %}Ma scolarité | {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+<style>
+.pupil{overflow-wrap:anywhere}
+.pupil .family-list{display:grid;gap:14px;min-width:0}
+.pupil .family-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+.pupil .family-card,.pupil .family-item{background:#fff;border:1px solid #dce5f0;border-radius:14px;padding:16px;min-width:0}
+.pupil .family-item{padding:12px;display:grid;gap:4px}
+.pupil .family-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+.pupil nav.family-row{justify-content:flex-start;margin:10px 0}
+.pupil .family-muted{color:#536984;font-size:.9rem}
+.pupil .family-badge{background:#e9f2ff;color:#133d84;border-radius:999px;padding:3px 10px;font-weight:700}
+.pupil .family-btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid #b9cbe4;border-radius:10px;background:#fff}
+.pupil .family-btn[aria-current]{background:#133d84;color:#fff}
+.pupil h2{font-size:1.15rem}
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<div class="school-home pupil">
+  <header class="school-banner"><div>
+    <p>{{ space.school.name }}</p>
+    <h1>{{ student.admission_student.name|default:"Ma scolarité" }}</h1>
+    {% if student %}<p>{{ student.admission_student.choosen_department }} · {{ student.ac_session|default:"Année non renseignée" }} · Matricule {{ student.registration_number }}</p>{% endif %}
+  </div></header>
+  {% if not student %}
+    <p class="alert alert-info">Votre compte n’est relié à aucun élève inscrit. Demandez au secrétariat de vérifier votre matricule.</p>
+  {% elif not tabs %}
+    <p class="alert alert-info">Aucune rubrique n’est ouverte pour votre compte. Adressez-vous à l’établissement.</p>
+  {% else %}
+    <nav class="family-row" aria-label="Rubriques de ma scolarité">
+      {% for key, label, name in tabs %}<a class="family-btn" href="?onglet={{ key }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+    {% include fragment %}
+  {% endif %}
+</div>
+{% endblock %}

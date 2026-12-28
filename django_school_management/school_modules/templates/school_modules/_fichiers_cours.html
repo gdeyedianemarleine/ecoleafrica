@@ -1,0 +1,6 @@
+<label>Classe<select name="classe" required>{% if classes|length != 1 %}<option value="">Choisir la classe</option>{% endif %}
+  {% for value, label in classes %}<option value="{{ value }}" {% if value == classe %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Trimestre<select name="trimestre" required>{% if terms|length != 1 %}<option value="">Choisir le trimestre</option>{% endif %}
+  {% for value, label in terms %}<option value="{{ value }}" {% if value == trimestre %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Matière<select name="matiere" required>{% if subjects|length != 1 %}<option value="">Choisir la matière</option>{% endif %}
+  {% for value, label in subjects %}<option value="{{ value }}" {% if value == matiere %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>

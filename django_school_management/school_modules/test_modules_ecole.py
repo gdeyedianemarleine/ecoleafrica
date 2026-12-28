@@ -396,6 +396,9 @@ class SchoolSettingTests(SchoolCase):
         self.assertIn('Non classé', text)
         self.assertNotIn('Redouble', text)
         Result.objects.create(student=self.student, semester=self.semester, subject=self.subject, theory_marks=8)
+        # Une année incomplète, ou sans résultat validé, ne donne aucune décision.
+        text = self.client.post(url('exports_excel_hub') + '?autres=1', data).content.decode('utf-8-sig')
+        self.assertIn('Année incomplète', text)
         text = self.client.post(url('exports_excel_hub'), dict(data, export_type='cio', trimestre='2')).content.decode('utf-8-sig')
         self.assertIn('Non classé', text)
         self.assertEqual(self.client.post(url('exports_excel_hub'), dict(data, date_start='x')).status_code, 400)

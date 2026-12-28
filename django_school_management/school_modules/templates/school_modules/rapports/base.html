@@ -1,0 +1,39 @@
+{% extends "dashboard.html" %}
+{% block title %}Rapports de l’établissement | {{ space.school.name }}{% endblock %}
+{% block extra_header %}
+<style>
+.rap .fields{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));align-items:end}
+.rap .fields.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:start}
+.rap label{display:grid;gap:5px;margin:0;font-weight:650}
+.rap :is(select,input:not([type=checkbox]),textarea,.btn){min-height:44px;width:100%}
+.rap .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.rap .actions .btn{width:auto;display:inline-flex;align-items:center;justify-content:center}
+.rap .model{background:#fff6e2;color:#6b3f02;border-radius:12px;padding:12px 16px;margin:0}
+.rap .table-scroll{border:1px solid var(--line);border-radius:12px}
+.rap table{width:100%;border-collapse:collapse;font-size:.92rem;font-variant-numeric:tabular-nums}
+.rap :is(th,td){padding:9px 12px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+.rap :is(th,td):first-child,.rap .text{text-align:left}
+.rap thead th{background:#f1f5fb;font-size:.82rem;min-width:84px}
+.rap tbody th{font-weight:700;min-width:130px}
+.rap tfoot :is(th,td){background:#eff6ff;font-weight:800}
+.rap td.text{min-width:150px}
+.rap .school-banner .btn,.rap #apply{width:auto}
+.rap .muted{color:var(--muted);font-size:.9rem;font-weight:500}
+.rap h2{overflow-wrap:anywhere}
+.rap .tag{display:inline-block;border-radius:8px;padding:3px 9px;background:#ecf7f5;color:#12605b;font-weight:700;font-size:.85rem}
+.rap .tag.wait{background:#fff2d9;color:#864c04}
+.rap dl{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));margin:0}
+.rap dt{color:var(--muted);font-size:.85rem;font-weight:600}
+.rap dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.rap :is(ul,ol){margin:0;padding-left:20px}
+.rap summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:700;color:#1355a3}
+@media(max-width:640px){.rap .actions .btn{width:100%}}
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<div class="school-home rap">
+  {% for message in messages %}<div role="status" class="alert {% if message.level == 40 %}alert-danger{% else %}alert-info{% endif %} mb-0">{{ message }}</div>{% endfor %}
+  <header class="school-banner"><div><p>{{ space.school.name }}</p><h1>{% block heading %}{% endblock %}</h1></div>{% block action %}{% endblock %}</header>
+  {% block body %}{% endblock %}
+</div>
+{% endblock %}

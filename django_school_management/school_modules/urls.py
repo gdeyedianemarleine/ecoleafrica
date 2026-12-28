@@ -1,19 +1,27 @@
 from .assigned_import import import_assigned
 from . import coefficients, planning_enseignant, programme_lycee, affectations, catalogue_classes, catalogue_matieres, catalogue_enseignants
 from .timetable_pdf import timetable_pdf
+from . import patrimoine, planning_grille
 from .family_alerts import retry_sms
 from .finance_lists import finance_list
 from .sms_delivery import receive_sms
 from .sms_info import sms_from_data
 from django.views.generic import RedirectView
-from . import family, family_talk
+from . import family, family_talk, student_space
 from .excel_students import excel_students
 from django.urls import include, path
 from .portrait_view import portrait_view
+from . import formulaires_officiels
+from . import primaire
 from . import configuration, desps, views_personnel, grade_exports, photo_batch, preinscriptions
+from . import configuration, conseils, desps, rapports_officiels, views_personnel, grade_exports, photo_batch, preinscriptions
+from . import configuration, desps, repartition, views_personnel, grade_exports, photo_batch, preinscriptions
+from . import configuration, desps, fichiers_echange, views_personnel, grade_exports, photo_batch, preinscriptions
+from . import technique
 
 from django_school_management.accounts import views_school_auth
 from . import (
+    assistant_view,
     views_academic,
     views_ecolemedia,
     views_extra,
@@ -26,6 +34,7 @@ from . import (
 )
 
 from django_school_management.accounts import views_school_auth
+from .suivi_evaluations import suivi_evaluations
 
 app_name = 'school_modules'
 
@@ -127,7 +136,7 @@ urlpatterns = [
     path('pedagogie/cahier-de-texte/', views_ecolemedia.cahier_de_texte_view, name='cahier_de_texte'),
     path('pedagogie/devoirs/', views_ecolemedia.devoirs_notifications_view, name='devoirs_notifications'),
     path('inscription/transferts/', views_ecolemedia.transferts_eleves_view, name='transferts_eleves'),
-    path('inscription/repartition-auto/', views_ecolemedia.repartition_auto_view, name='repartition_auto'),
+    path('inscription/repartition-auto/', repartition.repartition_auto_view, name='repartition_auto'),
     path('inscription/actualisation/', views_ecolemedia.actualisation_eleves_view, name='actualisation_eleves'),
     path('parametrage/conduite-moyenne/', views_ecolemedia.toggle_conduite_moyenne_view, name='toggle_conduite_moyenne'),
     path('espace-enseignant/', views_ecolemedia.teacher_dashboard_ecolemedia_view, name='teacher_dashboard_ecolemedia'),
@@ -183,4 +192,43 @@ urlpatterns = [
     path('frais/rembourser/<int:pk>/', views_finance.payment_refund_create, name='payment_refund_create'),
     path('frais/paiements/<int:pk>/recu.pdf', views_finance.payment_receipt_pdf, name='payment_receipt_pdf'),
     path('frais/audit/<int:pk>/', views_finance.payment_audit_trail, name='payment_audit_trail'),
+
+    # 24. Formulaires officiels de la DESPS et suivi des démarches
+    path('desps/formulaires/', formulaires_officiels.hub, name='formulaires_officiels'),
+    path('desps/formulaires/<slug:slug>/vierge.pdf', formulaires_officiels.blank, name='formulaire_vierge'),
+    path('desps/formulaires/<slug:slug>/<int:pk>/', formulaires_officiels.prepare, name='formulaire_officiel'),
+    path('desps/demarches/<int:pk>/', formulaires_officiels.demarche, name='demarche_eleve'),
+    # 24. Rapports de l'établissement et conseils de classe
+    path('rapports/', rapports_officiels.rapports_officiels, name='rapports_officiels'),
+    path('rapports/cio/', rapports_officiels.rapports_cio, name='rapports_cio'),
+    path('rapports/conseils/', conseils.conseils_classe, name='conseils_classe'),
+    path('rapports/conseils/fiche/', conseils.conseil_classe, name='conseil_classe'),
+    path('rapports/conseils/<int:pk>/proces-verbal/', conseils.conseil_pv, name='conseil_pv'),
+    # Patrimoine et grille horaire
+    path('patrimoine/', patrimoine.rooms, name='patrimoine_salles'),
+    path('patrimoine/batiments/', patrimoine.buildings, name='patrimoine_batiments'),
+    path('patrimoine/equipements/', patrimoine.assets, name='patrimoine_equipements'),
+    path('emploi-du-temps/grille/', planning_grille.schedule_grid, name='schedule_grid'),
+    path('emploi-du-temps/plages/', planning_grille.schedule_periods, name='schedule_periods'),
+    # 24. Rythme des évaluations du secondaire général
+    path('notes/suivi-evaluations/', suivi_evaluations, name='suivi_evaluations'),
+    # 24. Fichiers d'échange : modèles, exports et imports
+    path('desps/fichiers/', fichiers_echange.fichiers_echange, name='fichiers_echange'),
+    # 24. Primaire et préscolaire
+    path('primaire/', primaire.compositions, name='primaire_compositions'),
+    path('primaire/composition/<int:pk>/', primaire.composition, name='primaire_composition'),
+    path('primaire/composition/<int:pk>/bulletins.pdf', primaire.composition_pdf, name='primaire_composition_pdf'),
+    path('primaire/matieres/', primaire.subjects, name='primaire_matieres'),
+    path('primaire/annee/', primaire.year, name='primaire_annee'),
+    path('primaire/annee/<str:classe>/livrets.pdf', primaire.booklet_pdf, name='primaire_livret_pdf'),
+    path('primaire/cepe/', primaire.cepe, name='primaire_cepe'),
+    # Enseignement technique et professionnel
+    path('technique/filieres/', technique.filieres, name='filieres'),
+    path('technique/filieres/<int:pk>/', technique.filiere, name='filiere'),
+    path('technique/stages/', technique.stages, name='stages'),
+    path('technique/stages/<int:pk>/attestation.pdf', technique.print_stage, name='print_stage'),
+    # 24. Espace de l'élève
+    path('ma-scolarite/', student_space.my_schooling, name='my_schooling'),
+    # 24. Assistant « À traiter »
+    path('a-traiter/', assistant_view.a_traiter, name='a_traiter'),
 ]

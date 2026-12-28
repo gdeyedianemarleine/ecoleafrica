@@ -1,0 +1,39 @@
+<section class="school-panel" id="demarches" style="margin:16px 0;overflow-wrap:anywhere">
+  <style>
+    #demarches form.fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.8rem;align-items:end;padding:.6rem 0}
+    #demarches label {display:block;margin:0 0 .3rem;font-weight:600}
+    #demarches :is(input,select) {width:100%;min-height:44px;font-size:1rem}
+    #demarches summary {cursor:pointer;padding:12px 0;font-weight:600}
+    #demarches article {border-top:1px solid #d9e3ef;padding:.6rem 0}
+  </style>
+  <h2>Démarches officielles</h2>
+  <p>Suivi tenu par l’école. Rien n’est envoyé à la DESPS : la demande se saisit sur AGFNE.</p>
+  {% for d in demarches %}
+    <article>
+      <div class="school-line"><span><strong>{{ d.get_type_display }}</strong><small>{{ d.date|date:"d/m/Y" }}{% if d.numero %} · Demande {{ d.numero }}{% endif %}{% if d.matricule %} · Matricule {{ d.matricule }}{% endif %}</small></span><strong>{{ d.get_statut_display }}</strong></div>
+      {% if d.statut == 'rejete' and d.type == 'immatriculation' and d.numero %}<p>Dossier rejeté : la DESPS demande que le code soit transmis pour annulation.</p>{% endif %}
+      {% if d.propose %}
+        {% if can_assign %}
+        <form method="post" action="{% url 'school_modules:demarche_eleve' student.pk %}">{% csrf_token %}
+          <input type="hidden" name="action" value="matricule"><input type="hidden" name="demarche" value="{{ d.pk }}">
+          <button class="btn btn-primary">{% if student.registration_number %}Remplacer {{ student.registration_number }} par {{ d.matricule }}{% else %}Enregistrer le matricule {{ d.matricule }} sur le dossier{% endif %}</button>
+        </form>
+        {% else %}<p>Le service des inscriptions peut enregistrer ce matricule sur le dossier.</p>{% endif %}
+      {% endif %}
+      {% if space.can_edit %}<details><summary>Modifier</summary>
+        <form method="post" class="fields" action="{% url 'school_modules:demarche_eleve' student.pk %}">{% csrf_token %}
+          <input type="hidden" name="action" value="update"><input type="hidden" name="demarche" value="{{ d.pk }}">
+          {% for field in d.form %}<div>{{ field.label_tag }}{{ field }}</div>{% endfor %}
+          <button class="btn btn-primary">Enregistrer les changements</button>
+        </form></details>{% endif %}
+    </article>
+  {% empty %}<p>Aucune démarche suivie.</p>{% endfor %}
+  {% if space.can_create %}<details><summary>Ajouter une démarche</summary>
+    <form method="post" class="fields" action="{% url 'school_modules:demarche_eleve' student.pk %}">{% csrf_token %}
+      <input type="hidden" name="action" value="create">
+      {% for field in demarche_form %}<div>{{ field.label_tag }}{{ field }}</div>{% endfor %}
+      <button class="btn btn-primary">Ajouter la démarche</button>
+    </form></details>{% endif %}
+  {% if not slug %}<p>Préparer un formulaire :
+    {% for key, f in formulaires.items %}<a href="{% url 'school_modules:formulaire_officiel' key student.pk %}">{{ f.titre }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+</section>

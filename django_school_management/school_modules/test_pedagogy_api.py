@@ -27,7 +27,9 @@ class PedagogyAPITests(SchoolModulesFixtureMixin, APITestCase):
         self.second_school()
         self.assertEqual(self.client.get(detail).status_code, 200)
         self.assertEqual(self.client.patch(detail, {'is_locked': True}).status_code, 403)
-        self.assertEqual(self.client.post(self.deadlines, {'trimestre': 2}).status_code, 403)
+        self.assertEqual(self.client.post(self.deadlines, {'trimestre': 2}).status_code, 201)
+        # L'échéance créée appartient à l'école : le calendrier commun reste intact.
+        self.assertEqual(GradeDeadline.objects.get(institute=self.institute).trimestre, 2)
         self.assertEqual(self.client.delete(detail).status_code, 403)
         deadline.refresh_from_db()
         self.assertFalse(deadline.is_locked)

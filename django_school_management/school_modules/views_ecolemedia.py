@@ -17,7 +17,7 @@ from django.core.paginator import Paginator
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from .workspace import workspace
 from .planning import school_subjects, school_assignments, selected
 from .services import calculate_sms_segments
@@ -29,16 +29,18 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.students.models import Student
 
+from .assistant_models import AssistantSettings
+from .devoirs import STATES, tracks_marks, with_state
 from .models import (
-    CLASS_INDICES_ALPHA,
-    CLASS_INDICES_NUMERIC,
+    STATUT_ELEVE_CHOICES,
     CahierDeTexteEntry,
     DevoirMaison,
     SMSMessage,
     SchoolModuleSettings,
-    StudentExtendedProfile,
     StudentTransferRequest,
 )
+from .classes_ecole import ChoixClasse, cle_classe
+from .transfers import accept, to_process as transfers_to_process
 
 
 def _can_teach(space):
@@ -218,6 +220,12 @@ def _teaching_page(request, model, form_type, route):
         records = records.filter(department_id=dept) if dept in map(str, departments) else records.none()
     if subject:
         records = records.filter(subject_id=subject) if subject in map(str, subjects) else records.none()
+    state = ''
+    if homework:
+        records = with_state(records, AssistantSettings.for_school(space.school).delai_notes, tracks_marks(space.school))
+        state = request.GET.get('etat', '')
+        if state in STATES:
+            records = records.filter(etat=state)
     choices = [ids for ids in options if (not dept or dept == str(ids[0]))
                and (not subject or subject == str(ids[1]))]
     initial = {'assignment': '-'.join(map(str, choices[0]))} if len(choices) == 1 else {}
@@ -231,10 +239,14 @@ def _teaching_page(request, model, form_type, route):
     if homework:
         records = records.annotate(past=Q(due_date__lt=today)).order_by('past', 'due_date', 'pk')
     page = Paginator(records, 20).get_page(request.GET.get('page'))
+    if homework:
+        for row in page:
+            row.etat_label = STATES[row.etat]
     return render(request, f'school_modules/{route}.html', {
         'page_obj': page, 'form': form, 'homework': homework, 'today': today,
-        'departments': sorted(departments.values(), key=lambda d:d.name),
+        'departments': sorted(departments.values(), key=lambda d: cle_classe(d.name)),
         'subjects': sorted(subjects.values(), key=lambda s:s.name),
+        'states': STATES, 'state_filter': state,
         'dept_filter': dept, 'subj_filter': subject, 'has_assignment': bool(options),
         'can_post': _can_teach(space) and space.can_create,
         'can_remove': _can_teach(space) and (not space.permissions or space.permissions.can_delete),
@@ -273,7 +285,7 @@ def transferts_eleves_view(request):
             if student_id and to_id:
                 student = selected(space.students.select_for_update(of=('self',)), student_id)
                 selected(destinations, to_id)
-                if transfers.filter(student=student, status='pending').exists():
+                if transfers.filter(student=student, status=StudentTransferRequest.STATUS_PENDING).exists():
                     messages.warning(request, 'Une demande est déjà en attente pour cet élève.')
                     return redirect('school_modules:transferts_eleves')
                 StudentTransferRequest.objects.create(
@@ -289,101 +301,37 @@ def transferts_eleves_view(request):
             return redirect('school_modules:transferts_eleves')
 
         if action in ('approve', 'reject'):
-            tr = selected(transfers.select_for_update().filter(
-                to_institute=space.school, status=StudentTransferRequest.STATUS_PENDING,
-            ), request.POST.get('transfer_id'))
-            tr.status = (
-                StudentTransferRequest.STATUS_APPROVED
-                if action == 'approve'
-                else StudentTransferRequest.STATUS_REJECTED
-            )
-            tr.processed_by = request.user
-            tr.processed_at = timezone.now()
-            tr.save(update_fields=['status', 'processed_by', 'processed_at'])
-            if action == 'approve':
-                ext, _ = StudentExtendedProfile.objects.get_or_create(student=tr.student)
-                ext.etablissement_anterieur = tr.from_institute.name
-                ext.save(update_fields=['etablissement_anterieur'])
-                messages.success(request, f"Transfert de {tr.student.admission_student.name} accepté.")
+            tr = selected(transfers_to_process(space.school).select_for_update(), request.POST.get('transfer_id'))
+            name = Student._base_manager.select_related('admission_student').get(pk=tr.student_id).admission_student.name
+            if action == 'reject':
+                tr.status = StudentTransferRequest.STATUS_REJECTED
+                tr.processed_by, tr.processed_at = request.user, timezone.now()
+                tr.save(update_fields=['status', 'processed_by', 'processed_at'])
+                messages.warning(request, f"Transfert de {name} refusé. L’élève reste dans son école.")
+                return redirect('school_modules:transferts_eleves')
+            try:
+                with transaction.atomic():
+                    student, reused = accept(
+                        space, tr, request.POST.get('niveau_label', ''), request.POST.get('classe_indice', ''),
+                        request.POST.get('statut_affecte', ''), request.user)
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
             else:
-                messages.warning(request, f"Transfert de {tr.student.admission_student.name} refusé.")
+                messages.success(request, f"{name} rejoint votre école en {student.batch.department.nom_classe}"
+                                 + (' : son dossier existant a été repris.' if reused else '.'))
             return redirect('school_modules:transferts_eleves')
 
+    attente = transfers_to_process(space.school)
     return render(request, 'school_modules/transferts_eleves.html', {
         'school': space.school,
         'transfers': transfers.select_related(
-            'student__admission_student', 'from_institute', 'to_institute'
-        ).all()[:60],
+            'student__admission_student', 'from_institute', 'to_institute', 'new_student__batch__department'
+        ).order_by('-created')[:60],
+        'to_process': attente.select_related(
+            'student__admission_student__choosen_department', 'from_institute').order_by('created'),
+        'choix_classe': ChoixClasse(space.school, space.session) if attente.exists() else None, 'statuses': STATUT_ELEVE_CHOICES,
         'students': space.current_students.select_related('admission_student').order_by('admission_student__name', 'pk'),
         'institutes': destinations.order_by('name'),
-    })
-
-
-@login_required
-@transaction.atomic
-def repartition_auto_view(request):
-    """Répartition automatique et équilibrée des élèves en classes (indices 1..N ou A..Z)."""
-    space = workspace(request)
-    departments = space.populated_departments()
-    selected_dept_id = request.POST.get('department') or request.GET.get('department') or ''
-    summary = []
-
-    if request.method == 'POST' and selected_dept_id:
-        dept = selected(departments, selected_dept_id)
-        naming_style = request.POST.get('naming_style') or 'numeric'  # numeric (1..20) or alpha (A..M)
-        pool = CLASS_INDICES_NUMERIC if naming_style == 'numeric' else CLASS_INDICES_ALPHA
-        requested = request.POST.get('num_classes') or '2'
-        if not requested.isdecimal() or len(requested) > 3 or not 1 <= int(requested) <= len(pool):
-            messages.error(request, f'Indiquez un nombre de classes entre 1 et {len(pool)}.')
-            return redirect(f'{request.path}?department={dept.pk}')
-        num_classes = int(requested)
-        indices = pool[:num_classes]
-
-        # Tri par genre puis nom pour équilibrer garçons/filles en serpentin (round-robin)
-        students = list(
-            space.current_students.filter(admission_student__choosen_department=dept)
-            .select_related('admission_student')
-            .order_by('admission_student__gender', 'admission_student__name')
-        )
-        counts = {idx: 0 for idx in indices}
-        for i, st in enumerate(students):
-            chosen_idx = indices[i % num_classes]
-            ext, _ = StudentExtendedProfile.objects.get_or_create(student=st)
-            ext.niveau_label = dept.name
-            ext.classe_indice = chosen_idx
-            ext.save(update_fields=['niveau_label', 'classe_indice'])
-            counts[chosen_idx] += 1
-
-        messages.success(
-            request,
-            f"{len(students)} élève(s) de {dept.name} réparti(s) équitablement dans {num_classes} classe(s) ({', '.join(indices)}).",
-        )
-        return redirect(f"{request.path}?department={dept.pk}")
-
-    # Aperçu actuel par niveau / indice
-    if selected_dept_id:
-        dept = departments.filter(pk=selected_dept_id).first() if (
-            selected_dept_id.isdecimal() and len(selected_dept_id) < 19) else None
-        if dept:
-            profiles = StudentExtendedProfile.objects.filter(
-                student__in=space.current_students, student__admission_student__choosen_department=dept
-            ).select_related('student__admission_student')
-            grouped = {}
-            for p in profiles:
-                idx = p.classe_indice or 'Non attribué'
-                grouped.setdefault(idx, {'total': 0, 'boys': 0, 'girls': 0})
-                grouped[idx]['total'] += 1
-                g = (p.student.admission_student.gender or '').lower()
-                if g in ('male', 'm'):
-                    grouped[idx]['boys'] += 1
-                else:
-                    grouped[idx]['girls'] += 1
-            summary = sorted(grouped.items())
-
-    return render(request, 'school_modules/repartition_auto.html', {
-        'departments': departments,
-        'selected_dept_id': str(selected_dept_id),
-        'summary': summary,
     })
 
 
@@ -496,7 +444,7 @@ def teacher_dashboard_ecolemedia_view(request):
     classes = {dept.pk: dept for dept, _, _ in options.values()}
     return render(request, 'school_modules/teacher_dashboard_ecolemedia.html', {
         'my_entries_count': entries.count(), 'my_devoirs_count': homework.count(),
-        'classes': sorted(classes.values(), key=lambda dept: dept.name),
+        'classes': sorted(classes.values(), key=lambda d: cle_classe(d.name)),
         'courses': options.values(), 'can_post': _can_teach(space) and space.can_create and bool(options),
         'entries': entries.select_related('subject', 'department')[:6],
         'upcoming': homework.filter(due_date__gte=timezone.localdate()).order_by('due_date')[:6],

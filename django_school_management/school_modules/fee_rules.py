@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from django_school_management.students.models import Enrollment
 from .models import FeeInvoice, FeeSchedule
+from .niveaux import parse
 
 FEE_FIELDS = {
     'registration': 'registration_fee',
@@ -29,7 +30,23 @@ TERMINALES = ('TleA', 'TleC', 'TleD')
 TUITION_ERROR = "La scolarité annuelle est réservée aux élèves non affectés."
 
 
+def fee_levels(school):
+    """Niveaux tarifés par l’école : liste commune, puis ses séries techniques et ses spécialités."""
+    from .school_setup import levels_for
+    known = {level_code(name) for _, name in LEVELS}
+    return LEVELS + [(name, name) for name in levels_for(school) if parse(name) and level_code(name) not in known]
+
+
+def is_terminale(level):
+    found = parse(level)
+    return level in TERMINALES or bool(found and not found.professional and found.year == 3)
+
+
 def level_code(label):
+    found = parse(label)
+    if found:
+        # « 2nde AB » n’est pas la 2nde A, division B ; « CAP 1 Couture » garde son nom.
+        return found.level
     value = unicodedata.normalize('NFKD', label.split('·')[0]).encode('ascii', 'ignore').decode().lower()
     value = re.sub(r'[\s_-]', '', value)
     match = re.fullmatch(r'([3456])(?:eme|e)?(?:[a-z]|\d+)?', value)
@@ -69,8 +86,8 @@ def restriction(kind, level, status):
         return TUITION_ERROR
     if kind == 'bepc' and level != '3eme':
         return "Le droit BEPC est réservé à la 3ème."
-    if kind == 'bac' and level not in TERMINALES:
-        return "Le droit BAC est réservé aux terminales A, C et D."
+    if kind == 'bac' and not is_terminale(level):
+        return "Le droit BAC est réservé aux classes de terminale."
 
 
 def matches(schedule, student):

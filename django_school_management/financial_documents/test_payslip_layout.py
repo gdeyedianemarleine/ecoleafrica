@@ -25,13 +25,14 @@ class PayslipLayoutTests(SimpleTestCase):
         for code, dimensions in [('A4_PORTRAIT', A4), ('A4_LANDSCAPE', landscape(A4)),
                                  ('A5_LANDSCAPE', landscape(A5))]:
             with self.subTest(code=code):
-                pages = self.pages(paper_format=code, badge_text='EXEMPLE FICTIF')
+                pages = self.pages(paper_format=code, verify_url='https://example.org/invalid')
+                self.assertFalse(pages[0].images)
                 self.assertEqual(len(pages), 1)
                 page = pages[0]
                 self.assertAlmostEqual(float(page.mediabox.width), dimensions[0], places=3)
                 self.assertAlmostEqual(float(page.mediabox.height), dimensions[1], places=3)
                 text = page.extract_text()
-                for field in ('EXEMPLE FICTIF', 'CNPS', '6,3 %', '15 750', '28 500', '54 750',
+                for field in ('SPÉCIMEN', 'CNPS', '6,3 %', '15 750', '28 500', '54 750',
                               '195 250 F CFA', 'Part employeur', 'Taux salarié', 'Base / Qté'):
                     self.assertIn(field, text)
                 blank = self.pages(paper_format=code, is_blank=True, verify_url='https://example.org/invalid')

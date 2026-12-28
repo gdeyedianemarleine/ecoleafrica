@@ -56,7 +56,7 @@ class EnrollmentScopeTests(SchoolModulesFixtureMixin, TestCase):
             ('identity', dict(full_name='Dossier école', matricule='LOCAL', assigned_status='Y',
                               is_scholarship='none', orphan_status='none')),
             ('guardians', {}), ('documents', {}),
-            ('academic', dict(department=self.department.pk, level='6eme')),
+            ('academic', dict(niveau_label='6ème', classe_indice='A')),
             ('financial', {}), ('review', {'status': 'approved'}),
         ]:
             path = url('step', self.local.pk, step)
@@ -92,8 +92,8 @@ class EnrollmentScopeTests(SchoolModulesFixtureMixin, TestCase):
 
     def test_level_and_primary_contact(self):
         path = url('step', self.local.pk, 'academic')
-        invalid = self.client.post(path, {'department': self.department.pk, 'level': '2nde'})
-        self.assertContains(invalid, 'Le niveau ne correspond pas')
+        invalid = self.client.post(path, {'niveau_label': '2nde C', 'classe_indice': '??'})
+        self.assertContains(invalid, 'Choisissez un niveau et un indice')
         self.local.refresh_from_db()
         self.assertEqual(self.local.level, '6eme')
         for person in ('Parent A', 'Parent B'):
@@ -103,3 +103,10 @@ class EnrollmentScopeTests(SchoolModulesFixtureMixin, TestCase):
             self.assertEqual(response.status_code, 200)
         self.assertEqual(self.local.guardians.get(is_primary=True).full_name, 'Parent B')
         self.assertContains(self.client.get(url('step', self.local.pk, 'review')), 'Parent B')
+
+    def test_class_opens_at_academic_step(self):
+        path = url('step', self.local.pk, 'academic')
+        self.assertEqual(self.client.post(path, {'niveau_label': '4ème', 'classe_indice': 'C'}).status_code, 302)
+        self.local.refresh_from_db()
+        self.assertEqual((self.local.department.nom_classe, self.local.level, self.local.department.institute),
+                         ('4ème C', '4eme', self.institute))

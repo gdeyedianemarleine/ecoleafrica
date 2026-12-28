@@ -59,10 +59,6 @@
             <option value="1">1er trimestre</option><option value="2" {% if request.GET.trimestre == '2' %}selected{% endif %}>2e trimestre</option>
             <option value="3" {% if request.GET.trimestre == '3' %}selected{% endif %}>3e trimestre</option><option value="annuel" {% if request.GET.trimestre == 'annuel' %}selected{% endif %}>Année complète</option>
           </select></label>
-          <label>Calcul annuel hors moyenne validée<select name="ponderation">
-            <option value="122">T1 × 1, T2 × 2, T3 × 2</option>
-            <option value="111" {% if request.GET.ponderation == '111' %}selected{% endif %}>Trois trimestres à poids égal</option>
-          </select></label>
           <label>Matière<select name="matiere"><option value="">Choisir la matière</option>{% for key,label in subjects %}<option value="{{ key }}" {% if request.GET.matiere == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
           <label>Inscription à partir du<input type="date" name="debut" value="{{ request.GET.debut }}"></label>
           <label>Jusqu’au (inclus)<input type="date" name="fin" value="{{ request.GET.fin }}"></label>
@@ -88,8 +84,6 @@
   function update() {
     const option = type.selectedOptions[0];
     const fields = option.dataset.fields.split(' ');
-    if (['rapport_annuel_classe','moyennes_annuelles','cio_fin_annee'].includes(type.value)
-        || (type.value === 'rapport_trim_2' && controls.trimestre.value === 'annuel')) fields.push('ponderation');
     form.querySelectorAll('.xl-fields input,.xl-fields select').forEach(field => {
       field.disabled = field.closest('label').hidden = !fields.includes(field.name);
       field.required = !field.disabled;
