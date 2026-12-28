@@ -1,0 +1,23 @@
+{% extends "school_modules/vie/base.html" %}
+{% block title %}Primaire et préscolaire | {{ space.school.name }}{% endblock %}
+{% block extra_header %}{{ block.super }}
+<style>
+.prim-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.prim-form label{flex:1 1 190px;min-width:0;margin:0;font-weight:600}
+.prim-table{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-bottom:14px}
+.prim-table table{border-collapse:separate;border-spacing:0;min-width:100%;color:var(--ink);overflow-wrap:normal}
+.prim-table :is(th,td){padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.prim-table thead th{font-size:.85rem;vertical-align:bottom}
+.prim-table tbody th{position:sticky;left:0;z-index:1;background:white;min-width:130px;max-width:210px;overflow-wrap:anywhere}
+.prim-table small{display:block;color:var(--muted);font-weight:400}
+.prim-table .num{text-align:center;white-space:nowrap}
+#mainContent .prim-table input.note{width:76px;min-width:76px;max-width:none;padding:6px;min-height:44px;text-align:center;font-size:16px}
+#mainContent .prim-table textarea{width:100%;min-width:230px;max-width:none;min-height:64px;font-size:16px}
+.prim-table :is(input,textarea)[aria-invalid=true]{border:2px solid #b3261e}
+.prim-check{display:flex;gap:8px;align-items:center;min-height:44px;margin:0}
+.prim-check input{width:20px;height:20px}
+.prim-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.prim-tag{display:inline-block;border-radius:9px;padding:4px 9px;font-size:.85rem;font-weight:700;background:#fff2d9;color:#7a4300}
+.prim-tag.ok{background:#e2f6f0;color:#0d5c52}
+</style>
+{% endblock %}

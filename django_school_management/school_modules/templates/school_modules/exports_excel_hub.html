@@ -135,19 +135,12 @@
         </button>
       </div>
 
-      <div class="ecole-form grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="ecole-form grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         <div>
-          <label class="text-xs">Niveau / Classe</label>
+          <label class="text-xs">Classe</label>
           <select name="department">
-            <option value="">Tous les niveaux</option>
-            {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
-          </select>
-        </div>
-        <div>
-          <label class="text-xs">Indice (1..20 / A..M)</label>
-          <select name="classe_indice">
-            <option value="">Tous les indices</option>
-            {% for idx in indices %}<option value="{{ idx }}">Indice {{ idx }}</option>{% endfor %}
+            <option value="">Toutes les classes</option>
+            {% for c in classes %}<option value="{{ c.value }}">{{ c.label }}</option>{% endfor %}
           </select>
         </div>
         <div>
@@ -483,7 +476,7 @@
             </div>
             <div>
               <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Liste Professeurs Principaux (PP)</div>
-              <div class="text-[11px] text-slate-500 mt-0.5">Classes, indices &amp; contacts PP</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Classes et contacts PP</div>
             </div>
           </button>
 
@@ -604,10 +597,10 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label>Niveau / Classe</label>
+              <label>Classe</label>
               <select name="department">
-                <option value="">Tous les niveaux</option>
-                {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+                <option value="">Toutes les classes</option>
+                {% for c in classes %}<option value="{{ c.value }}">{{ c.label }}</option>{% endfor %}
               </select>
             </div>
             <div>
@@ -674,10 +667,10 @@
               <select name="trimestre">{% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}</select>
             </div>
             <div>
-              <label>Niveau / Classe</label>
+              <label>Classe</label>
               <select name="department">
-                <option value="">Tous les niveaux</option>
-                {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+                <option value="">Toutes les classes</option>
+                {% for c in classes %}<option value="{{ c.value }}">{{ c.label }}</option>{% endfor %}
               </select>
             </div>
           </div>

@@ -4,6 +4,7 @@ from rest_framework import serializers
 from ..fee_rules import TUITION_ERROR, student_terms
 
 from django_school_management.school_modules.models import (
+    CANONICAL_LEVEL_CHOICES,
     AnnualAcademicResult,
     AutoReminderSchedule,
     ClassCapacity,
@@ -91,6 +92,7 @@ class FeeReductionSerializer(StudentChargeSerializer):
     class Meta:
         model = FeeReduction
         fields = '__all__'
+        read_only_fields = ('is_active', 'cancelled_by', 'cancelled_at', 'granted_by')
 
 
 class SchoolExpenseSerializer(serializers.ModelSerializer):
@@ -101,6 +103,7 @@ class SchoolExpenseSerializer(serializers.ModelSerializer):
 
 class InKindFeeSerializer(serializers.ModelSerializer):
     student_name = serializers.CharField(source='student.admission_student.name', read_only=True)
+    quantity = serializers.IntegerField(min_value=1, max_value=100000, required=False)
 
     class Meta:
         model = InKindFee
@@ -112,6 +115,16 @@ class GradeDeadlineSerializer(serializers.ModelSerializer):
         model = GradeDeadline
         read_only_fields = ('institute',)
         fields = '__all__'
+        # L'unicité se vérifie par école ; le contrôle automatique la confond avec le calendrier commun.
+        extra_kwargs = {'trimestre': {'validators': []}}
+
+    def validate(self, attrs):
+        start, end = (attrs.get(key, getattr(self.instance, key, None)) for key in ('start_date', 'end_date'))
+        if start and end and end < start:
+            raise serializers.ValidationError({'end_date': 'La date de fin précède la date de début.'})
+        if self.instance and attrs.get('trimestre', self.instance.trimestre) != self.instance.trimestre:
+            raise serializers.ValidationError({'trimestre': 'Le trimestre d’une échéance est fixe.'})
+        return attrs
 
 
 class SubjectCoefficientSerializer(serializers.ModelSerializer):
@@ -141,7 +154,7 @@ class SubjectCoefficientSerializer(serializers.ModelSerializer):
             attrs['level'] = level_of(dept.name)
         level = attrs.get('level', getattr(self.instance, 'level', None))
         subject = attrs.get('subject', getattr(self.instance, 'subject', None))
-        if level not in available_levels(groups_for(space.school)):
+        if level not in available_levels(groups_for(space.school), space.school):
             raise serializers.ValidationError({'level': 'Sélectionnez un niveau disponible.'})
         if self.instance:
             if self.instance.level != level or self.instance.subject != subject:
@@ -157,6 +170,7 @@ class StudentConductAbsenceSerializer(serializers.ModelSerializer):
     class Meta:
         model = StudentConductAbsence
         fields = '__all__'
+        read_only_fields = ('recorded_by',)
 
 
 class DeletedGradeLogSerializer(serializers.ModelSerializer):
@@ -175,6 +189,12 @@ class TeacherAssignmentSerializer(serializers.ModelSerializer):
 
 
 class StaffAttendanceSerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        start, end = (attrs.get(key, getattr(self.instance, key, None)) for key in ('arrival_time', 'departure_time'))
+        if start and end and end < start:
+            raise serializers.ValidationError({'departure_time': 'Le départ précède l’arrivée.'})
+        return attrs
+
     username = serializers.CharField(source='user.username', read_only=True)
 
     class Meta:
@@ -191,14 +211,18 @@ class SMSMessageSerializer(serializers.ModelSerializer):
 
 
 class AutoReminderScheduleSerializer(serializers.ModelSerializer):
+    # Un jour présent dans tous les mois, comme dans le formulaire de l'école.
+    day_of_month = serializers.IntegerField(min_value=1, max_value=28, required=False)
+
     class Meta:
         model = AutoReminderSchedule
-        read_only_fields = ('institute', 'last_run_on')
+        read_only_fields = ('institute', 'last_run_on', 'created_by')
         fields = '__all__'
 
 
 class ClassCapacitySerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(source='department.name', read_only=True)
+    max_students = serializers.IntegerField(min_value=1, max_value=2147483647, required=False)
 
     class Meta:
         model = ClassCapacity
@@ -233,6 +257,10 @@ class StudentExtendedProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = StudentExtendedProfile
         fields = '__all__'
+        # Classe, affectation et frais se corrigent dans « Modifier une inscription »,
+        # qui met à jour le groupe, le dossier annuel et les tarifs.
+        read_only_fields = ('student', 'niveau_label', 'classe_indice', 'statut_affecte', 'est_redoublant',
+                            'moyenne_passee', 'droit_examen_paye', 'etablissement_anterieur', 'classe_anterieure')
 
 
 class TimetableSlotSerializer(serializers.ModelSerializer):
@@ -279,7 +307,7 @@ class GradeScaleRecordSerializer(serializers.ModelSerializer):
     class Meta:
         model = GradeScaleRecord
         fields = '__all__'
-        read_only_fields = ['normalized_20']
+        read_only_fields = ['normalized_20', 'recorded_by']
 
 
 class ProfesseurPrincipalSerializer(serializers.ModelSerializer):
@@ -321,6 +349,10 @@ class DespsCrossCheckRunSerializer(serializers.ModelSerializer):
 
 
 class PromotionRuleConfigSerializer(serializers.ModelSerializer):
+    passing_threshold = serializers.DecimalField(max_digits=4, decimal_places=2, min_value=0, max_value=20,
+                                                 required=False)
+    max_repeats_per_level = serializers.IntegerField(min_value=1, max_value=32767, required=False)
+
     class Meta:
         model = PromotionRuleConfig
         fields = '__all__'
@@ -332,16 +364,28 @@ class AnnualAcademicResultSerializer(serializers.ModelSerializer):
     class Meta:
         model = AnnualAcademicResult
         fields = '__all__'
-        read_only_fields = ['version', 'validated_by', 'validated_at']
+        # Le motif du conseil est daté et signé par l'écran des décisions.
+        read_only_fields = ['version', 'validated_by', 'validated_at', 'proposed_decision', 'proposal_note', 'council_reason']
 
 
 class ReenrollmentDerogationSerializer(serializers.ModelSerializer):
     student_name = serializers.CharField(source='student.admission_student.name', read_only=True)
+    requested_level = serializers.ChoiceField(choices=CANONICAL_LEVEL_CHOICES)
+
+    def validate_supporting_document(self, document):
+        from ..views_reinscription import ALLOWED_DOC_EXTENSIONS, MAX_UPLOAD_SIZE_MB
+
+        if document and (document.name.rsplit('.', 1)[-1].lower() not in ALLOWED_DOC_EXTENSIONS
+                         or document.size > MAX_UPLOAD_SIZE_MB * 1024 * 1024):
+            raise serializers.ValidationError(
+                f'Pièce {", ".join(ALLOWED_DOC_EXTENSIONS)} de {MAX_UPLOAD_SIZE_MB} Mo au plus.')
+        return document
 
     class Meta:
         model = ReenrollmentDerogation
         fields = '__all__'
-        read_only_fields = ['status', 'approved_by', 'approved_at', 'requested_by']
+        read_only_fields = ['institute', 'from_session', 'to_session', 'annual_result', 'from_level', 'status',
+                            'approved_by', 'approved_at', 'requested_by', 'review_note']
 
 
 class ReenrollmentAuditLogSerializer(serializers.ModelSerializer):

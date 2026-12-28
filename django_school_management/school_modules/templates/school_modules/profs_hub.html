@@ -33,18 +33,18 @@
     </div>
     <form class="pa-selects" method="get" action="#registre">
       <label>Enseignant<select name="teacher"><option value="">Tous</option>{% for t in teachers %}<option value="{{ t.pk }}" {% if request.GET.teacher == t.pk|stringformat:'s' %}selected{% endif %}>{{ t.name }} · {{ t.employee_id }}</option>{% endfor %}</select></label>
-      <label>Classe<select name="department"><option value="">Toutes</option>{% for d in departments %}<option value="{{ d.pk }}" {% if request.GET.department == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+      <label>Classe<select name="department"><option value="">Toutes</option>{% for d in departments %}<option value="{{ d.pk }}" {% if request.GET.department == d.pk|stringformat:'s' %}selected{% endif %}>{{ d.nom_classe }}</option>{% endfor %}</select></label>
       <label>Matière<select name="subject"><option value="">Toutes</option>{% for s in subjects %}<option value="{{ s.pk }}" {% if request.GET.subject == s.pk|stringformat:'s' %}selected{% endif %}>{{ s.name }}</option>{% endfor %}</select></label>
       <button>Filtrer</button>
     </form>
     {% if filters %}<a href="{% url 'school_modules:profs_hub' %}#registre">Effacer les filtres</a>{% endif %}
     {% for a in assignments %}
       <article class="pa-row"><div><strong>{{ a.teacher.name }}</strong> · {{ a.subject.name }}
-        <small>{{ a.classe.name|default:"Spécialité sans classe" }} {% if a.semester %}· {{ semester_label }} {{ a.semester.number }}{% endif %} · {{ a.lessons }} cours par semaine</small></div>
+        <small>{{ a.classe.nom_classe|default:"Spécialité sans classe" }} {% if a.semester %}· {{ semester_label }} {{ a.semester.number }}{% endif %} · {{ a.lessons }} cours par semaine</small></div>
         <div class="pa-buttons">
           {% if a.classe and a.classe.pk in planning_departments %}<a href="{% url 'school_modules:timetable_hub' %}?teacher={{ a.teacher_id }}&amp;department={{ a.classe.pk }}&amp;subject={{ a.subject_id }}">Planning →</a>{% endif %}
           {% if space.can_edit and a.classe %}
-          <details><summary>Réattribuer</summary><form method="post" data-confirm="Transférer {{ a.subject.name }} en {{ a.classe.name }} pour toutes les périodes et tous les groupes attribués ?">
+          <details><summary>Réattribuer</summary><form method="post" data-confirm="Transférer {{ a.subject.name }} en {{ a.classe.nom_classe }} pour toutes les périodes et tous les groupes attribués ?">
             {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><input type="hidden" name="ancien" value="{{ a.teacher_id }}"><input type="hidden" name="action" value="replace_teacher">
             <input type="hidden" name="revision" value="{{ a.revision }}">
             {% if a.service_size > 1 %}<p>Les {{ a.service_size }} affectations de cette matière dans cette classe seront transférées ensemble, tous groupes et trimestres confondus.</p>{% endif %}
@@ -63,7 +63,7 @@
     {% if not teachers or not subjects or not departments %}
       <p>Complétez les éléments nécessaires pour démarrer.</p>
       {% if not teachers %}<a class="pa-link" href="{% url 'school_modules:enseignants' %}">Ajouter un enseignant →</a>{% endif %}
-      {% if not departments %}<a class="pa-link" href="{% url 'school_modules:classes' %}">Ouvrir une classe →</a>{% endif %}
+      {% if not departments %}<a class="pa-link" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève pour ouvrir une classe →</a>{% endif %}
       {% if not subjects %}<a class="pa-link" href="{% url 'school_modules:matieres' %}">Créer une matière →</a>{% endif %}
     {% else %}
     <form method="post" id="pa-bulk" data-limit="{{ subject_limit }}" action="{% url 'school_modules:profs_hub' %}#affectations">
@@ -84,7 +84,7 @@
       <div class="pa-columns">
         <fieldset><legend>Classes</legend>
           <input type="search" placeholder="Rechercher une classe" aria-label="Rechercher une classe" hidden>
-          <div class="pa-options">{% for d in departments %}<label><input type="checkbox" name="department" value="{{ d.pk }}" {% if d.pk|stringformat:'s' in choice_departments %}checked{% endif %}>{{ d.name }}</label>{% endfor %}</div>
+          <div class="pa-options">{% for d in departments %}<label><input type="checkbox" name="department" value="{{ d.pk }}" {% if d.pk|stringformat:'s' in choice_departments %}checked{% endif %}>{{ d.nom_classe }}</label>{% endfor %}</div>
         </fieldset>
         <fieldset><legend>Matières · {{ subject_limit }} au maximum</legend>
           <input type="search" placeholder="Rechercher une matière" aria-label="Rechercher une matière" hidden>
@@ -94,7 +94,7 @@
       <p>Chaque matière cochée sera attribuée dans chaque classe sélectionnée. En cas de conflit, tout le lot sera annulé.</p>
       <output id="pa-total" aria-live="polite"></output>
       {% if preview %}<div id="pa-preview" role="status"><h3>Aperçu · aucune modification enregistrée</h3>
-        {% for d,s,exists in preview %}<div>{{ d.name }} · {{ s.name }} — {% if exists %}Déjà attribuée{% else %}À attribuer{% endif %}</div>{% endfor %}
+        {% for d,s,exists in preview %}<div>{{ d.nom_classe }} · {{ s.name }} — {% if exists %}Déjà attribuée{% else %}À attribuer{% endif %}</div>{% endfor %}
       </div>{% endif %}
       <div class="pa-buttons"><button name="action" value="preview_bulk" class="pa-secondary">Vérifier le lot</button><button name="action" value="assign_bulk">Enregistrer les affectations</button></div>
     </form>
@@ -104,14 +104,13 @@
   <section id="section-pp" class="pa-card">
     <h2>Professeurs principaux</h2>
     <p>Un seul professeur principal par classe et une seule classe par professeur principal pour {{ active_academic_year }}.</p>
-    {% if missing_pp %}<p>En attente · {% for d in missing_pp %}{{ d.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
-    {% if space.can_create and space.session and teachers and departments %}
+    {% if missing_pp %}<p>En attente · {% for d in missing_pp %}{{ d.nom_classe }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    {% if space.can_create and space.session and teachers and pp_classes %}
     <form method="post" class="pa-selects" id="pa-pp">
       {% csrf_token %}<input type="hidden" name="action" value="assign_pp"><input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="ac_session" value="{{ space.session.pk }}">
-      <label>Classe<select name="department" required><option value="">Choisir la classe</option>
-        {% for d in departments %}{% if d.pk not in pp_departments %}<option value="{{ d.pk }}" {% if d.has_index %}data-indexed="1"{% endif %} {% if d.pk|stringformat:'s' in choice_departments and choice_departments|length == 1 %}selected{% endif %}>{{ d.name }}</option>{% endif %}{% endfor %}
+      <label>Classe<select name="department" required>{% if pp_classes|length != 1 %}<option value="">Choisir la classe</option>{% endif %}
+        {% for c in pp_classes %}<option value="{{ c.value }}"{% if c.value in choice_departments and choice_departments|length == 1 %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
       </select></label>
-      <label>Indice si le niveau est partagé<select name="classe_indice"><option value="">Classe entière</option>{% for i in indices %}<option>{{ i }}</option>{% endfor %}</select></label>
       <label>Enseignant disponible<select name="teacher" required><option value="">Choisir le professeur</option>
         {% for t in teachers %}{% if t.pk not in pp_teachers %}<option value="{{ t.pk }}">{{ t.name }} · {{ t.employee_id }}</option>{% endif %}{% endfor %}
       </select></label>

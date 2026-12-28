@@ -29,7 +29,7 @@ class ResultScopeTests(SchoolModulesFixtureMixin, TestCase):
                     reverse('students:student_sis', args=[self.student.pk]),
                     reverse('result:subject_groups'), reverse('result:create_subject_group')):
             with self.subTest(url=url):
-                response = self.client.get(url)
+                response = self.client.get(url, follow=True)
                 self.assertEqual(response.status_code, 200)
                 self.assertNotContains(response, self.other_dept.name)
 
@@ -75,7 +75,7 @@ class ResultScopeTests(SchoolModulesFixtureMixin, TestCase):
         self.group.subjects.add(other)
         Result.objects.create(student=self.student, semester=self.semester, subject=other, theory_marks=17, practical_marks=0)
         self.client.force_login(self.other_user)
-        self.assertNotContains(self.client.get(self.home, {'semester':self.semester.pk}), other.name)
+        self.assertNotContains(self.client.get(self.home, {'semester':self.semester.pk}, follow=True), other.name)
         self.assertEqual(self.client.post(self.entry, dict(self.data, **{f'theory_marks.{other.pk}': '10'})).status_code, 404)
         self.assertFalse(Result.objects.filter(subject=self.subject).exists())
         self.assertEqual(self.client.post(self.entry, self.data).status_code, 302)
@@ -103,8 +103,8 @@ class ResultScopeTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(self.client.get(self.lookup).status_code, 403)
 
     def test_student_detail_handles_optional_photo(self):
-        self.assertNotContains(self.client.get(self.detail), 'class="card-img-top"')
+        self.assertNotContains(self.client.get(self.detail, follow=True), 'alt="Photo de')
         admission = self.student.admission_student
         admission.photo = 'portraits/test-exemple.jpg'
         admission.save(update_fields=['photo'])
-        self.assertContains(self.client.get(self.detail), admission.photo.url)
+        self.assertContains(self.client.get(self.detail, follow=True), admission.photo.url)

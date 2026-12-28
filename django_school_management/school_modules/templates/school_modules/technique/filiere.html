@@ -1,0 +1,35 @@
+{% extends 'school_modules/technique/base.html' %}
+{% block title %}{{ track.nom }} · Matières{% endblock %}
+{% block heading %}{{ track.nom }}{% endblock %}
+{% block links %}<a class="btn btn-light" href="{% url 'school_modules:filieres' %}">Toutes les filières</a>
+{% if space.can_create %}<a class="btn btn-light" href="{% url 'school_modules:matieres' %}#edition">Créer une matière</a>{% endif %}{% endblock %}
+{% block body %}
+<section class="school-panel">
+  <h2>Matières et coefficients</h2>
+  <p>Ces coefficients sont ceux des bulletins. Une case vide garde le réglage actuel ; sans réglage, le coefficient est de 1.</p>
+  <form method="post" id="matieres">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}">
+    <fieldset {% if not space.can_edit %}disabled{% endif %}>
+    {% if rows %}<div class="scroll"><table>
+      <thead><tr><th>Matière</th><th>Type</th>{% if weights_visible %}{% for level in levels %}<th>{{ level }}</th>{% endfor %}{% endif %}<th></th></tr></thead>
+      <tbody>{% for row in rows %}<tr>
+        <td><strong>{{ row.subject.name }}</strong></td>
+        <td><select name="type_{{ row.pk }}" aria-label="Type de {{ row.subject.name }}">{% for key, label in types %}<option value="{{ key }}" {% if key == row.type %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+        {% if weights_visible %}{% for number, level, value in row.weights %}<td><input inputmode="decimal" name="coef_{{ row.pk }}_{{ number }}" value="{% if value != None %}{{ value }}{% endif %}" placeholder="—" aria-label="Coefficient de {{ row.subject.name }} en {{ level }}"></td>{% endfor %}{% endif %}
+        <td>{% if can_delete %}<button class="btn btn-outline-danger" form="retirer-{{ row.pk }}" aria-label="Retirer {{ row.subject.name }}">Retirer</button>{% endif %}</td>
+      </tr>{% endfor %}</tbody></table></div>
+    {% else %}<p>Aucune matière pour le moment.</p>{% endif %}
+    <div class="fields mt-3">
+      <div><label for="matiere">Ajouter une matière</label><select id="matiere" name="matiere"><option value="">Choisir une matière</option>{% for subject in subjects %}<option value="{{ subject.pk }}">{{ subject.name }}</option>{% endfor %}</select></div>
+      <div><label for="type">Type</label><select id="type" name="type"><option value="">Choisir un type</option>{% for key, label in types %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+    </div>
+    {% if space.can_edit %}<button class="btn btn-primary mt-3" name="action" value="save_subjects">Enregistrer les matières</button>{% endif %}
+    </fieldset>
+  </form>
+  {% if can_delete %}{% for row in rows %}<form method="post" id="retirer-{{ row.pk }}" onsubmit="return confirm('Retirer cette matière de la filière ?')">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="ligne" value="{{ row.pk }}"><input type="hidden" name="action" value="remove_subject"></form>{% endfor %}{% endif %}
+</section>
+<section class="school-panel">
+  <h2>Programme des classes</h2>
+  <p>{% if classes %}Classes concernées : {% for dept in classes %}{{ dept.name }}{% if not forloop.last %}, {% endif %}{% endfor %}. Les matières seront ajoutées aux trois trimestres, sans rien retirer.{% else %}Aucune classe ouverte dans cette filière. Inscrivez un premier élève pour en créer une.{% endif %}</p>
+  {% if classes and rows and space.can_create %}<form method="post">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><button class="btn btn-primary" name="action" value="add_programme">Ajouter les matières au programme</button></form>{% endif %}
+</section>
+{% endblock %}

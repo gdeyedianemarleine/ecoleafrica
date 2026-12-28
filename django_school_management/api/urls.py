@@ -7,23 +7,21 @@ the final URL is /api/v1/<resource>/ (not /api/v1/<resource>/<resource>/).
 Sub-resources use a non-empty prefix, e.g. router.register(r'applications', ...).
 """
 from django.urls import path, include
-from rest_framework import permissions
 from drf_yasg.views import get_schema_view
 from drf_yasg import openapi
+
+from .support import CanReadDocs
 
 
 # API Documentation
 schema_view = get_schema_view(
     openapi.Info(
-        title="Django School Management API",
+        title="API École Pro Africa",
         default_version='v1',
-        description="Comprehensive API for school management system",
-        terms_of_service="https://www.google.com/policies/terms/",
-        contact=openapi.Contact(email="contact@snippets.local"),
-        license=openapi.License(name="BSD License"),
+        description="Données de l'établissement sélectionné. Guide d'utilisation : docs/API.md.",
     ),
     public=True,
-    permission_classes=[permissions.AllowAny],
+    permission_classes=[CanReadDocs],
 )
 
 urlpatterns = [

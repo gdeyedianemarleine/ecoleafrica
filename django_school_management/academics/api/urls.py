@@ -1,14 +1,12 @@
-from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
-# Create router and register viewsets here
+from django_school_management.school_modules.api.reading import AbsenceViewSet, ClassViewSet, ReportCardViewSet
+
 router = DefaultRouter()
-# router.register(r'departments', DepartmentViewSet, basename='department')
-# router.register(r'batches', BatchViewSet, basename='batch')
-# router.register(r'subjects', SubjectViewSet, basename='subject')
+router.register('classes', ClassViewSet, basename='class')
+router.register('absences', AbsenceViewSet, basename='absence')
+router.register('report-cards', ReportCardViewSet, basename='report-card')
 
 app_name = 'academics_api'
 
-urlpatterns = [
-    path('', include(router.urls)),
-]
+urlpatterns = router.urls

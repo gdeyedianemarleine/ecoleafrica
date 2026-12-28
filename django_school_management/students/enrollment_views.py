@@ -102,9 +102,12 @@ def enrollment_create(request):
     institute = space.school
     active_session = space.session
     department = space.departments.order_by('name', 'pk').first()
-    if not active_session or not department:
-        messages.error(request, 'Configurez une année scolaire et une classe avant de commencer.')
+    if not active_session:
+        messages.error(request, 'Configurez l’année scolaire avant de commencer.')
         return redirect('students:enrollment_list')
+    if not department:
+        messages.info(request, 'Première inscription : choisissez le niveau et l’indice, la classe s’ouvrira toute seule.')
+        return redirect('school_modules:inscription_complete')
 
     # Réutiliser un brouillon existant non soumis pour cet utilisateur/établissement/session
     draft = enrollment_queryset(request).filter(
@@ -150,7 +153,7 @@ def enrollment_step(request, pk, step):
     elif step == 'academic':
         form = EnrollmentAcademicForm(
             request.POST if request.method == 'POST' else None, instance=enrollment,
-            institute=institute, academic_session=enrollment.academic_session)
+            institute=institute, academic_session=enrollment.academic_session, user=request.user)
     elif step == 'financial':
         form = EnrollmentFinancialForm(
             request.POST if request.method == 'POST' else None, instance=enrollment)
@@ -331,7 +334,7 @@ def enrollment_calculate_fees(request, pk):
     transport_fee = 40000 if enrollment.transport_needed else 0
     canteen_fee = 60000 if enrollment.canteen_needed else 0
 
-    tuition = base_fees.get(level, 60000)
+    tuition = base_fees.get(level, 0)
     total = registration_fee + tuition + transport_fee + canteen_fee
 
     # Supprimer les anciens frais et recréer
@@ -436,7 +439,7 @@ class EnrollmentListView(LoginRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx['search_form'] = EnrollmentSearchForm(self.request.GET)
+        ctx['search_form'] = EnrollmentSearchForm(self.request.GET, institute=workspace(self.request).school)
         ctx['steps'] = ENROLLMENT_STEPS
         # Statistiques pour les cartes de base
         base_qs = enrollment_queryset(self.request)
@@ -517,7 +520,7 @@ def _create_student_from_enrollment(enrollment, user):
     """Convertir une inscription en fiche élève une seule fois, même après une nouvelle tentative."""
     from django_school_management.institute.models import InstituteProfile
     from django.db import IntegrityError
-    from django_school_management.academics.models import Batch, Department
+    from django_school_management.academics.models import Department
     from django_school_management.school_modules.models import ClassCapacity, StudentExtendedProfile
     from django_school_management.school_modules.views_stats_inscription import _local_number
 
@@ -540,7 +543,10 @@ def _create_student_from_enrollment(enrollment, user):
     limits = ClassCapacity.objects.filter(department=dept)
     limit = limits.filter(ac_session=year).first() or limits.filter(ac_session=None).first()
     students = Student.objects.filter(ac_session=year, admission_student__choosen_department__institute=record.institute_id)
-    if limit and students.filter(admission_student__choosen_department=dept).count() >= limit.max_students:
+    from django_school_management.school_modules.classes_ecole import lot_annuel
+    from django_school_management.school_modules.services_reinscription import class_headcount
+    # Le dossier en cours de finalisation est déjà approuvé : il ne se compte pas lui-même.
+    if limit and class_headcount(dept, year, dossier=enrollment.pk) >= limit.max_students:
         raise ValidationError("L’effectif maximum de cette classe est atteint.")
 
     admission = AdmissionStudent(application_type='2')
@@ -585,7 +591,7 @@ def _create_student_from_enrollment(enrollment, user):
     admission.paid = admission.paid or (record.total_fees > 0 and record.is_paid)
     admission.save()
 
-    batch = record.batch or Batch.objects.get_or_create(department=dept, year=year, number=1)[0]
+    batch = record.batch or lot_annuel(dept, year)
     semester = record.semester or Semester.objects.get_or_create(number=1, defaults={'created_by': user})[0]
     try:
         student = Student.objects.create(
@@ -602,8 +608,11 @@ def _create_student_from_enrollment(enrollment, user):
         raise ValidationError("Ce matricule ou cette inscription existe déjà.") from exc
 
     tutor = contacts.get('guardian') or contacts.get('other')
+    # Série ou spécialité : « 1ère F2 » et « CAP 1 Couture » plutôt que « 1ère » et « CAP 1 ».
+    from django_school_management.school_modules.niveaux import parse
+    track = parse(record.department.name)
     StudentExtendedProfile.objects.create(
-        student=student, niveau_label=record.get_level_display(),
+        student=student, niveau_label=track.level if track else record.get_level_display(),
         statut_affecte='Affecté' if record.assigned_status == 'Y' else 'Non Affecté',
         lieu_naissance=record.place_of_birth or '', nationalite=(record.nationality or '')[:60],
         etablissement_anterieur=(record.previous_school or '')[:150], classe_anterieure=record.previous_level or '',

@@ -261,6 +261,12 @@ class StudentRegistrantUpdateForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if not show_choosen_department and 'choosen_department' in self.fields:
             self.fields.pop('choosen_department')
+        if 'choosen_department' in self.fields:
+            # Une candidature ne change jamais d'école : sans école connue, aucune classe n'est proposée.
+            department = self.instance.department_choice
+            field = self.fields['choosen_department']
+            field.queryset = field.queryset.filter(
+                institute=department.institute_id) if department and department.institute_id else field.queryset.none()
 
 
 class CounselingDataForm(forms.ModelForm):

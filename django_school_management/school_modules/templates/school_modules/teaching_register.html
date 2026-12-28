@@ -42,21 +42,27 @@
       <form method="get" class="d-flex flex-wrap mb-3" style="gap:8px">
         <select name="department" aria-label="Classe" class="form-control" style="flex:1 1 150px;min-width:0">
           <option value="">Toutes les classes</option>
-          {% for d in departments %}<option value="{{ d.pk }}" {% if dept_filter == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+          {% for d in departments %}<option value="{{ d.pk }}" {% if dept_filter == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.nom_classe }}</option>{% endfor %}
         </select>
         <select name="subject" aria-label="Matière" class="form-control" style="flex:1 1 150px;min-width:0">
           <option value="">Toutes les matières</option>
           {% for s in subjects %}<option value="{{ s.pk }}" {% if subj_filter == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
         </select>
+        {% if homework %}<select name="etat" aria-label="État" class="form-control" style="flex:1 1 150px;min-width:0">
+          <option value="">Tous les états</option>
+          {% for key,label in states.items %}<option value="{{ key }}" {% if state_filter == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>{% endif %}
         <button class="btn btn-outline-primary">Filtrer</button>
       </form>
       {% for row in page_obj %}
       <article class="border-top py-3">
-        <strong>{{ row.department.name }} · {{ row.subject.name }}</strong>
+        <strong>{{ row.department.nom_classe }} · {{ row.subject.name }}</strong>
         <small class="d-block">{{ row.teacher.name|default:"Enseignant non renseigné" }}</small>
         <h3 class="h6 mt-2">{{ row.title }}</h3>
         {% if homework %}
-          <p>{{ row.get_devoir_type_display }} · {% if row.past %}Échéance passée{% else %}À rendre{% endif %} le {{ row.due_date|date:"d/m/Y" }}</p>
+          <p>{{ row.get_devoir_type_display }} · {{ row.due_date|date:"d/m/Y" }}
+            <span class="badge {% if row.etat == 'rendu' %}badge-success{% elif row.etat == 'non-rendu' %}badge-danger{% elif row.etat == 'a-venir' %}badge-warning{% else %}badge-primary{% endif %}">{{ row.etat_label }}</span></p>
+          {% if row.etat == 'non-rendu' %}<p class="text-danger">Aucune note n’est enregistrée à cette date.</p>{% endif %}
           {{ row.instructions|linebreaks }}
           <small>{% if row.is_notified %}SMS préparés{% elif row.notify_parents %}Visible dans l’espace Parents{% else %}Non publié auprès des parents{% endif %}</small>
         {% else %}

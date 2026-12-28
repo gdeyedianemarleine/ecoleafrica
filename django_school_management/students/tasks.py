@@ -1,23 +1,21 @@
 from celery import shared_task
-from celery.utils.log import get_logger
 
+from django.conf import settings
 from django.core.mail import send_mail
-from config.settings import EMAIL_HOST_USER
 
 from .models import AdmissionStudent
-
-logger = get_logger(__name__)
 
 
 @shared_task(name='send_admission_confirmation_email')
 def send_admission_confirmation_email(student_id):
-    student = AdmissionStudent.objects.get(id=student_id)
-    name = student.name
-    choosen_dept = student.choosen_department
+    student = AdmissionStudent.objects.select_related('choosen_department__institute').get(id=student_id)
+    if not student.email:
+        return
+    school = student.choosen_department.institute
     send_mail(
-        f'Django-School-Management: Admission confirmed for student {name}',
-        f'Choosen Dept: {choosen_dept}',
-        EMAIL_HOST_USER,
-        [student.email, ], 
-        fail_silently=False
+        f'Admission de {student.name}',
+        f'Bonjour,\n\n{student.name} est admis(e) en {student.choosen_department.name}'
+        f'{" à " + school.name if school else ""}. '
+        'Adressez-vous au secrétariat pour terminer l’inscription.',
+        settings.DEFAULT_FROM_EMAIL, [student.email],
     )

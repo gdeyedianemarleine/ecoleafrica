@@ -13,7 +13,10 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from permission_handlers.administrative import user_is_admin_su_or_ac_officer
+
 from .models import StudentSanction
+from .student_space import study_sections
 from .vie_models import AnnouncementReceipt, DailyAttendance, SchoolAnnouncement
 from .workspace import workspace
 
@@ -84,7 +87,12 @@ class SanctionForm(forms.ModelForm):
 def student_dossier(request, pk):
     space = staff(request, allow_enrollment=True)
     student = get_object_or_404(space.students.select_related('ac_session'), pk=pk)
-    context = {'space': space, 'student': student, 'info': student.admission_student}
+    context = {
+        'space': space, 'student': student, 'info': student.admission_student,
+        # Mêmes conditions que les pages d'édition et de retrait.
+        'can_edit_file': space.enrollment and space.can_edit and user_is_admin_su_or_ac_officer(request.user),
+        'can_remove': not space.permissions or space.permissions.can_delete,
+    }
     can_record = (space.management or space.role in ('educateur', 'educator', 'directeur_etudes')) and (
         'notes' not in space.denied and (not space.permissions or space.permissions.can_create))
     if request.method == 'POST' and (not can_record or request.POST.get('action') != 'sanction'):
@@ -107,6 +115,9 @@ def student_dossier(request, pk):
             late=records.filter(status='late').count(),
             conduct=student.conduct_absences.order_by('-month_label')[:6],
         )
+    from .formulaires_officiels import dossier_context
+    context.update(dossier_context(space, student))
+    context.update(study_sections(space, student))
     if space.finance:
         context['invoices'] = space.invoices.filter(student=student).order_by('-issue_date')[:6]
     return render(request, 'school_modules/vie/dossier.html', context)

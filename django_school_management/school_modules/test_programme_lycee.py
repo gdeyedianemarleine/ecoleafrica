@@ -28,6 +28,7 @@ class ProgrammeLyceeTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual(len(self.classes), 9)
         Department.objects.create(name='2nde AB 1', code=951, short_name='AB', institute=self.institute)
         for key, department in self.classes.items():
+            self.add_pupil(department)
             response = self.client.get(self.url, {'niveau': key})
             self.assertEqual(response.context['classes'], [department])
             names = [item.choice_label for item in response.context['core']]
@@ -47,6 +48,8 @@ class ProgrammeLyceeTests(SchoolModulesFixtureMixin, TestCase):
     def test_batch_respects_selection_and_existing_alias(self):
         first = self.classes['1ereC']
         second = Department.objects.create(name='1ère C B · 99', code=928, short_name='CB', institute=self.institute)
+        self.add_pupil(first)
+        self.add_pupil(second)
         alias = Subject.objects.create(name='Maths', subject_code=987, created_by=self.user,
                                        theory_marks=20, practical_marks=0)
         group = SubjectGroup.objects.create(department=first, semester=self.semester)

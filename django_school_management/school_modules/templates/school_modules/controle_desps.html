@@ -125,7 +125,7 @@
         <label>Filtrer un niveau (optionnel)</label>
         <select name="department">
           <option value="">Tous les niveaux de l'école</option>
-          {% for d in departments %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}
+          {% for d in departments %}<option value="{{ d.pk }}">{{ d.nom_classe }}</option>{% endfor %}
         </select>
       </div>
       <div>

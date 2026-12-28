@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from django_school_management.result.models import Result
-from .models import EvaluationMark, GradeDeadline, GradeScaleRecord
+from .models import EvaluationMark, ExchangeSettings, GradeDeadline, GradeScaleRecord
 from .planning import for_class
 
 TYPES = {10: 'Interrogation /10', 20: 'Interrogation /20', 40: 'Devoir /40'}
@@ -35,6 +35,50 @@ def courses(assignments):
     return [dict(dept=d or b, term=t, subject=s) for d, b, t, s in assignments.values_list(
         'department_id', 'batch__department_id', 'semester_id', 'subject_id'
     )]
+
+
+def check_date(space, semester, date):
+    """La date appartient à l'année scolaire, au trimestre arrêté par l'école et n'est pas future."""
+    if date > timezone.localdate():
+        raise ValidationError('La date de l’évaluation ne peut pas être future.')
+    if space.session and date.year not in (space.session.year, space.session.year + 1):
+        raise ValidationError('La date doit appartenir à l’année scolaire sélectionnée.')
+    period = GradeDeadline.calendar(space.school).get(semester.number)
+    if period and period.institute_id and period.start_date and period.end_date and not (
+            period.start_date <= date <= period.end_date):
+        raise ValidationError(f'Cette date est hors du trimestre {semester.number}, arrêté du '
+                              f'{period.start_date:%d/%m/%Y} au {period.end_date:%d/%m/%Y}.')
+
+
+def homework_weight(school):
+    return ExchangeSettings.for_school(school).homework_weight
+
+
+def average_of(marks, weight):
+    """Moyenne sur 20 de couples (note, barème). Le devoir sur 40 suit le coefficient choisi par l'école."""
+    total = sum((Decimal(score) * 20 / scale * (weight if scale == 40 else 1) for score, scale in marks), Decimal(0))
+    count = sum(weight if scale == 40 else 1 for _, scale in marks)
+    return (total / count).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+
+def record(result, history, average, date, scale, value, user, weight):
+    """Ajoute ou corrige une évaluation datée puis recalcule la moyenne du trimestre."""
+    if result.exam_id:
+        raise ValidationError('Cette matière contient déjà un résultat d’examen distinct.')
+    if not history and average is not None:
+        if not 0 <= average <= 20:
+            raise ValidationError('Une ancienne moyenne est hors barème. Vérifiez-la avant de continuer.')
+        history.append(EvaluationMark.objects.create(result=result, score=average, scale=20))
+    mark, _ = EvaluationMark.objects.update_or_create(result=result, evaluated_on=date, scale=scale,
+        defaults=dict(score=value, recorded_by_id=user.pk))
+    history[:] = [m for m in history if m.pk != mark.pk] + [mark]
+    average = average_of([(m.score, m.scale) for m in history], weight)
+    result.theory_marks = int(average.quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+    result.practical_marks = 0
+    result.save()
+    GradeScaleRecord.objects.update_or_create(result=result,
+        defaults=dict(raw_score=average, scale=20, normalized_20=average, recorded_by=user))
+    return average
 
 
 def register(query, results):
@@ -93,15 +137,13 @@ def grid(request, space, students, assignments, semesters, subjects, read_only=F
         raise ValidationError('Choisissez une interrogation sur 10 ou 20, ou un devoir sur 40.')
     date = forms.DateField(input_formats=['%Y-%m-%d']).clean(data.get('date', ctx['date']))
     overview = request.method == 'GET' and not data.get('date')
-    if not overview and date > today:
-        raise ValidationError('La date de l’évaluation ne peut pas être future.')
-    if not overview and space.session and date.year not in (space.session.year, space.session.year + 1):
-        raise ValidationError('La date doit appartenir à l’année scolaire sélectionnée.')
-    period = GradeDeadline.calendar(space.school).get(semester.number)
-    if request.method == 'POST' and period and period.institute_id and period.start_date and period.end_date and not (
-            period.start_date <= date <= period.end_date):
-        raise ValidationError(f'Cette date est hors du trimestre {semester.number}, arrêté du '
-                              f'{period.start_date:%d/%m/%Y} au {period.end_date:%d/%m/%Y}.')
+    if request.method == 'POST':
+        check_date(space, semester, date)
+    elif not overview:
+        if date > today:
+            raise ValidationError('La date de l’évaluation ne peut pas être future.')
+        if space.session and date.year not in (space.session.year, space.session.year + 1):
+            raise ValidationError('La date doit appartenir à l’année scolaire sélectionnée.')
     scale = int(ctx['scale'])
     result_qs = Result.objects.filter(student__in=students, semester=semester, subject_id=subject)
     if request.method == 'POST':
@@ -114,6 +156,8 @@ def grid(request, space, students, assignments, semesters, subjects, read_only=F
     rows = []
     columns = sorted({(m.evaluated_on, m.scale) for history in marks.values() for m in history if m.evaluated_on})
     versions = []
+    weight = homework_weight(space.school)
+    factor = lambda k: weight if k == 40 else 1  # noqa: E731
     for st in students:
         result = results.get(st.pk)
         history = marks[result.pk] if result else []
@@ -121,12 +165,14 @@ def grid(request, space, students, assignments, semesters, subjects, read_only=F
         score = getattr(getattr(result, 'scale_record', None), 'normalized_20', getattr(result, 'total_marks', None))
         # Units of 1/200 preserve exact half-cent values for marks out of 40.
         others = [m for m in history if m != previous]
-        base = [int(m.score * 4000 / m.scale) for m in others]
+        base = [int(m.score * 4000 / m.scale) * factor(m.scale) for m in others]
+        count = sum(factor(m.scale) for m in others)
         if not history and score is not None:
             base.append(int(score * 200))
+            count = 1
         scores = {(m.evaluated_on, m.scale): m.score for m in history}
         rows.append(dict(student=st, history=history, result=result, average=score, previous=previous,
-                         base_sum=sum(base), base_count=len(base),
+                         base_sum=sum(base), base_count=count,
                          cells=[scores.get(key) for key in columns] if overview else [],
                          value=str(previous.score) if previous else ''))
         versions.append((st.pk, getattr(result, 'modified', None), score, getattr(previous, 'modified', None)))
@@ -135,7 +181,13 @@ def grid(request, space, students, assignments, semesters, subjects, read_only=F
     ctx.update(overview=overview, selection=selection, overview_query=urlencode(selection),
                columns=[dict(date=day, label=TYPES[k], query=urlencode(dict(selection, date=day, scale=k)))
                         for day, k in columns])
+    if columns:
+        from .suivi_evaluations import count, level_of, rhythm, Rules
+        classroom = space.departments.get(pk=dept).name
+        if Rules(space.school).applies(classroom):
+            ctx['rhythm'] = rhythm(level_of(classroom), subjects.get(pk=subject).name, *count(columns))
     revision = sha256(repr((space.school.pk, params, versions)).encode()).hexdigest()
+    ctx.update(weight=factor(scale), homework_weight=weight)
     ctx.update(semester=term, subject=subject, rows=rows, params=params, revision=revision, ready=True,
                locked=read_only or not _check_deadline(space, semester), read_only=read_only)
     return ctx
@@ -174,22 +226,7 @@ def save_grid(request, space, ctx):
         result = row['result']
         if not result:
             result = Result.objects.create(student=row['student'], semester_id=ctx['semester'], subject_id=ctx['subject'])
-        elif result.exam_id:
-            raise ValidationError('Cette matière contient déjà un résultat d’examen distinct.')
-        elif not row['history'] and row['average'] is not None:
-            if not 0 <= row['average'] <= 20:
-                raise ValidationError('Une ancienne moyenne est hors barème. Vérifiez-la avant de continuer.')
-            row['history'].append(EvaluationMark.objects.create(result=result, score=row['average'], scale=20))
-        mark, _ = EvaluationMark.objects.update_or_create(result=result, evaluated_on=date, scale=scale,
-            defaults=dict(score=value, recorded_by_id=request.user.pk))
-        scores = [m.score * 20 / m.scale for m in row['history'] if m.pk != mark.pk]
-        scores.append(value * 20 / scale)
-        average = (sum(scores) / len(scores)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
-        result.theory_marks = int(average.quantize(Decimal('1'), rounding=ROUND_HALF_UP))
-        result.practical_marks = 0
-        result.save()
-        GradeScaleRecord.objects.update_or_create(result=result,
-            defaults=dict(raw_score=average, scale=20, normalized_20=average, recorded_by=request.user))
+        record(result, row['history'], row['average'], date, scale, value, request.user, ctx['homework_weight'])
     messages.success(request, f'{len(pending)} note(s) enregistrée(s). Moyennes trimestrielles actualisées.'
                      if pending else 'Aucune modification à enregistrer.')
     return redirect(reverse('school_modules:notes_hub') + '?' + urlencode(ctx['params']) + '#tab-evaluations')

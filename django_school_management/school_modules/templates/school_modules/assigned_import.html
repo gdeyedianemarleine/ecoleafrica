@@ -17,19 +17,26 @@
 <a href="{% url 'school_modules:inscription_hub' %}">← Inscriptions</a>
 <h1>Importer les nouveaux affectés</h1>
 <p>{{ space.school.name }} · {{ year|default:"Année à configurer" }}</p>
-{% if classes and year %}
+{% if year and choix_classe.niveaux %}{% include "school_modules/_choix_classe_js.html" %}
 <form method="post" enctype="multipart/form-data" id="assigned-form">
   {% csrf_token %}
   <section>
     <h2>1. Préparer la liste</h2>
     <p>Un fichier par classe, en Excel ou CSV UTF-8 séparé par des points-virgules. Maximum 500 élèves et 2 Mo.</p>
     <a href="?modele=1" class="btn btn-outline-primary">Télécharger le modèle Excel</a>
-    <label>Classe d’accueil
-      <select name="department" required>
-        <option value="">Choisir la classe</option>
-        {% for d in classes %}<option value="{{ d.pk }}" {% if d.pk == selected.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+    <label>Niveau d’accueil
+      <select name="niveau_label" data-niveau required>
+        <option value="">Choisir le niveau</option>
+        {% include "school_modules/_niveaux_options.html" %}
       </select>
     </label>
+    <label>Indice de la classe
+      <select name="classe_indice" data-indice aria-describedby="etat-classe">
+        <option value="">Choisir d’abord le niveau</option>
+        {% for i in choix_classe.indices %}<option{% if i == indice_retenu %} selected{% endif %}>{{ i }}</option>{% endfor %}
+      </select>
+    </label>
+    <p id="etat-classe" data-etat-classe aria-live="polite"></p>
     <p>Renseignez au minimum <b>Matricule</b> et <b>Nom</b>. Utilisez M ou F et le format JJ/MM/AAAA. Si vous indiquez la classe ou le code établissement, ils doivent correspondre à votre sélection.</p>
     <label>Liste des élèves<input type="file" name="file" accept=".xlsx,.csv" required></label>
     <button class="btn btn-primary" name="action" value="preview">Vérifier le fichier</button>
@@ -38,7 +45,7 @@
   {% if errors %}<section class="text-danger" role="alert"><h2>Aucun dossier créé</h2><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></section>{% endif %}
   {% if ticket %}
     <section>
-      <h2>2. Vérifier les {{ records|length }} dossiers · {{ selected.name }}</h2>
+      <h2>2. Vérifier les {{ records|length }} dossiers · {{ classe }}</h2>
       <p>Chaque ligne créera un brouillon à compléter. La validation de l’inscription reste nécessaire.</p>
       <ol>{% for entry in records %}<li><strong>{{ entry.matricule }}</strong> {{ entry.full_name }} · {{ entry.date_of_birth|date:"d/m/Y"|default:"Date à compléter" }}</li>{% endfor %}</ol>
       <input type="hidden" name="ticket" value="{{ ticket }}">
@@ -72,6 +79,6 @@
  });
 })();
 </script>
-{% else %}<section>Configurez l’année scolaire et ouvrez une classe de 6e ou de 2nde avant l’import.</section>{% endif %}
+{% else %}<section>{% if year %}Aucun niveau de 6e ou de 2nde n’est enseigné dans cet établissement.{% else %}Configurez l’année scolaire avant l’import.{% endif %}</section>{% endif %}
 </div>
 {% endblock %}

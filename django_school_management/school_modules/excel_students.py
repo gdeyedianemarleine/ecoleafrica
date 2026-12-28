@@ -14,10 +14,11 @@ from django.views.decorators.http import require_GET
 from django_school_management.students.models import Enrollment
 from .bulletins import annual_cards, cards_for, class_label, school_roster
 from .desps import DFA_BASE, DFA_PROFILES, STANDARD_COLUMNS, download, student_data, token
-from .grade_exports import ACTU
+from .grade_exports import ACTU, rubric
 from .models import StudentConductAbsence
 from .planning import school_subjects
 from .services_reinscription import normalize_level_and_serie
+from .classes_ecole import cle_classe
 from .workspace import workspace
 
 
@@ -82,15 +83,15 @@ def choices(space, params):
     sessions, selected_year, selected = school_roster(space, params)
     years = [(str(s.pk), str(s)) for s in sessions]
     year = str(selected_year or '')
-    groups = selected.order_by('admission_student__choosen_department__name', 'section').values_list(
+    groups = selected.order_by().values_list(
         'admission_student__choosen_department_id', 'admission_student__choosen_department__name',
         'section', 'extended_profile__niveau_label').distinct()
     classes, levels = {}, set()
-    for pk, name, section, label in groups:
+    for pk, name, section, label in sorted(groups, key=lambda row: (cle_classe(*row[1:3]), row[0], row[2])):
         classes[f'{pk}:{section}'] = class_label(name, section)
         levels.add(level(label, name))
     context = dict(space=space, year=year, years=years, classes=list(classes.items()),
-                   levels=[(name, name) for name in sorted(levels)],
+                   levels=[(name, name) for name in sorted(levels, key=cle_classe)],
                    subjects=[(str(pk), name) for pk, name in school_subjects(space.school).values_list('pk', 'name')],
                    formats=[item for item in FORMATS if permitted(space, item[0])],
                    error='' if classes else ('Année scolaire indisponible.' if not selected_year else 'Aucune inscription pour cette année scolaire.'))
@@ -174,9 +175,9 @@ def columns(slug, level_name):
 
 def actu_row(card, data):
     row = dict(zip(ACTU[:4], (data['MATRICULE'], data['NOM_PRENOMS'], data['SERIE'], data['NIVEAU'])))
-    titles = {token(label): label for label in ACTU[4:]}
+    titles = {rubric(label): label for label in ACTU[4:]}
     for result in card['results']:
-        title = titles.get(token(result.subject.name))
+        title = titles.get(rubric(result.subject.name))
         if not title:
             continue
         if title in row:
@@ -186,9 +187,9 @@ def actu_row(card, data):
     return row
 
 
-def graded_rows(space, students, slug, term, code, weighted):
+def graded_rows(space, students, slug, term, code):
     annual = slug in ANNUAL or term == 'annuel'
-    cards = annual_cards(space, students, weighted=weighted) if annual else cards_for(space, students, int(term))
+    cards = annual_cards(space, students) if annual else cards_for(space, students, int(term))
     if slug == 'rapport_trim_2':
         marks = [c['average'] for c in cards if c['average'] is not None]
         yield dict(CLASSE=cards[0]['classroom'], PERIODE='Année' if annual else f'T{term}',
@@ -211,7 +212,7 @@ def graded_rows(space, students, slug, term, code, weighted):
         yield data
 
 
-def export_rows(space, groups, slug, term, subject, weighted):
+def export_rows(space, groups, slug, term, subject):
     code = space.policy.official_code
     absences = defaultdict(list)
     if slug == 'abs_pointeuse':
@@ -220,7 +221,7 @@ def export_rows(space, groups, slug, term, subject, weighted):
             absences[item.student_id].append(item)
     for students in groups.values():
         if slug in ANNUAL | TERMS:
-            yield from graded_rows(space, students, slug, term, code, weighted)
+            yield from graded_rows(space, students, slug, term, code)
             continue
         for student in students:
             data = personal(student, code)
@@ -264,10 +265,7 @@ def excel_students(request):
             if 'matiere' in fields and not subject:
                 raise ValidationError('Sélectionnez une matière de l’établissement.')
             groups = roster(space, selected, context, params, fields)
-            weighting = params.get('ponderation', '122')
-            if weighting not in ('122', '111'):
-                raise ValidationError('Choisissez une pondération annuelle valide.')
-            rows = list(export_rows(space, groups, slug, term, subject, weighting == '122'))
+            rows = list(export_rows(space, groups, slug, term, subject))
             if not rows:
                 raise ValidationError('Aucun boursier dans cette sélection.')
             suffix = f'_{term}' if 'trimestre' in fields else ''

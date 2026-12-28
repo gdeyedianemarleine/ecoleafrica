@@ -9,6 +9,8 @@ class SchoolConfiguration(models.Model):
     enseignement = models.CharField("Type d’enseignement", max_length=30, choices=[
         ('general', 'Général'), ('technique', 'Technique'), ('professionnel', 'Professionnel'),
         ('mixte', 'Général et technique'), ('specialise', 'Spécialisé'), ('autre', 'Autre')])
+    # Plusieurs types possibles ; vide : ancien réglage `enseignement` seul.
+    types_enseignement = models.JSONField('Types d’enseignement', default=list, blank=True)
     nommage = models.CharField("Nommage des classes", max_length=10,
                               choices=[('lettres', 'Lettres · 6ème A, 6ème B'), ('chiffres', 'Chiffres · 6ème 1, 6ème 2')])
     plan = models.JSONField(default=dict)

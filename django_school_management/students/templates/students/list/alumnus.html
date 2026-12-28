@@ -1,99 +1,25 @@
 {% extends 'dashboard.html' %}
-{% load static %}
 {% load crispy_forms_tags %}
-
-{% block extra_header %}
-<link rel="stylesheet" href="{% static 'css/dataTables.bootstrap4.min.css' %}">
-{% endblock %}
-
+{% block title %}Anciens élèves{% endblock %}
 {% block dashboard-body %}
-<nav aria-label="breadcrumb">
-  <ol class="breadcrumb">
-    <li class="breadcrumb-item">
-      <a href="{% url account_urls.dashboard %}">Tableau de bord</a>
-    </li>
-    <li class="breadcrumb-item">
-      <a href="{% url 'students:alumnus' %}">Ancien élève</a>
-    </li>
-    <li class="breadcrumb-item active" aria-current="page">Liste</li>
-  </ol>
-</nav>
-
-<div class="card mb-3">
-    <div class="card-body">
-        <form action="" method="get">
-            <div class="form-row align-items-end">
-                <div class="col">
-                    {{ filter.form.admission_student__name|as_crispy_field }}
-                </div>
-                <div class="col">
-                    {{ filter.form.roll|as_crispy_field }}
-                </div>
-                <div class="col">
-                    {{ filter.form.admission_student__choosen_department|as_crispy_field }}
-                </div>
-                <div class="col">
-                    {{ filter.form.ac_session|as_crispy_field }}
-                </div>
-                <div class="col">
-                    {{ filter.form.batch|as_crispy_field }}
-                </div>
-                <div class="col">
-                    <div class="form-group">
-                        <input type="submit" value="Filtrer" class="btn btn-primary">
-                    </div>
-                </div>
-            </div>
-        </form>
+<div class="school-home" style="overflow-wrap:anywhere">
+  <header class="school-banner"><div><h1>Anciens élèves</h1></div></header>
+  <form method="get" class="school-panel mb-3">
+    <div class="form-row align-items-end">
+      {% for field in filter.form %}<div class="col-12 col-sm-6 col-lg-4">{{ field|as_crispy_field }}</div>{% endfor %}
+      <div class="col-12"><button class="btn btn-primary">Filtrer</button></div>
     </div>
+  </form>
+  <section class="school-panel">
+    {% for student in page %}
+      <div class="school-line"><span>{{ student.admission_student.name }}<small>{{ student.registration_number|default:"Matricule non renseigné" }} · {{ student.admission_student.choosen_department.nom_classe }} · {{ student.ac_session|default:"—" }}</small></span>
+        {% if can_edit %}<a class="btn btn-sm btn-outline-primary" href="{% url 'students:update_student' pk=student.pk %}">Modifier</a>{% endif %}</div>
+    {% empty %}<p>Aucun ancien élève.</p>{% endfor %}
+  </section>
+  {% if page.has_other_pages %}<nav class="school-pager" aria-label="Pagination">
+    {% if page.has_previous %}<a href="?{{ query }}page={{ page.previous_page_number }}">Précédent</a>{% endif %}
+    {{ page.number }} / {{ page.paginator.num_pages }}
+    {% if page.has_next %}<a href="?{{ query }}page={{ page.next_page_number }}">Suivant</a>{% endif %}
+  </nav>{% endif %}
 </div>
-
-<div class="row">
-  <div class="col-12">
-    <div class="table-responsive">
-      <table class="table table-bordered table-hover" id="alumnusDataTable">
-        <thead>
-          <tr>
-            <th scope="col">Nom</th>
-            <th scope="col">{{ department_label }}</th>
-            <th scope="col">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for alumni in filter.qs %}
-            <tr>
-              <td>
-                <img src="{{ alumni.photo.url }}" class="mr-2 rounded-circle" height="24" width="24" alt="{{ alumni.admission_student.name }}">
-                {{ alumni.admission_student.name }}
-              </td>
-              <td>
-                {{ alumni.admission_student.choosen_department.name }}
-              </td>
-              <td>
-                <a href="{% url 'students:update_student' pk=alumni.id %}" class="btn btn-sm btn-primary">
-                  <i class="fas fa-edit"></i>
-                </a>
-              </td>
-            </tr>
-          {% empty %}
-            <tr>
-              <td colspan="3" class="text-center text-muted py-4">Aucun ancien élève trouvé.</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-</div>
-
 {% endblock %}
-
-{% block extrajs %}
-<script src="{% static 'js/jquery.dataTables.min.js' %}"></script>
-<script src="{% static 'js/dataTables.bootstrap4.min.js' %}"></script>
-<script>
-  $(document).ready(function () {
-    $('#alumnusDataTable').dataTable();
-  });
-</script>
-{% endblock extrajs %}

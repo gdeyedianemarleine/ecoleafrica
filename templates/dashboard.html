@@ -47,6 +47,13 @@
         <div id="mainContent" tabindex="-1">
           {% if school_menu.current.bar %}{% include 'includes/module_nav.html' with module=school_menu.current %}{% endif %}
           {% block dashboard-body %}{% include "includes/workspace_home.html" %}{% endblock dashboard-body %}
+          {# Aucune action muette : les messages que la page n'a pas affichés elle-même remontent en tête. #}
+          {% if messages and not messages.used %}
+          <div id="page-messages">
+            {% for message in messages %}<div role="{% if message.level == 40 %}alert{% else %}status{% endif %}" class="alert {% if message.level == 40 %}alert-danger{% elif message.level == 30 %}alert-warning{% else %}alert-info{% endif %}">{{ message }}</div>{% endfor %}
+          </div>
+          <script>document.getElementById('mainContent').prepend(document.getElementById('page-messages'))</script>
+          {% endif %}
         </div>
       </main>
       <footer class="bdT ta-c p-30 fsz-sm c-grey-600">

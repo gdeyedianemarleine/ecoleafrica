@@ -71,7 +71,7 @@
   <section class="panel">
     <h2>Programmes enregistrés · {{ level }}</h2>
     {% for department in classes %}
-    <details {% if forloop.first %}open{% endif %}><summary>{{ department.name }}</summary>
+    <details {% if forloop.first %}open{% endif %}><summary>{{ department.nom_classe }}</summary>
       {% for names in department.terms %}<p><strong>T{{ forloop.counter }}</strong> · {{ names|join:", "|default:"Aucune matière" }}</p>{% endfor %}
       <a href="{% url 'school_modules:matieres' %}?classe={{ department.pk }}#catalogue">Voir les matières et les enseignants</a>
     </details>

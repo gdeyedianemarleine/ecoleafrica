@@ -1,0 +1,38 @@
+{% extends "school_modules/primaire/base.html" %}
+{% block heading %}Compositions et bilans{% endblock %}
+{% block body %}
+{% include "school_modules/primaire/_classe.html" with vide="Aucune classe du primaire ou du préscolaire n’a d’élève à votre disposition. Une classe apparaît dès l’inscription de son premier élève." %}
+{% if item %}
+<section class="school-panel">
+  <h2>{{ item.label }} · {{ size }} élève{{ size|pluralize }}</h2>
+  <p>{% if item.teacher %}Maître ou maîtresse : {{ item.teacher }}.{% elif lead %}Aucun maître désigné. <a href="{% url 'school_modules:profs_hub' %}">Le désigner comme professeur principal</a>.{% else %}Aucun maître désigné pour cette classe.{% endif %}</p>
+  {% for row in rows %}
+    <div class="school-line">
+      <div>
+        <a href="{% url 'school_modules:primaire_composition' row.composition.pk %}"><strong>{{ row.composition.title }}</strong></a>
+        <small>{{ row.composition.held_on|date:"d/m/Y" }} · {{ row.entered }} / {{ size }} élèves avec une saisie</small>
+      </div>
+      <span class="prim-tag {% if row.composition.published_at %}ok{% endif %}">{% if row.composition.published_at %}Publié{% else %}Non publié{% endif %}</span>
+    </div>
+  {% empty %}<p>{% if item.preschool %}Aucun bilan pour le moment.{% else %}Aucune composition pour le moment.{% endif %}</p>{% endfor %}
+</section>
+{% if space.can_create and periods %}
+<section class="school-panel">
+  <h2>{% if item.preschool %}Ouvrir un bilan{% else %}Ouvrir une composition{% endif %}</h2>
+  <p>{% if item.preschool %}Au préscolaire, vous saisissez une appréciation par domaine, sans note.{% else %}Une composition par mois, puis la composition de passage en fin d’année. Le barème du jour est conservé avec la composition.{% endif %}</p>
+  <form method="post" class="prim-form">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create"><input type="hidden" name="classe" value="{{ item.key }}">
+    <label>Période
+      <select class="form-control" name="period" required>
+        <option value="">Choisir</option>
+        {% for value, label in periods %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Date <input class="form-control" type="date" name="held_on" value="{{ today }}" required></label>
+    <button class="btn btn-primary">Ouvrir la saisie</button>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

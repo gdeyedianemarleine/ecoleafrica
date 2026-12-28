@@ -14,10 +14,11 @@ from django.views.decorators.http import require_http_methods
 from django_school_management.academics.models import Semester
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.result.models import SubjectGroup
-from .models import CLASS_INDICES, CYCLE_CHOICES, ProfesseurPrincipal, TeacherAssignment, TimetableSlot
+from .models import CYCLE_CHOICES, ProfesseurPrincipal, TeacherAssignment, TimetableSlot
+from .classes_ecole import classes_de, cle_classe, lire_classe, nom_court
 from .planning import (BulkAssignmentForm, assignment_in_use, for_class, school_assignments,
                        school_subjects, selected, validate_distinct_subjects)
-from .teaching_rules import current_principals, has_class_index
+from .teaching_rules import current_principals
 from .workspace import management_required
 
 
@@ -66,7 +67,7 @@ def _transfer(space, item, post):
         raise ValidationError('Le service a changé. Rechargez la liste.')
     for assignment in group.select_related('teacher', 'department', 'subject', 'batch'):
         assignment.full_clean()
-    return f'{department.name} · {item.subject.name} · service transféré à {teacher.name}.'
+    return f'{department.nom_classe} · {item.subject.name} · service transféré à {teacher.name}.'
 
 
 def _change(request, space, action):
@@ -100,10 +101,12 @@ def _change(request, space, action):
             raise ValidationError('Sélectionnez l’année active de votre établissement.')
         if not space.session:
             raise ValidationError('Configurez d’abord l’année scolaire de votre établissement.')
+        # Une ancienne classe partagée est désignée par « classe:indice ».
+        department, _, section = post.get('department', '').partition(':')
         item = ProfesseurPrincipal.objects.create(
-            department=selected(space.departments, post.get('department')),
+            department=selected(space.departments, department),
             teacher=selected(space.teachers, post.get('teacher')), assigned_by=request.user,
-            ac_session=space.session, classe_indice=post.get('classe_indice', '').strip(),
+            ac_session=space.session, classe_indice=section or post.get('classe_indice', '').strip(),
         )
         messages.success(request, f'{item.class_label} · {item.teacher.name} est professeur principal.')
     elif action == 'delete_pp':
@@ -209,7 +212,7 @@ def profs_hub(request):
                 return redirect('school_modules:profs_hub')
 
     teachers = list(space.teachers.order_by('name', 'pk'))
-    departments = list(space.departments.order_by('name', 'pk'))
+    departments = list(space.populated_departments())
     subjects = list(school_subjects(school))
     assignments = school_assignments(school).select_related('semester')
     principals = current_principals(school).select_related('department','teacher','ac_session')
@@ -223,17 +226,21 @@ def profs_hub(request):
             services[teacher, subject, dept or batch_dept].append((pk, term, batch, modified))
             used_teachers.add(teacher)
             covered.add((dept or batch_dept, subject, term))
-    for dept in departments:
-        dept.has_index = has_class_index(dept)
     assigned_classes = {pp.department_id for pp in principals}
     pp_teachers = {item.teacher_id for item in principals}
-    pp_departments = {item.department_id for item in principals if not item.classe_indice}
+    # Une classe entière déjà pourvue n'est plus proposée, ni une section déjà pourvue.
+    taken = {str(item.department_id) for item in principals} | {
+        f'{item.department_id}:{item.classe_indice}' for item in principals}
+    whole = {item.department_id for item in principals if not item.classe_indice}
+    pp_classes = [row for row in classes_de(space.current_students)
+                  if row['value'] not in taken and lire_classe(row['value'])[0] not in whole]
     programme = SubjectGroup.objects.filter(
-        department__institute=school, subjects__in=school_subjects(school), semester__number__in=(1, 2, 3)
-    ).order_by('department__name','subjects__name','semester__number').values_list(
+        department__in=departments, subjects__in=school_subjects(school), semester__number__in=(1, 2, 3)
+    ).order_by('subjects__name', 'semester__number').values_list(
         'department_id', 'subjects__pk','department__name','subjects__name','semester_id','semester__number'
     ).distinct()
-    gaps = [row for row in programme if (*row[:2], None) not in covered and (*row[:2], row[4]) not in covered]
+    gaps = [(*row[:2], nom_court(row[2]), *row[3:]) for row in sorted(programme, key=lambda row: cle_classe(row[2]))
+            if (*row[:2], None) not in covered and (*row[:2], row[4]) not in covered]
     criteria = request.GET
     if criteria.get('teacher'):
         assignments = assignments.filter(teacher=selected(space.teachers, criteria['teacher']))
@@ -257,8 +264,8 @@ def profs_hub(request):
     return render(request, 'school_modules/profs_hub.html', {
         'subject_limit': TeacherAssignment.MAX_SUBJECTS,
         'space': space, 'teachers': teachers, 'subjects': subjects, 'departments': departments,
-        'semesters': Semester.objects.filter(number__in=(1,2,3)), 'cycles': CYCLE_CHOICES, 'indices': CLASS_INDICES,
-        'active_pp_count': len(principals), 'principals': principals, 'pp_teachers': pp_teachers, 'pp_departments': pp_departments,
+        'semesters': Semester.objects.filter(number__in=(1,2,3)), 'cycles': CYCLE_CHOICES,
+        'active_pp_count': len(principals), 'principals': principals, 'pp_teachers': pp_teachers, 'pp_classes': pp_classes,
         'missing_pp': [d for d in departments if d.pk not in assigned_classes],
         'unused': [t for t in teachers if t.pk not in used_teachers],
         'gaps': gaps, 'service_count': len({row[:2] for row in covered}), 'preview': preview,

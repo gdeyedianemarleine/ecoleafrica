@@ -99,7 +99,7 @@
           {% for f in fee_configs %}
             <tr>
               <td class="text-xs font-bold">{{ f.cycle }}</td>
-              <td class="font-semibold text-ecole-navy">{{ f.department.name|default:f.niveau_label|default:"Tous niveaux" }}</td>
+              <td class="font-semibold text-ecole-navy">{{ f.department.nom_classe|default:f.niveau_label|default:"Tous niveaux" }}</td>
               <td><span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-bold">{{ f.statut }}</span></td>
               <td class="text-right font-mono text-xs">{{ f.droit_inscription }} FCFA</td>
               <td class="text-right font-mono text-xs">{{ f.scolarite_annuelle }} FCFA</td>

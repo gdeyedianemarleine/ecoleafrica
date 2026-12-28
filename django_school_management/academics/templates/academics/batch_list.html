@@ -11,10 +11,8 @@
   </section>
   <section class="school-panel">
     <h2>Promotions · {{ space.session|default:"Année en cours" }}</h2>
-    <p>Une promotion regroupe des élèves d’une même classe et d’une même année scolaire.</p>
-    {% if space.can_create and space.session %}
-      <a href="{% url academic_urls.create_batch %}" class="btn btn-primary mb-3">Créer une promotion</a>
-    {% elif not space.session and space.configure %}
+    <p>Une promotion regroupe les élèves d’une classe pour une année. Elle s’ouvre à l’inscription du premier élève.</p>
+    {% if not space.session and space.configure %}
       <a href="{% url 'school_modules:configuration' %}">Définir l’année scolaire</a>
     {% endif %}
     {% for batch in batches %}

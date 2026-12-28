@@ -20,6 +20,7 @@ from .models import DailyAttendance, EvaluationMark, SMSMessage, StudentConductA
 from .planning import school_subjects
 from .services import calculate_sms_segments
 from .sms_delivery import phone_of, plain, prepare
+from .classes_ecole import cle_classe
 from .workspace import workspace
 
 KINDS = {
@@ -30,8 +31,9 @@ KINDS = {
 
 
 def _classes(students):
-    rows = students.order_by('admission_student__choosen_department__name', 'section').values_list(
-        'admission_student__choosen_department_id', 'admission_student__choosen_department__name', 'section').distinct()
+    rows = sorted(students.order_by().values_list(
+        'admission_student__choosen_department_id', 'admission_student__choosen_department__name', 'section').distinct(),
+        key=lambda row: (cle_classe(*row[1:]), row[0], row[2]))
     return {f'{pk}:{section}': class_label(name, section) for pk, name, section in rows}
 
 

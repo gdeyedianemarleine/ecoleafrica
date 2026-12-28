@@ -1,6 +1,8 @@
 from permission_handlers.basic import permission_error
-from django.urls import path, include
-from . import views
+from django.contrib.auth.views import LogoutView
+from django.urls import path
+from django.views.generic import RedirectView
+from . import password_views, views
 from . import views_school_auth
 from .constants import AccountURLEnums
 
@@ -12,7 +14,18 @@ urlpatterns = [
         views.profile_complete,
         name=AccountURLEnums.profile_complete.name
     ),
-    path('auth/', include('django.contrib.auth.urls')),
+    # Anciennes adresses de django.contrib.auth : connexion et récupération passent par les pages communes.
+    path('auth/login/', RedirectView.as_view(pattern_name='account_login', query_string=True), name='login'),
+    path('auth/logout/', LogoutView.as_view(), name='logout'),
+    path('auth/password_change/', password_views.password_change, name='password_change'),
+    path('auth/password_change/done/', password_views.password_change_done, name='password_change_done'),
+    path('auth/password_reset/', RedirectView.as_view(pattern_name='password_reset'), name='password_reset'),
+    path('auth/password_reset/done/', RedirectView.as_view(pattern_name='password_reset_done'),
+         name='password_reset_done'),
+    path('auth/reset/<uidb64>/<token>/', RedirectView.as_view(pattern_name='password_reset_confirm'),
+         name='password_reset_confirm'),
+    path('auth/reset/done/', RedirectView.as_view(pattern_name='password_reset_complete'),
+         name='password_reset_complete'),
     path(
         AccountURLEnums.dashboard.value,
         views.dashboard,
@@ -20,7 +33,7 @@ urlpatterns = [
     ),
     path(
         AccountURLEnums.groups.value,
-        views.GroupListView.as_view(),
+        views.groups_view,
         name=AccountURLEnums.groups.name
     ),
     path(
@@ -55,7 +68,7 @@ urlpatterns = [
     ),
     path(
         AccountURLEnums.all_accounts.value,
-        views.AccountListView.as_view(),
+        views.accounts_view,
         name=AccountURLEnums.all_accounts.name
     ),
     path(

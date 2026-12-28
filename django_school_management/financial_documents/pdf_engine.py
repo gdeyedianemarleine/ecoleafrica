@@ -114,6 +114,10 @@ def _get_page_dimensions(paper_format, thermal_height_mm=160):
     return mapping.get(paper_format, landscape(A5))
 
 
+SPECIMEN = 'SPÉCIMEN'
+WATERMARKS = {'ANNULÉ': '#DC2626', SPECIMEN: '#DC2626', 'DUPLICATA': '#0F766E'}
+
+
 def _draw_watermark(c, width, height, label, color_hex='#DC2626'):
     if not label:
         return
@@ -129,6 +133,11 @@ def _draw_watermark(c, width, height, label, color_hex='#DC2626'):
     c.setFont('Helvetica-Bold', font_size)
     c.drawCentredString(0, 0, label)
     c.restoreState()
+
+
+def _specimen(data, badge_text, verify_url):
+    """Un exemple reste un exemple : il ne sort ni en original, ni avec un code de vérification."""
+    return (SPECIMEN, '') if data.get('specimen') else (badge_text, verify_url)
 
 
 def _receipt_rows(data):
@@ -157,6 +166,7 @@ def _draw_receipt_on_rect(c, ox, oy, w, h, data, style, badge_text='ORIGINAL', v
     ink, muted, line, fog = [colors.HexColor(code) for code in ('#142C42', '#496279', '#CFDAE4', '#F3F7FB')]
     white = colors.white
     opts = style.get('optional_fields') or {}
+    badge_text, verify_url = _specimen(data, badge_text, verify_url)
     badge = 'MODÈLE VIERGE' if is_blank else badge_text
     if is_blank:
         data = {}
@@ -290,13 +300,14 @@ def _draw_receipt_on_rect(c, ox, oy, w, h, data, style, badge_text='ORIGINAL', v
     text(.51, 956, .48, 'Signature et cachet de l’établissement', .83, True, muted)
     text(.01, 989, .98, style.get('footer_legal_note') or 'Conservez ce reçu comme justificatif de paiement.',
          .78, False, muted, 'center')
-    if badge_text in ('DUPLICATA', 'ANNULÉ') and not is_blank:
-        _draw_watermark(c, w, h, badge_text, '#DC2626' if badge_text == 'ANNULÉ' else '#0F766E')
+    if badge_text in WATERMARKS and not is_blank:
+        _draw_watermark(c, w, h, badge_text, WATERMARKS[badge_text])
     c.restoreState()
 
 
 def _render_thermal_receipt(data, style, paper_format='THERMAL_80', badge_text='ORIGINAL', verify_url=''):
     """Génère un ticket thermique 80 mm ou 58 mm proprement formaté."""
+    badge_text, verify_url = _specimen(data, badge_text, verify_url)
     is_58 = paper_format == 'THERMAL_58'
     width = (58 if is_58 else 80) * mm
     pad = 3.5 * mm if is_58 else 4.5 * mm
@@ -418,7 +429,11 @@ def _render_thermal_receipt(data, style, paper_format='THERMAL_80', badge_text='
 
     c.setFont(font_reg, 5.5 if is_58 else 6.2)
     c.setFillColor(colors.HexColor('#64748B'))
-    fit(cx, max(6 * mm, y), inner_w, 'Conservez ce justificatif de paiement.', font_reg, 5.5 if is_58 else 6.2)
+    fit(cx, max(6 * mm, y), inner_w,
+        'Aperçu sans valeur.' if badge_text == SPECIMEN else 'Conservez ce justificatif de paiement.',
+        font_reg, 5.5 if is_58 else 6.2)
+    if badge_text == SPECIMEN:
+        _draw_watermark(c, width, height, SPECIMEN)
 
     c.showPage()
     c.save()
@@ -498,6 +513,7 @@ def render_two_up_a5_on_a4(items, style, is_blank=False):
 
 def render_payslip_pdf(data, style, paper_format=None, badge_text='ORIGINAL', verify_url='', is_blank=False):
     """A single account of earnings and withholdings. Never recompute a signed salary."""
+    badge_text, verify_url = _specimen(data, badge_text, verify_url)
     fmt = paper_format or style.get('paper_format') or 'A4_PORTRAIT'
     economy = fmt == 'A4_ECO'  # Noir sur blanc, sans aplats de couleur.
     if economy:
@@ -694,8 +710,8 @@ def render_payslip_pdf(data, style, paper_format=None, badge_text='ORIGINAL', ve
         picture(_build_qr_image_reader(verify_url), .894, 861, .106, 112)
     text(0, 990, 1, style.get('footer_legal_note') or 'Document confidentiel à conserver sans limitation de durée.',
          .8, False, muted, 'center', label='Mention du bulletin')
-    if badge in ('DUPLICATA', 'ANNULÉ'):
-        _draw_watermark(c, width, height, badge, '#DC2626' if badge == 'ANNULÉ' else '#0F766E')
+    if badge in WATERMARKS:
+        _draw_watermark(c, width, height, badge, WATERMARKS[badge])
     c.showPage()
     if extra:
         from reportlab.lib.utils import simpleSplit

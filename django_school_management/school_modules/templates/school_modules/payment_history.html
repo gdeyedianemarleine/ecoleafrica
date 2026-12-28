@@ -1,6 +1,7 @@
 {% extends "school_modules/base.html" %}
 {% block title %}Journal des paiements{% endblock %}
 {% block content %}
+{% load receipt_tags %}{% cancelled_receipts as revoked %}
 {% include "school_modules/finance_mobile.html" %}
 {% include "school_modules/fee_rate_style.html" %}
 <div id="rates">
@@ -43,14 +44,14 @@
       <div class="rate-row"><strong>{{ entry.student.admission_student.name }}</strong>
         <b>{{ entry.amount|floatformat:"0g" }} FCFA</b>
       </div>
-      <p>{{ entry.student.registration_number|default:entry.student.temporary_id }} · {{ entry.student.admission_student.choosen_department.name }}</p>
+      <p>{{ entry.student.registration_number|default:entry.student.temporary_id }} · {{ entry.student.admission_student.choosen_department.nom_classe }}</p>
       <p>{{ entry.payment_date|date:"d/m/Y" }} · {{ entry.get_payment_method_display }} · {% if legacy %}{{ entry.get_payment_type_display }}{% else %}{{ entry.get_transaction_status_display }}{% endif %}</p>
       <div class="rate-row">
         <span>{{ entry.receipt_number }}{% if not legacy %} · Réf. {{ entry.transaction_reference }}{% endif %}</span>
         {% if not legacy %}<a href="{% url 'school_modules:payment_audit_trail' entry.pk %}">Historique</a>{% endif %}
         {% if space.can_print %}
           {% if legacy %}<a href="{% url 'school_modules:print_receipt' entry.pk %}">Imprimer le reçu</a>
-          {% elif entry.transaction_status == 'completed' %}<a class="rate-button" href="{% url 'school_modules:payment_receipt_pdf' entry.pk %}" target="_blank" rel="noopener">Reçu PDF</a>{% endif %}
+          {% elif entry.transaction_status == 'completed' %}{% if entry.pk in revoked.allocation %}<span class="badge badge-secondary">Reçu annulé</span>{% else %}<a class="rate-button" href="{% url 'school_modules:payment_receipt_pdf' entry.pk %}" target="_blank" rel="noopener">Reçu PDF</a>{% endif %}{% endif %}
         {% endif %}
       </div>
     </article>

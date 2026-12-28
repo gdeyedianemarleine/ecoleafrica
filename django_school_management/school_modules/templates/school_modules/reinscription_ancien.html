@@ -60,7 +60,7 @@
               <td class="font-mono font-bold text-blue-800">{{ st.temporary_id|default:st.pk }}</td>
               <td class="font-mono">{{ st.registration_number|default:"—" }}</td>
               <td class="font-bold text-slate-900">{{ st.admission_student.name }}</td>
-              <td>{{ st.extended_profile.niveau_label|default:st.admission_student.choosen_department.name|default:"—" }}</td>
+              <td>{{ st.extended_profile.niveau_label|default:st.admission_student.choosen_department.nom_classe|default:"—" }}</td>
               <td><span class="badge badge-light">{{ st.ac_session|default:"—" }}</span></td>
               <td class="text-right">
                 <a href="{% url 'school_modules:reinscription_ancien_detail' st.pk %}" class="btn btn-sm btn-primary">
@@ -193,7 +193,7 @@
 
         <div>
           <label>Classe antérieure</label>
-          <input type="text" name="libelleniveau2" readonly value="{{ ext.niveau_label|default:adm.choosen_department.name|default:'' }}" style="background:#F1F5F9;font-weight:700;" />
+          <input type="text" name="libelleniveau2" readonly value="{{ ext.niveau_label|default:adm.choosen_department.nom_classe|default:'' }}" style="background:#F1F5F9;font-weight:700;" />
         </div>
         <div>
           <label>Moyenne annuelle passée</label>

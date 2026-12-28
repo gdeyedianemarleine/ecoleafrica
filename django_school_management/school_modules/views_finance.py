@@ -8,6 +8,7 @@ from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 
+from .classes_ecole import libelle_eleve
 from .workspace import workspace
 from .fee_rules import TUITION_ERROR, billing_students, level_code, preview, previously_billed, student_terms
 from .billing import PAYABLE, balances, payment_parts, settle
@@ -17,7 +18,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, Sum
+from django.db.models import Exists, F, OuterRef, Prefetch, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -82,6 +83,16 @@ def finance_required(view):
 
 def school_expenses(school):
     return SchoolExpense.objects.filter(Q(institute=school) | Q(institute=None, recorded_by__institute=school))
+
+
+def anonymous_salaries(space, expenses):
+    """Sans habilitation à la paie, un salaire reste compté mais son bénéficiaire n'est pas nommé."""
+    rows = list(expenses)
+    if not space.payroll:
+        for expense in rows:
+            if expense.category == 'salaire':
+                expense.label, expense.beneficiary, expense.note = 'Salaire', '', ''
+    return rows
 
 
 def school_reminders(school):
@@ -372,7 +383,10 @@ def _hub_action(request, action):
                     sms_count=max(1, calculate_sms_segments(body)['segments']), sent_by=request.user,
                 )
                 prepared += 1
-        messages.success(request, f"{prepared} SMS de relance préparé(s). Envoyez-les depuis Gestion des messages.")
+        if prepared:
+            messages.success(request, f"{prepared} SMS de relance préparé(s). Envoyez-les depuis Gestion des messages.")
+        else:
+            messages.info(request, "Aucune relance à préparer : aucun solde échu, numéro manquant ou SMS déjà en attente.")
 
     else:
         raise ValidationError('Action non reconnue. Actualisez la page et recommencez.')
@@ -481,7 +495,7 @@ def comptabilite_hub(request):
             'fee_configs': fee_configs,
             'reductions': reductions.select_related('student__admission_student')[:40],
             'reductions_count': reductions.count(),
-            'expenses': expenses[:40],
+            'expenses': anonymous_salaries(request.space, expenses[:40]),
             'expenses_count': expenses.count(),
             'inkind_fees': InKindFee.objects.filter(
                 student__admission_student__choosen_department__institute=request.space.school
@@ -543,7 +557,7 @@ def fee_config_view(request):
             .all(),
             'cycles': CYCLE_CHOICES,
             'statuts': STATUT_ELEVE_CHOICES,
-            'departments': Department.objects.filter(institute=request.space.school),
+            'departments': request.space.populated_departments(),
         },
     )
 
@@ -680,7 +694,8 @@ from .archives import archives_hub  # noqa: E402,F401
 @finance_required
 def fee_schedule_list(request):
     """Afficher la couverture par niveau et affectation pour l’année choisie."""
-    from .fee_rules import LEVELS
+    from .fee_rules import fee_levels
+    from .niveaux import parse
 
     space = request.space
     query = request.GET.get('q', '').strip()
@@ -699,8 +714,12 @@ def fee_schedule_list(request):
     for rate in active:
         prices.setdefault((rate.level, rate.assignment_status), []).append(rate)
     matrix = []
-    for key, label in LEVELS:
-        if key not in ('6eme', '5eme', '4eme', '3eme', '2ndeA', '2ndeC', '1ereA', '1ereC', '1ereD',
+    for key, label in fee_levels(space.school):
+        if parse(key):
+            # Séries techniques et spécialités : écoles concernées, ou tarif déjà enregistré.
+            if not space.technical and not any(level == key for level, _ in prices):
+                continue
+        elif key not in ('6eme', '5eme', '4eme', '3eme', '2ndeA', '2ndeC', '1ereA', '1ereC', '1ereD',
                        'TleA', 'TleC', 'TleD'):
             continue
         cells = []
@@ -971,11 +990,13 @@ def student_statement(request, pk):
     direct = list(TuitionPayment.objects.filter(
         student=student, is_deleted=False
     ).order_by('payment_date', 'pk'))
+    from .niveaux import parse
     level, assignment = student_terms(student)
     return render(request, 'school_modules/student_statement.html', {
         'school': space.school,
         'student': student,
-        'level': dict(FeeSchedule.LEVEL_CHOICES).get(level, student.admission_student.choosen_department.name),
+        'level': dict(FeeSchedule.LEVEL_CHOICES).get(level) or (level if parse(level) else ''),
+        'classe': libelle_eleve(student),
         'assignment': dict(FeeSchedule.ASSIGNMENT_STATUS_CHOICES)[assignment],
         'today': today,
         'invoices': invoices,
@@ -1253,7 +1274,9 @@ def cash_movement_create(request, pk):
     form.fields['related_payment'].queryset = PaymentAllocation.objects.filter(
         student__in=school_students(request.space), transaction_status__in=('completed', 'refunded')
     )
-    form.fields['related_expense'].queryset = school_expenses(request.space.school)
+    expenses = school_expenses(request.space.school)
+    form.fields['related_expense'].queryset = (
+        expenses if request.space.payroll else expenses.exclude(category='salaire'))
     if request.method == 'POST':
         if form.is_valid() and _within_document(form) and _within_cash(form, session):
             movement = form.save(commit=False)
@@ -1322,41 +1345,38 @@ def sms_bulk_send(request):
                 unpaid = {inv.student_id for inv in invoices if inv.first_amount}
                 targets = {'overdue': overdue, 'pending': unpaid - overdue, 'unsettled': unpaid}[payment_filter]
                 recipients = recipients.filter(pk__in=targets)
-            sent_count = 0
-            for student in recipients:
-                placeholder_name = student.admission_student.name
-                personalized_body = body.replace('{student_name}', placeholder_name)
-                phone = (
-                    (
-                        student.extended_profile.whatsapp_correspondant
-                        if hasattr(student, 'extended_profile') and student.extended_profile
-                        else ''
-                    )
-                    or student.admission_student.guardian_mobile_number
-                    or ''
-                )
-
-                if phone:
-                    SMSTransactionNotification.objects.create(
-                        student=student,
-                        notification_type='payment_reminder' if payment_filter else 'payment_success',
-                        status='pending',
-                        recipient_phone=phone,
-                        recipient_name=placeholder_name,
-                        body=personalized_body,
-                        scheduled_at=scheduled_at if scheduled_at else None,
-                        queued_at=scheduled_at or timezone.now(),
-                        sms_segments=calculate_sms_segments(personalized_body)['segments'],
-                    )
-                    sent_count += 1
-
             from .family_alerts import ready
-            from .sms_delivery import send_queued
+            from .sms_delivery import phone_of, send_queued
 
-            done, left = send_queued(SMSTransactionNotification.objects.filter(student__in=request.space.students))
-            text = f'{sent_count} SMS préparé(s), {done} remis au prestataire, {left} dans la file.'
-            messages.success(request, text if ready() else f'{sent_count} SMS mis en attente. Aucun prestataire SMS configuré.')
-            return redirect('school_modules:sms_notification_list')
+            queued_at = scheduled_at or timezone.now()
+            targets = [(student, body.replace('{student_name}', student.admission_student.name), phone_of(student))
+                       for student in recipients.select_related('admission_student', 'extended_profile')]
+            entries = [entry for entry in targets if entry[2]]
+            if payment_filter:
+                messages_queue = SMSTransactionNotification.objects.filter(student__in=request.space.students)
+                SMSTransactionNotification.objects.bulk_create([SMSTransactionNotification(
+                    student=student, notification_type='payment_reminder', recipient_phone=phone,
+                    recipient_name=student.admission_student.name, body=text, scheduled_at=scheduled_at,
+                    queued_at=queued_at, sms_segments=calculate_sms_segments(text)['segments'],
+                ) for student, text, phone in entries])
+            else:
+                # Un message général n'est pas un avis de paiement : il rejoint les SMS d'information.
+                messages_queue = SMSMessage.objects.filter(institute=request.space.school)
+                messages_queue.bulk_create([SMSMessage(
+                    institute=request.space.school, category='info', student=student, recipient_phone=phone,
+                    recipient_name=student.admission_student.name, body=text, sent_by=request.user,
+                    queued_at=queued_at, sms_count=calculate_sms_segments(text)['segments'],
+                ) for student, text, phone in entries])
+            if not entries:
+                messages.warning(request, 'Aucun SMS préparé : aucun élève choisi ne correspond au filtre avec un numéro valide.')
+                return redirect('school_modules:sms_bulk_send')
+            done, left = send_queued(messages_queue)
+            text = (f'{len(entries)} SMS préparé(s), {done} remis au prestataire, {left} dans la file.' if ready()
+                    else f'{len(entries)} SMS mis en attente. Aucun prestataire SMS configuré.')
+            if len(entries) < len(targets):
+                text += f' {len(targets) - len(entries)} élève(s) sans numéro valide.'
+            messages.success(request, text)
+            return redirect('school_modules:' + ('sms_notification_list' if payment_filter else 'sms_hub'))
 
     return render(
         request,
@@ -1387,12 +1407,17 @@ def finance_reports(request):
         student__admission_student__choosen_department__institute=space.school, transaction_status='completed'
     )
     movements = CashMovement.objects.filter(session__institute=space.school)
+    year_invoices = None
     for key, field in [('session', 'student__ac_session_id'), ('class', 'student__batch_id')]:
         value = request.GET.get(key, '')
         if value.isdecimal() and len(value) < 19:
             # L'année d'une facture vient de son tarif : elle ne change pas à la réinscription.
-            qs = previously_billed(qs, int(value)) if key == 'session' else qs.filter(**{field: value})
-            payments = payments.filter(**{field: value})
+            if key == 'session':
+                qs = previously_billed(qs, int(value))
+                year_invoices = {str(pk) for pk in qs.values_list('pk', flat=True)}
+            else:
+                qs = qs.filter(**{field: value})
+                payments = payments.filter(**{field: value})
     for key, lookup in [('date_from', 'gte'), ('date_to', 'lte')]:
         if request.GET.get(key):
             try:
@@ -1446,7 +1471,23 @@ def finance_reports(request):
         total += billed
         paid += received
     details = [(key, n, billed, received, billed - received) for key, (n, billed, received) in rows.items()]
-    methods = payments.values('payment_method').annotate(n=Count('pk'), total=Sum('amount')).order_by('-total')
+    received_by = defaultdict(lambda: [0, Decimal(0)])
+    for payment in payments.select_related('student').only(
+            'payment_method', 'amount', 'allocations_json', 'student__ac_session'):
+        amount = payment.amount
+        if year_invoices is not None:
+            # Un règlement appartient à l'année des factures qu'il couvre, même après une réinscription.
+            lines = payment.allocations_json if isinstance(payment.allocations_json, list) else []
+            keys = [str(line['invoice_id']) for line in lines if isinstance(line, dict) and 'invoice_id' in line]
+            parts = payment_parts(payment, set(keys))
+            if parts:
+                amount = sum(part for key, part in parts.items() if key in year_invoices)
+            elif str(payment.student.ac_session_id) != selected_year:
+                amount = 0
+        if amount:
+            received_by[payment.payment_method][0] += 1
+            received_by[payment.payment_method][1] += amount
+    methods = sorted(received_by.items(), key=lambda item: -item[1][1])
     return render(
         request,
         'school_modules/finance_reports.html',
@@ -1462,11 +1503,9 @@ def finance_reports(request):
             'rate': paid * 100 / total if total else 0,
             'methods': [
                 (
-                    dict(PaymentAllocation.PAYMENT_METHOD_CHOICES).get(row['payment_method']),
-                    row['n'],
-                    row['total'],
+                    dict(PaymentAllocation.PAYMENT_METHOD_CHOICES).get(method), count, amount,
                 )
-                for row in methods
+                for method, (count, amount) in methods
             ],
             'movements': movements,
         },

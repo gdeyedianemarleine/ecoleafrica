@@ -28,7 +28,7 @@
 <form method="get" id="ev-choice" action="#tab-evaluations">
   <input type="hidden" name="tab" value="evaluations">
   <label>Classe<select required name="department"><option value="">Choisir la classe</option>
-    {% for d in departments %}<option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+    {% for d in departments %}<option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.nom_classe }}</option>{% endfor %}</select></label>
   <label>Trimestre<select required name="semester"><option value="">Choisir la période</option>
     {% for t in semesters %}<option value="{{ t.pk }}" {% if sheet.semester == t.pk %}selected{% endif %}>Trimestre {{ t.number }}</option>{% endfor %}</select></label>
   <label>Matière<select required name="subject"><option value="">Choisir la matière</option>
@@ -40,6 +40,7 @@
 {% else %}
 <div id="ev-detail">
 {% if sheet.read_only %}<p class="alert alert-info">Consultation seule : votre école saisit directement les moyennes.</p>{% elif sheet.locked %}<p class="alert alert-warning">Saisie verrouillée ou date limite dépassée pour ce trimestre.</p>{% endif %}
+{% if sheet.rhythm %}{% with r=sheet.rhythm %}<p class="ev-meta">Rythme du trimestre (circulaire n° 3034) : {% if r.eps %}{{ r.done }} évaluation{{ r.done|pluralize }} sur {{ r.expected }}{% else %}{{ r.tests }} devoir{{ r.tests|pluralize }} sur {{ r.tests_expected }}, {{ r.quizzes }} interrogation{{ r.quizzes|pluralize }} sur {{ r.quizzes_expected }}{% endif %}.</p>{% endwith %}{% endif %}
 {% if sheet.overview %}
 <div class="table-responsive my-3" tabindex="0" role="region" aria-label="Notes par évaluation">
 <table class="table table-hover mb-0">
@@ -71,11 +72,11 @@
 </form>
 {% elif not sheet.overview %}<p>{{ sheet.date }} · Barème /{{ sheet.scale }}</p>{% endif %}
 {% if not sheet.overview %}
-<form method="post" id="ev-grid">
+<form method="post" id="ev-grid" data-weight="{{ sheet.weight }}">
   {% csrf_token %}
   {% for key,value in sheet.params.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
   <input type="hidden" name="action" value="save_evaluation"><input type="hidden" name="revision" value="{{ sheet.revision }}">
-  <p class="ev-meta"><strong>{{ sheet.rows|length }} élève(s)</strong> · Les notes sont ramenées sur 20 et comptent à parts égales. Une moyenne antérieure compte pour une note. Une case vide ne change rien. À date et barème identiques, la saisie corrige la note précédente.</p>
+  <p class="ev-meta"><strong>{{ sheet.rows|length }} élève(s)</strong> · Les notes sont ramenées sur 20 et {% if sheet.homework_weight == 2 %}un devoir sur 40 compte deux fois{% else %}comptent à parts égales{% endif %}. Une moyenne antérieure compte pour une note. Une case vide ne change rien. À date et barème identiques, la saisie corrige la note précédente.</p>
 
   {% if sheet.rows %}
   <div class="ev-line">
@@ -111,7 +112,7 @@
   <form id="ev-filters" method="get" action="#ev-register">
     <input type="hidden" name="tab" value="evaluations">
     <label>Classe<select name="ev_department"><option value="">Toutes les classes</option>
-      {% for d in departments %}<option value="{{ d.pk }}" {% if register.ev_department == d.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></label>
+      {% for d in departments %}<option value="{{ d.pk }}" {% if register.ev_department == d.pk %}selected{% endif %}>{{ d.nom_classe }}</option>{% endfor %}</select></label>
     <label>Trimestre<select name="ev_semester"><option value="">Tous les trimestres</option>
       {% for t in semesters %}<option value="{{ t.pk }}" {% if register.ev_semester == t.pk %}selected{% endif %}>Trimestre {{ t.number }}</option>{% endfor %}</select></label>
     <label>Matière<select name="ev_subject"><option value="">Toutes les matières</option>
@@ -157,6 +158,7 @@
     filterRows();
     const inputs = Array.from(grid.querySelectorAll('input[name^="mark_"]'));
     const scale = Number(grid.elements.scale.value);
+    const weight = Number(grid.dataset.weight);
     for (const [index, input] of inputs.entries()) {
       const row = input.closest('.ev-row');
       const status = row.querySelector('span small');
@@ -168,8 +170,8 @@
           status.textContent = valid ? '' : 'Entrez une note de 0 à ' + scale + ' (2 décimales maximum).';
           return;
         }
-        const units = Number(row.dataset.sum) + Math.round(Number(raw) * 4000 / scale);
-        const cents = Math.round(units / (2 * (Number(row.dataset.count) + 1)));
+        const units = Number(row.dataset.sum) + Math.round(Number(raw) * 4000 / scale) * weight;
+        const cents = Math.round(units / (2 * (Number(row.dataset.count) + weight)));
         status.textContent = 'Après saisie : ' + (cents / 100).toFixed(2).replace('.', ',') + ' /20';
       });
       input.addEventListener('keydown', event => {

@@ -92,10 +92,25 @@ class SmartReenrollmentTests(TestCase):
         student, _ = self._make_student('TEST PLAN', self.dept_6e)
         self._make_annual_result(student)
         ev = evaluate_student_reenrollment(student, self.school_a, self.session_curr, self.session_prev)
-        self.assertEqual([cap['department'] for cap in ev.compatible_departments], [target])
+        # Le plan ne limite plus les classes proposées : l'indice est choisi librement.
+        self.assertEqual([cap['department'] for cap in ev.compatible_departments], [self.dept_5e, target])
+        self.assertEqual(ev.niveaux_ouvrables, ['5ème'])
         execute_reenrollment(student, self.school_a, target, self.admin, 'Z', self.session_curr, self.session_prev)
         profile = StudentExtendedProfile.objects.get(student=student)
         self.assertEqual((profile.niveau_label, profile.classe_indice), ('5ème', 'A'))
+
+    def test_new_class_opens_at_reenrollment(self):
+        student, _ = self._make_student('NOUVELLE CLASSE', self.dept_6e)
+        self._make_annual_result(student)
+        args = self.school_a, None, self.admin, '', self.session_curr, self.session_prev
+        with self.assertRaises(ReenrollmentRuleError) as caught:
+            execute_reenrollment(student, *args, classe=('3ème', 'B'))
+        self.assertEqual(caught.exception.code, 'INCOMPATIBLE_LEVEL')
+        self.assertFalse(Department.objects.filter(name='3ème B').exists())
+        enrollment, _, _ = execute_reenrollment(student, *args, classe=('5ème', 'B'))
+        self.assertEqual((enrollment.department.name, enrollment.department.institute), ('5ème B', self.school_a))
+        student.refresh_from_db()
+        self.assertEqual((student.batch.department, student.batch.year), (enrollment.department, self.session_curr))
 
     def _make_student(self, name, dept, session=None, institute=None, enrollment_status='approved', level_code='6eme'):
         session = session or self.session_prev

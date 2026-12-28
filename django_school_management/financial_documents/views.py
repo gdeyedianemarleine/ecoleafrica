@@ -36,7 +36,7 @@ from .models import (
     IssuedFinancialDocument,
     PayrollEntry,
 )
-from .pdf_engine import render_payslip_pdf, render_receipt_pdf
+from .pdf_engine import SPECIMEN, render_payslip_pdf, render_receipt_pdf
 from .services import (
     build_sample_snapshot,
     build_whatsapp_share_url,
@@ -644,14 +644,12 @@ def template_preview_pdf_view(request):
         style['border_style'] = request.GET['border_style']
 
     sample = build_sample_snapshot(doc_type, institute, template)
-    preview_verify_url = request.build_absolute_uri('/documents-financiers/')
 
     if doc_type == DOC_TYPE_PAYSLIP:
         fmt = payslip_format(request, institute, template)
         pdf_bytes = render_payslip_pdf(
             sample, style, paper_format=fmt,
-            badge_text='MODÈLE VIERGE' if is_blank else 'APERÇU',
-            verify_url='' if is_blank else preview_verify_url,
+            badge_text='MODÈLE VIERGE' if is_blank else SPECIMEN,
             is_blank=is_blank,
         )
     else:
@@ -661,14 +659,13 @@ def template_preview_pdf_view(request):
         )
         pdf_bytes = render_receipt_pdf(
             sample, style, paper_format=fmt,
-            badge_text='MODÈLE VIERGE' if is_blank else 'APERÇU',
-            verify_url='' if is_blank else preview_verify_url,
+            badge_text='MODÈLE VIERGE' if is_blank else SPECIMEN,
             is_blank=is_blank,
             two_up_a5_on_a4=two_up,
         )
 
     resp = HttpResponse(pdf_bytes, content_type='application/pdf')
-    resp['Content-Disposition'] = f'inline; filename="APERCU_{doc_type.upper()}.pdf"'
+    resp['Content-Disposition'] = f'inline; filename="SPECIMEN_{doc_type.upper()}.pdf"'
     return resp
 
 

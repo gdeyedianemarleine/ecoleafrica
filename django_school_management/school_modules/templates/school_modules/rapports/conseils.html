@@ -1,0 +1,35 @@
+{% extends "school_modules/rapports/base.html" %}
+{% load l10n %}
+{% block heading %}Conseils de classe{% endblock %}
+{% block body %}
+<p class="model"><strong>À savoir :</strong> {{ model_note }}</p>
+<section class="school-panel">
+  <h2 id="classes">Classes et procès-verbaux</h2>
+  {% if years|length > 1 %}
+  <form method="get" class="fields mb-3">
+    <label>Année scolaire<select name="year" class="form-control">{% for y in years %}<option value="{{ y.pk|unlocalize }}" {% if y.pk == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></label>
+    <button class="btn btn-outline-primary">Afficher l’année</button>
+  </form>
+  {% endif %}
+  {% if rows %}
+  <div class="table-scroll" role="region" aria-labelledby="classes" tabindex="0"><table>
+    <thead><tr><th scope="col">Classe</th><th scope="col">Élèves</th>{% for n, label in terms %}<th scope="col" class="text">{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.size }}</td>
+      {% for n, label, council in row.terms %}<td class="text">
+        {% if council.signed_at %}<a href="{% url 'school_modules:conseil_pv' council.pk %}?year={{ year|unlocalize }}" aria-label="Lire le procès-verbal, {{ row.name }}, {{ label }}">Lire le PV</a> <span class="tag">Signé</span>
+        {% elif row.size %}<a href="{% url 'school_modules:conseil_classe' %}?classe={{ row.key|urlencode }}&amp;trimestre={{ n }}&amp;year={{ year|unlocalize }}" aria-label="{% if council %}Continuer{% else %}Préparer{% endif %} le conseil, {{ row.name }}, {{ label }}">{% if council %}Continuer{% else %}Préparer{% endif %}</a>{% if council %} <span class="tag wait">En préparation</span>{% endif %}
+        {% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="mb-0">Les classes apparaissent ici après l’inscription des élèves.</p>{% endif %}
+</section>
+<section class="school-panel" id="seuils">
+  <h2>Seuils des distinctions</h2>
+  <p>L’application ne connaît pas de seuil national de moyenne. Fixez ceux de votre école : une case vide signifie que l’application ne propose pas cette distinction. Une note de conduite inférieure ou égale à 10 interdit toute distinction (circulaire n°0333 du 02/09/2025).</p>
+  <form method="post" class="fields">
+    {% csrf_token %}
+    {% for field in form %}<label for="{{ field.id_for_label }}">{{ field.label }} (/20){{ field }}{{ field.errors }}</label>{% endfor %}
+    {% if may_set %}<button class="btn btn-primary">Enregistrer les seuils</button>{% endif %}
+  </form>
+  {% if not may_set %}<p class="muted mt-2 mb-0">Seule la direction peut modifier ces seuils.</p>{% endif %}
+</section>
+{% endblock %}

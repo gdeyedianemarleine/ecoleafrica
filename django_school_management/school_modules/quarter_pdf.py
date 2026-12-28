@@ -1,5 +1,6 @@
 """Bulletins trimestriels sur le gabarit 595 × 841 points."""
 from io import BytesIO
+from textwrap import fill
 from unicodedata import normalize
 
 import qrcode
@@ -227,7 +228,7 @@ class Sheet:
         c(30, 210, y+74, 21, '—')
         title = "Décision de Fin d'Année" if annual else 'Appréciation du Conseil de Classe'
         c(210, 378, y, 25, title, bool(annual), border=1.3)
-        c(210, 378, y+25, 35, annual['decision'] if annual else appreciation(card['average']), True)
+        c(210, 378, y+25, 35, fill(annual['decision'], 34) if annual else appreciation(card['average']), True)
         c(210, 378, y+60, 14, 'Nom, signature du Prof. principal')
         pp = card['prof_principal']
         c(210, 378, y+74, 21, pp.teacher.name if pp else '', True)

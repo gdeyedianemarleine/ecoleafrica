@@ -12,7 +12,10 @@ from .models import (
     AnnualAcademicResult, ClassCapacity, PromotionRuleConfig, ReenrollmentAuditLog, ReenrollmentDerogation,
     SMSMessage, StudentExtendedProfile, StudentTransferRequest, UserMenuPermission, UserSchoolMembership,
 )
-from .services_reinscription import class_headcount, compute_and_sync_annual_results, evaluate_student_reenrollment
+from .services_reinscription import (
+    ReenrollmentRuleError, class_headcount, compute_and_sync_annual_results, evaluate_student_reenrollment,
+    execute_reenrollment,
+)
 from .test_modules_ecole import SchoolCase, url
 
 
@@ -87,7 +90,12 @@ class ReenrollmentRulesTests(ScolariteCase):
         self.result()
         self.assertTrue(self.evaluate().can_reenroll)
         self.enrollment(None, department=self.fifth, academic_session=self.next)
-        self.assertEqual(self.evaluate().blocking_code, 'CLASS_CAPACITY_FULL')
+        # Une nouvelle classe reste possible, mais la classe pleine est toujours refusée.
+        self.assertTrue(self.evaluate().can_reenroll)
+        self.assertIn('complètes', ' '.join(self.evaluate().warnings))
+        with self.assertRaises(ReenrollmentRuleError) as caught:
+            execute_reenrollment(self.student, self.institute, self.fifth, self.user, '', self.next, self.session)
+        self.assertEqual(caught.exception.code, 'CLASS_CAPACITY_FULL')
 
     def test_web_refusal_is_logged(self):
         self.result(mga=Decimal('6'), council_decision='redoublant')
@@ -111,6 +119,11 @@ class ReenrollmentRulesTests(ScolariteCase):
     def test_sync_never_readmits_an_excluded_pupil(self):
         self.mark(15)
         row = self.result(council_decision='exclu')
+        compute_and_sync_annual_results(self.institute, self.session, self.user, publish=True)
+        row.refresh_from_db()
+        # Un résultat validé n'est plus jamais recalculé.
+        self.assertEqual((row.mga, row.council_decision), (Decimal('12'), 'exclu'))
+        AnnualAcademicResult.objects.filter(pk=row.pk).update(validation_status='draft', council_closed=False)
         compute_and_sync_annual_results(self.institute, self.session, self.user, publish=True)
         row.refresh_from_db()
         self.assertEqual((row.mga, row.council_decision), (Decimal('15'), 'exclu'))
@@ -269,10 +282,10 @@ class EnrollmentRulesTests(ScolariteCase):
         self.assertFalse(StudentTransferRequest.objects.exists())
         page = url('repartition_auto')
         self.assertEqual(self.client.get(page, {'department': 'abc'}).status_code, 200)
-        self.assertEqual(self.client.post(page, dict(department='abc')).status_code, 404)
-        for number in ('abc', '0', '0099', '²'):
-            response = self.client.post(page, dict(department=self.department.pk, num_classes=number))
-            self.assertIn('nombre de classes', self.texts(response))
+        self.assertIn('Choisissez', self.texts(self.client.post(page, dict(department='abc'))))
+        # Une seule classe ouverte : rien à répartir, et aucune classe créée.
+        response = self.client.post(page, dict(department=self.department.pk, num_classes=3))
+        self.assertIn('deux classes', self.texts(response))
         self.assertFalse(StudentExtendedProfile.objects.filter(student=self.student).exclude(classe_indice='').exists())
 
     def test_current_year_only(self):

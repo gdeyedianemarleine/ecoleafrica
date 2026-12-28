@@ -70,13 +70,15 @@ class Command(BaseCommand):
             counts = raw.pop('classes')
             if not isinstance(counts, dict) or set(counts) - set(LEVELS):
                 raise CommandError('Vérifiez les noms des niveaux dans « classes ».')
-            data.update({f'classe_{i}': counts.get(level, 0) for i, level in enumerate(LEVELS)})
+            self.stdout.write('Clé « classes » ignorée : les classes s’ouvrent à l’inscription des élèves.')
+        if 'enseignement' in raw and 'types_enseignement' not in raw:
+            data['types_enseignement'] = []
         for key, value in raw.items():
-            if key not in data or key.startswith('classe_'):
+            if key not in data:
                 raise CommandError(f'Champ inconnu : {key}')
-            if key == 'niveaux_programme':
+            if key in ('niveaux_programme', 'types_enseignement'):
                 if not isinstance(value, list):
-                    raise CommandError('Liste des niveaux attendue.')
+                    raise CommandError(f'Liste attendue pour {key}.')
             elif isinstance(value, (list, dict, bool)):
                 raise CommandError(f'Valeur incorrecte pour {key}.')
             data[key] = value
@@ -84,7 +86,7 @@ class Command(BaseCommand):
         if not form.is_valid():
             raise CommandError(form.errors.as_text())
         if simulate:
-            self.stdout.write('Simulation sans écriture. Classes prévues : ' + (', '.join(form.planned_names()) or 'aucune'))
+            self.stdout.write('Configuration valide. Aucune modification.')
         else:
-            created = form.apply()
-            self.stdout.write(self.style.SUCCESS(f'École configurée. Classes créées : {created}.'))
+            form.apply()
+            self.stdout.write(self.style.SUCCESS('École configurée.'))

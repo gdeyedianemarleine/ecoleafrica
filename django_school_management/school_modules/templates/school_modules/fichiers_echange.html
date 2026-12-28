@@ -1,0 +1,108 @@
+{% extends 'dashboard.html' %}
+{% block title %}Importer et exporter{% endblock %}
+{% block dashboard-body %}
+<div class="fichiers">
+<h1>Importer et exporter</h1>
+<p>Modèles, exports et imports avec les colonnes du guide utilisateur École Média. Rien n’est envoyé à la DESPS : vous déposez vous-même les fichiers sur la plateforme officielle.</p>
+{% include 'school_modules/_fichiers_style.html' %}
+{% for message in messages %}<p role="status" class="alert alert-info">{{ message }}</p>{% endfor %}
+{% if not kind %}
+  <section>{% if tabs %}Choisissez un type de fichier ci-dessus.{% else %}Votre compte ne donne accès à aucun fichier d’échange. Demandez à la direction les droits d’inscription, de notes ou de gestion du personnel.{% endif %}</section>
+{% else %}
+<section>
+  <h2>1. Télécharger · {{ title }}</h2>
+  {% if space.can_export %}
+  <form method="get" class="ligne">
+    <input type="hidden" name="onglet" value="{{ kind }}">
+    {% if kind == 'notes' %}{% include 'school_modules/_fichiers_cours.html' %}{% endif %}
+    {% if kind == 'eleves' %}
+    <label>Niveau à exporter<select name="niveau"><option value="">Tous les niveaux</option>
+      {% for value, label in levels %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+    {% endif %}
+    <label>Format<select name="format"><option value="xlsx">Excel (.xlsx), garde les zéros</option><option value="csv">CSV, points-virgules</option></select></label>
+    <button class="btn btn-outline-primary" name="fichier" value="modele">Télécharger le modèle{% if kind != 'notes' %} vierge{% endif %}</button>
+    <button class="btn btn-primary" name="fichier" value="export">Exporter les données de l’école</button>
+  </form>
+  {% else %}<p>Votre compte ne permet pas de télécharger des fichiers Excel.</p>{% endif %}
+  {% if kind == 'notes' %}
+  <p>Le modèle contient la liste de la classe. Sous l’en-tête, indiquez pour chaque note le <b>coefficient</b> (1 pour une interrogation, 2 pour un devoir), le <b>barème</b> et la <b>date</b>. Laissez la case vide s’il n’y a pas de note.</p>
+  <small>Le guide fixe les coefficients et la case vide. La disposition des colonnes est celle de cette application : à confirmer avant tout dépôt sur École Média.</small>
+  {% else %}
+  <details><summary>Les {{ columns|length }} colonnes, dans l’ordre</summary><ol class="colonnes">{% for column in columns %}<li>{{ column }}</li>{% endfor %}</ol></details>
+  {% endif %}
+  {% if kind == 'eleves' %}
+  <small>Le guide ne précise pas le sens de « Localité ». Ici, c’est le lieu de naissance : à confirmer. {% if not official_code %}Le code officiel de l’école n’est pas renseigné : la colonne CodeEtablissement restera vide.{% endif %}</small>
+  {% elif kind == 'administratifs' %}
+  <small>Codes imprimés dans le guide : {{ codes|join:', ' }}. Les autres fonctions sont exportées avec leur nom : remplacez-les par le code de la liste École Média.</small>
+  {% endif %}
+  {% if space.management and space.can_edit and settings_form %}
+  <form method="post" class="ligne">{% csrf_token %}<input type="hidden" name="onglet" value="eleves">
+    <label>{{ settings_form.drenet_code.label }}{{ settings_form.drenet_code }}</label>
+    <button class="btn btn-outline-primary" name="action" value="settings">Enregistrer le code</button>
+  </form>
+  {% endif %}
+  {% if weight_form %}
+    {% if space.management and space.can_edit %}
+    <form method="post" class="ligne">{% csrf_token %}<input type="hidden" name="onglet" value="notes">
+      <label>Poids du devoir dans la moyenne{{ weight_form.homework_weight }}</label>
+      <button class="btn btn-outline-primary" name="action" value="settings">Enregistrer le réglage</button>
+    </form>
+    <small>Le guide École Média compte le devoir au coefficient 2. Ce réglage vaut aussi pour la saisie des évaluations. Les moyennes déjà calculées changent à la prochaine note saisie.</small>
+    {% endif %}
+  {% endif %}
+</section>
+{% if can_import %}
+<form method="post" enctype="multipart/form-data" id="fichier-form">
+  {% csrf_token %}<input type="hidden" name="onglet" value="{{ kind }}">
+  <section>
+    <h2>2. Vérifier un fichier</h2>
+    <p>{{ max_rows }} lignes et 2 Mo au maximum. CSV (point-virgule ou virgule) ou Excel. Rien n’est enregistré avant votre confirmation.{% if kind == 'eleves' %} Pour les élèves, préparez un fichier par niveau.{% endif %}</p>
+    {% if kind == 'notes' %}<div class="ligne">{% include 'school_modules/_fichiers_cours.html' %}</div>{% endif %}
+    <label>Fichier<input type="file" name="file" accept=".xlsx,.csv,.txt" required></label>
+    <p style="margin-top:.75rem"><button class="btn btn-primary" name="action" value="preview">Vérifier le fichier</button></p>
+  </section>
+  <div id="fichier-apercu" tabindex="-1" aria-live="polite">
+  {% if problems %}<section role="alert"><h2 class="erreur">Rien n’a été importé</h2><ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul></section>{% endif %}
+  {% if rows %}
+  <section>
+    <h2>3. Contrôler les lignes</h2>
+    <p><span class="correct">{{ good }} ligne{{ good|pluralize }} à importer</span>{% if wrong %} · <span class="erreur">{{ wrong }} ligne{{ wrong|pluralize }} en erreur, à corriger dans le fichier</span>{% endif %}</p>
+    <div class="cadre" tabindex="0" role="region" aria-label="Lignes du fichier"><table>
+      <thead><tr><th scope="col">Ligne</th><th scope="col">Matricule</th><th scope="col">Nom</th>
+        {% if kind == 'eleves' %}<th scope="col">Niveau</th><th scope="col">Naissance</th>{% elif kind == 'notes' %}<th scope="col">Notes</th><th scope="col">Moyenne</th>{% else %}<th scope="col">Fonction</th>{% endif %}
+        <th scope="col">Contrôle</th></tr></thead>
+      <tbody>{% for row in rows %}<tr>
+        <td>{{ row.number }}</td><td>{{ row.data.matricule|default:'—' }}</td><td>{{ row.label }}</td>
+        {% if kind == 'eleves' %}<td>{{ row.data.level|default:'—' }}</td><td>{{ row.data.born|date:'d/m/Y'|default:'—' }}</td>
+        {% elif kind == 'notes' %}<td>{% for day, scale, value in row.data.marks %}{{ day|date:'d/m/Y' }} : {{ value|floatformat:"-2" }}/{{ scale }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td><td>{{ row.data.average|default_if_none:'—' }}{% if row.data.marks and not row.errors %} → {{ row.data.after }}{% endif %}</td>
+        {% else %}<td>{{ row.data.role|default:'—' }}</td>{% endif %}
+        <td>{% for error in row.errors %}<div class="erreur">{{ error|capfirst }}</div>{% endfor %}{% for warning in row.warnings %}<div class="attention">{{ warning|capfirst }}</div>{% endfor %}{% if not row.errors and not row.warnings %}<span class="correct">Correct</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody></table></div>
+  </section>
+  {% if ticket %}
+  <section>
+    <h2>4. Confirmer</h2>
+    {% if kind == 'eleves' %}
+    <p>La colonne Niveau ne donne pas la classe. Choisissez-la pour chaque niveau : elle est créée si elle n’existe pas encore.</p>
+    <div class="ligne">
+      {% for item in choices %}<label>{{ item.level }} · {{ item.count }} élève{{ item.count|pluralize }}<select name="{{ item.key }}" required>
+        <option value="">Choisir la classe</option>
+        {% for value, label in item.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>{% endfor %}
+      <label>Statut des élèves du fichier<select name="statut" required><option value="">Choisir le statut</option><option>Affecté</option><option>Non Affecté</option></select></label>
+    </div>
+    <small>Le statut détermine les tarifs. Vous pourrez le corriger élève par élève dans « Modifier une inscription ».</small>
+    {% endif %}
+    {% if wrong %}<p>Les lignes en erreur ne seront pas importées.</p>{% endif %}
+    <input type="hidden" name="ticket" value="{{ ticket }}"><input type="hidden" name="count" value="{{ good }}">
+    <noscript>Sélectionnez à nouveau le même fichier avant de confirmer, dans les 15 minutes.</noscript>
+    <p style="margin-top:.75rem"><button class="btn btn-success" name="action" value="confirm">{% if kind == 'eleves' %}Inscrire {{ good }} élève{{ good|pluralize }}{% elif kind == 'notes' %}Enregistrer les notes{% else %}Enregistrer {{ good }} fiche{{ good|pluralize }}{% endif %}</button></p>
+  </section>
+  {% endif %}
+  {% endif %}
+  </div>
+</form>
+{% include 'school_modules/_fichiers_apercu.html' %}
+{% endif %}
+{% endif %}
+</div>
+{% endblock %}

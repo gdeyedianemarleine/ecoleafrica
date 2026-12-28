@@ -10,8 +10,9 @@ from django_school_management.academics.models import AcademicSession, Semester
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.students.models import AdmissionStudent, Student
 
-from .models import CLASS_INDICES, StudentExtendedProfile, StudentTransferRequest as Transfer
-from .school_setup import LEVELS, school_session
+from .classes_ecole import ChoixClasse
+from .models import StudentExtendedProfile, StudentTransferRequest as Transfer
+from .school_setup import school_session
 
 # État civil et contacts seulement : ni santé, ni situation sociale, ni résultats, ni versements.
 IDENTITY = ('name', 'gender', 'date_of_birth', 'fathers_name', 'mothers_name', 'email', 'city', 'current_address',
@@ -38,13 +39,6 @@ def to_process(school):
         Q(status=Transfer.STATUS_PENDING) | Q(status=Transfer.STATUS_APPROVED, new_student=None))
 
 
-def class_choices(school):
-    """Niveaux et indices proposés, comme sur la fiche d'inscription."""
-    from .views_stats_inscription import _class_options
-    options = _class_options(school)
-    return options, list(options) or LEVELS, max(options.values(), key=len, default=CLASS_INDICES)
-
-
 def _former_record(student, school):
     """Dossier que l'école d'accueil avait déjà, si l'élève y revient."""
     seen = set()
@@ -64,9 +58,7 @@ def accept(space, transfer, level, index, status, user):
     from .views_stats_inscription import _enrollment_batch
 
     school = space.school
-    options, levels, _ = class_choices(school)
-    if level not in levels or index not in (options[level] if options else ('', *CLASS_INDICES)):
-        raise ValidationError('Choisissez une classe ouverte pour ce niveau.')
+    level, index = ChoixClasse(school, school_session(school)).lire(level, index)
     if status not in dict(StudentExtendedProfile._meta.get_field('statut_affecte').choices):
         raise ValidationError('Choisissez le statut de l’élève.')
     InstituteProfile.objects.select_for_update().get(pk=school.pk)

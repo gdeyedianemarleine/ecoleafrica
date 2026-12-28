@@ -1,0 +1,207 @@
+{% extends 'dashboard.html' %}
+{% block title %}Emploi du temps{% if target %} · {{ target.name }}{% endif %}{% endblock %}
+{% block extra_header %}
+<style>
+#grille{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);color:#133864}
+#grille>*{margin:0;min-width:0}
+#grille label{font-weight:650;font-size:.92rem;margin:0;min-width:0}
+#grille :is(select,input:not([type=hidden])){display:block;width:100%;min-width:0;min-height:44px;margin-top:5px;padding:8px;font-size:16px;color:#16365c;border-radius:10px;border:1px solid #c8d7eb;background:#f7faff}
+#grille .btn{min-height:44px}
+#grille .modes,#grille .line{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#grille .modes a{padding:11px 15px;border-radius:10px;border:1px solid #c8d7eb;background:#fff;font-weight:700;color:#17457c}
+#grille .modes [aria-current]{background:#1658c3;color:#fff}
+#grille .pick{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0 0}
+#grille .pick label{flex:1 1 230px}
+#grille .cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,155px),1fr))}
+#grille .cards a{padding:13px;border:1px solid #dbe5f0;border-radius:12px;background:#f8fbff;font-weight:700;overflow-wrap:anywhere}
+#grille .cards small,#grille .lesson small{display:block;color:#4b617a;font-weight:500}
+#grille .fields{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));align-items:end}
+#grille .fields .wide{grid-column:span 2}
+#grille .scroll{overflow-x:auto}
+#grille table{width:100%;min-width:820px;table-layout:fixed;border-collapse:separate;border-spacing:4px}
+#grille thead th{background:#133355;color:#fff;border-radius:8px;padding:10px;text-align:left}
+#grille thead th:first-child,#grille tbody th{width:104px}
+#grille tbody th{background:#edf4fb;border-radius:8px;padding:9px;font-size:.83rem;vertical-align:top;overflow-wrap:anywhere}
+#grille tbody th small{display:block;color:#4b617a}
+#grille td{vertical-align:top;padding:0;height:58px}
+#grille tr.break :is(th,td){background:#fff5df;height:auto;border-radius:8px;padding:6px 9px;color:#744908}
+#grille .lesson{background:#e9f7f3;border-left:4px solid #0d7a68;border-radius:8px;padding:8px;overflow-wrap:anywhere;font-size:.86rem;margin-bottom:4px}
+#grille .lesson.warn{background:#fff5df;border-color:#c37a08}
+#grille .lesson form{display:inline;margin:0}
+#grille .lesson :is(a,button){display:inline-block;padding:7px 9px 7px 0;border:0;background:none;font-size:.83rem;font-weight:700;color:#1557ad;min-height:32px}
+#grille .lesson button{color:#a4282b}
+#grille .add{display:grid;place-items:center;height:100%;min-height:54px;border:1px dashed #b8cce2;border-radius:8px;color:#1658c3;font-weight:700;font-size:.86rem}
+#grille .add:is(:hover,:focus){background:#eaf2ff}
+#grille .days{display:none}
+#grille #ajouter{scroll-margin-top:90px;border:2px solid #1658c3}
+@media(max-width:767px){
+  #grille .fields .wide{grid-column:1/-1}
+  #grille .js-days .days{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:10px}
+  #grille .days button{min-height:44px;padding:0;border:1px solid #c8d7eb;border-radius:10px;background:#fff;font-weight:700;color:#17457c}
+  #grille .days [aria-pressed=true]{background:#1658c3;color:#fff}
+  #grille .js-days table{min-width:0}
+  #grille .js-days :is(table,thead,tbody){display:block}
+  #grille .js-days tr{display:grid;grid-template-columns:104px minmax(0,1fr);gap:4px;margin-bottom:4px}
+  #grille .js-days :is(th,td){width:auto!important;height:auto}
+  #grille .js-days [data-day]:not(.shown){display:none}
+  #grille .lesson :is(a,button){min-height:44px;padding-right:16px}
+}
+</style>
+{% endblock %}
+{% block dashboard-body %}
+<div id="grille" class="school-home">
+  <section class="school-banner"><div>
+    <p>{{ space.session|default:"Année à préciser" }}</p>
+    <h1>Emploi du temps{% if target %} · {{ target.name }}{% endif %}</h1>
+    {% if target and space.can_print %}<a class="btn btn-light" target="_blank" rel="noopener" href="{% url 'school_modules:timetable_pdf' %}?{{ pdf_key }}={{ target.pk }}">Ouvrir le PDF</a>{% endif %}
+  </div></section>
+  {% for message in messages %}<p role="status" class="alert alert-{% if message.level >= 30 %}warning{% else %}success{% endif %}">{{ message }}</p>{% endfor %}
+  {% if errors %}<div role="alert" class="alert alert-danger">{% for error in errors %}<div>{{ error }}</div>{% endfor %}</div>{% endif %}
+
+  <section class="school-panel">
+    {% if modes|length > 1 %}<nav class="modes" aria-label="Type de planning">
+      {% if 'classe' in modes %}<a href="?vue=classe" {% if mode == 'classe' %}aria-current="page"{% endif %}>Par classe</a>{% endif %}
+      {% if 'enseignant' in modes %}<a href="?vue=enseignant" {% if mode == 'enseignant' %}aria-current="page"{% endif %}>Par enseignant</a>{% endif %}
+      {% if 'salle' in modes %}<a href="?vue=salle" {% if mode == 'salle' %}aria-current="page"{% endif %}>Par salle</a>{% endif %}
+    </nav>{% endif %}
+    {% if choices|length > 1 %}
+    <form class="pick" method="get">
+      <label>{% if mode == 'classe' %}Classe{% elif mode == 'salle' %}Salle{% else %}Enseignant{% endif %}
+        <select name="{{ mode }}" id="cible" required><option value="">Choisir</option>
+          {% for item, count in choices %}<option value="{{ item.pk }}" {% if item.pk == target.pk %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+        </select></label>
+      <button class="btn btn-outline-primary">Afficher</button>
+    </form>
+    {% elif not choices %}
+      <p class="mt-3 mb-0">{% if mode == 'salle' %}Aucune salle enregistrée. {% if space.patrimoine %}<a href="{% url 'school_modules:patrimoine_salles' %}">Enregistrer les salles</a>{% endif %}
+      {% elif mode == 'classe' %}Aucune classe à afficher. Une classe apparaît ici dès qu’un élève y est inscrit cette année.{% else %}Aucun enseignant à afficher.{% endif %}</p>
+    {% endif %}
+  </section>
+
+  {% if planner and not defined %}<p class="alert alert-info">Les horaires affichés sont de simples repères. <a href="{% url 'school_modules:schedule_periods' %}">Définir les plages horaires de l’école</a></p>{% endif %}
+
+  {% if not target and choices|length > 1 %}
+  <section class="school-panel"><h2>Choisissez un planning</h2>
+    <div class="cards">{% for item, count in choices %}<a href="?{{ mode }}={{ item.pk }}">{{ item.name }}<small>{{ count }} cours par semaine</small></a>{% endfor %}</div>
+  </section>
+  {% endif %}
+
+  {% if form %}
+  <form method="post" action="{{ here }}" class="school-panel" id="ajouter" data-salles="{{ here }}&amp;salles=1{% if form.slot %}&amp;cours={{ form.slot.pk }}{% endif %}">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="{% if form.slot %}edit_lesson{% else %}add_lesson{% endif %}">
+    {% if form.slot %}<input type="hidden" name="slot_id" value="{{ form.slot.pk }}">{% endif %}
+    <h2>{% if form.slot %}Modifier le cours{% else %}Ajouter un cours{% endif %} · {{ target.name }}</h2>
+    <div class="fields">
+      <label class="wide">Matière
+        <select name="assignment" id="matiere" required><option value="">Choisir une matière</option>
+          {% for c, busy in form.courses %}<option value="{{ c.pk }}" data-prof="{{ c.teacher.name }}" {% if c.pk|stringformat:"s" == form.course %}selected{% endif %}>{{ c.subject.name }} · {{ c.teacher.name }}</option>{% endfor %}
+        </select></label>
+      <label>Jour<select name="day_of_week">{% for n, label in days %}<option value="{{ n }}" {% if n == form.day %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Début<input type="time" name="start_time" value="{{ form.start|time:'H:i' }}" required></label>
+      <label>Fin<input type="time" name="end_time" value="{{ form.end|time:'H:i' }}" required></label>
+      <label>{% if has_rooms %}Salle libre<select name="room"><option value="">Sans salle</option>
+          {% for r in form.rooms %}<option value="{{ r.value }}" {% if r.value == form.room %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>
+        {% else %}Salle (facultatif)<input name="room" maxlength="50" value="{{ form.room }}" list="salles-connues"><datalist id="salles-connues">{% for name in known_rooms %}<option value="{{ name }}">{% endfor %}</datalist>{% endif %}</label>
+    </div>
+    <p id="prof" class="mt-3 mb-2" aria-live="polite"></p>
+    <div class="line"><button class="btn btn-primary">{% if form.slot %}Enregistrer le cours{% else %}Ajouter le cours{% endif %}</button>
+      <a class="btn btn-light" href="{{ here }}">Annuler</a></div>
+    {{ form.busy|json_script:"profs-occupes" }}
+  </form>
+  {% elif target and planner and mode == 'classe' and not courses %}
+    <p class="alert alert-warning">Aucun professeur n’est affecté à cette classe. {% if space.management and 'profs' not in space.denied %}<a href="{% url 'school_modules:profs_hub' %}?department={{ target.pk }}#affectations">Affecter un professeur</a>{% else %}Demandez à la direction de compléter les affectations.{% endif %}</p>
+  {% endif %}
+
+  {% if target %}
+  {% if warnings %}<details class="alert alert-warning"><summary><strong>{{ warnings|length }} point{{ warnings|length|pluralize }} à vérifier</strong></summary>{% for warning in warnings %}<div>{{ warning }}</div>{% endfor %}</details>{% endif %}
+  <section class="school-panel" id="semaine">
+    <h2>Semaine du lundi au samedi · {{ week|length }} cours · {{ hours }}</h2>
+    {% if mode == 'enseignant' and space.can_create_schedule %}<p><a href="{% url 'school_modules:teacher_schedule' %}?teacher={{ target.pk }}">Planifier un cours pour cet enseignant</a></p>{% endif %}
+    <div class="days" role="group" aria-label="Choisir un jour">{% for n, label in days %}<button type="button" data-pick="{{ n }}" aria-label="{{ label }}">{{ label|slice:":3" }}</button>{% endfor %}</div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Grille de la semaine">
+    <table>
+      <thead><tr><th scope="col">Horaire</th>{% for n, label in days %}<th scope="col" data-day="{{ n }}">{{ label }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for row in rows %}
+        {% if row.period and not row.period.teaching %}
+        <tr class="break"><th scope="row">{{ row.period.start_time|time:"H:i" }} – {{ row.period.end_time|time:"H:i" }}</th><td colspan="6">{{ row.period.label }}</td></tr>
+        {% else %}
+        <tr><th scope="row">{% if row.period %}{{ row.period.label }}<small>{{ row.period.start_time|time:"H:i" }} – {{ row.period.end_time|time:"H:i" }}</small>{% else %}Autres horaires{% endif %}</th>
+          {% for day, label, lessons in row.cells %}<td data-day="{{ day }}">
+            {% for s, continued in lessons %}
+            <div class="lesson{% if s.warnings %} warn{% endif %}">
+              <strong>{{ s.subject.name }}</strong>
+              {% if continued %}<small>Suite du cours</small>{% else %}
+              <small>{{ s.start_time|time:"H:i" }} – {{ s.end_time|time:"H:i" }}</small>
+              {% if mode != 'classe' %}<small>{{ s.department.name }}</small>{% endif %}
+              {% if mode != 'enseignant' %}<small>{{ s.teacher.name|default:"Professeur à préciser" }}</small>{% endif %}
+              {% if s.room and mode != 'salle' %}<small>Salle {{ s.room }}</small>{% endif %}
+              {% for warning in s.warnings %}<small>{{ warning }}</small>{% endfor %}
+              {% if can_edit %}<a href="{{ here }}&amp;cours={{ s.pk }}#ajouter" aria-label="Modifier {{ s.subject.name }}, {{ label }}">Modifier</a>{% endif %}
+              {% if can_delete %}<form method="post" action="{{ here }}" onsubmit="return confirm('Retirer ce cours de la semaine ?')">{% csrf_token %}<input type="hidden" name="action" value="delete_lesson"><input type="hidden" name="slot_id" value="{{ s.pk }}"><button aria-label="Retirer {{ s.subject.name }}, {{ label }}">Retirer</button></form>{% endif %}
+              {% endif %}
+            </div>
+            {% empty %}{% if can_add and row.period %}<a class="add" href="{{ here }}&amp;jour={{ day }}&amp;debut={{ row.period.start_time|time:'H:i' }}&amp;fin={{ row.period.end_time|time:'H:i' }}#ajouter" aria-label="Ajouter un cours, {{ label }} {{ row.period.start_time|time:'H:i' }}">Ajouter</a>{% endif %}
+            {% endfor %}
+          </td>{% endfor %}</tr>
+        {% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  {% endif %}
+</div>
+<script>
+(() => {
+  const target = document.querySelector('#cible');
+  if (target) target.addEventListener('change', () => { if (target.value) target.form.requestSubmit(); });
+
+  const week = document.querySelector('#semaine');
+  if (week) {
+    const buttons = [...week.querySelectorAll('[data-pick]')];
+    const show = day => {
+      week.querySelectorAll('[data-day]').forEach(cell => cell.classList.toggle('shown', cell.dataset.day === day));
+      buttons.forEach(button => button.setAttribute('aria-pressed', button.dataset.pick === day));
+    };
+    buttons.forEach(button => button.addEventListener('click', () => show(button.dataset.pick)));
+    const chosen = document.querySelector('#ajouter [name=day_of_week]');
+    show(chosen ? chosen.value : String(new Date().getDay() || 1));
+    week.classList.add('js-days');
+  }
+
+  const form = document.querySelector('#ajouter');
+  if (!form) return;
+  const {assignment, day_of_week: day, start_time: start, end_time: end, room} = form.elements;
+  const note = document.querySelector('#prof');
+  let busy = JSON.parse(document.querySelector('#profs-occupes').textContent);
+  function teacher() {
+    const option = assignment.selectedOptions[0];
+    const name = option && option.dataset.prof;
+    note.textContent = name ? 'Professeur affecté : ' + name + (busy.includes(Number(assignment.value)) ? '. Attention, ce professeur est déjà occupé sur cet horaire.' : '') : '';
+  }
+  let last = 0;
+  async function refresh() {
+    if (!start.value || !end.value || start.value >= end.value) return;
+    const turn = ++last;
+    const query = new URLSearchParams({jour: day.value, debut: start.value, fin: end.value});
+    try {
+      const response = await fetch(form.dataset.salles + '&' + query);
+      const data = await response.json();
+      if (turn !== last || !data.valid) return;
+      busy = data.busy;
+      if (room.tagName === 'SELECT') {
+        const current = room.value;
+        room.replaceChildren(new Option('Sans salle', ''), ...data.rooms.map(item => new Option(item.label, item.value)));
+        room.value = data.rooms.some(item => item.value === current) ? current : '';
+      }
+      teacher();
+    } catch (error) { /* L’enregistrement contrôle de nouveau les disponibilités. */ }
+  }
+  assignment.addEventListener('change', teacher);
+  [day, start, end].forEach(field => field.addEventListener('change', refresh));
+  teacher();
+})();
+</script>
+{% endblock %}

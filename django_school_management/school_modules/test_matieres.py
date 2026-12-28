@@ -65,6 +65,7 @@ class CatalogueMatieresTests(SchoolModulesFixtureMixin, TestCase):
 
     def test_multiple_classes_and_coefficient_update(self):
         dept = Department.objects.create(name='6ème C', short_name='6C', code=620, institute=self.institute)
+        self.add_pupil(dept)
         data = dict(self.programme, classes=[self.department.pk, dept.pk], trimestres=[1, 2, 3])
         self.assertRedirects(self.client.post(self.url, data), self.url)
         self.assertRedirects(self.client.post(self.url, dict(data, coefficient='3')), self.url)

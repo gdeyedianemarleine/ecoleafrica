@@ -35,6 +35,8 @@ def fill_sheet(sheet, headers, rows):
     for index, title in enumerate(headers, 1):
         sheet.column_dimensions[get_column_letter(index)].width = max(12, min(34, len(str(title)) + 5))
         for cell in sheet[get_column_letter(index)][1:]:
+            if cell.is_date:
+                cell.number_format = 'dd/mm/yyyy'
             if isinstance(cell.value, (int, float)) or hasattr(cell.value, 'as_tuple'):
                 cell.number_format = '# ##0' if cell.value == int(cell.value) else '0.00'
 

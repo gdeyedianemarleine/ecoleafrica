@@ -66,13 +66,15 @@
       {% if step == 'review' %}
       <dl>
         <dt>Élève</dt><dd>{{ enrollment.full_name }} · {{ enrollment.date_of_birth|date:"d/m/Y"|default:"Naissance à compléter" }}</dd>
-        <dt>Classe et statut</dt><dd>{{ enrollment.department.name }} · {{ enrollment.get_assigned_status_display }}</dd>
+        <dt>Classe et statut</dt><dd>{% if enrollment.level %}{{ enrollment.department.nom_classe }}{% else %}Classe à choisir{% endif %} · {{ enrollment.get_assigned_status_display }}</dd>
         <dt>Responsables légaux</dt><dd>{% for g in guardians %}{{ g.full_name }} · {{ g.phone }}<br>{% empty %}Aucun contact enregistré{% endfor %}</dd>
         <dt>Pièces justificatives</dt><dd>{{ documents|length }}</dd>
         <dt>Services</dt><dd>Transport {{ enrollment.transport_needed|yesno:"oui,non" }} · Cantine {{ enrollment.canteen_needed|yesno:"oui,non" }}</dd>
       </dl>
       {% else %}
       <div class="entry-fields">{{ form|crispy }}</div>
+      {% if form.choix_classe %}<p data-etat-classe aria-live="polite" class="form-note"></p>
+      {% include "school_modules/_choix_classe_js.html" with choix_classe=form.choix_classe %}{% endif %}
       {% endif %}
       <div class="nav-actions mt-6">
         {% if previous_step %}

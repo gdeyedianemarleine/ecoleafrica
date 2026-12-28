@@ -63,6 +63,7 @@
   </style>
 </head>
 <body>
+{% load receipt_tags %}{% cancelled_receipts as revoked %}
 {% include 'school_modules/finance_mobile.html' %}
   <nav aria-label="Actions du relevé">
     <a href="{% url 'school_modules:fee_invoice_list' %}">← Retour aux factures</a>
@@ -81,7 +82,7 @@
     </header>
     <div class="pupil">
       <strong>{{ student.admission_student.name }}</strong>
-      <p>Matricule {{ student.registration_number|default:student.temporary_id|default:"non renseigné" }} · {{ student.ac_session }} · {{ level }} {{ student.extended_profile.classe_indice }} · {{ assignment }}</p>
+      <p>Matricule {{ student.registration_number|default:student.temporary_id|default:"non renseigné" }} · {{ student.ac_session }} · {{ classe }} · {{ assignment }}</p>
     </div>
     <dl>
       <div><dt>Facturé</dt><dd>{{ billed|floatformat:"0g" }} F</dd></div>
@@ -120,7 +121,7 @@
         <tbody>
         {% for payment, number, amount in entries %}
           <tr>
-            <td>{{ payment.payment_date|date:"d/m/Y" }}</td><td>{% if payment.transaction_status == 'completed' %}<a class="receipt-link" target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}">{{ payment.receipt_number }}<span class="download-label"> · PDF</span></a>{% else %}{{ payment.receipt_number }}{% endif %}</td>
+            <td>{{ payment.payment_date|date:"d/m/Y" }}</td><td>{% if payment.transaction_status == 'completed' and payment.pk not in revoked.allocation %}<a class="receipt-link" target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}">{{ payment.receipt_number }}<span class="download-label"> · PDF</span></a>{% else %}{{ payment.receipt_number }}{% if payment.pk in revoked.allocation %} · annulé{% endif %}{% endif %}</td>
             <td>{{ number }}</td><td>{{ payment.get_payment_method_display }}</td>
             <td class="num">
               {% if payment.transaction_status == 'refunded' %}<s>{{ amount|floatformat:"0g" }}</s><br><small>Remboursé</small>
@@ -141,7 +142,7 @@
           <tbody>
           {% for receipt in direct %}
             <tr>
-              <td>{{ receipt.payment_date|date:"d/m/Y" }}</td><td><a class="receipt-link" target="_blank" rel="noopener" href="{% url 'financial_documents:receipt_pdf_from_payment' receipt.pk %}">{{ receipt.receipt_number }}<span class="download-label"> · PDF</span></a></td>
+              <td>{{ receipt.payment_date|date:"d/m/Y" }}</td><td>{% if receipt.pk in revoked.direct %}{{ receipt.receipt_number }} · annulé{% else %}<a class="receipt-link" target="_blank" rel="noopener" href="{% url 'financial_documents:receipt_pdf_from_payment' receipt.pk %}">{{ receipt.receipt_number }}<span class="download-label"> · PDF</span></a>{% endif %}</td>
               <td>{{ receipt.get_payment_type_display }}</td><td>{{ receipt.get_payment_method_display }}</td>
               <td class="num">{{ receipt.amount|floatformat:"0g" }}</td>
             </tr>

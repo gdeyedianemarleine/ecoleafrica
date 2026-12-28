@@ -215,7 +215,7 @@
         <select name="department" class="w-full" required>
           <option value="">Sélectionnez une classe</option>
           {% for dept in departments %}
-            <option value="{{ dept.pk }}">{{ dept.name }}</option>
+            <option value="{{ dept.pk }}">{{ dept.nom_classe }}</option>
           {% endfor %}
         </select>
       </div>

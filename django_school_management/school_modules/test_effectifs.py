@@ -106,8 +106,10 @@ class EffectifsTests(SchoolModulesFixtureMixin, TestCase):
         url = reverse('school_modules:class_capacity')
         for name, cycle in [('CP1 A', 'Maternelle et Primaire'), ('BTS 1', 'Superieur')]:
             dept = Department.objects.create(name=name, short_name=name[:3], code=100, institute=self.institute)
+            self.add_pupil(dept)
             page = self.client.post(url, {'cycle': cycle}, follow=True)
             self.assertEqual(list(page.context['departments']), [dept])
+        self.add_pupil(self.second)
         page = self.client.get(url, {'cycle': '1er Cycle'})
         self.assertEqual(list(page.context['departments']), [self.department, self.second])
         data = {'action': 'set_capacity', 'cycle': '1er Cycle', 'max_students': 42}

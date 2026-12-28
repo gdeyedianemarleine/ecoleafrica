@@ -46,6 +46,11 @@ def _receipts(space, student):
 
 def finance_context(space, student):
     _check_link(space, student)
+    return account(space, student)
+
+
+def account(space, student, receipts=True):
+    """Compte d'un élève dont l'accès a déjà été vérifié."""
     today = timezone.localdate()
     fees = FeeInvoice.objects.filter(
         student=student, institute=space.school, status__in=(*PAYABLE, 'paid'),
@@ -55,7 +60,7 @@ def finance_context(space, student):
     )).order_by('due_date', 'pk')
     invoices = {str(invoice.pk): invoice for invoice in fees}
     documents = {}
-    eligible = _receipts(space, student).defer('snapshot_data') if _can_download(space) else []
+    eligible = _receipts(space, student).defer('snapshot_data') if receipts and _can_download(space) else []
     for doc in eligible:
         if doc.verify_integrity():
             documents.setdefault((doc.payment_allocation_id, doc.tuition_payment_id, doc.amount_total), doc.pk)

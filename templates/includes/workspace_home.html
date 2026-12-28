@@ -24,6 +24,15 @@
   {% if space.finance and space.policy.finance_mode == 'closed' %}
     <div class="alert alert-info">Exercice clôturé. Les opérations financières sont en lecture seule.</div>
   {% endif %}
+  {% if alerts != None %}
+  <section class="school-panel" aria-labelledby="aTraiter">
+    <h2 id="aTraiter"><i aria-hidden="true" class="fas fa-tasks mr-2"></i>À traiter</h2>
+    {% if alerts %}
+      {% include 'school_modules/_alertes.html' with alerts=alerts|slice:":6" %}
+      <a href="{% url 'school_modules:a_traiter' %}">{% if alerts|length > 6 %}Voir les {{ alerts|length }} points à traiter{% else %}Filtrer et comprendre ces points{% endif %} →</a>
+    {% else %}<p>Aucun point à traiter selon les contrôles de l’application. <a href="{% url 'school_modules:a_traiter' %}">Voir la page des contrôles →</a></p>{% endif %}
+  </section>
+  {% endif %}
   {% if space.academic or space.finance or space.enrollment %}
   <div class="school-stats">
     {% if space.academic or space.enrollment %}
@@ -37,8 +46,7 @@
       <div title="Appels quotidiens et relevés mensuels, chaque élève compté une fois"><i class="fas fa-user-clock"></i><strong>{{ absences }}</strong>Élèves absents en {{ today|date:"F" }}</div>
     {% endif %}
     {% if space.finance %}
-      {% if not space.management %}<a href="{% url 'school_modules:fee_invoice_list' %}?status=payable"><i class="fas fa-file-invoice"></i><strong>{{ open_count }}</strong>Factures à régler</a>{% endif %}
-      <a href="{% url 'school_modules:fee_invoice_list' %}?status=overdue"><i class="fas fa-hourglass-half"></i><strong>{{ overdue }}</strong>Factures en retard</a>
+      <a href="{% url 'school_modules:fee_invoice_list' %}?status=payable"><i class="fas fa-file-invoice"></i><strong>{{ open_count }}</strong>Factures à régler</a>
     {% endif %}
   </div>
   {% endif %}
@@ -78,7 +86,7 @@
         {% empty %}<p>Aucun devoir à rendre.</p>{% endfor %}
       </section>
     {% endif %}
-    {% if space.academic or space.role == 'student' and 'notes' not in space.denied %}
+    {% if space.role == 'student' and 'notes' not in space.denied or recent_calls or recent_records %}
       <section class="school-panel">
         <h2><i aria-hidden="true" class="fas fa-clipboard-list"></i>{% if space.role == 'student' %}Mon suivi{% else %}Conduite et absences{% endif %}</h2>
         {% for call in recent_calls %}
@@ -93,7 +101,7 @@
         {% if space.academic %}<a href="{% url 'school_modules:conduite_absences' %}">Relevés mensuels →</a> · <a href="{% url 'school_modules:attendance_report' %}?start={{ today|date:'Y-m' }}-01&amp;end={{ today|date:'Y-m-d' }}">Appels du mois →</a>{% endif %}
       </section>
     {% endif %}
-    {% if space.finance %}
+    {% if next_invoices %}
       <section class="school-panel">
         <h2><i aria-hidden="true" class="fas fa-file-invoice"></i>Échéances à suivre</h2>
         {% for inv in next_invoices %}
@@ -101,7 +109,7 @@
             <span><b>{{ inv.student.admission_student.name }}</b><small>{{ inv.invoice_number }} · {{ inv.first_due|date:"d/m/Y" }}</small></span>
             <b {% if inv.first_due < today %}class="text-danger"{% endif %}>{{ inv.first_amount|floatformat:"0g" }} FCFA</b>
           </a>
-        {% empty %}<p>Aucune facture en attente de règlement.</p>{% endfor %}
+        {% endfor %}
         <a href="{% url 'school_modules:fee_invoice_list' %}">Voir les factures →</a>
       </section>
     {% endif %}

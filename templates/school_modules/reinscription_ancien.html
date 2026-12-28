@@ -382,7 +382,7 @@
               {% for h in ev.enrollment_history %}
               <tr>
                 <td>{{ h.academic_session }}</td>
-                <td>{{ h.department.name|default:h.get_level_display }}</td>
+                <td>{{ h.department.nom_classe|default:h.get_level_display }}</td>
                 <td>{{ h.gpa|default:"—" }}</td>
                 <td><span class="badge badge-light border">{{ h.get_status_display }}</span></td>
               </tr>
@@ -417,40 +417,23 @@
                 <input type="text" class="form-control font-weight-bold bg-light" readonly
                        value="{{ ev.authorized_level|default:'Non autorisé' }}{% if ev.authorized_serie %} (Série {{ ev.authorized_serie }}){% endif %}">
               </div>
-              <div class="col-md-6 mb-2">
-                <label class="font-weight-bold small">Classe / Filière compatible *</label>
-                <select name="target_department_id" id="target-dept-select" class="form-control" style="width:100%;" {% if not ev.can_reenroll %}disabled{% endif %} required>
-                  <optgroup label="Classes autorisées ({{ ev.authorized_level }})">
-                    {% for item in ev.compatible_departments %}
-                      <option value="{{ item.department.pk }}" {% if item.is_full %}disabled{% endif %}>
-                        {{ item.department.name }} — {{ item.enrolled }}/{{ item.capacity }} élèves{% if item.is_full %} (COMPLET){% endif %}
-                      </option>
-                    {% endfor %}
-                  </optgroup>
-                  {% if ev.incompatible_departments %}
-                  <optgroup label="Classes interdites (niveau incompatible)">
-                    {% for item in ev.incompatible_departments %}
-                      <option value="{{ item.department.pk }}" disabled>
-                        🔒 {{ item.department.name }} — Non autorisé ({{ ev.status_label }})
-                      </option>
-                    {% endfor %}
-                  </optgroup>
-                  {% endif %}
+              <div class="col-md-3 mb-2">
+                <label class="font-weight-bold small" for="reinsc-niveau">Niveau *</label>
+                <select name="niveau_label" id="reinsc-niveau" data-niveau class="form-control" style="width:100%;" {% if not ev.can_reenroll %}disabled{% endif %} required>
+                  {% if choix_classe.niveaux|length != 1 %}<option value="">Choisir le niveau</option>{% endif %}
+                  {% include "school_modules/_niveaux_options.html" %}
                 </select>
               </div>
-            </div>
-
-            <div class="row mb-3">
-              <div class="col-md-4 mb-2" {% if not indices %}hidden{% endif %}>
-                <label class="font-weight-bold small">Indice de classe</label>
-                <select name="classe_indice" id="classe-indice-select" class="form-control" style="width:100%;" {% if not ev.can_reenroll %}disabled{% endif %}>
-                  <option value="">-- Indice --</option>
-                  {% for idx in indices %}
-                    <option value="{{ idx }}" {% if ext.classe_indice == idx %}selected{% endif %}>{{ idx }}</option>
-                  {% endfor %}
+              <div class="col-md-3 mb-2">
+                <label class="font-weight-bold small" for="reinsc-indice">Indice de la classe *</label>
+                <select name="classe_indice" id="reinsc-indice" data-indice aria-describedby="etat-classe" class="form-control" style="width:100%;" {% if not ev.can_reenroll %}disabled{% endif %}>
+                  <option value="">Choisir l’indice</option>
+                  {% for idx in choix_classe.indices %}<option value="{{ idx }}">{{ idx }}</option>{% endfor %}
                 </select>
+                <p id="etat-classe" data-etat-classe aria-live="polite" class="small text-muted mb-0"></p>
               </div>
             </div>
+            {% include "school_modules/_choix_classe_js.html" %}
             <h5>Étape 2/2 · Compléter la fiche</h5>
             <p>IDEE {{ student.pk }} · Matricule {{ student.registration_number|default:"—" }}</p>
             {{ form.non_field_errors }}
@@ -483,7 +466,7 @@
               <div class="small text-dark">
                 <strong>{{ adm.name }}</strong> sera réinscrit(e) pour l'année <strong>{{ ev.active_session }}</strong>
                 en niveau <strong>{{ ev.authorized_level|default:"—" }}</strong>
-                (Classe : <strong id="preview-dept-name">—</strong> <strong id="preview-indice"></strong>)
+                (Classe : <strong id="preview-classe">—</strong>)
                 avec le statut <strong>{{ ev.status_label }}</strong> (MGA {{ ev.mga|default:"—" }}/20).
               </div>
             </div>
@@ -594,21 +577,15 @@
 
   <script>
   (function() {
-    var deptSel = document.getElementById('target-dept-select');
-    var idxSel = document.getElementById('classe-indice-select');
-    var pDept = document.getElementById('preview-dept-name');
-    var pIdx = document.getElementById('preview-indice');
+    var level = document.getElementById('reinsc-niveau');
+    var index = document.getElementById('reinsc-indice');
+    var preview = document.getElementById('preview-classe');
     function syncPreview() {
-      if (deptSel && pDept) {
-        var opt = deptSel.options[deptSel.selectedIndex];
-        pDept.textContent = opt ? opt.text.split('—')[0].trim() : '—';
-      }
-      if (idxSel && pIdx) {
-        pIdx.textContent = idxSel.value || '';
+      if (level && index && preview) {
+        preview.textContent = level.value && index.value ? (level.value + ' ' + index.value.replace('-', '')).trim() : '—';
       }
     }
-    if (deptSel) deptSel.addEventListener('change', syncPreview);
-    if (idxSel) idxSel.addEventListener('change', syncPreview);
+    if (level && level.form) level.form.addEventListener('change', syncPreview);
     syncPreview();
   })();
   </script>

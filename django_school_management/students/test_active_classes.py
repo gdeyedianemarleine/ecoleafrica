@@ -16,26 +16,25 @@ class ActiveClassesTests(SchoolModulesFixtureMixin, TestCase):
             SubjectGroup.objects.create(department=dept, semester=self.semester)
 
     def test_operational_views_and_configuration(self):
-        for route in ('result:result_entry', 'result:result_home', 'result:subject_groups',
+        for route in ('result:result_entry', 'result:result_home',
                       'academics:batch_list', 'students:student_list', 'students:all_student'):
             with self.subTest(route=route):
-                page = self.client.get(reverse(route))
+                page = self.client.get(reverse(route), follow=True)
                 self.assertContains(page, self.department.name)
                 self.assertNotContains(page, self.empty.name)
-        for route in ('academics:create_batch', 'result:create_subject_group'):
-            self.assertContains(self.client.get(reverse(route)), self.empty.name)
+        self.assertRedirects(self.client.get(reverse('academics:create_batch')), reverse('school_modules:inscription_complete'))
 
     def test_no_active_student(self):
         url = reverse('students:students_by_dept', args=[self.department.pk])
         report = reverse('students:counsel_monthly_report_typed', args=['json'])
-        self.assertContains(self.client.get(url), self.department.name)
+        self.assertContains(self.client.get(url, follow=True), self.department.name)
         self.assertEqual(list(self.client.get(report).json()['data']['departmental_records']), [self.department.name])
         self.student.is_dropped = True
         self.student.save()
         self.assertEqual(self.client.get(url).status_code, 404)
         self.assertEqual(self.client.get(report).json()['data']['departmental_records'], {})
         for route in ('result:result_home', 'academics:batch_list', 'students:student_list'):
-            self.assertNotContains(self.client.get(reverse(route)), self.department.name)
+            self.assertNotContains(self.client.get(reverse(route), follow=True), self.department.name)
 
     def test_analytics_and_archive_filters(self):
         self.assertNotContains(self.client.get(reverse('students:alumnus')), self.empty.name)

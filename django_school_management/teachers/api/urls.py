@@ -1,12 +1,10 @@
-from django.urls import path, include
-from rest_framework.routers import DefaultRouter
+from rest_framework.routers import SimpleRouter
 
-# Create router and register viewsets here
-router = DefaultRouter()
-# router.register(r'teachers', TeacherViewSet, basename='teacher')
+from django_school_management.school_modules.api.reading import TeacherViewSet
+
+router = SimpleRouter()
+router.register('', TeacherViewSet, basename='teacher')
 
 app_name = 'teachers_api'
 
-urlpatterns = [
-    path('', include(router.urls)),
-]
+urlpatterns = router.urls

@@ -18,9 +18,9 @@ INSTITUTE_TYPE_SCHOOL = 'school'
 INSTITUTE_TYPE_MADRASAH = 'madrasah'
 
 INSTITUTE_TYPE_CHOICES = [
-    (INSTITUTE_TYPE_SCHOOL, 'School (e.g. SSC/HSC)'),
-    (INSTITUTE_TYPE_MADRASAH, 'Madrasah (e.g. Dakhil, Alim, Fazil)'),
-    (INSTITUTE_TYPE_POLYTECHNIC, 'Polytechnic Institute'),
+    (INSTITUTE_TYPE_SCHOOL, 'École, collège ou lycée'),
+    (INSTITUTE_TYPE_MADRASAH, 'École franco-arabe'),
+    (INSTITUTE_TYPE_POLYTECHNIC, 'Établissement technique organisé en deux semestres'),
 ]
 
 # Order for onboarding priority: school first, then madrasah, then polytechnic
@@ -118,7 +118,7 @@ class InstituteProfile(ExportModelOperationsMixin('institute_profile'), models.M
 		null=True,
 		blank=True,
 		related_name='institutes',
-		help_text='Optional. Curriculum library this institute follows (e.g. Ebtedayi, Dakhil, HSC Science). Used to suggest subjects per class/group.',
+		help_text='Facultatif. Programme suivi par l’école, utilisé pour proposer les matières de chaque classe.',
 	)
 	created_by = models.ForeignKey(
 		settings.AUTH_USER_MODEL,

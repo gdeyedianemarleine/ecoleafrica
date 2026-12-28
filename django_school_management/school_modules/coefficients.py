@@ -1,6 +1,5 @@
 """Barèmes scolaires partagés par niveau et série, dans l'établissement actif."""
 from collections import defaultdict
-from decimal import Decimal
 from hashlib import sha256
 from urllib.parse import urlencode
 
@@ -15,12 +14,17 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from django_school_management.institute.models import InstituteProfile
-from .disciplines import discipline_name
-from .models import LevelCoefficient, SubjectCoefficient
+from django_school_management.result.models import Result, SubjectGroup
+from .models import LevelCoefficient, SchoolModuleSettings, SubjectCoefficient
 from .planning import school_subjects, selected
-from .school_setup import CYCLES
+from .niveaux import rank
+from .referentiel_secondaire import COEFFICIENTS, YEAR, notes, official
+from .school_setup import CYCLES, levels_for
 from .views_stats_inscription import _division
 from .workspace import management_required
+
+
+ALL_LEVELS = [level for cycle in CYCLES.values() for level in cycle]
 
 
 def level_of(name):
@@ -29,18 +33,21 @@ def level_of(name):
 
 def groups_for(school):
     grouped = defaultdict(list)
-    for pk, name in school.departments.order_by('name').values_list('pk', 'name'):
+    for pk, name in school.departments.values_list('pk', 'name'):
         grouped[level_of(name)].append(pk)
     return grouped
 
 
-def defaults(level, subjects):
-    from .management.commands.seed_ecole_referentiel import COEFFICIENTS_BY_LEVEL
+def taught(school, department_ids):
+    """Matières au programme ou déjà notées dans les classes du niveau."""
+    programme = SubjectGroup.objects.filter(department__in=department_ids, department__institute=school)
+    marked = Result.objects.filter(student__admission_student__choosen_department__in=department_ids)
+    return set(programme.values_list('subjects', flat=True)) | set(marked.values_list('subject', flat=True).distinct())
 
-    mapping = COEFFICIENTS_BY_LEVEL.get(level, {})
-    values = {discipline_name(name): Decimal(value) for name, value in mapping.items()}
-    return {subject.pk: values[discipline_name(subject.name)] for subject in subjects
-            if discipline_name(subject.name) in values}
+
+def defaults(level, subjects, used=()):
+    """Coefficients de la circulaire n° 3029 du 11/09/2026, proposés et jamais imposés."""
+    return official(level, subjects, used)
 
 
 def level_grid(school, groups):
@@ -108,9 +115,10 @@ def count_levels(school):
     return len(legacy.keys() | overrides.keys())
 
 
-def available_levels(groups):
-    ordered = [level for cycle in CYCLES.values() for level in cycle]
-    return ordered + sorted(groups.keys() - set(ordered))
+def available_levels(groups, school):
+    ordered = levels_for(school)
+    ordered.sort(key=lambda level: ALL_LEVELS.index(level) if level in ALL_LEVELS else len(ALL_LEVELS))
+    return ordered + sorted(groups.keys() - set(ordered), key=rank)
 
 
 def handle_changes(request, space, groups, subjects, level, grid, overrides):
@@ -132,9 +140,18 @@ def handle_changes(request, space, groups, subjects, level, grid, overrides):
     if not space.can_edit:
         raise PermissionDenied
     if action == 'apply_mena_defaults':
-        targets = [level] if data.get('level') else available_levels(groups)
-        changes = {(label, pk): value for label in targets for pk, value in defaults(label, subjects).items()
+        targets = [level] if data.get('level') else available_levels(groups, space.school)
+        changes = {(label, pk): value for label in targets
+                   for pk, value in defaults(label, subjects, taught(space.school, groups.get(label, []))).items()
                    if (label, pk) not in grid}
+    elif action == 'apply_official':
+        if not data.get('level') or not data.get('ecole'):
+            raise PermissionDenied
+        reference = defaults(level, subjects, taught(space.school, groups.get(level, [])))
+        gaps = [pk for pk, value in reference.items() if grid.get((level, pk), {value}) != {value}]
+        if gaps and data.get('confirmer') != 'oui':
+            raise ValidationError(f'Cochez la confirmation : {len(gaps)} coefficient(s) de votre école seraient remplacés.')
+        changes = {(level, pk): value for pk, value in reference.items() if grid.get((level, pk)) != {value}}
     elif action == 'save_one':
         if not data.get('level') and not data.get('department'):
             raise PermissionDenied
@@ -171,9 +188,9 @@ def subject_coefficients_view(request):
             raise PermissionDenied
         InstituteProfile.objects.select_for_update().get(pk=space.school.pk, active=True)
     groups = groups_for(space.school)
-    levels = available_levels(groups)
+    levels = available_levels(groups, space.school)
     subjects = school_subjects(space.school)
-    initial = next((name for name in levels if name in groups), '6ème')
+    initial = next((name for name in levels if name in groups), '6ème' if '6ème' in levels else levels[0])
     level = (request.POST if post else request.GET).get('level') or initial
     if (post and request.POST.get('action') in ('save_grid', 'delete_level')
             and (not request.POST.get('level') or not request.POST.get('ecole'))):
@@ -195,19 +212,26 @@ def subject_coefficients_view(request):
         else:
             return redirect(reverse('school_modules:subject_coefficients') + '?' + urlencode({'level': level}))
 
-    suggestions = defaults(level, subjects)
+    used = taught(space.school, groups.get(level, []))
+    suggestions = defaults(level, subjects, used)
     rows = []
     for subject in subjects:
         values = grid.get((level, subject.pk), set())
         value = next(iter(values)) if len(values) == 1 else None
+        reference = suggestions.get(subject.pk)
         rows.append({
+            'gap': reference is not None and bool(values) and values != {reference},
+            'outside': (level in COEFFICIENTS and reference is None and subject.pk in used and bool(values - {0})),
             'subject': subject, 'saved': (level, subject.pk) in overrides, 'values': sorted(values),
             'legacy': (level, subject.pk) in legacy,
             'value': request.POST.get(f'coef_{subject.pk}', str(value) if value is not None else ''),
-            'suggested': suggestions.get(subject.pk),
+            'suggested': reference,
         })
     return render(request, 'school_modules/subject_coefficients.html', {
         'revision': revision, 'space': space, 'level': level, 'rows': rows, 'class_count': len(groups.get(level, [])),
+        'gaps': sum(row['gap'] for row in rows), 'official_year': YEAR,
+        'official_notes': notes(level, subjects, used,
+                                SchoolModuleSettings.for_school(space.school).include_conduite_in_average),
         'levels': levels, 'mena_horaires': MENA_HORAIRES_TABLE, 'has_defaults': bool(suggestions),
         'can_delete': not space.permissions or space.permissions.can_delete,
     })

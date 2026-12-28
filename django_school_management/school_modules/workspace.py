@@ -28,6 +28,10 @@ class Workspace:
         selected = request.session.get(SESSION_SCHOOL_ID_KEY)
         self.school = get_selected_school_from_session(request) if selected else user.institute
         self.role = ''
+        if user.is_superuser:
+            # Le super-admin administre la plateforme, sans lire les données ni les salaires d'une école.
+            self.school = None
+            return
         if not self.school or not self.school.active or not user.is_active or user.approval_status != 'a':
             self.school = None
             return
@@ -123,6 +127,15 @@ class Workspace:
     @property
     def configure(self):
         return (self.management or self.role == 'informaticien') and 'parametrage' not in self.denied
+
+    @cached_property
+    def technical(self):
+        from .school_setup import teaching_types
+        return bool(self.school and {'technique', 'professionnel'}.intersection(teaching_types(self.school)))
+
+    @property
+    def patrimoine(self):
+        return self.school and (self.management or self.role == 'econome') and 'etablissement' not in self.denied
 
     @property
     def payroll(self):
@@ -229,6 +242,12 @@ class Workspace:
         ).select_related('student__admission_student', 'student__batch__department', 'fee_schedule')
 
     @cached_property
+    def open_invoices(self):
+        """Factures à régler avec leur solde rapproché, calculées une seule fois par page."""
+        from .billing import PAYABLE, balances
+        return balances(self.invoices.select_related('fee_schedule__academic_session').filter(status__in=PAYABLE))
+
+    @cached_property
     def session(self):
         from .school_setup import school_session
         return school_session(self.school) if self.school else None
@@ -249,9 +268,9 @@ class Workspace:
             )
         else:
             roster = self.current_students
-        return self.departments.filter(
-            pk__in=roster.order_by().values('admission_student__choosen_department_id')
-        ).order_by('name')
+        from .classes_ecole import par_ordre
+        return par_ordre(self.departments.filter(
+            pk__in=roster.order_by().values('admission_student__choosen_department_id')))
 
     @property
     def statistics(self):
@@ -308,15 +327,16 @@ class Workspace:
                 recent_records=records.select_related('student__admission_student').order_by('-modified')[:5],
             )
         if self.finance:
-            from .billing import PAYABLE, balances
-            open_invoices = balances(self.invoices.filter(status__in=PAYABLE))
-            open_invoices = [inv for inv in open_invoices if inv.first_amount]
+            open_invoices = [inv for inv in self.open_invoices if inv.first_amount]
             open_invoices.sort(key=lambda inv: (inv.first_due, inv.pk))
             data.update(
                 overdue=sum(inv.overdue_amount > 0 for inv in open_invoices),
                 open_count=len(open_invoices),
                 next_invoices=open_invoices[:5],
             )
+        from .assistant import Assistant, available
+        if available(self):
+            data['alerts'] = Assistant(self).alerts()
         return data
 
 

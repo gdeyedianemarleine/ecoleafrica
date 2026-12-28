@@ -19,6 +19,7 @@ from django_school_management.students.models import Enrollment, Student
 from .models import AnnualAcademicResult, PaymentAllocation, TuitionPayment, UserModulePermission, UserSchoolMembership
 from .role_policy import DIRECTION, module_names
 from .services import export_tabular_response
+from .classes_ecole import libelle_eleve
 from .workspace import workspace
 
 User = get_user_model()
@@ -62,12 +63,10 @@ def pupils(school, session):
         'admission_student__choosen_department', 'extended_profile')
     for student in current:
         person = student.admission_student
-        section = getattr(getattr(student, 'extended_profile', None), 'classe_indice', '')
-        name = str(person.choosen_department)
         row = rows.setdefault(student.pk, {})
         row.update(matricule=student.registration_number or student.temporary_id or '', name=person.name,
                    gender=person.gender or '',
-                   classroom=name if not section or name.endswith(f' {section}') else f'{name} {section}')
+                   classroom=libelle_eleve(student))
     results = AnnualAcademicResult.objects.filter(institute=school, academic_session=session).select_related(
         'student__admission_student', 'department')
     for item in results:
@@ -231,14 +230,14 @@ def archives_hub(request):
 def _export(tab, session, rows):
     if tab == 'versements':
         headers = ['Reçu', 'Élève', 'Date', 'Type', 'Montant (FCFA)']
-        data = [[r['receipt'], r['name'], r['day'].strftime('%d/%m/%Y'), r['kind'], int(r['amount'])] for r in rows]
+        data = [[r['receipt'], r['name'], r['day'], r['kind'], int(r['amount'])] for r in rows]
     elif tab == 'resultats':
-        headers = ['Matricule', 'Élève', 'Classe', 'T1', 'T2', 'T3', 'Moyenne annuelle', 'Rang', 'Décision', 'État']
+        headers = ['Matricule', 'Élève', 'Classe', 'T1', 'T2', 'T3', 'Moyenne annuelle (/20)', 'Rang', 'Décision', 'État']
         number = lambda value: float(value) if value is not None else ''  # noqa: E731
         data = [[r['matricule'], r['name'], r['classroom'], number(r['result'].avg_t1), number(r['result'].avg_t2),
                  number(r['result'].avg_t3), number(r['result'].mga), r['result'].annual_rank or '',
-                 r['result'].get_council_decision_display(), r['result'].get_validation_status_display()] for r in rows]
+                 r['result'].decision_text, r['result'].get_validation_status_display()] for r in rows]
     else:
         headers = ['Matricule', 'Élève', 'Sexe', 'Classe']
         data = [[r['matricule'], r['name'], r['gender'], r['classroom']] for r in rows]
-    return export_tabular_response(f'archives-{session.year}-{tab}.xlsx', headers, data)
+    return export_tabular_response(f'archives-{session.year}-{tab}.xlsx', headers, data, TABS[tab])

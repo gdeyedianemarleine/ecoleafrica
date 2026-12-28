@@ -31,7 +31,7 @@
     <a class="btn btn-light" href="{% url 'school_modules:timetable_hub' %}{% if teacher %}?teacher={{ teacher.pk }}{% endif %}">Voir la semaine</a>
     {% if teacher and space.can_print %}<a class="btn btn-warning" target="_blank" rel="noopener" href="{% url 'school_modules:timetable_pdf' %}?teacher={{ teacher.pk }}">PDF enseignant</a>{% endif %}
   </div></section>
-  {% for message in messages %}<p class="alert alert-success mt-3" role="status">{{ message }}</p>{% endfor %}
+  {% for message in messages %}<p class="alert alert-{% if message.level >= 30 %}warning{% else %}success{% endif %} mt-3" role="status">{{ message }}</p>{% endfor %}
   <form class="sheet" method="get">
     <h2><label for="prof">1 · Enseignant</label></h2>
     <div class="pick">
@@ -58,10 +58,10 @@
         <div class="grid-fields list">
           {% for department,choices in groups %}
           <div>{% for item,count in choices %}
-            <label class="choice">{{ item.tag }}<span>{{ department.name }}<br>{{ item.choice_label }}
+            <label class="choice">{{ item.tag }}<span>{{ department.nom_classe }}<br>{{ item.choice_label }}
             <small>{{ count }} séance{{ count|pluralize }} par semaine</small></span></label>
           {% endfor %}
-          {% if space.can_print %}<a href="{% url 'school_modules:timetable_pdf' %}?department={{ department.pk }}" target="_blank" rel="noopener">PDF · {{ department.name }}</a>{% endif %}</div>
+          {% if space.can_print %}<a href="{% url 'school_modules:timetable_pdf' %}?department={{ department.pk }}" target="_blank" rel="noopener">PDF · {{ department.nom_classe }}</a>{% endif %}</div>
           {% endfor %}
         </div>
       </fieldset>
@@ -76,7 +76,7 @@
           <label>Fin{{ form.end_time }}</label>
         </div>
         <small>Choisissez une séance ou saisissez le début. La fin se calcule à partir de la durée.</small>
-        <div class="mt-3">{{ form.room.label_tag }}{{ form.room }}</div>
+        <div class="mt-3">{{ form.room.label_tag }}{{ form.room }}<datalist id="salles-connues">{% for room in rooms %}<option value="{{ room }}">{% endfor %}</datalist></div>
       </fieldset>
       <output id="interval" aria-live="polite"></output>
       <button class="btn btn-primary w-100">Enregistrer la séance</button>
@@ -93,12 +93,13 @@
       {% for slot in week %}<div class="slot">
         <strong>{{ slot.get_day_of_week_display }} · {{ slot.start_time|time:"H:i" }} – {{ slot.end_time|time:"H:i" }}</strong>
         <small>{{ slot.period_label }} · {{ slot.minutes }} min</small>
-        <small>{{ slot.department.name }} · {{ slot.subject.name }}{% if slot.room %} · {{ slot.room }}{% endif %}</small>
+        <small>{{ slot.department.nom_classe }} · {{ slot.subject.name }}{% if slot.room %} · {{ slot.room }}{% endif %}</small>
       </div>{% empty %}<p>Aucune séance enregistrée.</p>{% endfor %}
     </aside>
   </div>
   {% endif %}
 </article>
+{{ lengths|json_script:"durees-plages" }}
 <script>
 (() => {
   const picker = document.querySelector('#prof');
@@ -107,6 +108,7 @@
   if (!form) return;
   const {period, start_time: start, end_time: end, duration, day_of_week: day} = form.elements;
   const result = document.querySelector('#interval');
+  const lengths = JSON.parse(document.querySelector('#durees-plages').textContent) || {};
   const minutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
   const pad = n => String(n).padStart(2, '0');
   function update(fromEnd = false) {
@@ -126,7 +128,7 @@
     end.value = pad(Math.floor(finish / 60)) + ':' + pad(finish % 60);
     result.textContent = day.selectedOptions[0].text + ' · ' + start.value + ' – ' + end.value + ' · ' + duration.value + ' min';
   }
-  period.addEventListener('change', () => { if (period.value) start.value = period.value; update(); });
+  period.addEventListener('change', () => { if (period.value) { start.value = period.value; duration.value = lengths[period.value] || duration.value; } update(); });
   start.addEventListener('input', () => { if (period.value !== start.value) period.value = ''; update(); });
   duration.addEventListener('input', () => update());
   end.addEventListener('change', () => update(true));

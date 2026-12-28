@@ -1,11 +1,16 @@
 {% extends "school_modules/vie/base.html" %}
 {% block heading %}{{ info.name }}{% endblock %}
-{% block action %}<a class="btn" href="{% url 'school_modules:student_directory' %}">Retour à l’annuaire</a>{% endblock %}
+{% block action %}<a class="btn" href="{% url 'school_modules:student_directory' %}">Retour à l’annuaire</a>{% if can_edit_file %}
+<a class="btn" href="{% url 'students:update_student' student.pk %}">Modifier</a>{% if can_remove %}
+<a class="btn" href="{% url 'students:delete_student' student.pk %}">Retirer de l’effectif</a>{% endif %}{% endif %}{% endblock %}
 {% block body %}
 <div class="school-feed">
   <section class="school-panel">
     <h2>Scolarité</h2>
+    {% if info.photo %}<img src="{{ info.photo.url }}" alt="Photo de {{ info.name }}" width="96" height="96" style="object-fit:cover;border-radius:12px">{% endif %}
     <div class="school-line">Matricule <strong>{{ student.registration_number|default:"—" }}</strong></div>
+    {% if student.roll %}<div class="school-line">Numéro d’ordre <strong>{{ student.roll }}</strong></div>{% endif %}
+    {% if student.temporary_id %}<div class="school-line">Identifiant provisoire <strong>{{ student.temporary_id }}</strong></div>{% endif %}
     <div class="school-line">Classe <strong>{{ info.choosen_department }}</strong></div>
     <div class="school-line">Année scolaire <strong>{{ student.ac_session|default:"—" }}</strong></div>
     <div class="school-line">Admission <strong>{{ info.admission_date|date:"d/m/Y"|default:"—" }}</strong></div>
@@ -18,6 +23,32 @@
     <div class="school-line">Courriel <strong>{{ info.email|default:"—" }}</strong></div>
   </section>
 </div>
+{% if space.desps %}{% include 'school_modules/formulaires/demarches.html' %}{% endif %}
+{% if space.can_grade %}
+  <section class="school-panel" id="notes" style="margin:16px 0">
+    <h2>Notes</h2>
+    {% if own_subjects %}<p>Seules les notes de vos matières sont affichées.</p>{% endif %}
+    {% for term in study_terms %}
+      <details{% if forloop.last %} open{% endif %}>
+        <summary style="cursor:pointer;padding:10px 0"><strong>Trimestre {{ term.number }}</strong>{% if not own_subjects and term.average != None %} · Moyenne {{ term.average|floatformat:2 }}/20{% endif %}</summary>
+        {% for grade in term.grades %}<div class="school-line"><span>{{ grade.subject }}<small>Coefficient {{ grade.weight|floatformat:"-1" }}</small></span><strong>{{ grade.score|floatformat:"-2" }}/20</strong></div>{% endfor %}
+        {% if term.conduct != None and not own_subjects %}<div class="school-line"><span>Conduite</span><strong>{{ term.conduct|floatformat:"-2" }}/20</strong></div>{% endif %}
+      </details>
+    {% empty %}<p>Aucune note enregistrée.</p>{% endfor %}
+    {% if study_average != None and not own_subjects %}<p>Moyenne indicative des trimestres notés · <strong>{{ study_average|floatformat:2 }}/20</strong></p>{% endif %}
+    {% for report in study_reports %}<div class="school-line"><span>Résultat annuel {{ report.academic_session }}<small>{% if report.annual_rank %}Rang {{ report.annual_rank }}{% endif %}</small></span><strong>{% if report.mga != None %}{% if report.on_ten != None %}{{ report.on_ten|floatformat:2 }}/10{% else %}{{ report.mga|floatformat:2 }}/20{% endif %}{% else %}—{% endif %}</strong></div>{% endfor %}
+  </section>
+{% endif %}
+{% if study_days %}
+  <section class="school-panel" id="emploi-du-temps" style="margin:16px 0">
+    <h2>Emploi du temps de la classe</h2>
+    {% for number, label, lessons in study_days %}{% if lessons %}
+      <h3 class="h6 mt-3">{{ label }}</h3>
+      {% for lesson in lessons %}<div class="school-line"><span>{{ lesson.subject.name }}<small>{{ lesson.teacher.name|default:"" }}{% if lesson.room %} · Salle {{ lesson.room }}{% endif %}</small></span><strong>{{ lesson.start_time|time:"H:i" }} – {{ lesson.end_time|time:"H:i" }}</strong></div>{% endfor %}
+    {% endif %}{% endfor %}
+    {% if not study_next_lesson %}<p>Aucun cours planifié pour cette classe.</p>{% endif %}
+  </section>
+{% endif %}
 {% if space.finance %}
   <section class="school-panel">
     <h2>Dernières factures</h2>

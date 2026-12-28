@@ -1,0 +1,46 @@
+{% extends "dashboard.html" %}
+{% block title %}Suivi des évaluations{% endblock %}
+{% block dashboard-body %}
+<article class="school-home">
+  <section class="school-banner"><div><p>{{ space.school.name }}</p><h1>Suivi des évaluations</h1>
+    <p>Évaluations saisies avec leur date, comparées au nombre prévu par la circulaire n° 3034 ({{ year }}).</p></div></section>
+  <section class="bg-white rounded-2xl border border-slate-200 p-4 my-3">
+    {% if classes %}
+    <form method="get" class="row align-items-end">
+      <div class="col-md-5 mb-2"><label for="suivi-classe" class="font-weight-bold">Classe</label>
+        <select id="suivi-classe" name="classe" class="form-control" required>
+          <option value="">Choisir la classe</option>
+          {% for d in classes %}<option value="{{ d.pk }}" {% if d.pk == chosen.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+        </select></div>
+      <div class="col-md-4 mb-2"><label for="suivi-trimestre" class="font-weight-bold">Trimestre</label>
+        <select id="suivi-trimestre" name="trimestre" class="form-control">
+          {% for key, label in terms %}<option value="{{ key }}" {% if key == term %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></div>
+      <div class="col-md-3 mb-2"><button class="btn btn-primary btn-block">Afficher le suivi</button></div>
+    </form>
+    {% else %}<p class="mb-0">Aucune classe du secondaire général. Les classes apparaissent à l’inscription des élèves.</p>{% endif %}
+  </section>
+  {% if chosen %}
+  <section class="bg-white rounded-2xl border border-slate-200 p-4 my-3">
+    <h2 class="h5 font-weight-bold">{{ chosen.name }}</h2>
+    {% if rows is None %}<p class="mb-0">Aucun nombre officiel d’évaluations n’est connu pour cette classe.</p>
+    {% elif rows %}
+    <p>{{ reached }} matière{{ reached|pluralize }} sur {{ rows|length }} {{ reached|pluralize:"a,ont" }} atteint le rythme prévu.</p>
+    <div style="overflow-x:auto" tabindex="0" role="region" aria-label="Évaluations par matière">
+      <table class="table table-sm mb-0">
+        <thead><tr><th scope="col">Matière</th><th scope="col">Devoirs</th><th scope="col">Interrogations</th><th scope="col">État</th></tr></thead>
+        <tbody>{% for row in rows %}
+          <tr><th scope="row">{{ row.subject }}</th>
+            {% if row.eps %}<td colspan="2">{{ row.done }} / {{ row.expected }} démonstrations techniques et prises de performance</td>
+            {% else %}<td>{{ row.tests }} / {{ row.tests_expected }}</td>
+            <td>{{ row.quizzes }} / {{ row.quizzes_expected }}{% if row.oral %} <small class="text-muted">dont {{ row.oral }} orale{{ row.oral|pluralize }}</small>{% endif %}</td>{% endif %}
+            <td>{% if row.reached %}<span class="badge badge-success">Rythme atteint</span>{% else %}<span class="badge badge-warning text-dark">À compléter</span>{% endif %}</td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+    <p class="small text-muted mt-3 mb-0">Les notes sur 40 comptent comme devoirs, celles sur 10 ou 20 comme interrogations écrites ou orales. Les moyennes saisies directement ne sont pas comptées.</p>
+    {% else %}<p class="mb-0">Aucune matière au programme ni évaluation datée pour ce trimestre.</p>{% endif %}
+  </section>
+  {% endif %}
+</article>
+{% endblock %}

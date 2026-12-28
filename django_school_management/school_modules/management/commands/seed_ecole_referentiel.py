@@ -17,6 +17,8 @@ from django_school_management.institute.models import InstituteProfile
 from django_school_management.school_modules.models import SchoolAccessCode, LevelCoefficient
 from django_school_management.teachers.models import Designation
 
+from ...disciplines import DISCIPLINES
+from ...referentiel_secondaire import COEFFICIENTS, FRENCH_PARTS
 from ...shared_subjects import populate_subjects
 
 OFFICIAL_DESIGNATIONS = [
@@ -60,74 +62,11 @@ OFFICIAL_LEVELS = [
     ("Tle D", "TD", 902),
 ]
 
-# Coefficients officiels MENETFP (Côte d'Ivoire) par niveau et discipline
+# Circulaire n° 3029 (2026-2027). Les composantes du français sont laissées de côté : le total suffit.
 COEFFICIENTS_BY_LEVEL = {
-    "6ème": {
-        "Français": 3, "Composition Française": 2, "Orthographe/Grammaire": 2,
-        "Mathématiques": 3, "Physique-Chimie": 2, "SVT": 2,
-        "Histoire-Géographie": 2, "Anglais": 2, "EDHC": 1, "EPS": 1,
-        "Arts Plastiques": 1, "Éducation Musicale": 1, "Informatique": 1, "Conduite": 1,
-    },
-    "5ème": {
-        "Français": 3, "Composition Française": 2, "Orthographe/Grammaire": 2,
-        "Mathématiques": 3, "Physique-Chimie": 2, "SVT": 2,
-        "Histoire-Géographie": 2, "Anglais": 2, "EDHC": 1, "EPS": 1,
-        "Arts Plastiques": 1, "Éducation Musicale": 1, "Informatique": 1, "Conduite": 1,
-    },
-    "4ème": {
-        "Français": 3, "Composition Française": 2, "Orthographe/Grammaire": 2,
-        "Mathématiques": 3, "Physique-Chimie": 2, "SVT": 2,
-        "Histoire-Géographie": 2, "Anglais": 2, "Allemand": 2, "Espagnol": 2,
-        "EDHC": 1, "EPS": 1, "Arts Plastiques": 1, "Éducation Musicale": 1,
-        "Informatique": 1, "Entrepreneuriat": 1, "Conduite": 1,
-    },
-    "3ème": {
-        "Français": 3, "Composition Française": 2, "Orthographe/Grammaire": 2,
-        "Mathématiques": 3, "Physique-Chimie": 2, "SVT": 2,
-        "Histoire-Géographie": 2, "Anglais": 2, "Allemand": 2, "Espagnol": 2,
-        "EDHC": 1, "EPS": 1, "Arts Plastiques": 1, "Éducation Musicale": 1,
-        "Informatique": 1, "Entrepreneuriat": 1, "Conduite": 1,
-    },
-    "2nde A": {
-        "Français": 4, "Histoire-Géographie": 3, "Anglais": 3, "Allemand": 3, "Espagnol": 3,
-        "Philosophie": 2, "Mathématiques": 2, "SVT": 1, "Physique-Chimie": 1,
-        "EPS": 1, "Informatique": 1, "Conduite": 1,
-    },
-    "2nde C": {
-        "Mathématiques": 5, "Physique-Chimie": 4, "SVT": 2, "Français": 3,
-        "Histoire-Géographie": 2, "Anglais": 2, "Allemand": 2, "Espagnol": 2,
-        "Philosophie": 2, "EPS": 1, "Informatique": 2, "Conduite": 1,
-    },
-    "1ère A": {
-        "Français": 4, "Philosophie": 4, "Histoire-Géographie": 3,
-        "Anglais": 4, "Allemand": 3, "Espagnol": 3, "Mathématiques": 2,
-        "SVT": 1, "EPS": 1, "Informatique": 1, "Conduite": 1,
-    },
-    "1ère C": {
-        "Mathématiques": 5, "Physique-Chimie": 5, "SVT": 2, "Français": 3,
-        "Histoire-Géographie": 2, "Anglais": 2, "Philosophie": 2,
-        "EPS": 1, "Informatique": 2, "Conduite": 1,
-    },
-    "1ère D": {
-        "Mathématiques": 4, "Physique-Chimie": 4, "SVT": 4, "Français": 3,
-        "Histoire-Géographie": 2, "Anglais": 2, "Philosophie": 2,
-        "EPS": 1, "Informatique": 1, "Conduite": 1,
-    },
-    "Tle A": {
-        "Français": 4, "Philosophie": 5, "Histoire-Géographie": 3,
-        "Anglais": 4, "Allemand": 3, "Espagnol": 3, "Mathématiques": 2,
-        "EPS": 1, "Informatique": 1, "Conduite": 1,
-    },
-    "Tle C": {
-        "Mathématiques": 5, "Physique-Chimie": 5, "SVT": 2, "Français": 3,
-        "Histoire-Géographie": 2, "Anglais": 2, "Philosophie": 2,
-        "EPS": 1, "Informatique": 2, "Conduite": 1,
-    },
-    "Tle D": {
-        "Mathématiques": 4, "Physique-Chimie": 4, "SVT": 4, "Français": 3,
-        "Histoire-Géographie": 2, "Anglais": 2, "Philosophie": 2,
-        "EPS": 1, "Informatique": 1, "Conduite": 1,
-    },
+    level: {entry.name: table[entry.code] for entry in DISCIPLINES
+            if entry.code in table and entry.code not in FRENCH_PARTS}
+    for level, table in COEFFICIENTS.items()
 }
 
 

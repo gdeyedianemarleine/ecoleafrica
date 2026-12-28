@@ -75,7 +75,7 @@
       {% endwith %}
       {% else %}
       <li class="nav-item dropdown{% if module.active %} open actived{% endif %}">
-        <a class="dropdown-toggle" href="#" role="button" aria-expanded="{{ module.active|yesno:'true,false' }}">
+        <a class="dropdown-toggle" href="{{ module.url }}" role="button" aria-expanded="{{ module.active|yesno:'true,false' }}">
           <span class="icon-holder"><i class="fas {{ module.icon }}"></i></span>
           <span class="title">{{ module.label }}</span>
           <span class="arrow"><i class="ti-angle-right"></i></span>

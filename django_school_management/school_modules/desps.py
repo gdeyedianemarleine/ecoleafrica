@@ -9,13 +9,10 @@ from zipfile import ZipFile
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
-from django.http import HttpResponse
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
-from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Font, PatternFill
-from openpyxl.utils import get_column_letter
+from openpyxl import load_workbook
 
 from django_school_management.platform_admin.services_import import extract_mena_code
 from .fee_rules import level_code
@@ -155,7 +152,8 @@ def student_data(student, code):
     profile = getattr(student, 'extended_profile', None)
     index = profile.classe_indice if profile else ''
     level = level_code(getattr(profile, 'niveau_label', '') or person.choosen_department.name).upper()
-    if re.fullmatch(r'(TLE|TERMINALE)[A-Z]?[0-9]*', level):
+    level = token(level).upper()
+    if re.fullmatch(r'(TLE|TERMINALE)[A-Z]{0,2}[0-9]*', level):
         level = 'TLE'
     # Apply the same name convention as the re-enrollment form.
     surname, _, given_names = person.name.strip().partition(' ')
@@ -176,27 +174,10 @@ def student_data(student, code):
 
 
 def download(columns, data, filename='eleves_desps'):
-    book = Workbook()
-    sheet = book.active
-    sheet.title = 'Élèves'
-    sheet.freeze_panes = 'A2'
-    for i, (label, key) in enumerate(columns, 1):
-        cell = sheet.cell(1, i, label)
-        cell.font = Font(bold=True, color='FFFFFF')
-        cell.fill = PatternFill('solid', fgColor='18345C')
-        sheet.column_dimensions[get_column_letter(i)].width = 35 if key == 'NOM_PRENOMS' else 22
-    for j, record in enumerate(data, 2):
-        for i, (_, key) in enumerate(columns, 1):
-            cell = sheet.cell(j, i, record.get(key))
-            if isinstance(cell.value, str):
-                cell.data_type = 's'
-            elif cell.is_date:
-                cell.number_format = 'dd/mm/yyyy'
-    sheet.auto_filter.ref = sheet.dimensions
-    response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = f'attachment; filename="{filename}.xlsx"'
-    book.save(response)
-    return response
+    from .services import export_tabular_response
+
+    rows = [[record.get(key) for _, key in columns] for record in data]
+    return export_tabular_response(filename, [label for label, _ in columns], rows, 'Élèves')
 
 
 def photo_status(record):

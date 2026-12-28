@@ -75,7 +75,8 @@ class ExcelStudentsTests(SchoolModulesFixtureMixin, TestCase):
         Result.objects.create(student=self.student, subject=self.subject, semester=Semester.objects.create(number=3),
                               theory_marks=17)
         self.assertEqual(self.sheet('moyennes_annuelles')['G2'].value, 9.4)
-        self.assertEqual(self.sheet('moyennes_annuelles', ponderation='111')['G2'].value, 10)
+        # Une seule règle par école : l'export ne la change plus.
+        self.assertEqual(self.sheet('moyennes_annuelles', ponderation='111')['G2'].value, 9.4)
 
     def test_school_year_class_and_period(self):
         old = AcademicSession.objects.create(year=self.session.year - 1, created_by=self.user)

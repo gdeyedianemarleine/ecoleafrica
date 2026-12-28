@@ -60,9 +60,14 @@ class Department(ExportModelOperationsMixin('department'), TimeStampedModel):
             return ""
         return self.code
 
+    @property
+    def nom_classe(self):
+        """Nom affiché, sans le numéro d'école ajouté quand le nom existe ailleurs."""
+        return self.name.split(' · ')[0]
+
     def __str__(self):
-        return str(self.name)
-    
+        return self.nom_classe
+
     def create_resource(self):
         return reverse(AcademicsURLConstants.create_department)
 

@@ -1,11 +1,12 @@
 from datetime import datetime
 
 from django.urls import path, register_converter
+from django.views.generic import RedirectView
 
 from django_school_management.students.constants import StudentsURLEnums
 
 from .views import students_views as views
-from .views import pdf_views
+from .views import applicants
 from .views import report_views
 from . import enrollment_views
 from . import enrollment_exports
@@ -27,31 +28,41 @@ class DateConverter:
 
 register_converter(DateConverter, "date")
 
+
+def moved(name):
+    """Ancien écran remplacé par une page de l'espace scolaire, qui contrôle elle-même les droits."""
+    return RedirectView.as_view(pattern_name='school_modules:' + name)
+
+
+def state(name):
+    return RedirectView.as_view(url='/students/applicants/?etat=' + name)
+
+
 urlpatterns = [
     path(
         StudentsURLEnums.students_dashboard_index.value,
-        views.students_dashboard_index,
+        moved('inscription_hub'),
         name=StudentsURLEnums.students_dashboard_index.name,
     ),
     # TEST PDF PRINTER
     path(
         StudentsURLEnums.test_pdf.value,
-        pdf_views.test_pdf,
+        moved('impressions_hub'),
         name=StudentsURLEnums.test_pdf.name,
     ),
     path(
         StudentsURLEnums.add_student.value,
-        views.add_student_view,
+        moved('inscription_complete'),
         name=StudentsURLEnums.add_student.name,
     ),
     path(
         StudentsURLEnums.all_student.value,
-        views.students_view,
+        moved('student_directory'),
         name=StudentsURLEnums.all_student.name,
     ),
     path(
         StudentsURLEnums.student_list.value,
-        views.StudentListView.as_view(),
+        moved('student_directory'),
         name=StudentsURLEnums.student_list.name,
     ),
     path(
@@ -61,12 +72,12 @@ urlpatterns = [
     ),
     path(
         StudentsURLEnums.all_applicants.value,
-        views.all_applicants,
+        applicants.applicant_list,
         name=StudentsURLEnums.all_applicants.name,
     ),
     path(
         StudentsURLEnums.unpaid_registrants.value,
-        views.unpaid_registrants,
+        state('impayees'),
         name=StudentsURLEnums.unpaid_registrants.name,
     ),
     path(
@@ -81,12 +92,13 @@ urlpatterns = [
     ),
     path(
         StudentsURLEnums.admitted_student_list.value,
-        views.admitted_students_list,
+        applicants.applicant_list,
+        {'state': 'admises'},
         name=StudentsURLEnums.admitted_student_list.name,
     ),
     path(
         StudentsURLEnums.admission_confirmation.value,
-        views.admission_confirmation,
+        applicants.enrol_applicants,
         name=StudentsURLEnums.admission_confirmation.name,
     ),
     path(
@@ -106,12 +118,12 @@ urlpatterns = [
     ),
     path(
         StudentsURLEnums.paid_registrants.value,
-        views.paid_registrants,
+        state('a-examiner'),
         name=StudentsURLEnums.paid_registrants.name,
     ),
     path(
         StudentsURLEnums.rejected_registrants.value,
-        views.rejected_registrants,
+        state('rejetees'),
         name=StudentsURLEnums.rejected_registrants.name,
     ),
     path(
@@ -126,12 +138,12 @@ urlpatterns = [
     ),
     path(
         StudentsURLEnums.student_details.value,
-        views.StudentDetailsView.as_view(),
+        RedirectView.as_view(pattern_name='school_modules:student_dossier'),
         name=StudentsURLEnums.student_details.name,
     ),
     path(
         StudentsURLEnums.student_sis.value,
-        views.StudentSISView.as_view(),
+        views.student_sis,
         name=StudentsURLEnums.student_sis.name,
     ),
     path(

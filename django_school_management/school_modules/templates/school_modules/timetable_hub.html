@@ -397,6 +397,12 @@
   .tt-hub .tt-select, .tt-hub .tt-field select {max-width:100%; min-width:0}
   .tt-slot-card {overflow-wrap:anywhere}
   @media print { #tt-week-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))} }
+  /* La feuille générale écrase les espacements .gap-* : rétablir ceux de cette page. */
+  .tt-hub > .tt-kpis {margin:20px 0!important}
+  .tt-hub > .tt-kpis > .tt-kpi-card {padding:1.05rem 1.2rem!important}
+  .tt-hub .tt-toolbar {margin:0!important}
+  .tt-hub .tt-toolbar > * {min-height:44px; padding:.5rem 2.2rem .5rem .9rem!important}
+  .tt-hub .tt-toolbar > .tt-btn {padding:.55rem 1rem!important}
   .tt-mobile-total, .tt-day-nav, .tt-mobile-title {display:none}
   @media screen { .tt-filter-print {display:none} }
   .tt-hub .tt-fields > *, .tt-hub .tt-slot-meta span {min-width:0}
@@ -556,17 +562,17 @@
     {% url 'school_modules:timetable_pdf' as pdf_url %}
     {% if personal %}
     <nav class="tt-actions tt-no-print" aria-label="Impression PDF">
-      {% for d in pdf_classes %}<a class="tt-btn tt-btn-primary" href="{{ pdf_url }}?department={{ d.pk }}" target="_blank" rel="noopener">PDF de ma classe · {{ d.name }}</a>{% endfor %}
+      {% for d in pdf_classes %}<a class="tt-btn tt-btn-primary" href="{{ pdf_url }}?department={{ d.pk }}" target="_blank" rel="noopener">PDF de ma classe · {{ d.nom_classe }}</a>{% endfor %}
       {% for t in pdf_teachers %}<a class="tt-btn tt-btn-primary" href="{{ pdf_url }}?teacher={{ t.pk }}" target="_blank" rel="noopener">Mon emploi du temps PDF</a>{% endfor %}
     </nav>
     {% else %}
     <details class="tt-docs tt-no-print" {% if selected_teacher or selected_dept %}open{% endif %}>
-      <summary>Imprimer en PDF par classe ou par enseignant</summary>
+      <summary>Imprimer en PDF par classe, enseignant ou salle</summary>
       <p class="text-sm mt-2">Chaque PDF reprend la semaine complète, toutes matières confondues. Les cours enregistrés par enseignant alimentent automatiquement les classes.</p>
       <div class="doc-grid">
         {% if pdf_classes %}<form method="get" action="{% url 'school_modules:timetable_hub' %}">
           <label>Classe<select class="tt-select" name="department" required><option value="">Choisir une classe</option>
-            {% for d in pdf_classes %}<option value="{{ d.pk }}" {% if d.pk == selected_dept %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+            {% for d in pdf_classes %}<option value="{{ d.pk }}" {% if d.pk == selected_dept %}selected{% endif %}>{{ d.nom_classe }}</option>{% endfor %}
           </select></label>
           <button class="tt-btn tt-btn-ghost" aria-label="Voir la semaine de la classe">Voir</button>
           <button class="tt-btn tt-btn-primary" formaction="{{ pdf_url }}" formtarget="_blank" aria-label="Ouvrir le PDF de la classe">PDF</button>
@@ -577,6 +583,13 @@
           </select></label>
           <button class="tt-btn tt-btn-ghost" aria-label="Voir la semaine de l’enseignant">Voir</button>
           <button class="tt-btn tt-btn-primary" formaction="{{ pdf_url }}" formtarget="_blank" aria-label="Ouvrir le PDF de l’enseignant">PDF</button>
+        </form>{% endif %}
+        {% if pdf_rooms %}<form method="get" action="{% url 'school_modules:schedule_grid' %}">
+          <label>Salle<select class="tt-select" name="salle" required><option value="">Choisir une salle</option>
+            {% for r in pdf_rooms %}<option value="{{ r.pk }}">{{ r.name }}</option>{% endfor %}
+          </select></label>
+          <button class="tt-btn tt-btn-ghost" aria-label="Voir la semaine de la salle">Voir</button>
+          <button class="tt-btn tt-btn-primary" formaction="{{ pdf_url }}" formtarget="_blank" aria-label="Ouvrir le PDF de la salle">PDF</button>
         </form>{% endif %}
       </div>
     </details>
@@ -590,7 +603,7 @@
       {% if departments %}
       <select class="tt-select" name="department" aria-label="Classe">
         <option value="">Toutes les classes</option>
-        {% for d in departments %}<option value="{{ d.pk }}" {% if selected_dept == d.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+        {% for d in departments %}<option value="{{ d.pk }}" {% if selected_dept == d.pk %}selected{% endif %}>{{ d.nom_classe }}</option>{% endfor %}
       </select>
       {% endif %}
       {% if teachers %}
@@ -621,7 +634,10 @@
   {% if can_create_schedule or block_form or can_edit_schedule %}
     <nav class="tt-actions tt-no-print" aria-label="Actions du planning">
       {% if can_create_schedule %}
-        <a class="tt-btn tt-btn-primary" href="{% url 'school_modules:teacher_schedule' %}{% if selected_teacher %}?teacher={{ selected_teacher }}{% endif %}">
+        <a class="tt-btn tt-btn-primary" href="{% url 'school_modules:schedule_grid' %}{% if selected_dept %}?classe={{ selected_dept }}{% endif %}">
+          <i class="fas fa-table"></i>Remplir la grille d’une classe
+        </a>
+        <a class="tt-btn tt-btn-ghost" href="{% url 'school_modules:teacher_schedule' %}{% if selected_teacher %}?teacher={{ selected_teacher }}{% endif %}">
           <i class="fas fa-chalkboard-teacher"></i>Planifier par enseignant
         </a>
         <a class="tt-btn tt-btn-ghost" href="#planning" aria-controls="planning">
@@ -695,7 +711,7 @@
                 <div class="tt-slot-subject">{{ slot.subject.name }}</div>
 
                 <div class="tt-slot-meta">
-                  <span><i class="fas fa-users"></i>{{ slot.department.name }}</span>
+                  <span><i class="fas fa-users"></i>{{ slot.department.nom_classe }}</span>
                   {% if slot.teacher %}
                     <span><i class="fas fa-user-tie"></i>{{ slot.teacher.name }}</span>
                   {% endif %}
@@ -810,7 +826,7 @@
     {% if courses %}
     <p class="text-sm text-slate-600 my-3">
       Complétez les affectations affichées sans déplacer de cours. Les propositions privilégient les jours les moins chargés,
-      de 8 h à 12 h et de 14 h à 17 h, le samedi matin si nécessaire.
+      {% if own_periods %}suivent les plages horaires de votre école{% else %}de 8 h à 12 h et de 14 h à 17 h{% endif %}, le samedi matin si nécessaire.
     </p>
     <form method="post" action="#planning" class="tt-field">
       {% csrf_token %}
@@ -819,7 +835,7 @@
         <option value="">Toutes les affectations affichées ({{ courses|length }})</option>
         {% for a in courses %}
         <option value="{{ a.pk }}" {% if chosen == a.pk|stringformat:"s" %}selected{% endif %}>
-          {% firstof a.department.name a.batch.department.name %} · {{ a.subject.name }} · {{ a.teacher.name }}
+          {% firstof a.department.nom_classe a.batch.department.nom_classe %} · {{ a.subject.name }} · {{ a.teacher.name }}
         </option>
         {% endfor %}
       </select>
@@ -838,7 +854,8 @@
         </div>
         <div>
           <label for="room">Salle commune (facultatif)</label>
-          <input id="room" name="room" maxlength="50" value="{{ room }}" placeholder="Ex. B12">
+          <input id="room" name="room" maxlength="50" value="{{ room }}" placeholder="Ex. B12" list="tt-salles">
+          <datalist id="tt-salles">{% for r in known_rooms %}<option value="{{ r.name }}">{% endfor %}</datalist>
         </div>
         <button name="action" value="preview" class="tt-btn tt-btn-primary">Proposer des créneaux</button>
       </div>
@@ -860,7 +877,7 @@
           {% for s in proposals %}
             <div class="tt-slot-card tt-color-1">
               <strong>{{ s.get_day_of_week_display }} · {{ s.start_time|time:"H:i" }} – {{ s.end_time|time:"H:i" }}</strong>
-              <div>{{ s.department.name }} · {{ s.subject.name }} · {{ s.teacher.name }} {% if s.room %}· {{ s.room }}{% endif %}</div>
+              <div>{{ s.department.nom_classe }} · {{ s.subject.name }} · {{ s.teacher.name }} {% if s.room %}· {{ s.room }}{% endif %}</div>
             </div>
           {% endfor %}
           </div>
@@ -880,7 +897,7 @@
           <option value="">Sélectionnez une affectation</option>
           {% for a in courses %}
           <option value="{{ a.pk }}" {% if chosen == a.pk|stringformat:"s" %}selected{% endif %}>
-            {% firstof a.department.name a.batch.department.name %} · {{ a.subject.name }} · {{ a.teacher.name }}
+            {% firstof a.department.nom_classe a.batch.department.nom_classe %} · {{ a.subject.name }} · {{ a.teacher.name }}
           </option>
           {% endfor %}
         </select>
@@ -895,7 +912,7 @@
           </div>
           <div class="tt-time"><label for="start">Début</label><input type="time" id="start" name="start_time" value="{{ proposals.0.start_time|time:'H:i'|default:'08:00' }}" required></div>
           <div class="tt-time"><label for="end">Fin</label><input type="time" id="end" name="end_time" value="{{ proposals.0.end_time|time:'H:i'|default:'09:00' }}" required></div>
-          <div><label for="manual-room">Salle</label><input id="manual-room" name="room" value="{{ room }}" maxlength="50"></div>
+          <div><label for="manual-room">Salle</label><input id="manual-room" list="tt-salles" name="room" value="{{ room }}" maxlength="50"></div>
           <button name="action" value="add_slot" class="tt-btn tt-btn-primary">Ajouter le cours</button>
         </div>
       </form>

@@ -33,9 +33,9 @@ from django_school_management.teachers.models import Teacher
 
 from .coefficients import count_levels, weights_for
 from .role_policy import DIRECTION as _DIRECTION_ROLES, LIMITS, canonical, module_names
+from .classes_ecole import choix_retenu, classes_de, classes_primaires, filtrer, libelle_eleve, lire_classe
 from .workspace import workspace, management_required
 from .models import (
-    CLASS_INDICES,
     CYCLE_CHOICES,
     GRADE_SCALE_CHOICES,
     TRIMESTRE_CALENDAR_INFO,
@@ -595,6 +595,9 @@ def _parse_and_save_scaled_grade(student_id, semester_id, subject_id, raw_value,
     sem_obj = Semester.objects.filter(pk=semester_id).first()
     school = Student._base_manager.filter(pk=student_id).values_list(
         'admission_student__choosen_department__institute', flat=True).first()
+    if Student._base_manager.filter(
+            pk=student_id, admission_student__choosen_department__in=classes_primaires(school)).exists():
+        raise ValueError('Les élèves du primaire se notent dans « Primaire et préscolaire », par compositions.')
     calendar = GradeDeadline.calendar(school).get(sem_obj.number) if sem_obj else None
     if calendar and calendar.is_locked:
         raise ValueError(f"La saisie des notes du trimestre {sem_obj.number} est verrouillée.")
@@ -736,6 +739,9 @@ def notes_hub(request):
             subject_id=OuterRef('subject_id')
         ).exclude(department=None, batch=None)
         results = results.filter(Exists(matches))
+    # Les anciennes moyennes restent consultables et supprimables, sans nouvelle saisie.
+    primary = classes_primaires(space.school)
+    students = students.exclude(admission_student__choosen_department__in=primary)
 
     from . import evaluations
     enabled = evaluations.available()
@@ -941,12 +947,11 @@ def notes_hub(request):
     selected_indice = request.GET.get('indice') or ''
     class_students_qs = students.select_related('admission_student', 'semester', 'extended_profile')
     if selected_dept:
-        if not grade_departments.filter(pk=_pk(selected_dept)).exists():
+        if not grade_departments.filter(pk=lire_classe(selected_dept)[0]).exists():
             raise PermissionDenied
-        class_students_qs = class_students_qs.filter(admission_student__choosen_department_id=selected_dept)
-    if selected_indice:
-        class_students_qs = class_students_qs.filter(extended_profile__classe_indice=selected_indice)
+    class_students_qs = filtrer(class_students_qs, selected_dept, selected_indice)
 
+    classes = classes_de(students.filter(admission_student__choosen_department__in=grade_departments))
     class_students = list(class_students_qs.order_by('admission_student__name', 'pk'))
     semesters = list(semesters)
     subjects = list(subjects)
@@ -979,10 +984,13 @@ def notes_hub(request):
     for key, score in conduct.items():
         if key in by_term:
             by_term[key].append((score, Decimal(1)))
+    from .secondaire import Rules
+    rules = Rules(space.school)
     annual_rows = []
     for st in class_students:
+        year_weights = rules.weights(st.admission_student.choosen_department.name)
         terms = [_average(by_term.get((st.pk, t), [])) for t in (1, 2, 3)]
-        present = [(v, 1) for v in terms if v is not None]
+        present = [(v, w) for v, w in zip(terms, year_weights) if v is not None]
         annual_rows.append(dict(student=st, t1=terms[0], t2=terms[1], t3=terms[2],
                                 annual_avg=_average(present), partial=len(present) < 3))
 
@@ -1014,8 +1022,11 @@ def notes_hub(request):
     ]
     active_tab = next((key for key in wanted if key in keys), keys[0])
 
+    ungraded_students = list(ungraded_students)
+    for st in ungraded_students:
+        st.classe = libelle_eleve(st)
     return render(request, 'school_modules/notes_hub.html', {
-        'today': timezone.localdate(),
+        'today': timezone.localdate(), 'primary_classes': bool(primary),
         'tabs': tabs, 'active_tab': active_tab, 'direct_entry': 'single' in keys,
         'choix': {key: request.GET.get('choix_' + key, '') for key in ('semester', 'subject', 'scale')},
         'sheet': sheet,
@@ -1025,16 +1036,15 @@ def notes_hub(request):
         )) if assignments is not None else None,
         'students': class_students,
         'class_students': class_students,
-        'departments': grade_departments.order_by('name'),
-        'indices': CLASS_INDICES,
+        'departments': grade_departments,
+        'classes': classes,
         'semesters': semesters,
         'subjects': subjects,
         'grade_scales': GRADE_SCALE_CHOICES,
         'calendar_editable': _calendar_editable(space),
         'results': recent,
         'deleted_logs': logs,
-        'selected_dept': selected_dept,
-        'selected_indice': selected_indice,
+        'selected_dept': choix_retenu(classes, selected_dept, selected_indice),
         'nc_sem_id': str(nc_sem_id),
         'nc_subj_id': str(nc_subj_id),
         'ungraded_students': ungraded_students,

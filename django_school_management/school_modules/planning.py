@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404
 from django_school_management.academics.models import Semester, Subject
 from django_school_management.students.models import Student
 from .disciplines import identify
+from .patrimoine_models import room_key
 from .models import CYCLE_CHOICES, TeacherAssignment, TeacherUnavailability, TimetableSlot
 
 
@@ -141,21 +142,28 @@ class UnavailabilityForm(forms.ModelForm):
         field.label_from_instance = lambda teacher: teacher.name
 
 
-def room_key(room):
-    return ' '.join(room.split()).casefold()
-
-
-def conflicts(slots, department_id, teacher_id, room, start, end):
+def conflict(slots, department_id, teacher_id, room, start, end):
+    """Premier cours qui empêche la réservation, avec la ressource en cause."""
     for slot in slots:
         if slot.start_time >= end or slot.end_time <= start:
             continue
         if slot.department_id == department_id:
-            return 'La classe est déjà occupée.'
+            return 'La classe est déjà occupée', slot
         if slot.teacher_id == teacher_id and teacher_id:
-            return 'Le professeur a déjà un cours.'
+            return 'Le professeur a déjà un cours', slot
         if room_key(room) and room_key(slot.room) == room_key(room):
-            return 'La salle est déjà réservée.'
-    return ''
+            return f'La salle {slot.room} est déjà réservée', slot
+    return None
+
+
+def conflicts(slots, department_id, teacher_id, room, start, end):
+    found = conflict(slots, department_id, teacher_id, room, start, end)
+    if not found:
+        return ''
+    reason, slot = found
+    teacher = f' avec {slot.teacher.name}' if slot.teacher_id else ''
+    return (f'{reason} : {slot.department.name}, {slot.subject.name}{teacher}, '
+            f'{slot.get_day_of_week_display().lower()} de {slot.start_time:%H:%M} à {slot.end_time:%H:%M}.')
 
 
 def lesson_key(slot):
@@ -198,11 +206,17 @@ def suggest(courses, slots, target, duration, room):
     for block in TeacherUnavailability.objects.filter(teacher_id__in={a.teacher_id for a in courses}):
         unavailable[block.day_of_week, block.teacher_id].append(block)
 
+    from .planning_salles import teaching_windows
+    school = (courses[0].department or courses[0].batch.department).institute if courses else None
+    windows = teaching_windows(school)
+
     def periods(day):
-        windows = [(480, 720)] if day == 6 else [(480, 720), (840, 1020)]
-        for opening, closing in windows:
-            for minute in range(opening, closing - duration + 1, 15):
-                yield time(*divmod(minute, 60)), time(*divmod(minute + duration, 60))
+        for opening, closing, starts in windows:
+            if day == 6:
+                closing = min(closing, 720)
+            for minute in starts:
+                if opening <= minute <= closing - duration:
+                    yield time(*divmod(minute, 60)), time(*divmod(minute + duration, 60))
 
     proposed = []
     missing = 0
@@ -226,7 +240,7 @@ def suggest(courses, slots, target, duration, room):
                 for day in sorted(range(1, 7), key=rank)
                 for start, end in periods(day)
                 if not any(b.start_time < end and b.end_time > start for b in unavailable[day, tid])
-                if not conflicts(chain(
+                if not conflict(chain(
                     occupied[day, 'class', dept.pk], occupied[day, 'teacher', tid],
                     occupied[day, 'room', room_id],
                 ), dept.pk, tid, room, start, end)

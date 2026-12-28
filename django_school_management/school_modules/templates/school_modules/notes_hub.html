@@ -124,6 +124,7 @@
 {% endblock %}
 
 {% block dashboard-body %}
+{% if primary_classes %}<p class="alert alert-info">Les classes du préscolaire et du primaire se notent par compositions, dans <a href="{% url 'school_modules:primaire_compositions' %}">Primaire et préscolaire</a>.</p>{% endif %}
 {% if not space.can_edit %}<p class="alert alert-info">Accès en consultation. Retrouvez les moyennes dans les onglets Moyennes saisies et Bilan annuel.</p>{% endif %}
 <div class="space-y-6">
   {% if messages %}
@@ -278,17 +279,9 @@
         </div>
         <form method="GET" class="flex flex-wrap items-center gap-2">
           <input type="hidden" name="tab" value="bulk">
-          <select id="bulkDeptSelect" name="department" class="form-control form-control-sm" style="min-width: 170px;" onchange="this.form.submit()">
-            <option value="">Tous les niveaux</option>
-            {% for d in departments %}
-              <option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
-            {% endfor %}
-          </select>
-          <select id="bulkIndiceSelect" name="indice" class="form-control form-control-sm" style="min-width: 130px;" onchange="this.form.submit()">
-            <option value="">Tous les indices</option>
-            {% for idx in indices %}
-              <option value="{{ idx }}" {% if selected_indice == idx %}selected{% endif %}>Indice {{ idx }}</option>
-            {% endfor %}
+          <select id="bulkDeptSelect" aria-label="Classe" name="department" class="form-control form-control-sm" style="min-width: 170px;" onchange="this.form.submit()">
+            <option value="">Toutes les classes</option>
+            {% for c in classes %}<option value="{{ c.value }}"{% if c.value == selected_dept %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
           </select>
         </form>
       </div>
@@ -420,12 +413,10 @@
       <form method="GET" class="ecole-form grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
         <input type="hidden" name="tab" value="ungraded">
         <div>
-          <label>Niveau / Classe</label>
+          <label>Classe</label>
           <select name="department">
             <option value="">Toutes les classes</option>
-            {% for d in departments %}
-              <option value="{{ d.pk }}" {% if selected_dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
-            {% endfor %}
+            {% for c in classes %}<option value="{{ c.value }}"{% if c.value == selected_dept %} selected{% endif %}>{{ c.label }}</option>{% endfor %}
           </select>
         </div>
         <div>
@@ -467,8 +458,7 @@
                 <td class="font-mono text-xs text-slate-600">{{ st.registration_number|default:st.temporary_id }}</td>
                 <td class="font-semibold text-ecole-navy">{{ st.admission_student.name }}</td>
                 <td class="text-xs text-slate-600">
-                  {{ st.admission_student.choosen_department|default:"—" }}
-                  {% if st.extended_profile and st.extended_profile.classe_indice %}{{ st.extended_profile.classe_indice }}{% endif %}
+                  {{ st.classe|default:"—" }}
                 </td>
                 <td class="text-right">
                   <span class="grade-pill grade-pill-low"><i class="fas fa-exclamation-circle"></i> Note manquante</span>

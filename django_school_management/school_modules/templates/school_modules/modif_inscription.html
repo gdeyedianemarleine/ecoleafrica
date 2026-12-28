@@ -108,23 +108,18 @@
               </select>
             </div>
             <div>
-              <label for="modifNiveau">Niveau / Classe</label>
-              {% if options_classes %}{% load static %}
-              {{ options_classes|json_script:"options-classes" }}
-              <script defer src="{% static 'js/indices-classes.js' %}"></script>
-              <select id="modifNiveau" name="niveau_label"><option value="">Inchangé</option>
-              {% for level in options_classes %}<option>{{ level }}</option>{% endfor %}</select>
-              {% else %}<select id="modifNiveau" name="niveau_label"><option value="">Inchangé</option>
-              {% for level in levels %}<option>{{ level }}</option>{% endfor %}</select>{% endif %}
+              <label for="modifNiveau">Niveau</label>
+              {% include "school_modules/_choix_classe_js.html" %}
+              <select id="modifNiveau" name="niveau_label" data-niveau class="w-full"><option value="">Inchangé</option>
+              {% include "school_modules/_niveaux_options.html" %}</select>
             </div>
             <div>
-              <label for="modifIndice">Indice de classe</label>
-              <select id="modifIndice" name="classe_indice" class="w-full">
+              <label for="modifIndice">Indice de la classe</label>
+              <select id="modifIndice" name="classe_indice" data-indice aria-describedby="etat-classe" class="w-full">
                 <option value="">Inchangé</option>
-                {% for idx in indices %}
-                  <option value="{{ idx }}">{{ idx }}</option>
-                {% endfor %}
+                {% for idx in choix_classe.indices %}<option value="{{ idx }}">{{ idx }}</option>{% endfor %}
               </select>
+              <p id="etat-classe" data-etat-classe aria-live="polite" class="text-xs text-slate-600 mt-1 mb-0"></p>
             </div>
             <div>
               <label for="modifLv2">LV2</label>

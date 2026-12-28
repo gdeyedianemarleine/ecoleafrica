@@ -1,17 +1,42 @@
 {% extends 'dashboard.html' %}
-{% block title %}Moyennes trimestrielles{% endblock %}
+{% block title %}Moyennes AGFNE{% endblock %}
 {% block dashboard-body %}
-<section class="container py-3" style="max-width:760px">
-  <a href="{% url 'school_modules:desps' %}">← Contrôles DESPS</a>
-  <h1 class="my-3">Moyennes trimestrielles</h1>
-  <div class="card p-4">
-    <p><strong>Actu-Moyenne</strong> · Les notes sur 20 remplacent les valeurs des matières portant le même nom. Les autres cellules conservent leur valeur.</p>
-    <p><strong>Moy par matière</strong> · Ajoutez une colonne <code>matricule</code> après <code>moyenne</code> pour identifier chaque élève. Elle sera retirée à l’export. Les identifiants du fichier restent inchangés.</p>
-    <form method="post" enctype="multipart/form-data">
-      {% csrf_token %}{{ form.as_p }}
-      <p>Vérifiez la période et la matière du fichier avant de télécharger. Aucun envoi automatique ni modification des notes de l’école.</p>
-      <button class="btn btn-primary" type="submit">Préparer le classeur</button>
-    </form>
+<div class="fichiers">
+<h1>Remplir les moyennes d’un fichier AGFNE</h1>
+<p>Déposez le fichier exporté d’AGFNE (Actu-Moyenne, ou ACTU-ELEVES s’il contient des colonnes de matières). Vous récupérez <b>ce même fichier</b>, avec ses colonnes et son ordre, complété par les moyennes de l’école. Rien n’est envoyé à la DESPS et aucune note de l’école n’est modifiée.</p>
+{% include 'school_modules/_fichiers_style.html' %}
+<form method="post" enctype="multipart/form-data" id="fichier-form">
+  {% csrf_token %}
+  <section>
+    <h2>1. Choisir le fichier et la période</h2>
+    {{ form.non_field_errors }}
+    <div class="ligne">{% for field in form %}<label>{{ field.label }}{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}</label>{% endfor %}</div>
+    <p>Une case reste inchangée si l’école n’a pas de moyenne pour l’élève. Pour un fichier Moy par matière, ajoutez d’abord une colonne <code>matricule</code> après <code>moyenne</code> : elle sera retirée du fichier rendu.</p>
+    <button class="btn btn-primary" name="action" value="preview">Vérifier le fichier</button>
+  </section>
+  <div id="fichier-apercu" tabindex="-1" aria-live="polite">
+  {% if form.errors %}<section role="alert"><h2 class="erreur">Fichier non préparé</h2><ul>{% for field in form %}{% for error in field.errors %}<li>{{ field.label }} : {{ error }}</li>{% endfor %}{% endfor %}</ul></section>{% endif %}
+  {% if report %}
+  <section>
+    <h2>2. Contrôler le rapprochement</h2>
+    <p><span class="correct">{{ report.matched }} élève{{ report.matched|pluralize }} rapproché{{ report.matched|pluralize }}</span> sur {{ report.total }} · {{ report.cells }} moyenne{{ report.cells|pluralize }} à écrire{% if report.others %} · {{ report.others }} élève{{ report.others|pluralize }} d’un autre niveau, laissé{{ report.others|pluralize }} tel{{ report.others|pluralize }} quel{{ report.others|pluralize }}{% endif %}</p>
+    {% if report.many %}<p class="attention">Ce fichier dépasse 1 000 élèves. Choisissez un niveau pour limiter les erreurs et le temps de dépôt.</p>{% endif %}
+    <details {% if not report.cells %}open{% endif %}><summary>Colonnes de moyennes</summary><ul class="colonnes">{% for label, count in report.columns %}<li>{{ label }} : {% if count %}{{ count }} moyenne{{ count|pluralize }}{% else %}laissée telle quelle{% endif %}</li>{% empty %}<li>Aucune colonne de matière dans ce fichier.</li>{% endfor %}</ul></details>
+    {% if report.unmatched %}
+    <h3 class="erreur">{{ report.unmatched|length }} ligne{{ report.unmatched|length|pluralize }} non rapprochée{{ report.unmatched|length|pluralize }}</h3>
+    <div class="cadre" tabindex="0" role="region" aria-label="Élèves non rapprochés"><table><thead><tr><th scope="col">Ligne</th><th scope="col">Matricule</th><th scope="col">Nom dans le fichier</th><th scope="col">Motif</th></tr></thead>
+      <tbody>{% for item in report.unmatched %}<tr><td>{{ item.line }}</td><td>{{ item.code|default:'—' }}</td><td>{{ item.name|default:'—' }}</td><td>{{ item.reason }}</td></tr>{% endfor %}</tbody></table></div>
+    {% endif %}
+    {% if report.without %}<details><summary>{{ report.without|length }} élève{{ report.without|length|pluralize }} rapproché{{ report.without|length|pluralize }} sans moyenne ce trimestre</summary><ul class="colonnes">{% for student in report.without %}<li>{{ student.registration_number }} · {{ student.admission_student.name }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if report.absent %}<details><summary>{{ report.absent|length }} élève{{ report.absent|length|pluralize }} de l’école absent{{ report.absent|length|pluralize }} du fichier</summary><ul class="colonnes">{% for student in report.absent %}<li>{{ student.registration_number }} · {{ student.admission_student.name }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if report.cells %}
+    <noscript>Sélectionnez à nouveau le même fichier avant de le télécharger.</noscript>
+    <p style="margin-top:.75rem"><button class="btn btn-success" name="action" value="download">Télécharger le fichier rempli</button></p>
+    {% else %}<p class="erreur">Aucune moyenne à écrire pour ce trimestre. Le fichier n’a pas été préparé.</p>{% endif %}
+  </section>
+  {% endif %}
   </div>
-</section>
+</form>
+{% include 'school_modules/_fichiers_apercu.html' %}
+</div>
 {% endblock %}

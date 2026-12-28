@@ -46,6 +46,10 @@ def _class_index(department):
     """Séparer la division de la série, y compris les noms suffixés pour une autre école."""
     from .school_setup import LEVELS
 
+    from .niveaux import parse
+    found = parse(department.name)
+    if found:
+        return found.index
     name = ' '.join(department.name.split(' · ')[0].upper().split())
     level, _, suffix = name.rpartition(' ')
     if not re.fullmatch(r'[A-Z]|[1-9]|1[0-9]|2[0-6]', suffix):
@@ -160,7 +164,9 @@ def check_lesson(slot):
     others = TimetableSlot.objects.exclude(pk=slot.pk).filter(
         department__institute_id=slot.department.institute_id, **overlap,
     )
-    error = conflicts(others, slot.department_id, slot.teacher_id, slot.room, slot.start_time, slot.end_time)
+    from .planning_salles import closed_room
+    error = closed_room(slot.department.institute, slot.room)
+    error = error or conflicts(others, slot.department_id, slot.teacher_id, slot.room, slot.start_time, slot.end_time)
     if error:
         raise ValidationError(error)
 

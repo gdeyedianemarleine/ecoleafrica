@@ -4,6 +4,8 @@ Protégée côté serveur par permissions granulaires et audit append-only.
 """
 
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.http import Http404
 from django.utils import timezone
 from rest_framework import permissions, serializers, status, viewsets
 from rest_framework.decorators import action
@@ -11,14 +13,15 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from django_school_management.institute.models import InstituteProfile
-from django_school_management.school_modules.models import SchoolAccessCode
 
+from django_school_management.api.support import Conflict, body
+
+from .api_permissions import HasPlatformKey, IsPlatformOperator, PlatformViewSet, ReadOnlyPlatformViewSet
 from .models import (
     BackupRun,
     Campus,
     CriticalApprovalRequest,
     IntegrationConfig,
-    OperatorRoleAssignment,
     PlatformAnnouncement,
     PlatformAuditEvent,
     PlatformPermission,
@@ -55,18 +58,6 @@ from .services_import import (
 )
 
 
-class IsPlatformOperator(permissions.BasePermission):
-    """Autorise uniquement un Super-admin ou un opérateur SaaS actif."""
-
-    def has_permission(self, request, view):
-        user = request.user
-        if not user or not user.is_authenticated or not user.is_active:
-            return False
-        if user.is_superuser:
-            return True
-        return OperatorRoleAssignment.objects.filter(user=user, is_active=True).exists()
-
-
 class PlatformPermissionSerializer(serializers.ModelSerializer):
     class Meta:
         model = PlatformPermission
@@ -77,6 +68,7 @@ class PlatformRoleSerializer(serializers.ModelSerializer):
     class Meta:
         model = PlatformRole
         fields = '__all__'
+        read_only_fields = ['is_system']
 
 
 class SchoolGroupSerializer(serializers.ModelSerializer):
@@ -113,18 +105,21 @@ class TenantFeatureEntitlementSerializer(serializers.ModelSerializer):
     class Meta:
         model = TenantFeatureEntitlement
         fields = '__all__'
+        read_only_fields = ['updated_by']
 
 
 class TenantQuotaSerializer(serializers.ModelSerializer):
     class Meta:
         model = TenantQuota
         fields = '__all__'
+        read_only_fields = ['current_storage_mb']
 
 
 class SaaSInvoiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = SaaSInvoice
         fields = '__all__'
+        read_only_fields = ['invoice_number', 'status', 'issued_at', 'currency']
 
 
 class SaaSPaymentSerializer(serializers.ModelSerializer):
@@ -137,6 +132,7 @@ class SupportTicketSerializer(serializers.ModelSerializer):
     class Meta:
         model = SupportTicket
         fields = '__all__'
+        read_only_fields = ['created_by']
 
 
 class SupportAccessGrantSerializer(serializers.ModelSerializer):
@@ -145,13 +141,14 @@ class SupportAccessGrantSerializer(serializers.ModelSerializer):
     class Meta:
         model = SupportAccessGrant
         fields = '__all__'
+        read_only_fields = ['operator', 'status', 'approved_by', 'revoked_at']
 
 
 class CriticalApprovalRequestSerializer(serializers.ModelSerializer):
     class Meta:
         model = CriticalApprovalRequest
         fields = '__all__'
-        read_only_fields = ['payload_hash', 'approved_by', 'executed_at', 'status']
+        read_only_fields = ['payload_hash', 'requested_by', 'approved_by', 'executed_at', 'status']
 
 
 class PlatformAuditEventSerializer(serializers.ModelSerializer):
@@ -164,6 +161,7 @@ class PlatformAnnouncementSerializer(serializers.ModelSerializer):
     class Meta:
         model = PlatformAnnouncement
         fields = '__all__'
+        read_only_fields = ['status', 'published_at', 'created_by']
 
 
 class BackupRunSerializer(serializers.ModelSerializer):
@@ -176,12 +174,14 @@ class IntegrationConfigSerializer(serializers.ModelSerializer):
     class Meta:
         model = IntegrationConfig
         fields = '__all__'
+        read_only_fields = ['last_health_status', 'last_tested_at']
 
 
 class PrivacyRequestSerializer(serializers.ModelSerializer):
     class Meta:
         model = PrivacyRequest
         fields = '__all__'
+        read_only_fields = ['handled_by']
 
 
 class PlatformDashboardAPIView(APIView):
@@ -195,9 +195,29 @@ class PlatformDashboardAPIView(APIView):
         return Response(get_aggregated_school_metrics(), status=status.HTTP_200_OK)
 
 
+def _flag(data, name, default):
+    """Lire un oui/non : la chaîne « false » envoyée par un formulaire ne vaut pas oui."""
+    return serializers.BooleanField().run_validation(data.get(name, default))
+
+
+def _whole(data, name, default):
+    return serializers.IntegerField(min_value=1, max_value=10 ** 15).run_validation(data.get(name, default))
+
+
+def _school(pk):
+    school = InstituteProfile.objects.filter(pk=pk).first() if str(pk).isdecimal() else None
+    if not school:
+        raise Http404
+    return school
+
+
 class PlatformTenantViewSet(viewsets.ViewSet):
     """Actions dédiées sur le cycle de vie des établissements (jamais de PATCH libre de statut)."""
-    permission_classes = [IsPlatformOperator]
+    permission_classes = [HasPlatformKey]
+    keys = {
+        'list': 'tenant.list', 'create': 'tenant.create', 'suspend': 'tenant.suspend',
+        'reactivate': 'tenant.reactivate', 'rotate_code': 'school_code.rotate', 'import_google_sheet': 'tenant.create',
+    }
 
     def list(self, request):
         insts = InstituteProfile.objects.select_related('access_code_entry').all().order_by('name')
@@ -214,19 +234,20 @@ class PlatformTenantViewSet(viewsets.ViewSet):
         return Response(data)
 
     def create(self, request):
-        name = (request.data.get('name') or '').strip()
+        data = body(request)
+        name = str(data.get('name') or '').strip()
         if not name:
             return Response({'detail': 'Le nom est requis.'}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
         try:
             inst, code_obj, created = create_tenant_idempotent(
                 actor=request.user,
                 name=name,
-                motto=request.data.get('motto', ''),
-                custom_code=request.data.get('school_code'),
-                idempotency_key=request.data.get('idempotency_key') or request.headers.get('Idempotency-Key'),
+                motto=str(data.get('motto') or ''),
+                custom_code=str(data.get('school_code') or ''),
+                idempotency_key=data.get('idempotency_key') or request.headers.get('Idempotency-Key'),
             )
         except ValidationError as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
+            raise Conflict(exc.messages[0])
         return Response(
             {
                 'id': inst.pk,
@@ -240,179 +261,243 @@ class PlatformTenantViewSet(viewsets.ViewSet):
 
     @action(detail=True, methods=['post'])
     def suspend(self, request, pk=None):
-        inst = InstituteProfile.objects.filter(pk=pk).first()
-        if not inst:
-            return Response(status=status.HTTP_404_NOT_FOUND)
-        revoked = suspend_tenant(request.user, inst, reason=request.data.get('reason', ''))
+        revoked = suspend_tenant(request.user, _school(pk), reason=str(body(request).get('reason', '')))
         return Response({'status': 'suspended', 'revoked_sessions': revoked})
 
     @action(detail=True, methods=['post'])
     def reactivate(self, request, pk=None):
-        inst = InstituteProfile.objects.filter(pk=pk).first()
-        if not inst:
-            return Response(status=status.HTTP_404_NOT_FOUND)
-        reactivate_tenant(request.user, inst, reason=request.data.get('reason', ''))
+        reactivate_tenant(request.user, _school(pk), reason=str(body(request).get('reason', '')))
         return Response({'status': 'active'})
 
     @action(detail=True, methods=['post'], url_path='codes/rotate')
     def rotate_code(self, request, pk=None):
-        inst = InstituteProfile.objects.filter(pk=pk).first()
-        if not inst:
-            return Response(status=status.HTTP_404_NOT_FOUND)
-        code_obj = rotate_school_code_atomic(request.user, inst, reason=request.data.get('reason', ''))
+        code_obj = rotate_school_code_atomic(request.user, _school(pk), reason=str(body(request).get('reason', '')))
         return Response({'access_code': code_obj.access_code, 'uuid': str(code_obj.internal_uuid)})
 
     @action(detail=False, methods=['post'], url_path='import-google-sheet')
     def import_google_sheet(self, request):
-        url = (request.data.get('sheet_url') or DEFAULT_GOOGLE_SHEET_CSV_URL).strip()
-        csv_text = request.data.get('csv_text')  # optionnel pour tests/imports directs
-        try:
-            report = import_schools_from_google_sheet(
-                actor=request.user,
-                url=url,
-                csv_text=csv_text,
-                code_mode=request.data.get('code_mode') or 'official',
-                default_active=bool(request.data.get('default_active', True)),
-                update_existing=bool(request.data.get('update_existing', True)),
-                drena_filter=(request.data.get('drena_filter') or '').strip(),
-                type_filter=(request.data.get('type_filter') or '').strip(),
-                limit=request.data.get('limit'),
-                dry_run=bool(request.data.get('dry_run', False)),
-            )
-            return Response(report, status=status.HTTP_200_OK)
-        except ValidationError as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        data = body(request)
+        return Response(import_schools_from_google_sheet(
+            actor=request.user,
+            url=str(data.get('sheet_url') or DEFAULT_GOOGLE_SHEET_CSV_URL).strip(),
+            csv_text=data.get('csv_text'),  # optionnel pour tests/imports directs
+            code_mode=data.get('code_mode') or 'official',
+            default_active=_flag(data, 'default_active', True),
+            update_existing=_flag(data, 'update_existing', True),
+            drena_filter=str(data.get('drena_filter') or '').strip(),
+            type_filter=str(data.get('type_filter') or '').strip(),
+            limit=_whole(data, 'limit', None) if data.get('limit') else None,
+            dry_run=_flag(data, 'dry_run', False),
+        ))
 
 
-class PlatformPermissionViewSet(viewsets.ReadOnlyModelViewSet):
+class PlatformPermissionViewSet(ReadOnlyPlatformViewSet):
     queryset = PlatformPermission.objects.all()
     serializer_class = PlatformPermissionSerializer
-    permission_classes = [IsPlatformOperator]
     filterset_fields = ['module_code', 'scope']
+    keys = {'list': 'rbac.catalog.read', 'retrieve': 'rbac.catalog.read'}
 
 
-class PlatformRoleViewSet(viewsets.ModelViewSet):
-    queryset = PlatformRole.objects.all()
+class PlatformRoleViewSet(PlatformViewSet):
+    """Créer ou modifier un rôle revient à distribuer des droits : réservé au Super-admin."""
+    queryset = PlatformRole.objects.prefetch_related('permissions')
     serializer_class = PlatformRoleSerializer
-    permission_classes = [IsPlatformOperator]
+    keys = {'list': 'rbac.templates.read', 'retrieve': 'rbac.templates.read'}
+
+    def perform_create(self, serializer):
+        serializer.save(is_system=False)
 
 
-class SchoolGroupViewSet(viewsets.ModelViewSet):
-    queryset = SchoolGroup.objects.all()
+class SchoolGroupViewSet(PlatformViewSet):
+    queryset = SchoolGroup.objects.prefetch_related('institutes')
     serializer_class = SchoolGroupSerializer
-    permission_classes = [IsPlatformOperator]
+    keys = {'list': 'group.read', 'retrieve': 'group.read', 'create': 'group.create', 'update': 'group.link_tenant'}
 
 
-class CampusViewSet(viewsets.ModelViewSet):
+class CampusViewSet(PlatformViewSet):
     queryset = Campus.objects.all()
     serializer_class = CampusSerializer
-    permission_classes = [IsPlatformOperator]
+    keys = {'list': 'campus.list', 'retrieve': 'campus.list', 'create': 'campus.create', 'update': 'campus.update'}
 
 
-class SaaSPlanViewSet(viewsets.ModelViewSet):
+class SaaSPlanViewSet(PlatformViewSet):
     queryset = SaaSPlan.objects.all()
     serializer_class = SaaSPlanSerializer
-    permission_classes = [IsPlatformOperator]
+    keys = {'list': 'plan.list', 'retrieve': 'plan.list', 'create': 'plan.create', 'update': 'plan.update'}
 
 
-class SaaSPlanVersionViewSet(viewsets.ModelViewSet):
-    queryset = SaaSPlanVersion.objects.all()
+class SaaSPlanVersionViewSet(PlatformViewSet):
+    queryset = SaaSPlanVersion.objects.select_related('plan')
     serializer_class = SaaSPlanVersionSerializer
-    permission_classes = [IsPlatformOperator]
+    keys = SaaSPlanViewSet.keys
+
+    def _may_publish(self, serializer):
+        if serializer.validated_data.get('is_published') and not user_has_platform_permission(
+                self.request.user, 'plan.publish'):
+            raise PermissionDenied('Permission plan.publish requise.')
+
+    def perform_create(self, serializer):
+        self._may_publish(serializer)
+        serializer.save()
+
+    def perform_update(self, serializer):
+        # Un prix publié a pu être signé : une nouvelle version le remplace, sans le réécrire.
+        if serializer.instance.is_published or serializer.instance.subscriptions.exists():
+            raise Conflict('Version publiée ou souscrite : créez une nouvelle version.')
+        self._may_publish(serializer)
+        serializer.save()
 
 
-class SchoolSubscriptionViewSet(viewsets.ModelViewSet):
+class SchoolSubscriptionViewSet(PlatformViewSet):
     queryset = SchoolSubscription.objects.select_related('institute', 'plan_version').all()
     serializer_class = SchoolSubscriptionSerializer
-    permission_classes = [IsPlatformOperator]
+    filterset_fields = ['institute', 'status']
+    keys = {'list': 'subscription.list', 'retrieve': 'subscription.read', 'create': 'subscription.create'}
 
 
-class TenantFeatureEntitlementViewSet(viewsets.ModelViewSet):
-    queryset = TenantFeatureEntitlement.objects.all()
+class TenantFeatureEntitlementViewSet(PlatformViewSet):
+    queryset = TenantFeatureEntitlement.objects.order_by('institute', 'module_key')
     serializer_class = TenantFeatureEntitlementSerializer
-    permission_classes = [IsPlatformOperator]
+    filterset_fields = ['institute']
+    keys = {'list': 'feature.list', 'retrieve': 'feature.read', 'create': 'feature.enable', 'update': 'feature.enable'}
+
+    def perform_create(self, serializer):
+        if not serializer.validated_data.get('is_enabled', True) and not user_has_platform_permission(
+                self.request.user, 'feature.disable'):
+            raise PermissionDenied('Permission feature.disable requise.')
+        serializer.save(updated_by=self.request.user)
+
+    perform_update = perform_create
 
 
-class TenantQuotaViewSet(viewsets.ModelViewSet):
-    queryset = TenantQuota.objects.all()
+class TenantQuotaViewSet(PlatformViewSet):
+    queryset = TenantQuota.objects.order_by('institute')
     serializer_class = TenantQuotaSerializer
-    permission_classes = [IsPlatformOperator]
+    filterset_fields = ['institute']
+    keys = {'list': 'quota.read', 'retrieve': 'quota.read', 'create': 'quota.limit.update',
+            'update': 'quota.limit.update'}
 
 
-class SaaSInvoiceViewSet(viewsets.ModelViewSet):
+class SaaSInvoiceViewSet(PlatformViewSet):
     queryset = SaaSInvoice.objects.select_related('institute').all()
     serializer_class = SaaSInvoiceSerializer
-    permission_classes = [IsPlatformOperator]
+    filterset_fields = ['institute', 'status']
+    keys = {
+        'list': 'saas_invoice.list', 'retrieve': 'saas_invoice.read', 'create': 'saas_invoice.create',
+        'update': 'saas_invoice.create', 'issue': 'saas_invoice.issue', 'credit': 'saas_invoice.credit',
+    }
 
-    def update(self, request, *args, **kwargs):
-        instance = self.get_object()
-        if instance.status in (SaaSInvoice.STATUS_ISSUED, SaaSInvoice.STATUS_PAID, SaaSInvoice.STATUS_CREDITED):
-            return Response(
-                {'detail': 'Facture SaaS validée immuable : émettez un avoir.'},
-                status=status.HTTP_409_CONFLICT,
-            )
-        return super().update(request, *args, **kwargs)
+    def perform_update(self, serializer):
+        if serializer.instance.status != SaaSInvoice.STATUS_DRAFT:
+            raise Conflict('Facture SaaS validée immuable : émettez un avoir.')
+        serializer.save()
+
+    def _locked(self):
+        return SaaSInvoice.objects.select_for_update().get(pk=self.get_object().pk)
 
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def issue(self, request, pk=None):
-        inv = self.get_object()
+        inv = self._locked()
         if inv.status != SaaSInvoice.STATUS_DRAFT:
-            return Response({'detail': 'Facture déjà émise.'}, status=status.HTTP_409_CONFLICT)
+            raise Conflict('Facture déjà émise.')
         inv.status = SaaSInvoice.STATUS_ISSUED
         inv.issued_at = timezone.now()
         inv.save(update_fields=['status', 'issued_at'])
         return Response(self.get_serializer(inv).data)
 
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def credit(self, request, pk=None):
-        inv = self.get_object()
+        inv, data = self._locked(), body(request)
+        if inv.status not in (SaaSInvoice.STATUS_ISSUED, SaaSInvoice.STATUS_PAID):
+            raise Conflict('Un avoir porte sur une facture émise, et une seule fois.')
+        amount = _whole(data, 'amount_xof', inv.amount_xof)
+        if amount > inv.amount_xof:
+            raise serializers.ValidationError({'amount_xof': 'L’avoir dépasse le montant de la facture.'})
         note = SaaSCreditNote.objects.create(
-            invoice=inv,
-            amount_xof=int(request.data.get('amount_xof') or inv.amount_xof),
-            reason=request.data.get('reason', 'Avoir commercial'),
-            issued_by=request.user,
+            invoice=inv, amount_xof=amount, reason=str(data.get('reason') or 'Avoir commercial'), issued_by=request.user,
         )
         inv.status = SaaSInvoice.STATUS_CREDITED
         inv.save(update_fields=['status'])
         return Response({'credit_number': note.credit_number, 'amount_xof': note.amount_xof})
 
 
-class SaaSPaymentViewSet(viewsets.ModelViewSet):
+class SaaSPaymentViewSet(ReadOnlyPlatformViewSet):
+    """Un paiement naît uniquement d'une confirmation contrôlée ; il ne se saisit ni ne se corrige librement."""
     queryset = SaaSPayment.objects.select_related('invoice', 'institute').all()
     serializer_class = SaaSPaymentSerializer
-    permission_classes = [IsPlatformOperator]
+    filterset_fields = ['institute', 'status']
+    keys = {'list': 'saas_finance.report', 'retrieve': 'saas_finance.report', 'webhook': 'saas_payment.record'}
 
     @action(detail=False, methods=['post'])
     def webhook(self, request):
-        invoice = SaaSInvoice.objects.filter(pk=request.data.get('invoice_id')).first()
+        """Confirmation saisie par un opérateur habilité. Aucun prestataire n'appelle encore cette adresse."""
+        data = body(request)
+        key, reference = (str(data.get(name) or '').strip() for name in ('idempotency_key', 'provider_reference'))
+        if not key or not reference:
+            raise serializers.ValidationError('Indiquez idempotency_key et provider_reference.')
+        invoice = SaaSInvoice.objects.filter(pk=_whole(data, 'invoice_id', None)).first()
         if not invoice:
             return Response({'detail': 'Facture introuvable.'}, status=status.HTTP_404_NOT_FOUND)
+        known = SaaSPayment.objects.filter(idempotency_key=key).first()
+        if known and known.invoice_id != invoice.pk:
+            raise Conflict('Cette clé d’idempotence appartient à une autre facture.')
+        if not known and invoice.status != SaaSInvoice.STATUS_ISSUED:
+            raise Conflict('Seule une facture émise et non réglée peut être payée.')
         try:
             payment, created = process_saas_payment_webhook(
                 invoice=invoice,
-                amount_xof=request.data.get('amount_xof', 0),
-                provider_reference=request.data.get('provider_reference', ''),
-                idempotency_key=request.data.get('idempotency_key', ''),
-                signature_valid=bool(request.data.get('signature_valid', True)),
+                amount_xof=_whole(data, 'amount_xof', None),
+                provider_reference=reference,
+                idempotency_key=key,
+                signature_valid=_flag(data, 'signature_valid', True),
                 actor=request.user,
             )
-        except PermissionDenied as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_403_FORBIDDEN)
         except ValidationError as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+            return Response({'detail': exc.messages[0]}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
         return Response({'id': payment.pk, 'status': payment.status, 'created': created})
 
 
-class SupportTicketViewSet(viewsets.ModelViewSet):
+class SupportTicketViewSet(PlatformViewSet):
     queryset = SupportTicket.objects.all()
     serializer_class = SupportTicketSerializer
-    permission_classes = [IsPlatformOperator]
+    filterset_fields = ['institute', 'status', 'priority']
+    keys = {'list': 'support.ticket.list', 'retrieve': 'support.ticket.list', 'create': 'support.ticket.create',
+            'update': 'support.ticket.respond'}
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
 
 
-class SupportAccessGrantViewSet(viewsets.ModelViewSet):
+class SupportAccessGrantViewSet(PlatformViewSet):
+    """L'opérateur demande un accès pour lui-même ; une autre personne l'accorde."""
     queryset = SupportAccessGrant.objects.all()
     serializer_class = SupportAccessGrantSerializer
-    permission_classes = [IsPlatformOperator]
+    keys = {
+        'list': 'support.ticket.list', 'retrieve': 'support.ticket.list', 'create': 'support.grant.request',
+        'approve': 'support.grant.approve', 'revoke': 'support.grant.revoke',
+    }
+
+    def perform_create(self, serializer):
+        serializer.save(operator=self.request.user)
+
+    def perform_update(self, serializer):
+        if serializer.instance.status != SupportAccessGrant.STATUS_REQUESTED:
+            raise Conflict('Cette demande a déjà fait l’objet d’une décision.')
+        serializer.save()
+
+    @action(detail=True, methods=['post'])
+    def approve(self, request, pk=None):
+        grant = self.get_object()
+        if grant.operator_id == request.user.pk:
+            raise PermissionDenied('Une autre personne doit accorder votre demande.')
+        if grant.status != SupportAccessGrant.STATUS_REQUESTED or grant.expires_at < timezone.now():
+            raise Conflict('Demande déjà traitée ou expirée.')
+        grant.status, grant.approved_by = SupportAccessGrant.STATUS_APPROVED, request.user
+        grant.save(update_fields=['status', 'approved_by'])
+        log_platform_audit(request.user, 'support.grant.approve', scope='X', institute=grant.institute, grant_id=grant.pk)
+        return Response(self.get_serializer(grant).data)
 
     @action(detail=True, methods=['post'])
     def revoke(self, request, pk=None):
@@ -424,61 +509,89 @@ class SupportAccessGrantViewSet(viewsets.ModelViewSet):
         return Response({'status': 'revoked'})
 
 
-class CriticalApprovalRequestViewSet(viewsets.ModelViewSet):
+class CriticalApprovalRequestViewSet(PlatformViewSet):
+    """Une demande déposée ne se modifie plus : l'approbateur se prononce sur le texte exact."""
+    http_method_names = ['get', 'post', 'head', 'options']
     queryset = CriticalApprovalRequest.objects.all()
     serializer_class = CriticalApprovalRequestSerializer
-    permission_classes = [IsPlatformOperator]
+    keys = {'list': 'approval.list', 'retrieve': 'approval.list', 'create': 'approval.create',
+            'approve': 'approval.accept', 'execute': 'approval.execute'}
 
     def perform_create(self, serializer):
         serializer.save(requested_by=self.request.user)
 
-    @action(detail=True, methods=['post'])
-    def approve(self, request, pk=None):
+    def _apply(self, request, service):
         req = self.get_object()
         try:
-            approve_critical_request(request.user, req)
-        except PermissionDenied as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_403_FORBIDDEN)
+            req = service(request.user, req)
         except ValidationError as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
+            raise Conflict(exc.messages[0])
         return Response(self.get_serializer(req).data)
+
+    @action(detail=True, methods=['post'])
+    def approve(self, request, pk=None):
+        return self._apply(request, approve_critical_request)
 
     @action(detail=True, methods=['post'])
     def execute(self, request, pk=None):
-        req = self.get_object()
-        try:
-            execute_critical_request(request.user, req)
-        except PermissionDenied as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_403_FORBIDDEN)
-        except ValidationError as exc:
-            return Response({'detail': str(exc)}, status=status.HTTP_409_CONFLICT)
-        return Response(self.get_serializer(req).data)
+        return self._apply(request, execute_critical_request)
 
 
-class PlatformAuditEventViewSet(viewsets.ReadOnlyModelViewSet):
+class PlatformAuditEventViewSet(ReadOnlyPlatformViewSet):
     """SA-T27 : Strictement en lecture seule — aucune édition/suppression possible via API."""
     queryset = PlatformAuditEvent.objects.select_related('actor', 'institute').all()
     serializer_class = PlatformAuditEventSerializer
-    permission_classes = [IsPlatformOperator]
     filterset_fields = ['action', 'scope', 'result', 'institute']
+    keys = {'list': 'audit.list', 'retrieve': 'audit.event.read'}
 
 
-class PlatformAnnouncementViewSet(viewsets.ModelViewSet):
+class PlatformAnnouncementViewSet(PlatformViewSet):
     queryset = PlatformAnnouncement.objects.all()
     serializer_class = PlatformAnnouncementSerializer
-    permission_classes = [IsPlatformOperator]
+    keys = {
+        'list': 'announcement.list', 'retrieve': 'announcement.list', 'create': 'announcement.create',
+        'update': 'announcement.update', 'publish': 'announcement.publish', 'withdraw': 'announcement.withdraw',
+    }
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        if serializer.instance.status != 'draft':
+            raise Conflict('Seul un brouillon peut être modifié.')
+        serializer.save()
+
+    def _move(self, before, after, **values):
+        item = self.get_object()
+        if item.status != before:
+            raise Conflict('Le statut de l’annonce ne permet pas cette action.')
+        PlatformAnnouncement.objects.filter(pk=item.pk).update(status=after, **values)
+        log_platform_audit(self.request.user, f'announcement.{self.action}', scope='G', metadata={'title': item.title})
+        return Response({'status': after})
+
+    @action(detail=True, methods=['post'])
+    def publish(self, request, pk=None):
+        return self._move('draft', 'published', published_at=timezone.now())
+
+    @action(detail=True, methods=['post'])
+    def withdraw(self, request, pk=None):
+        return self._move('published', 'withdrawn')
 
 
-class BackupRunViewSet(viewsets.ModelViewSet):
+class BackupRunViewSet(ReadOnlyPlatformViewSet):
+    """Lecture seule : déclarer une sauvegarde « vérifiée » par une simple requête n'en crée aucune."""
     queryset = BackupRun.objects.all()
     serializer_class = BackupRunSerializer
-    permission_classes = [IsPlatformOperator]
+    keys = {'list': 'backup.list', 'retrieve': 'backup.list'}
 
 
-class IntegrationConfigViewSet(viewsets.ModelViewSet):
+class IntegrationConfigViewSet(PlatformViewSet):
     queryset = IntegrationConfig.objects.all()
     serializer_class = IntegrationConfigSerializer
-    permission_classes = [IsPlatformOperator]
+    keys = {
+        'list': 'integration.list', 'retrieve': 'integration.config.read', 'create': 'integration.config.update',
+        'update': 'integration.config.update', 'test_health': 'integration.health.test',
+    }
 
     @action(detail=True, methods=['post'])
     def test_health(self, request, pk=None):
@@ -486,7 +599,12 @@ class IntegrationConfigViewSet(viewsets.ModelViewSet):
         return Response(test_integration_health(cfg))
 
 
-class PrivacyRequestViewSet(viewsets.ModelViewSet):
+class PrivacyRequestViewSet(PlatformViewSet):
     queryset = PrivacyRequest.objects.all()
     serializer_class = PrivacyRequestSerializer
-    permission_classes = [IsPlatformOperator]
+    filterset_fields = ['institute', 'status']
+    keys = {'list': 'privacy.request.list', 'retrieve': 'privacy.request.list', 'create': 'privacy.request.route',
+            'update': 'privacy.request.verify'}
+
+    def perform_update(self, serializer):
+        serializer.save(handled_by=self.request.user)

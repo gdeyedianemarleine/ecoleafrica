@@ -44,9 +44,10 @@
   </style>
 </head>
 <body>
+{% load receipt_tags %}{% cancelled_receipts as revoked %}
   <nav aria-label="Impression des reçus">
-    <a href="{% url 'financial_documents:receipt_pdf_from_payment' payment.pk %}">Reçu PDF officiel</a>
-    <a href="{% url 'financial_documents:receipt_pdf_from_payment' payment.pk %}?two_up=1">PDF avec souche</a>
+    {% if payment.pk in revoked.direct %}<strong>Reçu officiel annulé</strong>{% else %}<a href="{% url 'financial_documents:receipt_pdf_from_payment' payment.pk %}">Reçu PDF officiel</a>
+    <a href="{% url 'financial_documents:receipt_pdf_from_payment' payment.pk %}?two_up=1">PDF avec souche</a>{% endif %}
     <button onclick="window.print()">Imprimer les deux exemplaires</button>
   </nav>
   <main>
@@ -59,7 +60,7 @@
         {{ institute.name }} · {{ payment.student.ac_session|default:institute.current_session|default:"Année en cours" }}</h2>
       <dl>
         <div><dt>Élève</dt><dd>{{ payment.student.admission_student.name }}</dd></div>
-        <div><dt>Matricule et classe</dt><dd>{{ payment.student.registration_number|default:payment.student.temporary_id|default:"—" }} · {{ payment.student.admission_student.choosen_department.name|default:"—" }}</dd></div>
+        <div><dt>Matricule et classe</dt><dd>{{ payment.student.registration_number|default:payment.student.temporary_id|default:"—" }} · {{ payment.student.admission_student.choosen_department.nom_classe|default:"—" }}</dd></div>
         <div><dt>Nature des frais</dt><dd>{{ payment.get_payment_type_display }}</dd></div>
         <div><dt>Date et mode de paiement</dt><dd>{{ payment.payment_date|date:"d/m/Y" }} · {{ payment.get_payment_method_display }}</dd></div>
         <div><dt>Agent encaisseur</dt><dd>{% firstof payment.recorded_by.get_full_name payment.recorded_by.username "—" %}</dd></div>

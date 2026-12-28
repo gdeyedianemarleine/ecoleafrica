@@ -6,6 +6,7 @@ from django.db import IntegrityError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
+from .classes_ecole import par_ordre
 from .school_setup import SchoolForm, SchoolConfiguration
 
 from .models import SchoolPolicy
@@ -53,13 +54,14 @@ def configure(request):
         messages.error(request, 'Vérifiez les informations administratives et financières.')
     elif post and form.is_valid():
         try:
-            created = form.apply()
+            form.apply()
         except forms.ValidationError as exc:
             form.add_error(None, exc)
         except IntegrityError:
-            form.add_error(None, 'Conflit de configuration. Rechargez la page et vérifiez les noms des classes.')
+            form.add_error(None, 'Conflit de configuration. Rechargez la page avant de réessayer.')
         else:
             request.session.pop('skip_onboarding', None)
-            messages.success(request, f'Configuration enregistrée. Nombre de classes créées : {created}.')
+            messages.success(request, 'Configuration enregistrée. Les classes s’ouvriront à l’inscription des élèves.')
             return redirect('school_modules:configuration')
-    return render(request, 'school_modules/configuration.html', {'form': form, 'space': space, 'readonly': readonly})
+    return render(request, 'school_modules/configuration.html', {
+        'classes': par_ordre(space.school.departments.all()), 'form': form, 'space': space, 'readonly': readonly})

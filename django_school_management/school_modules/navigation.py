@@ -9,6 +9,7 @@ from typing import Callable
 from django.urls import reverse
 
 from .role_policy import DIRECTION
+from .school_setup import CYCLES
 
 
 @dataclass(frozen=True)
@@ -59,35 +60,59 @@ def archives(s):
         s.permissions and 'archives' in (s.permissions.allowed_modules or []) and s.permissions.archive_sessions))
 
 
+def primary(*levels):
+    """Rubrique du primaire : visible seulement avec une classe concernée ayant des élèves."""
+    def show(s):
+        from .primaire import classes
+        return any(not levels or item.level in levels for item in classes(s).values())
+    return show
+
+
 ENROLL = has('enrollment')
 CREATE = has('enrollment', 'can_create')
 GRADES = has('can_grade')
 MONEY = has('finance')
+REPORTS = both(GRADES, role(*DIRECTION, 'directeur_etudes', 'academic_officer'))
+DAILY = 'Au quotidien'
 SCHOOL = 'Scolarité'
 TEACH = 'Pédagogie'
+PAPERS = 'Documents officiels'
 STAFF = 'Personnel'
 FINANCE = 'Finances'
 TALK = 'Communication'
-PILOT = 'Pilotage'
 ADMIN = 'Administration'
 
 MODULES = [
+    Module('assistant', 'À traiter', 'fa-tasks', DAILY, [
+        Item('Points à traiter', 'a_traiter', lambda s: s.academic or s.finance or s.enrollment),
+    ]),
+    Module('recherche', 'Recherche', 'fa-search', DAILY, [
+        Item('Élèves et personnel', 'recherche_globale', direction('recherche')),
+    ]),
+    Module('statistiques', 'Statistiques élèves', 'fa-chart-pie', DAILY, [
+        Item('Effectifs', 'statistiques_hub', has('statistics')),
+    ]),
     Module('inscription', 'Inscriptions', 'fa-user-graduate', SCHOOL, [
         Item('Inscrire', 'inscription_complete', CREATE),
         Item('Réinscrire', 'reinscription_ancien', CREATE, 'reinscription_ancien_detail'),
         Item('Réinscription collective', 'reinscription_collective', CREATE),
         Item('Nouveaux affectés', 'nouveaux_affectes', CREATE, 'import_assigned'),
-        Item('Admissions à finaliser', 'students:admitted_student_list',
-             both(ENROLL, lambda s: s.user.requested_role in ('admin', 'academic_officer'))),
-        Item('Dossiers élèves', 'student_directory', lambda s: s.academic or s.enrollment, 'student_dossier'),
+        Item('Candidatures', 'students:all_applicants',
+             both(ENROLL, lambda s: s.user.requested_role in ('admin', 'academic_officer')),
+             'students:admitted_student_list students:update_online_registrant students:admit_student'),
+        Item('Transferts', 'transferts_eleves', ENROLL),
         Item('Suivi des inscriptions', 'inscription_hub', ENROLL),
+        Item('Règles de passage', 'reinscription_admin', CREATE),
+    ]),
+    Module('eleves', 'Élèves et classes', 'fa-address-book', SCHOOL, [
+        Item('Dossiers élèves', 'student_directory', lambda s: s.academic or s.enrollment, 'student_dossier'),
+        Item('Classes', 'classes', direction('profs')),
+        Item('Effectifs des classes', 'class_capacity', direction('inscription')),
+        Item('Répartition automatique', 'repartition_auto', ENROLL),
         Item('Modifier une inscription', 'modif_inscription', CREATE),
         Item('Matricules et LV2', 'edition_rapide_lv2_matricules', CREATE),
         Item('Actualiser les élèves', 'actualisation_eleves', CREATE),
-        Item('Effectifs des classes', 'class_capacity', direction('inscription')),
-        Item('Répartition automatique', 'repartition_auto', ENROLL),
-        Item('Transferts', 'transferts_eleves', ENROLL),
-        Item('Règles de passage', 'reinscription_admin', CREATE),
+        Item('Anciens élèves', 'students:alumnus', ENROLL),
     ]),
     Module('vie', 'Absences et conduite', 'fa-user-clock', SCHOOL, [
         Item('Faire l’appel', 'daily_attendance', has('academic')),
@@ -99,37 +124,66 @@ MODULES = [
         Item('Import de photos', 'photo_batch', direction('photos')),
         Item('Diagnostic des images', 'diagnostic_images_pdf', direction('photos')),
     ]),
-    Module('profs', 'Classes et professeurs', 'fa-chalkboard-teacher', TEACH, [
-        Item('Classes', 'classes', direction('profs')),
+    Module('profs', 'Matières et profs', 'fa-chalkboard-teacher', TEACH, [
         Item('Matières', 'matieres', direction('profs'), 'programme_lycee'),
         Item('Enseignants', 'enseignants', direction('profs')),
         Item('Affectations', 'profs_hub', direction('profs')),
         Item('Créer un compte professeur', 'create_teacher_account', both(direction('profs', 'droits'), has('can_create'))),
     ]),
     Module('cours', 'Cours et planning', 'fa-calendar-week', TEACH, [
+        Item('Ma scolarité', 'my_schooling', role('student')),
         Item('Mes cours', 'teacher_dashboard_ecolemedia', both(role('teacher'), has('academic'))),
         Item('Suivi des cours', 'teacher_dashboard_ecolemedia', both(role(*DIRECTION), has('academic'))),
-        Item('Emploi du temps', 'timetable_hub', has('can_plan'), 'teacher_schedule'),
+        Item('Emploi du temps', 'schedule_grid', has('can_plan')),
+        Item('Semaine et planification', 'timetable_hub', has('can_plan'), 'teacher_schedule'),
+        Item('Plages horaires', 'schedule_periods', has('can_create_schedule')),
         Item('Cahier de textes', 'cahier_de_texte', GRADES),
         Item('Devoirs', 'devoirs_notifications', GRADES),
     ]),
     Module('notes', 'Notes et moyennes', 'fa-pen-alt', TEACH, [
         Item('Saisie et résultats', 'notes_hub', GRADES),
+        Item('Suivi des évaluations', 'suivi_evaluations', both(direction('notes'), GRADES)),
         Item('Trimestres et arrêt des notes', 'grade_deadlines', direction('trimestres')),
         Item('Dates limites des professeurs', 'teacher_deadlines', direction('dates_profs')),
         Item('Coefficients', 'subject_coefficients', direction('coefficients')),
     ]),
-    Module('impressions', 'Impressions', 'fa-print', TEACH, [
+    Module('primaire', 'Primaire et préscolaire', 'fa-child', TEACH, [
+        Item('Compositions et bilans', 'primaire_compositions', primary(), 'primaire_composition'),
+        Item('Résultats de l’année', 'primaire_annee', primary(*CYCLES['Primaire'])),
+        Item('Dossiers CEPE', 'primaire_cepe', primary('CM2')),
+        Item('Matières et barèmes', 'primaire_matieres', both(primary(), lambda s: s.role != 'teacher')),
+    ]),
+    # Rubrique absente des écoles qui n’ont déclaré ni enseignement technique ni professionnel.
+    Module('technique', 'Technique et professionnel', 'fa-tools', TEACH, [
+        Item('Filières', 'filieres', both(direction('profs'), has('technical')), 'filiere'),
+        Item('Stages en entreprise', 'stages', both(ENROLL, has('technical')), 'print_stage'),
+    ]),
+    Module('impressions', 'Impressions', 'fa-print', PAPERS, [
         Item('Bulletins et documents', 'impressions_hub', has('impressions')),
     ]),
-    Module('examens', 'Fiches pour examens', 'fa-tags', TEACH, [
+    Module('examens', 'Fiches pour examens', 'fa-tags', PAPERS, [
         Item('Candidats et fiches', 'fiches_examens', direction('fiches_examens')),
     ]),
-    Module('desps', 'DESPS et DECO', 'fa-balance-scale', TEACH, [
+    Module('desps', 'DESPS et DECO', 'fa-balance-scale', PAPERS, [
+        Item('Importer et exporter', 'fichiers_echange', has('desps')),
         Item('Listes et moyennes', 'controle_desps', direction('controle_desps')),
         Item('Vérifier un fichier DESPS', 'desps', has('desps')),
         Item('Préinscriptions', 'preinscriptions', has('desps')),
         Item('Remontée des moyennes', 'remontee_desps', direction('controle_desps')),
+        Item('Formulaires officiels', 'formulaires_officiels', has('desps'), 'formulaire_officiel'),
+    ]),
+    Module('rapports', 'Rapports de l’établissement', 'fa-file-word', PAPERS, [
+        Item('Rapports de l’établissement', 'rapports_officiels', REPORTS),
+        Item('Conseils de classe', 'conseils_classe', REPORTS, 'conseil_classe conseil_pv'),
+        Item('États pour le CIO', 'rapports_cio', REPORTS),
+    ]),
+    Module('excel', 'Génération en Excel', 'fa-file-excel', PAPERS, [
+        Item('Élèves', 'excel_students', both(direction(), has('can_export'))),
+        Item('Personnel et autres états', 'exports_excel_hub', both(direction(), has('can_export')), query='?autres=1'),
+        Item('Moyennes', 'export_grades', has('desps', 'can_grade', 'can_export')),
+    ]),
+    Module('archives', 'Archives', 'fa-archive', PAPERS, [
+        Item('Années antérieures', 'archives_hub', archives),
     ]),
     Module('personnel', 'Espace du personnel', 'fa-id-badge', STAFF, [
         Item('Personnel et profil', 'espace_personnel', has('profile')),
@@ -182,29 +236,21 @@ MODULES = [
         Item('Accès des parents', 'family_links', direction('droits', 'inscription')),
         Item('Échanges', 'family_talk', direction('communication')),
     ]),
-    Module('recherche', 'Recherche', 'fa-search', PILOT, [
-        Item('Élèves et personnel', 'recherche_globale', direction('recherche')),
-    ]),
-    Module('statistiques', 'Statistiques élèves', 'fa-chart-pie', PILOT, [
-        Item('Effectifs', 'statistiques_hub', has('statistics')),
-    ]),
-    Module('excel', 'Génération en Excel', 'fa-file-excel', PILOT, [
-        Item('Élèves', 'excel_students', both(direction(), has('can_export'))),
-        Item('Personnel et autres états', 'exports_excel_hub', both(direction(), has('can_export')), query='?autres=1'),
-        Item('Moyennes', 'export_grades', has('desps', 'academic', 'can_export')),
-    ]),
-    Module('archives', 'Archives', 'fa-archive', PILOT, [
-        Item('Années antérieures', 'archives_hub', archives),
-    ]),
     Module('parametrage', 'Paramétrage', 'fa-sliders-h', ADMIN, [
         Item('Vue d’ensemble', 'parametrage_hub', direction('parametrage')),
         Item('Configuration', 'configuration', has('configure')),
         Item('Établissement', 'institute_info', direction('parametrage', 'etablissement')),
         Item('Utilisateurs', 'user_access', direction('droits')),
+        Item('Demandes d’accès', 'account:user_requests', direction('droits'), 'account:approval_with_modification'),
         Item('Privilèges', 'user_privileges', direction('droits')),
         Item('Droits par menu', 'permission_matrix', direction('droits')),
         Item('Mots de passe', 'password_activation', direction('mots_passe')),
         Item('Connexions', 'login_history', direction('historique_connexions')),
+    ]),
+    Module('patrimoine', 'Patrimoine', 'fa-building', ADMIN, [
+        Item('Salles', 'patrimoine_salles', has('patrimoine')),
+        Item('Bâtiments', 'patrimoine_batiments', has('patrimoine')),
+        Item('Équipements et inventaire', 'patrimoine_equipements', has('patrimoine')),
     ]),
     Module('autres', 'Autres actions', 'fa-th-large', ADMIN, [
         Item('Toutes les actions', 'autres_actions_hub', direction('autres_actions')),

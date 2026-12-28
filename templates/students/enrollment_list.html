@@ -139,7 +139,7 @@
             {% else %}—{% endif %}
           </td>
           <td data-label="Niveau">{{ e.get_level_display }}</td>
-          <td data-label="Département">{{ e.department.name }}</td>
+          <td data-label="Département">{{ e.department.nom_classe }}</td>
           <td data-label="Année">{{ e.academic_session }}</td>
           <td data-label="Boursier">
             {% if e.is_scholarship == 'full' %}<span class="badge badge-success">Plein</span>

@@ -14,12 +14,24 @@ from django_school_management.academics.models import AcademicSession
 from django_school_management.result.models import Result
 from .models import (ProfesseurPrincipal, SchoolModuleSettings, StudentConductAbsence,
                      TRIMESTRE_CHOICES)
+from .niveaux import parse
 from .planning import school_assignments, school_subjects
 from .services_reinscription import normalize_level_and_serie
+from .classes_ecole import cle_classe
+from .technique_rules import passage
 from .workspace import workspace
 
 CYCLES = {'1': {'6ème', '5ème', '4ème', '3ème'}, '2': {'2nde', '1ère', 'Terminale'},
-          '9': {'3ème', 'Terminale'}}
+          '9': {'3ème', 'Terminale'}, 'pro': set()}
+
+
+def in_cycle(school, name, cycle):
+    found = parse(name)
+    if found and found.professional:
+        # La dernière année d’une formation prépare l’examen du diplôme.
+        rule = passage(school, found.canonical, found.serie, None) if cycle == '9' else None
+        return cycle == 'pro' or bool(rule and rule.fin)
+    return normalize_level_and_serie(name)[0] in CYCLES[cycle]
 
 
 def can_issue(space):
@@ -59,10 +71,10 @@ def menu(space, params):
     if cycle not in CYCLES:
         cycle = 'all'
     classes = []
-    for pk, name, index in eligible.values_list(
-            'admission_student__choosen_department_id', 'admission_student__choosen_department__name',
-            'section').order_by('admission_student__choosen_department__name', 'section').distinct():
-        if cycle == 'all' or normalize_level_and_serie(name)[0] in CYCLES[cycle]:
+    rows = eligible.order_by().values_list(
+        'admission_student__choosen_department_id', 'admission_student__choosen_department__name', 'section').distinct()
+    for pk, name, index in sorted(rows, key=lambda row: (cle_classe(*row[1:]), row[0], row[2])):
+        if cycle == 'all' or in_cycle(space.school, name, cycle):
             classes.append((f'{pk}:{index}', class_label(name, index)))
     return dict(years=years, year=year, cycle=cycle, classes=classes,
                 students=eligible.order_by('admission_student__name'))
@@ -97,14 +109,14 @@ def selection(space, params):
     elif group:
         dept, sep, index = group.partition(':')
         if not sep:
-            raise ValidationError('Choisissez la classe et son indice.')
+            raise ValidationError('Choisissez la classe.')
         students = students.filter(section=index)
     if not str(dept).isdecimal() or len(str(dept)) > 18:
         raise ValidationError('Classe invalide.')
     students = students.filter(admission_student__choosen_department_id=dept)
     groups = list(students.order_by().values_list('ac_session_id', 'section').distinct()[:2])
     if len(groups) != 1:
-        raise ValidationError('Classe vide ou ambiguë. Précisez l’année et l’indice de classe.')
+        raise ValidationError('Classe vide ou ambiguë. Précisez l’année et la classe.')
     return list(students.order_by('admission_student__name', 'pk')), key
 
 
@@ -224,14 +236,13 @@ def issue(request):
         term = None if raw == 'annuel' else int(raw)
         students, key = selection(space, params)
         classic = params.get('modele') == 'trimestriel'
-        weighted = params.get('ponderation') == '122'
         if not term:
-            cards = annual_cards(space, students, weighted=weighted)
+            cards = annual_cards(space, students)
         elif classic:
             terms = [cards_for(space, students, n) for n in range(1, term + 1)]
             cards = terms[-1]
             marks = [c['average'] for c in cards if c['average'] is not None]
-            annual = annual_cards(space, students, terms, weighted) if term == 3 else None
+            annual = annual_cards(space, students, terms) if term == 3 else None
             for i, card in enumerate(cards):
                 card.update(low=min(marks, default=None), high=max(marks, default=None),
                             first=terms[0][i]['average'], annual_summary=annual[i] if annual else None)
@@ -270,9 +281,19 @@ def annual_mean(values, weighted):
     return rounded((a + 2*b + 2*c)/5 if weighted else (a+b+c)/3)
 
 
-def annual_cards(space, students, terms=None, weighted=False):
-    """Classement de la classe entière avant sélection d'un bulletin individuel."""
+def annual_cards(space, students, terms=None):
+    """Classement de la classe entière avant sélection d'un bulletin individuel.
+
+    La règle annuelle est celle de l'école (circulaire n° 3027 au secondaire général).
+    """
     from .models import AnnualAcademicResult
+    from .secondaire import EXAM_LEVELS, Rules
+
+    rules = Rules(space.school)
+    class_name = students[0].admission_student.choosen_department.name
+    weighted = rules.weights(class_name) == (1, 2, 2)
+    exam = (rules.applies(class_name) and normalize_level_and_serie(class_name)[0] in EXAM_LEVELS
+            and students[0].ac_session and students[0].ac_session.year >= 2026)
 
     terms = terms or [cards_for(space, students, number) for number in (1, 2, 3)]
     records = {r.student_id: r for r in AnnualAcademicResult.objects.filter(
@@ -292,13 +313,17 @@ def annual_cards(space, students, terms=None, weighted=False):
             saved = [record.avg_t1, record.avg_t2, record.avg_t3]
             values = [official if official is not None else live for official, live in zip(saved, values)]
             if record.council_closed:
-                decision = record.get_council_decision_display()
+                decision = record.decision_text
                 if record.orientation_approved and record.oriented_level:
                     decision += f' — {record.oriented_level} {record.oriented_serie}'.rstrip()
+                if exam and not record.exam_mention:
+                    decision += ' · Mention en cas d’échec à préciser par le conseil'
         if any(v is not None and not 0 <= v <= 20 for v in values):
             raise ValidationError('Vérifiez les moyennes trimestrielles publiées sur 20.')
-        if None not in values:
-            average = annual_mean(values, weighted)
+        # Moyenne validée sans trimestres : bilan du primaire ou résultat repris à la main.
+        official = record and record.mga is not None and values.count(None) == 3
+        if None not in values or official:
+            average = None if official else annual_mean(values, weighted)
             if record and record.mga is not None:
                 average = record.mga
             if not 0 <= average <= 20:

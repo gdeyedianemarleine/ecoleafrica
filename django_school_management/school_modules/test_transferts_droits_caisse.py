@@ -206,4 +206,4 @@ class PupilIsolationTests(TwoSchools):
         self.assertTrue(Student._base_manager.get(pk=self.student.pk).is_dropped)
         for name in ('students_dashboard_index', 'all_applicants', 'paid_registrants', 'unpaid_registrants',
                      'rejected_registrants', 'admission_confirmation', 'yearly_graph_api', 'add_student'):
-            self.assertEqual(self.client.get(reverse('students:' + name)).status_code, 200, name)
+            self.assertEqual(self.client.get(reverse('students:' + name), follow=True).status_code, 200, name)

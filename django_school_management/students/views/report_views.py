@@ -4,8 +4,7 @@ import datetime
 from django.db.models.functions import ExtractMonth
 from django.db.models import Count
 from django.shortcuts import render
-from django.http import JsonResponse, HttpResponse
-from django.template.loader import get_template
+from django.http import Http404, JsonResponse
 
 from django_school_management.students.models import AdmissionStudent
 from django.contrib.auth.decorators import login_required
@@ -70,7 +69,10 @@ def counsel_monthly_report(request, response_type='html', date_param=None):
     if date_param:
         date = date_param.date()
     else:
-        date = datetime.date.today()
+        try:
+            date = datetime.datetime.strptime(request.GET.get('mois', ''), '%Y-%m').date()
+        except ValueError:
+            date = datetime.date.today()
 
     space = workspace(request)
     if not space.school or not space.enrollment:
@@ -117,25 +119,18 @@ def counsel_monthly_report(request, response_type='html', date_param=None):
 
     if response_type.lower() == 'json':
         return JsonResponse({'data': ctx})
-    elif response_type.lower() == 'pdf':
-        template = get_template('students/reports/counsel_monthly_report.html')
-        template.render(ctx)
-        pdf = render_to_pdf(
-            'students/reports/counsel_monthly_report.html', ctx)
-        
-        if pdf:
-            response = HttpResponse(pdf, content_type='application/pdf')
-            filename = 'counsel_report_%s' % (ctx.get('report_month'))
-            content = f'inline; filename="{filename}"'
-            # To download document as PDF
-            download = request.GET.get('download')
-            if download:
-                content = f'attachment; filename="{filename}"'
-            response['Content-Disposition'] = content
-            return response
-        return HttpResponse('Not found')
-
-    return render(request, 'students/reports/counsel_monthly_report.html', ctx)
+    ctx.update(month=date, school=space.school, pdf=response_type.lower() == 'pdf')
+    template = 'students/reports/counsel_monthly_report.html'
+    if not ctx['pdf']:
+        return render(request, template, ctx)
+    if not space.can_print:
+        raise PermissionDenied
+    response = render_to_pdf(template, ctx)
+    if response is None:
+        raise Http404
+    disposition = 'attachment' if request.GET.get('download') else 'inline'
+    response['Content-Disposition'] = f'{disposition}; filename="candidatures-{date:%Y-%m}.pdf"'
+    return response
 
 
 @login_required

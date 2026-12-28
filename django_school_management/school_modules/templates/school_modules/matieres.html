@@ -58,7 +58,7 @@
       </select>
       <select name="classe" aria-label="Filtrer par classe">
         <option value="">Toutes les classes</option>
-        {% for d in departments %}<option value="{{ d.pk }}" {% if d.pk == class_filter.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+        {% for d in departments %}<option value="{{ d.pk }}" {% if d.pk == class_filter.pk %}selected{% endif %}>{{ d.nom_classe }}</option>{% endfor %}
       </select>
       <button class="btn btn-outline-primary">Rechercher</button>
       {% if query or class_filter or family %}<a href="{% url 'school_modules:matieres' %}#catalogue">Tout afficher</a>{% endif %}

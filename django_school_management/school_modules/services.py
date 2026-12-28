@@ -1,9 +1,14 @@
 import csv
 import io
 import math
+import re
+import unicodedata
 import zipfile
+from datetime import date, datetime, time
+from decimal import Decimal
 
 from django.http import HttpResponse
+from django.utils import timezone
 
 
 def calculate_sms_segments(text: str) -> dict:
@@ -34,129 +39,139 @@ def calculate_sms_segments(text: str) -> dict:
     }
 
 
+def decode_text(raw: bytes) -> str:
+    """Texte d'un CSV : UTF-8, UTF-16 ou l'encodage Windows-1252 d'Excel en français."""
+    if raw.startswith((b'\xff\xfe', b'\xfe\xff')):
+        return raw.decode('utf-16')
+    try:
+        return raw.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return raw.decode('cp1252')
+
+
 def csv_value(value):
     if value is None:
         return ''
+    if isinstance(value, datetime):
+        value = timezone.localtime(value) if timezone.is_aware(value) else value
+        return value.strftime('%d/%m/%Y %H:%M')
+    if isinstance(value, date):
+        return value.strftime('%d/%m/%Y')
     if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')):
         return "'" + value
     return value
 
 
-def export_tabular_response(filename: str, headers: list, rows: list) -> HttpResponse:
+def csv_response(filename: str, headers, rows) -> HttpResponse:
+    """CSV lisible par Excel en français : une seule marque UTF-8, points-virgules, aucune formule active."""
+    output = io.StringIO()
+    output.write('\ufeff')
+    writer = csv.writer(output, delimiter=';')
+    for row in [headers, *rows]:
+        writer.writerow([csv_value(cell) for cell in row])
+    response = HttpResponse(output.getvalue(), content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="{filename.removesuffix(".csv")}.csv"'
+    return response
+
+
+# Identifiants et numéros à garder en texte : Excel retirerait leurs zéros initiaux.
+TEXT_HEADER = re.compile(r'matricule|idee|telephone|contact|whatsapp|\bcode|^recu$|badge')
+
+
+def excel_value(value, *, text=False):
+    """Dates en vraies dates, nombres en nombres, identifiants en texte."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return 'Oui' if value else 'Non'
+    if isinstance(value, datetime):
+        return timezone.make_naive(value) if timezone.is_aware(value) else value
+    if isinstance(value, (date, time)):
+        return value
+    if isinstance(value, (int, float, Decimal)) and not text:
+        return int(value) if isinstance(value, Decimal) and value == value.to_integral_value() else value
+    return re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', str(value))
+
+
+def fill_sheet(sheet, headers, rows) -> None:
+    """Présentation commune des classeurs : en-tête gras figé, largeurs, filtres et types de cellules."""
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    header_fill = PatternFill(start_color='0B1F3A', end_color='0B1F3A', fill_type='solid')
+    header_font = Font(name='Calibri', size=11, bold=True, color='FFFFFF')
+    header_alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+    zebra_fill = PatternFill(start_color='F8FAFC', end_color='F8FAFC', fill_type='solid')
+    data_font = Font(name='Calibri', size=10, color='1E293B')
+    data_alignment = Alignment(vertical='center', wrap_text=False)
+    thin = Side(style='thin', color='CBD5E1')
+    header_border = Border(left=thin, right=thin, top=thin, bottom=Side(style='medium', color='D4A017'))
+    cell_border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    labels = ['' if label is None else str(label) for label in headers]
+    plain = [unicodedata.normalize('NFKD', label.casefold()).encode('ascii', 'ignore').decode() for label in labels]
+    textual = [bool(TEXT_HEADER.search(label)) for label in plain]
+    widths = [len(label) for label in labels]
+    for index, label in enumerate(labels, 1):
+        cell = sheet.cell(1, index, label)
+        cell.data_type = 's'
+        cell.fill, cell.font, cell.alignment, cell.border = header_fill, header_font, header_alignment, header_border
+    sheet.row_dimensions[1].height = 28
+    last = 1
+    for last, row in enumerate(rows, 2):
+        sheet.row_dimensions[last].height = 20
+        for index, raw in enumerate(row, 1):
+            text = index <= len(textual) and textual[index - 1]
+            value = excel_value(raw, text=text)
+            cell = sheet.cell(last, index, value)
+            if isinstance(value, str):
+                cell.data_type = 's'
+            if text:
+                cell.number_format = '@'
+            elif isinstance(value, datetime):
+                cell.number_format = 'dd/mm/yyyy hh:mm'
+            elif isinstance(value, date):
+                cell.number_format = 'dd/mm/yyyy'
+            cell.font, cell.alignment, cell.border = data_font, data_alignment, cell_border
+            if last % 2:
+                cell.fill = zebra_fill
+            length = 10 if isinstance(value, date) else len(str(value)) if value is not None else 0
+            if index > len(widths):
+                widths.append(length)
+            widths[index - 1] = max(widths[index - 1], length)
+    for index, width in enumerate(widths, 1):
+        dimension = sheet.column_dimensions[get_column_letter(index)]
+        dimension.width = min(max(width + 4, 12), 45)
+        if index <= len(textual) and textual[index - 1]:
+            # Vaut aussi pour les lignes encore vides d'un modèle.
+            dimension.number_format = '@'
+    sheet.freeze_panes = 'A2'
+    if labels:
+        sheet.auto_filter.ref = f'A1:{get_column_letter(len(labels))}{last}'
+
+
+def workbook_response(book, filename: str) -> HttpResponse:
+    buffer = io.BytesIO()
+    book.save(buffer)
+    response = HttpResponse(
+        buffer.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = f'attachment; filename="{filename.removesuffix(".xlsx")}.xlsx"'
+    return response
+
+
+def export_tabular_response(filename: str, headers: list, rows, title: str = 'Export') -> HttpResponse:
     """
     Exporte des données tabulaires en fichier Excel (.xlsx si openpyxl est disponible,
     sinon CSV UTF-8 BOM parfaitement lisible par Excel).
-    Applique le style professionnel ECOLE PRO AFRICA (en-têtes Bleu Nuit #0B1F3A,
-    texte blanc gras, bordures fines, ajustement automatique des colonnes, gel A2).
     """
     try:
         import openpyxl
-        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-        from openpyxl.utils import get_column_letter
-
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws.title = 'Export'
-
-        # Styles ECOLE PRO AFRICA
-        header_fill = PatternFill(start_color='0B1F3A', end_color='0B1F3A', fill_type='solid')
-        header_font = Font(name='Calibri', size=11, bold=True, color='FFFFFF')
-        header_alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
-
-        zebra_fill = PatternFill(start_color='F8FAFC', end_color='F8FAFC', fill_type='solid')
-        data_font = Font(name='Calibri', size=10, color='1E293B')
-        data_alignment = Alignment(vertical='center', wrap_text=False)
-
-        thin_side = Side(style='thin', color='CBD5E1')
-        gold_bottom = Side(style='medium', color='D4A017')
-        header_border = Border(
-            left=thin_side, right=thin_side, top=thin_side, bottom=gold_bottom
-        )
-        cell_border = Border(
-            left=thin_side, right=thin_side, top=thin_side, bottom=thin_side
-        )
-
-        # Ligne d'en-têtes
-        clean_headers = [str(h) if h is not None else '' for h in headers]
-        ws.append(clean_headers)
-        ws.row_dimensions[1].height = 28
-        col_widths = [len(h) for h in clean_headers]
-
-        for col_idx in range(1, len(clean_headers) + 1):
-            cell = ws.cell(row=1, column=col_idx)
-            cell.data_type = 's'
-            cell.fill = header_fill
-            cell.font = header_font
-            cell.alignment = header_alignment
-            cell.border = header_border
-
-        # Lignes de données
-        for row_idx, row in enumerate(rows, start=2):
-            formatted_row = []
-            for cell_val in row:
-                if cell_val is None:
-                    formatted_row.append('')
-                elif isinstance(cell_val, (int, float)) and not isinstance(cell_val, bool):
-                    formatted_row.append(cell_val)
-                else:
-                    formatted_row.append(str(cell_val))
-
-            ws.append(formatted_row)
-            ws.row_dimensions[row_idx].height = 20
-            is_zebra = (row_idx % 2 == 1)
-
-            for col_idx, val in enumerate(formatted_row, start=1):
-                cell = ws.cell(row=row_idx, column=col_idx)
-                if isinstance(val, str):
-                    cell.data_type = 's'
-                cell.font = data_font
-                cell.alignment = data_alignment
-                cell.border = cell_border
-                if is_zebra:
-                    cell.fill = zebra_fill
-
-                val_len = len(str(val))
-                if col_idx <= len(col_widths):
-                    if val_len > col_widths[col_idx - 1]:
-                        col_widths[col_idx - 1] = val_len
-                else:
-                    col_widths.append(val_len)
-
-        # Ajustement automatique de la largeur des colonnes
-        for col_idx, max_len in enumerate(col_widths, start=1):
-            col_letter = get_column_letter(col_idx)
-            ws.column_dimensions[col_letter].width = min(max(max_len + 4, 12), 45)
-
-        # Gel de la première ligne et filtre automatique
-        ws.freeze_panes = 'A2'
-        if clean_headers:
-            last_col = get_column_letter(len(clean_headers))
-            ws.auto_filter.ref = f'A1:{last_col}{max(len(rows) + 1, 1)}'
-
-        buffer = io.BytesIO()
-        wb.save(buffer)
-        buffer.seek(0)
-        response = HttpResponse(
-            buffer.getvalue(),
-            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        )
-        safe_name = filename if filename.endswith('.xlsx') else f'{filename}.xlsx'
-        response['Content-Disposition'] = f'attachment; filename="{safe_name}"'
-        return response
-    except Exception:
-        output = io.StringIO()
-        output.write('\ufeff')
-        writer = csv.writer(output, delimiter=';')
-        writer.writerow([csv_value(v) for v in headers])
-        for row in rows:
-            writer.writerow([csv_value(cell) for cell in row])
-
-        response = HttpResponse(output.getvalue(), content_type='text/csv; charset=utf-8')
-        safe_name = filename.replace('.xlsx', '.csv')
-        if not safe_name.endswith('.csv'):
-            safe_name = f'{safe_name}.csv'
-        response['Content-Disposition'] = f'attachment; filename="{safe_name}"'
-        return response
+    except ImportError:
+        return csv_response(filename.removesuffix('.xlsx'), headers, rows)
+    book = openpyxl.Workbook()
+    book.active.title = re.sub(r'[\[\]:*?/\\]', ' ', title)[:31]
+    fill_sheet(book.active, headers, rows)
+    return workbook_response(book, filename)
 
 
 def export_photos_zip_response(students) -> HttpResponse:

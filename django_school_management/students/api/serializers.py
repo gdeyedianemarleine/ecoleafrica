@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django_school_management.academics.models import Department, Batch, AcademicSession
+from django_school_management.api.support import LARGEST_ID
 from ..models import Student, AdmissionStudent
 
 User = get_user_model()
@@ -91,9 +92,9 @@ class StudentSerializer(serializers.ModelSerializer):
         read_only_fields = ['created', 'modified']
 
     def get_department(self, obj):
-        if obj.batch and obj.batch.department_id:
-            return DepartmentSerializer(obj.batch.department).data
-        return None
+        # La classe d'inscription fait foi : le groupe peut être antérieur à un changement de classe.
+        department = obj.admission_student.choosen_department if obj.admission_student_id else None
+        return DepartmentSerializer(department).data if department else None
 
     def get_full_name(self, obj):
         return obj.admission_student.name if obj.admission_student_id else None
@@ -106,26 +107,12 @@ class StudentSerializer(serializers.ModelSerializer):
         return "Active"
 
 
-class StudentCreateSerializer(serializers.ModelSerializer):
-    """Create a Student from an existing AdmissionStudent and batch/semester/session."""
-
-    class Meta:
-        model = Student
-        fields = [
-            'admission_student', 'batch', 'semester', 'ac_session',
-            'roll', 'registration_number', 'guardian_mobile'
-        ]
-
-    def create(self, validated_data):
-        return Student.objects.create(**validated_data)
-
-
 class StudentBulkActionSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=['activate', 'deactivate', 'delete', 'assign_batch'])
-    student_ids = serializers.ListField(child=serializers.IntegerField())
-    batch_id = serializers.IntegerField(required=False, allow_null=True)
+    student_ids = serializers.ListField(child=serializers.IntegerField(min_value=1, max_value=LARGEST_ID), max_length=500)
+    batch_id = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=LARGEST_ID)
     
     def validate(self, attrs):
         if attrs['action'] == 'assign_batch' and not attrs.get('batch_id'):
-            raise serializers.ValidationError("Batch ID is required for assign_batch action.")
+            raise serializers.ValidationError("Indiquez batch_id.")
         return attrs

@@ -1,0 +1,28 @@
+<style>
+.patrimoine{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.patrimoine>*{margin:0;min-width:0}
+.patrimoine .fields{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));align-items:start;margin-bottom:14px}
+.patrimoine label{display:block;font-weight:650;font-size:.92rem;margin:0;color:#133864}
+.patrimoine :is(select,input:not([type=hidden])){display:block;width:100%;min-width:0;min-height:44px;margin-top:5px;padding:8px;font-size:16px;color:#16365c;border-radius:10px;border:1px solid #c8d7eb;background:#f7faff}
+.patrimoine .errorlist{color:#a4282b;list-style:none;padding:4px 0;margin:0}
+.patrimoine .line{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.patrimoine .line form{margin:0}
+.patrimoine .btn{min-height:44px}
+.patrimoine .btn-light{border:1px solid #c8d7eb}
+.patrimoine .scroll{overflow-x:auto}
+.patrimoine table{width:100%;border-collapse:collapse}
+.patrimoine :is(th,td){text-align:left;padding:11px 10px;border-bottom:1px solid #e1e9f2;vertical-align:middle;overflow-wrap:break-word}
+.patrimoine td small{display:block;color:#4b617a}
+.patrimoine .num{text-align:right;white-space:nowrap}
+.patrimoine [id]{scroll-margin-top:90px}
+@media(max-width:767px){
+  .patrimoine .school-line>span{flex:1 1 100%!important}
+  .patrimoine thead{display:none}
+  .patrimoine :is(tbody,tr,td){display:block;width:auto}
+  .patrimoine tr{border:1px solid #dbe5f0;border-radius:12px;margin-bottom:10px;padding:8px 12px}
+  .patrimoine td{border:0;padding:4px 0;text-align:left;white-space:normal}
+  .patrimoine td.num{text-align:left;white-space:normal}
+  .patrimoine td[data-label]::before{content:attr(data-label) " : ";font-weight:650;color:#4b617a}
+  .patrimoine td:empty{display:none}
+}
+</style>

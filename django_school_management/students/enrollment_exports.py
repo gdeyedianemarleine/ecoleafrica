@@ -7,22 +7,12 @@ from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, FileResponse
 from django.shortcuts import get_object_or_404
 
+from django_school_management.school_modules.services import export_tabular_response
 from .enrollment_views import enrollment_queryset
 
-import openpyxl
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from reportlab.lib.styles import getSampleStyleSheet
-
-
-def _save_excel(wb, out):
-    # Les données de saisie doivent rester du texte dans le classeur.
-    ws = wb.active
-    for row in ws:
-        for cell in row:
-            if cell.data_type == 'f':
-                cell.data_type = 's'
-    wb.save(out)
 
 
 def _enrollment_display_data(enrollment):
@@ -48,7 +38,7 @@ def _enrollment_display_data(enrollment):
         'balance': enrollment.balance,
         'guardians': list(enrollment.guardians.values_list('full_name', 'relation')),
         'fees': [(f.label, float(f.amount)) for f in enrollment.fees.all()],
-        'installments': [(i.due_date.isoformat(), float(i.amount), i.is_paid) for i in enrollment.installments.all()],
+        'installments': [(i.due_date, float(i.amount), i.is_paid) for i in enrollment.installments.all()],
     }
 
 
@@ -58,10 +48,6 @@ def export_enrollment_excel(request, pk):
     enrollment = get_object_or_404(enrollment_queryset(request, 'export'), pk=pk)
     data = _enrollment_display_data(enrollment)
 
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = f"enrollment_{enrollment.pk}"
-    ws.append(['Champ', 'Valeur'])
     rows = [
         ('Matricule', data['matricule']),
         ('Nom', data['nom']),
@@ -74,36 +60,11 @@ def export_enrollment_excel(request, pk):
         ('Total payé (FCFA)', data['paid']),
         ('Solde restant (FCFA)', data['balance']),
     ]
-    for k, v in rows:
-        ws.append([k, v])
-
-    if data['guardians']:
-        ws.append(['', ''])
-        ws.append(['Responsables légaux', ''])
-        for g in data['guardians']:
-            ws.append(list(g))
-
-    if data['fees']:
-        ws.append(['', ''])
-        ws.append(['Frais scolaires', ''])
-        for f in data['fees']:
-            ws.append(list(f))
-
-    if data['installments']:
-        ws.append(['', ''])
-        ws.append(['Échéancier', ''])
-        for i in data['installments']:
-            ws.append(list(i))
-
-    out = io.BytesIO()
-    _save_excel(wb, out)
-    out.seek(0)
-    response = HttpResponse(
-        out.read(),
-        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = (
-        f'attachment; filename="enrollment_{enrollment.pk}.xlsx"')
-    return response
+    for title, items in (('Responsables légaux', data['guardians']), ('Frais scolaires', data['fees']),
+                         ('Échéancier', data['installments'])):
+        if items:
+            rows += [(), (title,), *items]
+    return export_tabular_response(f'enrollment_{enrollment.pk}', ['Champ', 'Valeur'], rows, 'Dossier')
 
 
 @login_required
@@ -112,12 +73,9 @@ def export_enrollments_list_excel(request):
     qs = enrollment_queryset(request, 'export').select_related(
         'department', 'academic_session', 'student', 'admission_student').order_by('-created')
 
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = 'Dossiers d\'inscription'
+    rows = []
     headers = ['Matricule', 'Nom', 'Type', 'Statut', 'Niveau',
                'Département', 'Année académique', 'Total frais (FCFA)']
-    ws.append(headers)
     for e in qs:
         name = ''
         if e.student:
@@ -126,7 +84,7 @@ def export_enrollments_list_excel(request):
             name = e.admission_student.name
         else:
             name = e.full_name or '-'
-        ws.append([
+        rows.append([
             e.matricule or '-', name, e.get_enrollment_type_display(),
             e.get_status_display(), e.get_level_display(),
             str(e.department) if e.department else '-',
@@ -134,14 +92,7 @@ def export_enrollments_list_excel(request):
             float(e.total_fees) if e.total_fees else 0,
         ])
 
-    out = io.BytesIO()
-    _save_excel(wb, out)
-    out.seek(0)
-    response = HttpResponse(
-        out.read(),
-        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = 'attachment; filename="enrollments.xlsx"'
-    return response
+    return export_tabular_response('enrollments', headers, rows, 'Dossiers d’inscription')
 
 
 @login_required
@@ -195,7 +146,7 @@ def enrollment_pdf(request, pk):
         story.append(Paragraph('<b>Échéancier</b>', styles['Heading1']))
         for i in data['installments']:
             story.append(Paragraph(
-                f'- {i[0]} : {i[1]} FCFA (payé: {"oui" if i[2] else "non"})', styles['Normal']))
+                f'- {i[0]:%d/%m/%Y} : {i[1]} FCFA (payé: {"oui" if i[2] else "non"})', styles['Normal']))
 
     doc.build(story)
     out.seek(0)

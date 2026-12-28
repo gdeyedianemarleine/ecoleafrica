@@ -2,6 +2,7 @@
 {% block title %}Reçus de Paiement PDF | ÉCOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
+{% load receipt_tags %}{% cancelled_receipts as revoked %}
 <div class="container-fluid px-0">
   {% include 'financial_documents/_nav.html' with active_tab='receipts' %}
 
@@ -35,10 +36,10 @@
         <strong>{{ payment.amount|floatformat:"0g" }} F CFA</strong>
         {% if receipt_rights.print %}
           <div>
-            <a class="btn btn-outline-primary" target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}">Ouvrir le PDF</a>
+            {% if payment.pk in revoked.allocation %}<span class="badge badge-secondary">Reçu annulé</span>{% else %}<a class="btn btn-outline-primary" target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}">Ouvrir le PDF</a>
             {% if receipt_rights.export %}
               <a class="btn btn-primary" href="{% url 'school_modules:payment_receipt_pdf' payment.pk %}?download=1">Télécharger</a>
-            {% endif %}
+            {% endif %}{% endif %}
           </div>
         {% endif %}
       </div>
@@ -86,7 +87,7 @@
             {% for item in rows %}
               {% with p=item.payment issued=item.issued %}
               <tr>
-                <td><input type="checkbox" name="payment_ids" value="{{ p.pk }}" class="receipt-checkbox"></td>
+                <td>{% if p.pk not in revoked.direct %}<input type="checkbox" name="payment_ids" value="{{ p.pk }}" class="receipt-checkbox" aria-label="Choisir {{ p.receipt_number }}">{% endif %}</td>
                 <td class="small">{{ p.payment_date|date:"d/m/Y" }}</td>
                 <td>
                   <div class="font-weight-bold small">{{ issued.document_number|default:p.receipt_number }}</div>
@@ -107,18 +108,18 @@
                       <span class="badge badge-primary">Original prêt</span>
                     {% endif %}
                   {% else %}
-                    <span class="badge badge-light border">À émettre</span>
+                    {% if p.pk not in revoked.direct %}<span class="badge badge-light border">À émettre</span>{% endif %}
                   {% endif %}
                 </td>
                 <td>
-                  <div class="btn-group btn-group-sm">
+                  {% if p.pk in revoked.direct %}<span class="badge badge-secondary">Reçu annulé</span>{% else %}<div class="btn-group btn-group-sm">
                     <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?format=A5_LANDSCAPE" target="_blank" class="btn btn-outline-primary py-0 px-2" title="A5 Paysage">A5L</a>
                     <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?format=A5_PORTRAIT" target="_blank" class="btn btn-outline-primary py-0 px-2" title="A5 Portrait">A5P</a>
                     <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?two_up=1" target="_blank" class="btn btn-outline-success py-0 px-2" title="2 reçus A5 sur A4 (Original + Souche)">2×A5</a>
                     <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?format=A6_PORTRAIT" target="_blank" class="btn btn-outline-secondary py-0 px-2" title="A6">A6</a>
                     <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?format=THERMAL_80" target="_blank" class="btn btn-outline-dark py-0 px-2" title="Ticket Thermique 80mm">80mm</a>
                     <a href="{% url 'financial_documents:receipt_pdf_from_payment' p.pk %}?format=THERMAL_58" target="_blank" class="btn btn-outline-dark py-0 px-2" title="Ticket Thermique 58mm">58mm</a>
-                  </div>
+                  </div>{% endif %}
                 </td>
                 <td>
                   {% if issued %}
@@ -129,7 +130,7 @@
                       <i class="fas fa-envelope"></i>
                     </button>
                   {% else %}
-                    <span class="text-muted small">Générez 1er PDF</span>
+                    <span class="text-muted small">{% if p.pk not in revoked.direct %}Ouvrez d’abord le PDF{% endif %}</span>
                   {% endif %}
                 </td>
               </tr>

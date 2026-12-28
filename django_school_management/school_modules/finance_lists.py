@@ -18,7 +18,7 @@ from django_school_management.students.models import Student
 from .billing import PAYABLE, balances
 from .models import FeeReduction, InKindFee, PreviousYearBalance, TuitionPayment
 from .services import export_tabular_response
-from .views_finance import direct_balances, finance_required, legacy_balances, school_expenses, without_payment
+from .views_finance import anonymous_salaries, direct_balances, finance_required, legacy_balances, school_expenses, without_payment
 
 LISTS = {
     'versements': 'Recherche de versements',
@@ -158,7 +158,10 @@ def _rows(space, kind, query):
         return ([*ID, 'Année due', 'Net dû (FCFA)', 'Réglé', 'Reste (FCFA)', 'Origine'],
                 [r for r in rows if word in f'{r[0]} {r[1]}'.casefold()], 6)
     if kind == 'depenses':
-        data = _find(school_expenses(school), query, 'label', 'beneficiary').select_related('recorded_by')
+        data = school_expenses(school)
+        if query and not space.payroll:
+            data = data.exclude(category='salaire')  # la recherche d'un nom ne doit pas révéler son salaire
+        data = anonymous_salaries(space, _find(data, query, 'label', 'beneficiary').select_related('recorded_by'))
         return (['Date', 'Catégorie', 'Libellé', 'Bénéficiaire', 'Montant (FCFA)', 'Saisi par'],
                 [[e.expense_date, e.get_category_display(), e.label, e.beneficiary, e.amount, str(e.recorded_by or '')]
                  for e in data], 4)
@@ -177,11 +180,11 @@ def finance_list(request, kind):
     space = request.space
     query = request.GET.get('q', '').strip()[:80]
     headers, rows, column = _rows(space, kind, query)
-    rows = [[_cell(value) for value in row] for row in rows]
     if 'export' in request.GET:
         if not space.can_export:
             raise PermissionDenied
-        return export_tabular_response(f'comptabilite-{kind}.xlsx', headers, rows)
+        return export_tabular_response(f'comptabilite-{kind}.xlsx', headers, rows, LISTS[kind])
+    rows = [[_cell(value) for value in row] for row in rows]
     return render(request, 'school_modules/finance_list.html', dict(
         lists=LISTS, kind=kind, title=LISTS[kind], headers=headers, query=query, count=len(rows),
         total=sum(row[column] for row in rows) if column is not None else None,

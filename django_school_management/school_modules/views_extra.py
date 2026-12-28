@@ -12,6 +12,8 @@ from django.core.exceptions import ValidationError
 from .workspace import management_required
 from .deadlines import teacher_deadlines_view as teacher_deadlines_view
 from .catalogue_enseignants import create_teacher_account_view
+from .patrimoine_models import Condition, Room, TimetablePeriod
+from .planning_salles import add_warnings, lesson_durations
 from .planning import (
     UnavailabilityForm, can_manage_unavailability, courses_for, planning_assignments, school_subjects,
     selected, suggest, teacher_blocks, visible_slots,
@@ -141,7 +143,7 @@ def class_capacity_view(request):
     from .views_stats_inscription import CAPACITY_CYCLES, capacity_cycle
 
     cycle = request.GET.get('cycle', request.POST.get('cycle', ''))
-    departments = request.space.departments.order_by('name')
+    departments = request.space.populated_departments()
     if cycle:
         ids = [pk for pk, name in departments.values_list('pk', 'name') if capacity_cycle(name) == cycle]
         departments = departments.filter(pk__in=ids)
@@ -401,7 +403,8 @@ def timetable_hub_view(request):
         if personal:
             context['pdf_classes'], context['pdf_teachers'] = pdf_targets(space)
         else:
-            context.update(pdf_classes=departments, pdf_teachers=teachers)
+            context.update(pdf_classes=departments, pdf_teachers=teachers,
+                           pdf_rooms=Room.objects.filter(institute=space.school))
     if managing_blocks:
         blocked = teacher_blocks(space)
         if filters.get('teacher'):
@@ -467,8 +470,10 @@ def timetable_hub_view(request):
                     raise PermissionDenied('Le cours ne correspond pas à la sélection affichée.')
                 form = TimetableForm(data, space=space)
                 if form.is_valid():
-                    form.save()
+                    saved = form.save()
                     messages.success(request, 'Créneau ajouté.')
+                    for warning in add_warnings(space.school, space.session, [saved]):
+                        messages.warning(request, warning)
                     return redirect(destination)
                 messages.error(request, ' '.join(error for errors in form.errors.values() for error in errors))
 
@@ -481,14 +486,17 @@ def timetable_hub_view(request):
                 courses = [a for a in courses if a.subject_id == subject_filter.pk]
             chosen = params.get('assignment', '')
             target = params.get('target', '1')
-            duration = params.get('duration', '60')
+            durations, usual = lesson_durations(space.school)
+            duration = params.get('duration', usual)
             room = params.get('room', '').strip()
-            context.update(durations=('45', '60', '90', '120'), courses=courses, chosen=chosen, target=target, duration=duration, room=room)
+            known_rooms = Room.objects.filter(institute=space.school, kind__in=Room.TEACHING).exclude(condition=Condition.OUT)
+            context.update(durations=durations, known_rooms=known_rooms,
+                           own_periods=TimetablePeriod.objects.filter(institute=space.school).exists(), courses=courses, chosen=chosen, target=target, duration=duration, room=room)
             if chosen or action in ('preview', 'publish', 'add_slot'):
                 batch = [a for a in courses if str(a.pk) == chosen] if chosen else courses
                 if not batch:
                     messages.error(request, 'Sélectionnez une affectation disponible.')
-                elif target not in ('1', '2', '3', '4', '5', '6') or duration not in ('45', '60', '90', '120') or len(room) > 50:
+                elif target not in ('1', '2', '3', '4', '5', '6') or duration not in durations or len(room) > 50:
                     messages.error(request, 'Vérifiez la durée, le nombre de séances et la salle.')
                 else:
                     proposals, missing, digest = suggest(batch, school_slots, int(target), int(duration), room)
@@ -500,6 +508,8 @@ def timetable_hub_view(request):
                                 messages.error(request, ' '.join(exc.messages) + " Aucune séance publiée.")
                                 return redirect(destination)
                             messages.success(request, f'{len(proposals)} séance(s) publiée(s).')
+                            for warning in add_warnings(space.school, space.session, proposals)[:5]:
+                                messages.warning(request, warning)
                             return redirect(destination)
                         messages.warning(request, 'Le planning a changé. Vérifiez le nouvel aperçu.')
                     context.update(proposals=proposals, missing=missing, digest=digest, preview=True)

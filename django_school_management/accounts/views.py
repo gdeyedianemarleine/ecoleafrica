@@ -1,3 +1,4 @@
+from functools import wraps
 from urllib.parse import urlencode, urlsplit
 
 from django.views.decorators.cache import never_cache
@@ -8,7 +9,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import user_passes_test, login_required
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.views.generic import ListView
+from django.views.generic import RedirectView
 from django.views.generic.edit import UpdateView
 from django.urls import reverse
 
@@ -18,20 +19,20 @@ from .forms import (
     ApprovalProfileUpdateForm,
     ManagedStaffForm,
     SchoolRegistrationForm,
-    UserChangeFormDashboard, UserCreateFormDashboard
+    UserChangeFormDashboard,
 )
 from django_school_management.mixins.no_permission import LoginRequiredNoPermissionMixin
-from .models import CustomGroup, User
+from .models import User
 from django.db import transaction
+from django_school_management.school_modules.workspace import management_required
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from .forms import REQUEST_ROLES, ROLE_LABELS
 from .services.user_creation import create_staff_account
 from permission_handlers.administrative import (
-    user_is_admin_or_su,
     user_is_admin_su_or_ac_officer,
 )
-from permission_handlers.basic import user_is_verified, can_access_dashboard
+from permission_handlers.basic import can_access_dashboard
 from .validators import validate_profile_image
 
 
@@ -105,12 +106,24 @@ def dashboard(request):
     return render(request, 'dashboard.html', space.dashboard())
 
 
-@login_required(login_url=AccountURLConstants.permission_error)
-@user_passes_test(user_is_admin_or_su, login_url=AccountURLConstants.permission_error)
+def _approver(view):
+    """Direction de l'école active : elle seule accepte les demandes d'accès à cette école."""
+    @management_required
+    @wraps(view)
+    def checked(request, *args, **kwargs):
+        if not request.space.school or 'droits' in request.space.denied:
+            raise PermissionDenied
+        if request.method == 'POST' and not request.space.can_edit:
+            raise PermissionDenied
+        return view(request, *args, **kwargs)
+    return checked
+
+
+@_approver
 @require_POST
 @transaction.atomic
 def user_approval(request, pk, approved):
-    user = get_object_or_404(_pending(request.user).select_for_update(), pk=pk)
+    user = get_object_or_404(_pending(request).select_for_update(), pk=pk)
     if approved == 1 and user.requested_role in REQUEST_ROLES:
         _approve(request, user)
     elif approved == 0:
@@ -122,11 +135,10 @@ def user_approval(request, pk, approved):
     return redirect(AccountURLConstants.user_requests)
 
 
-def _pending(actor):
-    users = User.objects.filter(approval_status='p', is_superuser=False).exclude(pk=actor.pk)
-    if actor.is_superuser:
-        return users
-    return users.filter(institute_id=actor.institute_id) if actor.institute_id else users.none()
+def _pending(request):
+    return User.objects.filter(
+        approval_status='p', is_superuser=False, institute=request.space.school,
+    ).exclude(pk=request.user.pk)
 
 
 def _approve(request, user):
@@ -137,11 +149,10 @@ def _approve(request, user):
     messages.success(request, f'Le compte de {user} a été validé.')
 
 
-@login_required(login_url=AccountURLConstants.permission_error)
-@user_passes_test(user_is_admin_or_su, login_url=AccountURLConstants.permission_error)
+@_approver
 @transaction.atomic
 def user_approval_with_modification(request, pk):
-    user = get_object_or_404(_pending(request.user).select_for_update(), pk=pk)
+    user = get_object_or_404(_pending(request).select_for_update(), pk=pk)
     form = ApprovalProfileUpdateForm(request.POST if request.method == 'POST' else None, instance=user)
     if request.method == 'POST' and form.is_valid():
         _approve(request, user)
@@ -149,22 +160,9 @@ def user_approval_with_modification(request, pk):
     return render(request, 'account/modify_approval.html', {'form': form, 'applicant': user})
 
 
-@login_required(login_url=AccountURLConstants.permission_error)
-@user_passes_test(user_is_admin_or_su, login_url=AccountURLConstants.permission_error)
-def add_user_view(request):
-    context = dict()
-    if request.method == 'POST':
-        user_form = UserCreateFormDashboard(request.POST)
-        if user_form.is_valid():
-            user_form.save()
-            return redirect(AccountURLConstants.all_accounts)
-        else:
-            context['user_form'] = user_form
-            return render(request, 'academics/add_user.html', context)
-    else:
-        user_form = UserCreateFormDashboard()
-        context['user_form'] = user_form
-        return render(request, 'academics/add_user.html', context)
+# Un compte se crée dans l'école active, avec un rôle scolaire, depuis la page Utilisateurs.
+add_user_view = accounts_view = RedirectView.as_view(pattern_name='school_modules:user_access')
+groups_view = RedirectView.as_view(pattern_name='school_modules:user_privileges')
 
 
 @login_required(login_url=AccountURLConstants.permission_error)
@@ -273,38 +271,9 @@ def register_view(request):
     )
 
 
-class AccountListView(LoginRequiredNoPermissionMixin, UserPassesTestMixin, ListView):
-    model = User
-    queryset = User.objects.exclude(is_superuser=True)
-    template_name = 'account/dashboard/accounts_list.html'
-    context_object_name = 'accounts'
-
-    def test_func(self):
-        user =  self.request.user
-        return user_is_verified(user)
-
-
-class GroupListView(LoginRequiredNoPermissionMixin, UserPassesTestMixin, ListView):
-    model = CustomGroup
-    template_name = 'academics/group_list.html'
-    context_object_name = 'groups'
-
-    def test_func(self):
-        user =  self.request.user
-        return user_is_verified(user)
-
-
-class UserRequestsListView(UserPassesTestMixin, ListView):
-    def get_queryset(self):
-        return _pending(self.request.user).order_by('date_joined')
-    template_name = 'account/user_requests.html'
-    context_object_name = 'users'
-
-    def test_func(self):
-        user =  self.request.user
-        return user_is_admin_or_su(user)
-
-user_requests_list = UserRequestsListView.as_view()
+@_approver
+def user_requests_list(request):
+    return render(request, 'account/user_requests.html', {'pending': _pending(request).order_by('date_joined')})
 
 
 @login_required(login_url='account_login')

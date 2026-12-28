@@ -47,7 +47,6 @@ for model in [
     FeeConfig,
     TuitionPayment,
     FeeReduction,
-    SchoolExpense,
     InKindFee,
     GradeDeadline,
     GradeScaleRecord,
@@ -76,3 +75,12 @@ for model in [
     ReenrollmentAuditLog,
 ]:
     admin.site.register(model)
+
+
+@admin.register(SchoolExpense)
+class SchoolExpenseAdmin(admin.ModelAdmin):
+    list_display = ('label', 'institute', 'category', 'amount', 'expense_date')
+
+    def get_queryset(self, request):
+        # Un salaire individuel se consulte dans l'espace de l'école, jamais depuis la plateforme.
+        return super().get_queryset(request).exclude(category='salaire')

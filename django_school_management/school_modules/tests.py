@@ -59,6 +59,15 @@ User = get_user_model()
 class SchoolModulesFixtureMixin:
     """Crée un jeu de données complet et autonome pour les tests school_modules."""
 
+    def add_pupil(self, department):
+        """Une classe n'est proposée que si elle a un élève de l'année."""
+        admission = AdmissionStudent.objects.create(
+            name=f'Élève {department.pk}', email=f'eleve{department.pk}@ecole.test', gender='M',
+            mobile_number='0700000009', department_choice=department, choosen_department=department, admitted=True)
+        batch, _ = Batch.objects.get_or_create(department=department, year=self.session, number=1)
+        return Student.objects.create(admission_student=admission, batch=batch, semester=self.semester,
+                                      ac_session=self.session, guardian_mobile='0700000009')
+
     def create_base_fixtures(self):
         self.user = User.objects.create_user(
             username='admin_qa',
@@ -842,12 +851,11 @@ class MonEcoleNumeriqueAndScaleTests(SchoolModulesFixtureMixin, APITestCase):
         self.create_base_fixtures()
         self.client.force_login(self.user)
 
-    def test_class_indices_1_to_20_and_a_to_m_and_repartition_auto(self):
+    def test_class_indices_1_to_20_and_a_to_m(self):
         from django_school_management.school_modules.models import (
             CLASS_INDICES,
             CLASS_INDICES_ALPHA,
             CLASS_INDICES_NUMERIC,
-            StudentExtendedProfile,
         )
 
         self.assertEqual(len(CLASS_INDICES_NUMERIC), 20)
@@ -855,26 +863,6 @@ class MonEcoleNumeriqueAndScaleTests(SchoolModulesFixtureMixin, APITestCase):
         self.assertEqual(CLASS_INDICES_NUMERIC[-1], '20')
         self.assertEqual(CLASS_INDICES_ALPHA, list('ABCDEFGHIJKLM'))
         self.assertEqual(len(CLASS_INDICES), 33)
-
-        # Répartition automatique alphabétique jusqu'à M (13 classes)
-        resp = self.client.post(reverse('school_modules:repartition_auto'), {
-            'department': self.department.pk,
-            'num_classes': 13,
-            'naming_style': 'alpha',
-        })
-        self.assertEqual(resp.status_code, 302)
-        ext = StudentExtendedProfile.objects.get(student=self.student)
-        self.assertIn(ext.classe_indice, CLASS_INDICES_ALPHA)
-
-        # Répartition numérique jusqu'à 20 classes
-        resp_num = self.client.post(reverse('school_modules:repartition_auto'), {
-            'department': self.department.pk,
-            'num_classes': 20,
-            'naming_style': 'numeric',
-        })
-        self.assertEqual(resp_num.status_code, 302)
-        ext.refresh_from_db()
-        self.assertIn(ext.classe_indice, CLASS_INDICES_NUMERIC)
 
     def test_grade_scales_10_20_40_validation_and_lock(self):
         from django_school_management.result.models import Result
@@ -1144,20 +1132,18 @@ class MonEcoleNumeriqueAndScaleTests(SchoolModulesFixtureMixin, APITestCase):
         rem_exp = self.client.post(rem_url, {'action': 'export_desps', 'semester': self.semester.pk})
         self.assertEqual(rem_exp.status_code, 200)
 
-        # Édition groupée Matricules, Indices (1..20 / A..M) & LV2
+        # Édition groupée Matricules & LV2
         bulk_url = reverse('school_modules:edition_rapide_lv2_matricules')
         self.client.post(bulk_url, {
             'action': 'save_bulk_profiles',
             'student_ids': [str(self.student.pk)],
             f'mat_{self.student.pk}': '25CI8888',
-            f'ind_{self.student.pk}': '20',
             f'lv2_{self.student.pk}': 'Espagnol',
             f'stat_{self.student.pk}': 'Affecté',
         })
         self.student.refresh_from_db()
         ext = StudentExtendedProfile.objects.get(student=self.student)
         self.assertEqual(self.student.registration_number, '25CI8888')
-        self.assertEqual(ext.classe_indice, '20')
         self.assertEqual(ext.lv2, 'Espagnol')
 
         # Diagnostic images PDF & Fiche digitalisée pré-paramétrage

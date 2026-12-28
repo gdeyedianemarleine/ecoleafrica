@@ -40,7 +40,7 @@
     <label for="ens-q">Rechercher</label>
     <input type="search" id="ens-q" name="q" value="{{ q }}" maxlength="150" placeholder="Nom, matricule, fonction ou e-mail">
     <select name="classe" aria-label="Classe enseignée"><option value="">Toutes les classes</option>
-      {% for d in departments %}<option value="{{ d.pk }}" {% if d == department %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+      {% for d in departments %}<option value="{{ d.pk }}" {% if d == department %}selected{% endif %}>{{ d.nom_classe }}</option>{% endfor %}
     </select>
     <select name="matiere" aria-label="Matière enseignée"><option value="">Toutes les matières</option>
       {% for s in subjects %}<option value="{{ s.pk }}" {% if s == subject %}selected{% endif %}>{{ s.name }}</option>{% endfor %}

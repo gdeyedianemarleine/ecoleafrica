@@ -90,7 +90,7 @@
         <label for="desps-department">Classe ou niveau</label>
         <select id="desps-department" name="department">
           <option value="">Tous les élèves actifs</option>
-          {% for d in departments %}<option value="{{ d.pk }}" {% if department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+          {% for d in departments %}<option value="{{ d.pk }}" {% if department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.nom_classe }}</option>{% endfor %}
         </select>
       </div>
     </div>

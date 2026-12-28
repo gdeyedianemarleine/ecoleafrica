@@ -1,0 +1,67 @@
+{% extends "school_modules/primaire/base.html" %}
+{% block heading %}{{ item.label }} · {{ composition.title }}{% endblock %}
+{% block action %}<a class="btn" href="{% url 'school_modules:primaire_compositions' %}?classe={{ item.key|urlencode }}">Toutes les saisies</a>{% if can_print %}<a class="btn" target="_blank" rel="noopener" href="{% url 'school_modules:primaire_composition_pdf' composition.pk %}">{% if composition.preschool %}Imprimer les bilans{% else %}Imprimer les bulletins{% endif %}</a>{% endif %}{% endblock %}
+{% block body %}
+{% if error %}<div role="alert" class="alert alert-danger">{{ error }}</div>{% endif %}
+<section class="school-panel">
+  <p>{{ composition.held_on|date:"d/m/Y" }} · {% if composition.published_at %}Publié le {{ composition.published_at|date:"d/m/Y" }} dans l’espace des familles. La saisie est verrouillée.{% else %}Non publié : les familles ne voient rien.{% endif %}</p>
+  {% if composition.preschool %}<p>Une appréciation par domaine, 300 caractères au plus. Aucune note n’est calculée.</p>
+  {% else %}<p>Barème total : {{ total_scale }}. Moyenne sur 10 = total ÷ barème × 10. Saisissez 0 pour une note nulle, D pour un élève dispensé d’une matière. Une case vide laisse le résultat incomplet, sans rang. {% if mean != None %}<strong>Moyenne de la classe : {{ mean|floatformat:2 }}/10.</strong>{% endif %}</p>{% endif %}
+  {% if incomplete %}<p><span class="prim-tag">{{ incomplete }} élève{{ incomplete|pluralize }} avec des notes incomplètes</span></p>{% endif %}
+  <form class="prim-form">
+    <label>Colonnes à saisir
+      <select class="form-control" name="matiere">
+        {% if not partial or choice %}<option value="">Toutes</option>{% endif %}
+        {% for subject in subjects %}<option value="{{ subject.pk }}" {% if choice == subject.pk|stringformat:"s" %}selected{% endif %}>{{ subject.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-outline-primary">Afficher</button>
+  </form>
+</section>
+<section class="school-panel">
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="save"><input type="hidden" name="revision" value="{{ revision }}">
+    <input type="hidden" name="matiere" value="{% if partial %}{{ choice }}{% endif %}">
+    <div class="prim-table" tabindex="0" role="region" aria-label="Saisie de la classe">
+      <table>
+        <thead><tr><th scope="col">Élève</th>
+          {% for subject in columns %}<th scope="col">{{ subject.name }}{% if subject.scale %}<small>sur {{ subject.scale }}</small>{% elif subject.domain %}<small>{{ subject.domain }}</small>{% endif %}</th>{% endfor %}
+          {% if not composition.preschool %}<th scope="col" class="num">Total</th><th scope="col" class="num">Moyenne</th><th scope="col" class="num">Rang</th>{% endif %}
+        </tr></thead>
+        <tbody>
+        {% for row in rows %}
+          <tr>
+            <th scope="row">{{ row.student.admission_student.name }}</th>
+            {% for cell in row.cells %}<td>
+              {% if not writable %}{{ cell.value|default:"—" }}
+              {% elif composition.preschool %}<textarea class="form-control" name="{{ cell.name }}" maxlength="300" aria-label="{{ cell.subject.name }}, {{ row.student.admission_student.name }}" {% if cell.bad %}aria-invalid="true"{% endif %}>{{ cell.value }}</textarea>
+              {% else %}<input class="form-control note" name="{{ cell.name }}" value="{{ cell.value }}" maxlength="6" autocomplete="off" inputmode="text" aria-label="{{ cell.subject.name }} sur {{ cell.subject.scale }}, {{ row.student.admission_student.name }}" {% if cell.bad %}aria-invalid="true"{% endif %}>{% endif %}
+            </td>{% endfor %}
+            {% if not composition.preschool %}
+              <td class="num">{% if row.result.average != None %}{{ row.result.total|floatformat:"-2" }} / {{ row.result.scale }}{% else %}—{% endif %}</td>
+              <td class="num">{% if row.result.average != None %}<strong>{{ row.result.average|floatformat:2 }}</strong>{% elif row.result.state == 'incomplet' %}Incomplet{% elif row.result.state == 'dispense' %}Dispensé{% else %}Absent{% endif %}</td>
+              <td class="num">{{ row.result.rank|default:"—" }}</td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if writable %}<div class="register-save"><span>{% if not composition.preschool %}Totaux et rangs mis à jour après l’enregistrement.{% endif %}</span><button class="btn btn-primary">Enregistrer la saisie</button></div>{% endif %}
+  </form>
+</section>
+{% if space.can_edit and lead or empty %}
+<section class="school-panel prim-actions">
+  {% if lead and space.can_edit %}
+  <form method="post">{% csrf_token %}
+    {% if composition.published_at %}<button class="btn btn-outline-primary" name="action" value="withdraw">Retirer la publication</button>
+    {% else %}<button class="btn btn-primary" name="action" value="publish">Publier aux familles</button>{% endif %}
+  </form>
+  {% endif %}
+  {% if empty %}
+  <form method="post">{% csrf_token %}<button class="btn btn-outline-primary" name="action" value="delete">Supprimer cette saisie vide</button></form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

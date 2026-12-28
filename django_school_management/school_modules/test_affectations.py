@@ -144,7 +144,9 @@ class AffectationsTests(SchoolModulesFixtureMixin, TestCase):
             response = self.client.post(url, dict(ecole=self.institute.pk, action=action, **kwargs))
             self.assertEqual(response.status_code, 302, action)
 
-        submit('classes', 'create_class', annee=self.session.pk, nom='6ème B')
+        self.client.post(reverse('school_modules:inscription_complete'), dict(
+            nom='TEST', prenoms='Awa', niveau_label='6ème', classe_indice='B', idsexe='F', matricule='25CI0012A',
+            date_naissance='2013-05-14', telephonewh='0707080910'))
         dept = self.institute.departments.get(name='6ème B')
         submit('matieres', 'create_subject', nom='Allemand', theorie=15, pratique=5)
         subject = Subject.objects.get(name='Allemand')

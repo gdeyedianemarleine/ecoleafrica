@@ -79,3 +79,11 @@ Ce parcours ne partage ni compte, ni session, ni mot de passe avec le ministère
 6. Les nouveaux portraits sur Vercel sont conservés en JPEG dans le schéma PostgreSQL privé. L’accès HTTP exige une session et un dossier accessible. Les anciens fichiers temporaires manquants doivent être réimportés. Remplacer une image détache l’ancienne référence sans purger automatiquement les données historiques.
 
 La plateforme ne récupère pas de portrait sur le portail ministériel. Ce parcours ne nécessite ni mot de passe AGFNE dans École Africa ni partage de données avec un service de reconnaissance faciale.
+
+## Importer et exporter
+
+La page « Importer et exporter » (menu DESPS et DECO) fournit les modèles, exports et imports CSV ou Excel décrits par le guide utilisateur École Média : élèves (16 colonnes), enseignants et administratifs (11 colonnes), notes par classe. Chaque import montre un aperçu et n’écrit rien avant confirmation. La colonne Niveau ne donne pas la classe : elle se choisit à l’aperçu.
+
+« Moyennes AGFNE » complète le fichier exporté d’AGFNE par l’école, sans changer ses colonnes ni leur ordre. Le rapprochement se fait par matricule et les élèves non trouvés sont listés.
+
+À confirmer auprès d’École Média ou de la DRENA : le sens de « Localité » (lieu de naissance ici), la liste complète des codes de fonction et la disposition du fichier de notes. Le poids du devoir dans la moyenne reste réglé par l’école.

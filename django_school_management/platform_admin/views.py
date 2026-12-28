@@ -5,7 +5,6 @@ et gère l'ensemble de la plateforme SaaS (écoles, codes d'accès, comptes, abo
 paiements SaaS, API & intégrations SMS/Paiement, RBAC, support, approbations et audit).
 """
 
-import hashlib
 import uuid
 
 from django.contrib import messages
@@ -87,13 +86,13 @@ SECTIONS = [
 ]
 
 SAAS_API_ENDPOINTS = [
-    ('Super-Admin SaaS', '/api/v1/platform/metrics/aggregated/', 'GET', 'Indicateurs agrégés multi-écoles (Scope A/G)'),
+    ('Super-Admin SaaS', '/api/v1/platform/dashboard/', 'GET', 'Indicateurs agrégés multi-écoles (Scope A/G)'),
     ('Super-Admin SaaS', '/api/v1/platform/tenants/', 'GET / POST', 'Création idempotente et supervision des établissements'),
-    ('Super-Admin SaaS', '/api/v1/platform/codes/', 'GET / POST', 'Gestion et rotation atomique des codes 4 chiffres'),
+    ('Super-Admin SaaS', '/api/v1/platform/tenants/<id>/codes/rotate/', 'POST', 'Remplacement du code à 4 chiffres'),
     ('Super-Admin SaaS', '/api/v1/platform/plans/', 'GET / POST', 'Offres commerciales, tarifs et quotas'),
     ('Super-Admin SaaS', '/api/v1/platform/subscriptions/', 'GET / POST', 'Cycle de vie des abonnements SaaS'),
-    ('Super-Admin SaaS', '/api/v1/platform/invoices/', 'GET / POST', 'Factures SaaS immuables'),
-    ('Super-Admin SaaS', '/api/v1/platform/payments/', 'GET / POST', 'Paiements d\'abonnements SaaS'),
+    ('Super-Admin SaaS', '/api/v1/platform/saas-invoices/', 'GET / POST', 'Factures SaaS immuables'),
+    ('Super-Admin SaaS', '/api/v1/platform/saas-payments/', 'GET', 'Paiements d\'abonnements SaaS'),
     ('Super-Admin SaaS', '/api/v1/platform/integrations/', 'GET / POST', 'Connecteurs API SMS, Paiement, Email & Stockage'),
     ('Super-Admin SaaS', '/api/v1/platform/audit/', 'GET', 'Journal d\'audit plateforme append-only'),
     ('Authentification', '/account/api/verify-school-code/', 'GET / POST', 'Vérification code établissement (étape 1)'),
@@ -515,12 +514,6 @@ def platform_console_view(request, section='dashboard'):
                 req_obj = get_object_or_404(CriticalApprovalRequest, pk=request.POST.get('approval_id'))
                 execute_critical_request(request.user, req_obj)
                 messages.success(request, f"Action critique #{req_obj.pk} exécutée atomiquement.")
-
-            elif action == 'trigger_backup':
-                chk = hashlib.sha256(f"backup-{timezone.now().isoformat()}".encode()).hexdigest()
-                BackupRun.objects.create(scope='platform', checksum_sha256=chk, status='verified', triggered_by=request.user)
-                log_platform_audit(request.user, 'backup.run', scope='G', metadata={'checksum': chk[:16]})
-                messages.success(request, f"Sauvegarde cohérente vérifiée (SHA-256: {chk[:16]}...).")
 
             elif action == 'create_announcement':
                 title = (request.POST.get('title') or '').strip()

@@ -11,7 +11,6 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from django_school_management.academics.models import (
     AcademicSession,
-    Batch,
     Department,
     Semester,
 )
@@ -23,21 +22,15 @@ from django.core.paginator import Paginator
 from django.views.decorators.cache import never_cache
 from .fee_rules import billing_students, level_code, student_terms
 from .workspace import workspace
-from .school_setup import CYCLES, LEVELS, class_name, class_plan, indices, school_session
+from .classes_ecole import ChoixClasse, lot_annuel, niveau_dossier, ouvrir_classe
+from .niveaux import parse, rank
+from .school_setup import CYCLES, LEVELS, class_name, levels_for, school_session, teaching_types
 from .models import (
-    CLASS_INDICES,
     ClassCapacity,
     Quartier,
     StudentConductAbsence,
     StudentExtendedProfile,
 )
-
-
-def _class_options(school):
-    config = class_plan(school)
-    if not config:
-        return {}
-    return {level: indices(config['nommage'], count) for level, count in config['plan'].items()}
 
 
 def _student_age(dob):
@@ -71,7 +64,8 @@ _LEVEL_CODES = {level_code(name): name for name in (*_SECONDARY, '2nde D')}
 def _division(department, profile=None):
     """Privilégier la classe actuelle, y compris pour les anciens niveaux partagés."""
     name = ' '.join(department.split(' · ')[0].split())
-    level = next((n for n in LEVELS if name.casefold() == n.casefold()
+    found = parse(name)
+    level = found.level if found else next((n for n in LEVELS if name.casefold() == n.casefold()
                   or name.casefold().startswith(n.casefold() + ' ')), None)
     level = level or _LEVEL_CODES.get(level_code(name))
     if not level:
@@ -90,11 +84,15 @@ CAPACITY_CYCLES = {
     '2nd Cycle': '2nd cycle · Lycée',
     'Maternelle et Primaire': 'Maternelle et primaire',
     'Superieur': 'Supérieur',
+    'Professionnel': 'Formation professionnelle',
 }
 
 
 def capacity_cycle(department):
     level, _ = _division(department)
+    found = parse(level)
+    if found:
+        return 'Professionnel' if found.professional else '2nd Cycle'
     if level in CYCLES['Collège']:
         return '1er Cycle'
     if level in CYCLES['Lycée']:
@@ -126,7 +124,7 @@ def student_matches(query):
 
 def _school_levels(space):
     # Garder les niveaux ouverts localement, sans créer de ligne de classe à zéro.
-    return set(_SECONDARY).union(_division(name)[0] for name in space.departments.values_list('name', flat=True))
+    return set(_SECONDARY if 'secondaire' in teaching_types(space.school) else ()).union(_division(name)[0] for name in space.departments.values_list('name', flat=True))
 
 
 def _roster(request, space, students, selected_niveau):
@@ -154,7 +152,7 @@ def _roster(request, space, students, selected_niveau):
                             level=level, division=name, assigned=student_terms(st)[1] == 'assigned'))
     available = _school_levels(space).union(classes)
     levels = [n for n in LEVELS if n in available]
-    levels.extend(sorted(available.difference(levels)))
+    levels.extend(sorted(available.difference(levels), key=rank))
     rows = classes.get(selected_niveau, {})
     params = request.GET.copy()
     params.pop('page', None)
@@ -258,7 +256,7 @@ def statistiques_advanced_view(request):
     level_order = {level: i for i, level in enumerate(level for group in CYCLES.values() for level in group)}
 
     def report_order(label):
-        return level_order.get(label, len(level_order)), _natural_order(label)
+        return level_order.get(label, len(level_order)), rank(label), _natural_order(label)
 
     def _build_dual_rows(mapping, k1m, k1f, k2m, k2f):
         rows = []
@@ -300,7 +298,7 @@ def statistiques_advanced_view(request):
     return render(request, 'school_modules/statistiques_hub.html', {
         'active_tab': active_tab,
         'selected_niveau': selected_niveau,
-        'niveaux_list': [n for n in LEVELS if n in niveaux_set] + sorted(niveaux_set - set(LEVELS)),
+        'niveaux_list': [n for n in LEVELS if n in niveaux_set] + sorted(niveaux_set - set(LEVELS), key=rank),
         'space': space,
         'total_students': len(students),
         'total_boys': total_boys,
@@ -323,25 +321,7 @@ def statistiques_advanced_view(request):
 
 def _enrollment_batch(space, user, sess, niveau_label, index, exclude=None):
     """Verrouiller la classe avant de contrôler la dernière place disponible."""
-    label = class_name(niveau_label, index)
-    # Le niveau actuel remplace le champ département (créé automatiquement si absent)
-    # Le nom est unique dans le schéma historique, même entre écoles.
-    scoped_name = f"{label} · {space.school.pk}"
-    dept = space.departments.filter(name__in=[label, scoped_name]).first()
-    if not dept and Department.objects.filter(name=label).exists():
-        department_name = scoped_name
-    else:
-        department_name = label
-    if not dept:
-        short_base = re.sub(r'[^A-Za-z0-9]', '', niveau_label).upper()[:5] or 'CL'
-        next_code = (Department.objects.order_by('-code').values_list('code', flat=True).first() or 100) + 1
-        dept = Department.objects.create(
-            name=department_name,
-            short_name=short_base,
-            code=next_code,
-            institute=space.school,
-            created_by=user,
-        )
+    dept = ouvrir_classe(space.school, user, niveau_label, index, sess)
 
     # Éviter que deux inscriptions concurrentes prennent la dernière place.
     dept = Department.objects.select_for_update().get(pk=dept.pk)
@@ -350,7 +330,7 @@ def _enrollment_batch(space, user, sess, niveau_label, index, exclude=None):
     from .services_reinscription import class_headcount
     if capacity and class_headcount(dept, sess, exclude) >= capacity.max_students:
         raise ValidationError("L’effectif maximum de cette classe est atteint.")
-    return Batch.objects.get_or_create(department=dept, year=sess, number=1)[0]
+    return lot_annuel(dept, sess)
 
 
 def _local_number(value):
@@ -373,8 +353,8 @@ def inscription_complete_view(request):
         raise PermissionDenied
     active_institute = space.school
 
-    options = _class_options(active_institute)
-    NIVEAUX_SCOLAIRES = list(options) or LEVELS
+    active_session = school_session(active_institute)
+    choix = ChoixClasse(active_institute, active_session)
     NATIONALITES = [
         'IVOIRIENNE', 'BURKINABE', 'MALIENNE', 'BENINOISE', 'GUINEENNE',
         'TOGOLAISE', 'GHANEENNE', 'SENEGALAISE', 'NIGERIANE', 'NIGERIENNE',
@@ -390,19 +370,10 @@ def inscription_complete_view(request):
         nom = (request.POST.get('nom') or '').strip().upper()
         prenoms = (request.POST.get('prenoms') or '').strip().upper()
         full_name = f"{nom} {prenoms}".strip()
-        niveau_label = (request.POST.get('niveau_label') or '').strip()
-
-        index = request.POST.get('classe_indice', '').strip()
-        # Les anciennes fiches envoient parfois « 6ème A » dans un seul champ.
-        if not index and niveau_label not in NIVEAUX_SCOLAIRES:
-            level, _, suffix = niveau_label.rpartition(' ')
-            if level in NIVEAUX_SCOLAIRES and suffix in options.get(level, CLASS_INDICES):
-                niveau_label, index = level, suffix
-        if options and index not in options.get(niveau_label, []):
-            messages.error(request, 'Sélectionnez une classe ouverte pour ce niveau.')
-            return redirect('school_modules:inscription_complete')
-        if niveau_label not in NIVEAUX_SCOLAIRES or (not options and index and index not in CLASS_INDICES):
-            messages.error(request, 'Niveau ou indice de classe non reconnu.')
+        try:
+            niveau_label, index = choix.lire(request.POST.get('niveau_label'), request.POST.get('classe_indice'))
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
             return redirect('school_modules:inscription_complete')
         if not nom or not prenoms:
             messages.error(request, "Veuillez renseigner le nom et les prénoms de l'élève.")
@@ -584,39 +555,29 @@ def inscription_complete_view(request):
 
         messages.success(
             request,
-            f"Élève {full_name} inscrit avec succès en {niveau_label} (ID : {student.registration_number or student.temporary_id}).",
+            f"Élève {full_name} inscrit avec succès en {class_name(niveau_label, index)} (ID : {student.registration_number or student.temporary_id}).",
         )
         return redirect('school_modules:inscription_hub')
 
-    active_session = school_session(active_institute)
     return render(request, 'school_modules/inscription_complete.html', {
         'quartiers': Quartier.objects.all(),
         'communes': COMMUNES_CI,
-        'niveaux': NIVEAUX_SCOLAIRES,
-        'previous_levels': LEVELS,
+        'choix_classe': choix,
+        'previous_levels': list(dict.fromkeys([*LEVELS, *levels_for(active_institute)])),
         'today': timezone.localdate().isoformat(),
-        'options_classes': options,
-        'indices': max(options.values(), key=len, default=CLASS_INDICES),
         'nationalites': NATIONALITES,
         'active_academic_year': str(active_session) if active_session else f"{timezone.localdate().year} - {timezone.localdate().year + 1}",
     })
 
 
-def _update_enrollment(data, student, space, options):
-    from .services_reinscription import CANONICAL_TO_ENROLLMENT_LEVEL, normalize_level_and_serie
-
+def _update_enrollment(data, student, space):
     admission = student.admission_student
     profile, _ = StudentExtendedProfile.objects.get_or_create(student=student)
     level = data.get('niveau_label', '').strip()
     index = data.get('classe_indice', '').strip()
     if level or index:
         level = level or profile.niveau_label or _division(admission.choosen_department.name)[0]
-        if options:
-            valid = index in options.get(level, [])
-        else:
-            valid = level in LEVELS and (not index or index in CLASS_INDICES)
-        if not valid:
-            raise ValidationError('Sélectionnez une classe ouverte pour ce niveau.')
+        level, index = ChoixClasse(space.school, student.ac_session).lire(level, index)
         student.batch = _enrollment_batch(space, space.user, student.ac_session, level, index, student.pk)
         admission.choosen_department = admission.department_choice = student.batch.department
         profile.niveau_label, profile.classe_indice = level, index
@@ -658,8 +619,7 @@ def _update_enrollment(data, student, space, options):
     # Le dossier annuel pilote les tarifs et les statistiques : il suit la correction.
     changes = {}
     if level or index:
-        code = CANONICAL_TO_ENROLLMENT_LEVEL.get(normalize_level_and_serie(level)[0])
-        changes = {'department': student.batch.department, 'batch': student.batch, **({'level': code} if code else {})}
+        changes = {'department': student.batch.department, 'batch': student.batch, 'level': niveau_dossier(level)}
     if data.get('statut_affecte', '').strip():
         changes['assigned_status'] = 'N' if profile.statut_affecte.casefold() == 'non affecté' else 'Y'
     if changes:
@@ -676,7 +636,6 @@ def modif_inscription_view(request):
     space = workspace(request)
     if not space.enrollment:
         raise PermissionDenied
-    options = _class_options(space.school)
     students = space.current_students
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -700,7 +659,7 @@ def modif_inscription_view(request):
         if action == 'update_profile':
             try:
                 with transaction.atomic():
-                    _update_enrollment(request.POST, student, space, options)
+                    _update_enrollment(request.POST, student, space)
             except ValidationError as error:
                 messages.error(request, error.messages[0])
             except IntegrityError:
@@ -725,9 +684,7 @@ def modif_inscription_view(request):
         'students': page,
         'can_photos': space.management and 'photos' not in space.denied,
         'quartiers': Quartier.objects.all(),
-        'options_classes': options,
-        'levels': LEVELS,
-        'indices': max(options.values(), key=len, default=CLASS_INDICES),
+        'choix_classe': ChoixClasse(space.school, space.session),
         'query': query,
     })
 
