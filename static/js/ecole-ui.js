@@ -396,6 +396,9 @@
               if (filteredItems.length > 0 && filteredItems[selectedIndex]) {
                 e.preventDefault();
                 openSelectedItem(filteredItems[selectedIndex]);
+              } else if (listEl && listEl.querySelector("a.epa-cmd-item")) {
+                e.preventDefault();
+                openSelectedItem(listEl.querySelector("a.epa-cmd-item"));
               }
             } else if (e.key === "Escape") {
               e.preventDefault();
@@ -437,6 +440,18 @@
             ? "Aucun lien de menu disponible sur cette page."
             : "Aucun module ne correspond à votre recherche.";
         listEl.appendChild(emptyLi);
+        // La phrase tapée peut être une demande sur les élèves (« 6ème sans photo »).
+        var ask = document.querySelector('a[href$="/demander/"]');
+        var phrase = inputEl ? inputEl.value.trim() : "";
+        if (ask && phrase) {
+          var askLi = document.createElement("li");
+          var askLink = document.createElement("a");
+          askLink.className = "epa-cmd-item epa-active";
+          askLink.href = ask.getAttribute("href") + "?q=" + encodeURIComponent(phrase);
+          askLink.textContent = "Chercher « " + phrase + " » dans les données de l’école";
+          askLi.appendChild(askLink);
+          listEl.appendChild(askLi);
+        }
         return;
       }
 

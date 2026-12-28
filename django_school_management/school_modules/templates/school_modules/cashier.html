@@ -27,39 +27,102 @@
   </div>
   {% if older %}<p>Ces montants concernent seulement la facture sélectionnée d’une autre année.</p>{% endif %}
   {% if warning %}<p class="alert alert-warning">{{ warning }}</p>{% endif %}
-  {% if not schedule and not older and not warning %}<p>Aucun tarif actif correspondant. Seules les factures émises sont comptées. <a href="{% url 'school_modules:fee_schedule_list' %}">Consulter les tarifs</a></p>{% endif %}
+  {% if not schedule and not older and not warning %}<p>Aucun tarif actif correspondant. Seuls les factures émises et les droits saisis par l’école sont comptés. <a href="{% url 'school_modules:fee_schedule_list' %}">Consulter les tarifs</a></p>{% endif %}
   {% if reconcile %}<p class="alert alert-danger">Versement à rapprocher. Les soldes ci-dessous sont provisoires. Encaissement suspendu.</p>{% endif %}
-  {% if direct %}<p class="alert alert-warning">Versements historiques non ventilés sur facture · {{ direct|floatformat:"0g" }} FCFA. Vérifiez-les avant tout nouvel encaissement. Ils sont exclus des totaux ci-dessous.</p>{% endif %}
-  {% if bills or schedule %}
+  {% if receipt %}<p class="alert alert-success"><strong>Reçu {{ receipt.receipt_number }}</strong> · {{ receipt.amount|floatformat:"0g" }} FCFA{% if space.can_print %} · <a target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' receipt.pk %}">Imprimer le reçu</a>{% endif %}</p>{% endif %}
+  {% if direct %}<p>Versements directs, hors facture · {{ direct|floatformat:"0g" }} FCFA. Ceux de l’année sont déduits des frais restant à facturer. Ils ne soldent pas les factures déjà émises.</p>{% endif %}
+  {% if bills or dues or schedule %}
   <div class="sc-sums">
     <div>Total des frais<strong>{{ fees|floatformat:"0g" }} FCFA</strong></div>
     <div>Déjà versé<strong>{{ paid|floatformat:"0g" }} FCFA</strong></div>
     <div>Reste à payer<strong>{{ to_pay|floatformat:"0g" }} FCFA</strong></div>
   </div>
   {% endif %}
-  {% if advance %}<p>Dont {{ advance|floatformat:"0g" }} FCFA de droits d’examen déjà réglés à l’inscription.</p>{% endif %}
+  {% if old_exam %}<p>Ancien relevé · {{ old_exam|floatformat:"0g" }} FCFA de droits d’examen notés sur la fiche avant le guichet{% if advance %}, déduits du dû{% endif %}. Sans reçu, ce montant n’entre pas dans les recettes.</p>{% endif %}
   {% if pending %}<p>Le total comprend {{ pending|floatformat:"0g" }} FCFA à facturer. Solde des factures émises · {{ outstanding|floatformat:"0g" }} FCFA.</p>{% endif %}
+  {% if previous %}
+    <h2>Années passées</h2>
+    {% for debt in previous %}<div class="sc-row"><span>{{ debt.year }} · {{ debt.rest|floatformat:"0g" }} FCFA<small>{{ debt.origin }}</small></span>
+      {% if debt.invoice %}<a href="?invoice={{ debt.invoice }}">Régler →</a>{% else %}<a href="{% url 'school_modules:comptabilite_hub' %}">Régler en versement direct →</a>{% endif %}</div>{% endfor %}
+  {% endif %}
+  {% if dues and space.can_collect and not reconcile %}
+  <form class="sc-quote" id="guichet" method="post" data-no-double-submit>
+    {% csrf_token %}<input type="hidden" name="action" value="encaisser"><input type="hidden" name="pupil" value="{{ pupil.pk }}">
+    <input type="hidden" name="quote" value="{{ quote }}"><input type="hidden" name="jeton" value="{{ jeton }}">
+    <h2>Encaisser</h2>
+    <label>Montant reçu (FCFA)<input name="montant" inputmode="numeric" pattern="[0-9 ]*" maxlength="13" autocomplete="off" value="{{ to_pay|floatformat:"0" }}"></label>
+    <p>Le montant se répartit dans l’ordre des échéances. Modifiez une ligne pour changer la répartition.</p>
+    {% for group in dues %}
+      <fieldset><legend class="sc-row"><strong>{{ group.name }}</strong><b>Reste {{ group.rest|floatformat:"0g" }} FCFA</b></legend>
+      {% for row in group.rows %}
+        <label class="sc-row"><span>{{ row.label }}<small>{{ row.detail }} · Dû {{ row.total|floatformat:"0g" }} · Payé {{ row.paid|floatformat:"0g" }} · Reste {{ row.rest|floatformat:"0g" }} FCFA{% if row.due %} · Échéance {{ row.due|date:"d/m/Y" }}{% endif %}{% if row.late %} · {{ row.late|floatformat:"0g" }} FCFA en retard{% endif %}</small></span>
+          <input class="sc-part" name="ligne_{{ row.key }}" inputmode="numeric" pattern="[0-9 ]*" maxlength="13" autocomplete="off" data-rest="{{ row.rest|floatformat:"0" }}"{% if row.optional %} data-optional{% endif %}{% if row.due %} data-due="{{ row.due|date:"Y-m-d" }}"{% endif %}></label>
+      {% endfor %}</fieldset>
+    {% endfor %}
+    <div class="sc-find">
+      <label>Mode de paiement<select name="method" required>{% for key,label in methods %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+      <label>Référence (facultative en espèces)<input name="reference" maxlength="50"></label>
+      {% if charges or options %}<label>Échéance des frais à facturer<input type="date" name="due_date" min="{{ today_iso }}" value="{{ month_iso }}" required></label>{% endif %}
+    </div>
+    <label>Observations<input name="notes" maxlength="1000"></label>
+    {% if charges %}<p>Les frais à facturer sont émis en même temps que l’encaissement.</p>{% endif %}
+    <button class="btn btn-primary mb-3">Encaisser et créer le reçu</button>
+  </form>
+  <script>
+  (() => {
+    const form = document.getElementById('guichet'), total = form.elements.montant;
+    const number = field => parseInt(field.value.replace(/\D/g, '') || '0', 10);
+    const parts = [...form.querySelectorAll('.sc-part')];
+    // Même ordre que le serveur : factures par échéance, puis frais à facturer.
+    const order = parts.filter(p => !('optional' in p.dataset)).sort((a, b) => (a.dataset.due || '9999').localeCompare(b.dataset.due || '9999'));
+    function spread() {
+      let left = number(total);
+      parts.forEach(p => { p.value = ''; });
+      order.forEach(p => { const share = Math.min(left, parseInt(p.dataset.rest, 10)); p.value = share || ''; left -= share; });
+      total.setCustomValidity(left > 0 ? 'Le montant dépasse le reste à payer.' : '');
+    }
+    total.addEventListener('input', spread);
+    parts.forEach(p => p.addEventListener('input', () => {
+      p.setCustomValidity(number(p) > parseInt(p.dataset.rest, 10) ? 'Ce montant dépasse le reste à payer.' : '');
+      total.setCustomValidity(''); total.value = parts.reduce((sum, item) => sum + number(item), 0);
+    }));
+    spread();
+    const chosen = {% if chosen %}form.elements['ligne_f{{ chosen|escapejs }}']{% else %}null{% endif %};
+    if (chosen) { parts.forEach(p => { p.value = p === chosen ? p.dataset.rest : ''; }); total.value = chosen.dataset.rest; }
+  })();
+  </script>
+  {% endif %}
   {% if charges or options %}
+  <details><summary>Émettre les factures sans encaisser</summary>
   <form class="sc-quote" method="post">
     {% csrf_token %}<input type="hidden" name="pupil" value="{{ pupil.pk }}"><input type="hidden" name="quote" value="{{ quote }}">
     <input type="hidden" name="action" value="issue_fees">
-    <h2>Frais à facturer</h2>
     {% for label,amount in charges %}<div class="sc-row">{{ label }}<b>{{ amount|floatformat:"0g" }} FCFA</b></div>{% endfor %}
     {% if options %}<p>Frais facultatifs exclus du total jusqu’à facturation</p>{% endif %}
     {% for key,label,amount in options %}<label class="sc-row"><span><input type="checkbox" name="option" value="{{ key }}"> {{ label }}</span><b>{{ amount|floatformat:"0g" }} FCFA</b></label>{% endfor %}
     {% if space.can_collect and not reconcile %}
-      <div class="sc-find"><label>Échéance<input type="date" name="due_date" min="{{ today_iso }}" value="{{ today_iso }}" required></label>
-      <button class="btn btn-primary">Émettre les factures</button></div>
+      <div class="sc-find"><label>Échéance<input type="date" name="due_date" min="{{ today_iso }}" value="{{ month_iso }}" required></label>
+      <button class="btn btn-light">Émettre les factures</button></div>
     {% endif %}
-  </form>
+  </form></details>
   {% endif %}
   {% if bills %}<h2>Factures du dossier</h2>{% endif %}
   {% for bill in bills %}
     <div class="sc-row"><span>{{ bill.label }} · {{ bill.total_amount|floatformat:"0g" }} FCFA<small>{{ bill.invoice_number }} · Versé {{ bill.paid_amount|floatformat:"0g" }} FCFA</small></span>
     {% if bill.remaining_balance and bill.status != 'paid' and space.can_collect and not reconcile %}
-      <a href="?student={{ pupil.pk }}&amp;invoice={{ bill.pk }}#id_form-0-amount">Régler {{ bill.remaining_balance|floatformat:"0g" }} FCFA →</a>
+      <a href="?student={{ pupil.pk }}&amp;invoice={{ bill.pk }}">Régler {{ bill.remaining_balance|floatformat:"0g" }} FCFA →</a>
     {% else %}<b>{{ bill.get_status_display }}</b>{% endif %}</div>
   {% endfor %}
+  {% if to_pay and bills and space.can_collect and space.can_edit %}
+  <details><summary>Accorder un échéancier</summary>
+  <form class="sc-quote" method="post">{% csrf_token %}<input type="hidden" name="action" value="echeancier"><input type="hidden" name="pupil" value="{{ pupil.pk }}">
+    <div class="sc-find">
+      <label>Facture<select name="facture">{% for bill in bills %}{% if bill.remaining_balance and bill.status != 'paid' %}<option value="{{ bill.pk }}">{{ bill.label }} · {{ bill.total_amount|floatformat:"0g" }} FCFA</option>{% endif %}{% endfor %}</select></label>
+      <label>Nombre d’échéances mensuelles<input type="number" name="nombre" min="2" max="12" value="3" required></label>
+      <label>Première échéance<input type="date" name="premiere" min="{{ today_iso }}" value="{{ today_iso }}" required></label>
+      <button class="btn btn-light">Enregistrer l’échéancier</button>
+    </div></form></details>
+  {% endif %}
   <p><a href="{% url 'school_modules:payment_history' %}?student={{ pupil.pk }}">Tous les paiements de cet élève →</a></p>
   {% if receipts and space.can_print %}<h2>Derniers reçus de l’élève</h2>
     {% cancelled_receipts as revoked %}{% for receipt in receipts %}{% if receipt.pk in revoked.allocation %}<span class="sc-row"><span>{{ receipt.payment_date|date:"d/m/Y" }} · {{ receipt.amount|floatformat:"0g" }} FCFA<small>{{ receipt.receipt_number }}</small></span><b>Reçu annulé</b></span>{% else %}<a class="sc-row" target="_blank" rel="noopener" href="{% url 'school_modules:payment_receipt_pdf' receipt.pk %}"><span>{{ receipt.payment_date|date:"d/m/Y" }} · {{ receipt.amount|floatformat:"0g" }} FCFA<small>{{ receipt.receipt_number }}</small></span><b>Reçu PDF ↗</b></a>{% endif %}{% endfor %}

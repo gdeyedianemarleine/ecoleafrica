@@ -7,11 +7,11 @@ from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, F, OuterRef, Q, Sum
 from django.utils import timezone
 
 from django_school_management.students.models import Enrollment
-from .models import FeeInvoice, FeeSchedule
+from .models import FeeInvoice, FeeReduction, FeeSchedule, SchoolConfiguration, TuitionPayment
 from .niveaux import parse
 
 FEE_FIELDS = {
@@ -26,6 +26,7 @@ FEE_FIELDS = {
     'transport': 'transport_fee',
 }
 LEVELS = [(k, v) for k, v in FeeSchedule.LEVEL_CHOICES if k not in ('Bac', 'Tle', '2nde', '1ere')]
+EXAM_KINDS = ('cepe', 'bepc', 'bac', 'cap', 'bep', 'bt', 'bp')
 TERMINALES = ('TleA', 'TleC', 'TleD')
 TUITION_ERROR = "La scolarité annuelle est réservée aux élèves non affectés."
 
@@ -33,8 +34,17 @@ TUITION_ERROR = "La scolarité annuelle est réservée aux élèves non affecté
 def fee_levels(school):
     """Niveaux tarifés par l’école : liste commune, puis ses séries techniques et ses spécialités."""
     from .school_setup import levels_for
+    offered = {level_code(name): name for name in levels_for(school)}
+    levels = LEVELS
+    if SchoolConfiguration.objects.filter(institute=school).exists():
+        # Types déclarés : seuls leurs niveaux, plus ceux qui portent déjà un tarif.
+        used = set(FeeSchedule.objects.filter(institute=school).order_by().values_list('level', flat=True).distinct())
+        levels = [(key, name) for key, name in LEVELS if key in offered or key in used]
     known = {level_code(name) for _, name in LEVELS}
-    return LEVELS + [(name, name) for name in levels_for(school) if parse(name) and level_code(name) not in known]
+    # Séries techniques, spécialités et niveaux absents de la liste commune, comme le CP1 et le CP2.
+    found = levels + [(code, name) for code, name in offered.items() if code not in known]
+    order = {code: rank for rank, code in enumerate(offered)}
+    return sorted(found, key=lambda row: order.get(row[0], len(order))) if levels is not LEVELS else found
 
 
 def is_terminale(level):
@@ -88,6 +98,12 @@ def restriction(kind, level, status):
         return "Le droit BEPC est réservé à la 3ème."
     if kind == 'bac' and not is_terminale(level):
         return "Le droit BAC est réservé aux classes de terminale."
+    if kind == 'cepe' and level != 'CM2':
+        return "Le droit CEPE est réservé au CM2."
+    if kind in ('cap', 'bep', 'bt', 'bp'):
+        found = parse(level)
+        if not found or found.diploma != kind.upper():
+            return f"Le droit {kind.upper()} est réservé aux classes qui préparent ce diplôme."
 
 
 def matches(schedule, student):
@@ -98,7 +114,22 @@ def matches(schedule, student):
     )
 
 
-def breakdown(schedule, student):
+def direct_credits(students):
+    """Versements directs et réductions de l'année : {(élève, poste): montant} à déduire du tarif."""
+    kinds = {'inscription': 'registration', 'scolarite': 'tuition', 'autres': 'annex'}
+    credits = defaultdict(int)
+    current = Q(ac_session=None) | Q(ac_session=F('student__ac_session'))
+    for rows, field in ((TuitionPayment.objects.filter(is_deleted=False), 'payment_type'),
+                        (FeeReduction.objects.filter(is_active=True), 'reduction_type')):
+        for pk, kind, total in rows.filter(current, student__in=students).order_by().values_list(
+                'student_id', field).annotate(total=Sum('amount')):
+            credits[pk, kinds[kind]] += total
+    return credits
+
+
+def breakdown(schedule, student, credits=None):
+    if credits is None:
+        credits = direct_credits([student.pk])
     profile = getattr(student, 'extended_profile', None)
     lines = {}
     for kind, field in FEE_FIELDS.items():
@@ -114,6 +145,8 @@ def breakdown(schedule, student):
             continue
         if kind in ('bac', 'bepc'):
             amount = max(0, amount - getattr(profile, 'droit_examen_paye', 0))
+        # Déjà versé ou accordé avant la facturation : ne pas le réclamer une seconde fois.
+        amount = max(0, amount - credits.get((student.pk, kind), 0))
         if amount:
             lines[kind] = amount
     return lines
@@ -121,9 +154,10 @@ def breakdown(schedule, student):
 
 def previously_billed(invoices, session_id):
     return invoices.exclude(status__in=['cancelled', 'refunded', 'draft']).filter(
-        Q(fee_schedule__academic_session_id=session_id) |
-        Q(fee_schedule=None, enrollment__academic_session_id=session_id) |
-        Q(fee_schedule=None, enrollment=None, student__ac_session_id=session_id)
+        Q(ac_session_id=session_id) |
+        Q(ac_session=None, fee_schedule__academic_session_id=session_id) |
+        Q(ac_session=None, fee_schedule=None, enrollment__academic_session_id=session_id) |
+        Q(ac_session=None, fee_schedule=None, enrollment=None, student__ac_session_id=session_id)
     )
 
 
@@ -198,6 +232,7 @@ def issue_student_fees(space, student, schedule, charges, due_date):
     return FeeInvoice.objects.bulk_create([
         FeeInvoice(
             institute=space.school, student=student, fee_schedule=current, issue_date=today,
+            ac_session_id=student.ac_session_id,
             due_date=due_date, status='issued', created_by=space.user, invoice_type=kind,
             total_amount=amount, invoice_number=f'FCT-{today.year}-{uuid4().hex[:14].upper()}',
         ) for kind, amount in expected.items()
@@ -226,10 +261,11 @@ def preview(space, schedule, lock=False):
     labels = dict(FeeInvoice.INVOICE_TYPE_CHOICES)
     rows = []
     fingerprint = sha256(f'{schedule.pk}:{schedule.modified}:{timezone.localdate()}'.encode())
+    credits = direct_credits(students)
     for student in billing_students(students).order_by('pk'):
         if not matches(schedule, student):
             continue
-        lines = [(k, labels[k], v) for k, v in breakdown(schedule, student).items()
+        lines = [(k, labels[k], v) for k, v in breakdown(schedule, student, credits).items()
                  if k not in OPTIONAL_FEES and k not in existing[student.pk] and 'total' not in existing[student.pk]]
         total = sum(amount for _, _, amount in lines)
         rows.append((student, lines, total))

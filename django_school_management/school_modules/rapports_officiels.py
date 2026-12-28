@@ -468,12 +468,13 @@ def rapports_officiels(request):
     years, year_id, students = school_roster(space, params)
     year = next((y for y in years if y.pk == year_id), None)
     kind, raw = params.get('type', ''), params.get('trimestre') or str(current_term(space))
-    context = dict(space=space, years=years, year=year_id, kinds=KINDS.items(), kind=kind, term=raw,
+    kinds = {key: label for key, label in KINDS.items() if key != 'trimestre' or space.offre.trimestres}
+    context = dict(space=space, years=years, year=year_id, kinds=kinds.items(), kind=kind, term=raw,
                    terms=TRIMESTRE_CHOICES, model_note=MODEL_NOTE)
     if not kind:
         return render(request, 'school_modules/rapports/rapport.html', context)
     try:
-        if kind not in KINDS or raw not in ('1', '2', '3'):
+        if kind not in kinds or raw not in ('1', '2', '3'):
             raise ValidationError('Choisissez un rapport et un trimestre.')
         if not year:
             raise ValidationError('Choisissez une année scolaire disponible.')

@@ -1,0 +1,25 @@
+{% extends 'dashboard.html' %}
+{% block title %}Heures du mois | {{ space.school.name }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/_patrimoine_style.html' %}{% endblock %}
+{% block dashboard-body %}
+{% url 'school_modules:seances' as list_url %}
+{% include 'school_modules/seances/_tete.html' with heading='Heures du mois' back=list_url back_label='Séances et rattrapages' %}
+  <form method="get" class="school-panel"><div class="fields"><div><label for="mois">Mois</label><input id="mois" type="month" name="mois" value="{{ month|date:'Y-m' }}" max="{{ today|date:'Y-m' }}"></div></div>
+    <button class="btn btn-primary">Afficher</button>
+    <p class="mt-3">Heures faites : durée déclarée au cahier de textes, dans la limite de l’emploi du temps. Rattrapages : seulement ceux que la direction a validés, au mois où ils ont eu lieu.</p>
+    <p class="mb-0">Aucune retenue n’est calculée. {% if proposes %}« Proposer à la paie » dépose les heures à valider dans la paie. Une valeur déjà saisie ou validée n’est jamais remplacée.{% endif %}{% if current %} Le mois est en cours : les heures vont encore changer.{% endif %}{% if not closed %} Aucun jour sans cours n’est saisi pour ce mois.{% endif %}</p></form>
+  <section class="school-panel"><h2>{{ month|date:"F Y"|capfirst }}</h2>
+  {% if rows %}<div class="scroll"><table><thead><tr><th scope="col">Professeur</th><th scope="col" class="num">Prévues</th><th scope="col" class="num">Faites</th><th scope="col" class="num">Rattrapées</th><th scope="col" class="num">Total</th>{% if proposes %}<th scope="col">Paie</th>{% endif %}</tr></thead>
+    <tbody>{% for row in rows %}<tr><td><strong>{{ row.teacher.name }}</strong>
+        {% if row.missed %}<small>{{ row.missed }} séance{{ row.missed|pluralize }} non faite{{ row.missed|pluralize }}</small>{% endif %}
+        {% if row.pending %}<small>{{ row.pending }} rattrapage{{ row.pending|pluralize }} à valider, non compté{{ row.pending|pluralize }}</small>{% endif %}
+        {% if row.double %}<small>{{ row.double }} rattrapage{{ row.double|pluralize }} à vérifier : le cahier contient aussi une séance le jour manqué</small>{% endif %}</td>
+      <td class="num" data-label="Prévues">{{ row.planned }} h</td><td class="num" data-label="Faites">{{ row.done }} h</td><td class="num" data-label="Rattrapées">{{ row.made_up }} h</td><td class="num" data-label="Total"><strong>{{ row.total }} h</strong></td>
+      {% if proposes %}<td data-label="Paie">{% if row.staff %}{% for v in row.payroll %}<small>{{ v.get_kind_display }} : {{ v.value }} h, {{ v.get_status_display|lower }}</small>{% endfor %}
+        {% if row.total %}<form method="post" class="line">{% csrf_token %}<input type="hidden" name="mois" value="{{ month|date:'Y-m' }}"><input type="hidden" name="professeur" value="{{ row.teacher.pk }}"><input type="hidden" name="heures" value="{{ row.total|stringformat:'s' }}">
+          <select name="nature" aria-label="Nature des heures de {{ row.teacher.name }}" style="flex:1 1 170px"><option value="course">Heures de cours</option><option value="vacation"{% if row.vacation %} selected{% endif %}>Heures de vacation</option></select>
+          <button class="btn btn-light" onclick="return confirm('Avez-vous vérifié ces heures ? Elles seront proposées à la paie.')">Proposer à la paie</button></form>{% endif %}
+        {% else %}<small>Aucun dossier de paie actif pour ce professeur.</small>{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>
+  {% else %}<p>Aucune heure prévue pour ce mois.</p>{% endif %}</section>
+</div>
+{% endblock %}

@@ -27,6 +27,7 @@ from .desps import year_students
 from .planning import school_subjects, selected
 from .classes_ecole import choix_retenu, classes_de, filtrer, libelle, libelle_eleve
 from .services import csv_response
+from .enseignements import kind_of_class
 from .workspace import workspace
 from .teaching_rules import current_principals
 from django_school_management.academics.models import Department, Subject
@@ -406,22 +407,16 @@ def recherche_globale_view(request):
                 ordre = request.GET.get('ordre_enseignement') or 'TOUS'
                 niveau = (request.GET.get('niveau_label') or '').strip()
                 statut = request.GET.get('statut') or 'TOUS'
-                primaire_levels = ['CP1', 'CP2', 'CE1', 'CE2', 'CM1', 'CM2']
-                if ordre == 'PRIMAIRE':
-                    qs = qs.filter(
-                        Q(admission_student__choosen_department__name__in=primaire_levels)
-                        | Q(extended_profile__niveau_label__in=primaire_levels)
-                    )
-                elif ordre == 'SECONDAIRE GENERAL':
-                    qs = qs.exclude(
-                        Q(admission_student__choosen_department__name__in=primaire_levels)
-                        | Q(extended_profile__niveau_label__in=primaire_levels)
-                    )
+                # Les classes portent leur indice (« CM2 A ») : le type vient du niveau, pas du nom exact.
+                names = dict(space.departments.values_list('pk', 'name'))
+                if ordre != 'TOUS':
+                    kind = {'PRIMAIRE': ('prescolaire', 'primaire'), 'SECONDAIRE GENERAL': ('secondaire', '')}.get(
+                        ordre, (ordre,))
+                    qs = qs.filter(admission_student__choosen_department__in=[
+                        pk for pk, name in names.items() if kind_of_class(name) in kind])
                 if niveau:
-                    qs = qs.filter(
-                        Q(admission_student__choosen_department__name__icontains=niveau)
-                        | Q(extended_profile__niveau_label__icontains=niveau)
-                    )
+                    qs = qs.filter(admission_student__choosen_department__in=[
+                        pk for pk, name in names.items() if niveau.casefold() in name.casefold()])
                 if statut in ('Affecté', 'Non Affecté'):
                     qs = qs.filter(extended_profile__statut_affecte=statut)
 
@@ -840,7 +835,8 @@ def fiches_examens_view(request):
         'bac_candidates': bac_candidates[:150],
         'bepc_count': bepc_candidates.count(),
         'bac_count': bac_candidates.count(),
-        'exam_types': EXAM_TYPE_CHOICES,
+        'exam_types': [row for row in EXAM_TYPE_CHOICES if ('BEPC' if row[0] == 'TESTOR' else row[0])
+                       in space.offre.fiches] or EXAM_TYPE_CHOICES,
         'series_choices': SERIE_EXAM_CHOICES,
         'show_all': show_all,
         'older_count': older_count,
@@ -1124,6 +1120,7 @@ def edition_rapide_lv2_matricules_view(request):
                 continue
             ext, _ = StudentExtendedProfile.objects.get_or_create(student=st)
             new_mat = (request.POST.get(f'mat_{sid}') or '').strip().upper()
+            sent = f'lv2_{sid}' in request.POST  # colonne absente : la langue enregistrée est gardée
             new_lv2 = (request.POST.get(f'lv2_{sid}') or '').strip()
             new_stat = (request.POST.get(f'stat_{sid}') or '').strip()
 
@@ -1132,7 +1129,7 @@ def edition_rapide_lv2_matricules_view(request):
                 st.save(update_fields=['registration_number'])
 
             changed_ext = False
-            if ext.lv2 != new_lv2:
+            if sent and ext.lv2 != new_lv2:
                 ext.lv2 = new_lv2
                 changed_ext = True
             if new_stat in ('Affecté', 'Non Affecté') and ext.statut_affecte != new_stat:

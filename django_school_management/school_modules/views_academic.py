@@ -524,7 +524,10 @@ def inscription_hub(request):
         page = Paginator(students, 50).get_page(request.GET.get('page'))
         students = page.object_list
     filters = dict(q=query, department=department, status=status)
+    # Élève tout juste inscrit : proposer une fois l'encaissement de ses frais.
+    enrolled = request.session.pop('enrolled', None) if space.can_collect else None
     return render(request, 'school_modules/inscription_hub.html', {
+        'enrolled': enrolled if enrolled and space.students.filter(pk=enrolled).exists() else None,
         'students': students.select_related('batch__department', 'batch__year'),
         'student_page': page,
         'student_filters': filters,

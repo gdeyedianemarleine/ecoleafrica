@@ -1,0 +1,44 @@
+{% extends 'dashboard.html' %}{% load static %}
+{% block title %}Tableau comptable | ÉCOLE PRO AFRICA{% endblock %}
+{% block extra_header %}<link rel="stylesheet" href="{% static 'css/payroll.css' %}">{% endblock %}
+{% block dashboard-body %}
+<div class="pay">
+  <div class="top"><header><div><h1>Tableau comptable</h1><p>{{ space.school.name }} · {{ space.session|default:"Aucune année ouverte" }}</p></div>
+    {% if space.can_collect %}<a class="btn2" href="{% url 'school_modules:record_payment' %}">Encaisser</a>{% endif %}</header></div>
+  {% if online %}<section class="panel"><p>{{ online }} paiement{{ online|pluralize }} en ligne à vérifier. <a href="{% url 'school_modules:paiements_en_ligne' %}?etat=a_verifier">Vérifier</a></p></section>{% endif %}
+  <section class="panel"><h2>Recettes par nature</h2>
+    <div class="row between"><form class="inline" method="get">
+      <div class="field"><label for="du">Du</label><input id="du" type="date" name="du" value="{{ start|date:'Y-m-d' }}"></div>
+      <div class="field"><label for="au">Au</label><input id="au" type="date" name="au" value="{{ end|date:'Y-m-d' }}"></div>
+      <div class="field"><label for="pas">Regrouper</label><select id="pas" name="pas"><option value="jour">Par jour</option><option value="mois" {% if monthly %}selected{% endif %}>Par mois</option></select></div>
+      <button class="btn2">Afficher</button></form>
+      {% if space.can_export %}<a class="btn2 main" href="?du={{ start|date:'Y-m-d' }}&amp;au={{ end|date:'Y-m-d' }}{% if monthly %}&amp;pas=mois{% endif %}&amp;export=1">Exporter en Excel</a>{% endif %}</div>
+    {% if lines %}<div class="scroll" tabindex="0" role="region" aria-label="Recettes par nature" style="margin-top:12px"><table>
+      <thead><tr><th scope="col">{% if monthly %}Mois{% else %}Jour{% endif %}</th>{% for name in natures %}<th scope="col" class="n">{{ name }}</th>{% endfor %}<th scope="col" class="n">Total (FCFA)</th></tr></thead>
+      <tbody>{% for line in lines %}<tr><td>{% if monthly %}{{ line.day|date:"F Y" }}{% else %}{{ line.day|date:"d/m/Y" }}{% endif %}</td>{% for cell in line.cells %}<td class="n">{{ cell|floatformat:"0g" }}</td>{% endfor %}<td class="n">{{ line.total|floatformat:"0g" }}</td></tr>{% endfor %}
+      <tr class="total"><th scope="row">Total</th>{% for cell in totals %}<td class="n">{{ cell|floatformat:"0g" }}</td>{% endfor %}<td class="n">{{ total|floatformat:"0g" }}</td></tr></tbody></table></div>
+    {% else %}<p>Aucune recette sur cette période.</p>{% endif %}
+    {% if refunds %}<p class="muted">Remboursements de la période : {{ refunds|floatformat:"0g" }} FCFA. Les versements remboursés ne figurent plus dans les recettes.</p>{% endif %}
+    {% if old %}<p class="muted">Anciens droits d’examen notés sur les fiches, sans reçu : {{ old|floatformat:"0g" }} FCFA. Ils ne sont pas comptés dans les recettes.</p>{% endif %}
+  </section>
+  <section class="panel"><h2>Recouvrement de l’année par classe</h2>
+    <dl class="facts"><div class="big"><dt>Attendu</dt><dd>{{ overall.0|floatformat:"0g" }} FCFA</dd></div><div class="big net"><dt>Encaissé</dt><dd>{{ overall.1|floatformat:"0g" }} FCFA</dd></div><div class="big"><dt>Reste à payer</dt><dd>{{ overall.2|floatformat:"0g" }} FCFA</dd></div><div class="big"><dt>Taux de recouvrement</dt><dd>{% if overall.3 is not None %}{{ overall.3|floatformat:1 }} %{% else %}—{% endif %}</dd></div></dl>
+    {% if classes %}<div class="scroll" tabindex="0" role="region" aria-label="Recouvrement par classe" style="margin-top:12px"><table><thead><tr><th scope="col">Classe</th><th scope="col" class="n">Attendu</th><th scope="col" class="n">Encaissé</th><th scope="col" class="n">Reste</th><th scope="col" class="n">Taux</th></tr></thead>
+      <tbody>{% for row in classes %}<tr><td>{{ row.name }}</td><td class="n">{{ row.due|floatformat:"0g" }}</td><td class="n">{{ row.paid|floatformat:"0g" }}</td><td class="n">{{ row.rest|floatformat:"0g" }}</td><td class="n">{% if row.rate is not None %}{{ row.rate|floatformat:1 }} %{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+    <p class="muted">Attendu : factures de l’année, versements directs et droits non facturés. Un tarif de classe ou un droit d’examen non encore facturé n’y figure pas.</p>
+  </section>
+  <section class="panel"><h2>Échéances à venir</h2>
+    {% if forecast %}<div class="scroll"><table><thead><tr><th scope="col">Mois</th><th scope="col" class="n">À encaisser (FCFA)</th></tr></thead><tbody>{% for month,amount in forecast %}<tr><td>{% if month %}{{ month|date:"F Y" }}{% else %}<span class="tag bad">En retard</span>{% endif %}</td><td class="n">{{ amount|floatformat:"0g" }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p>Aucune échéance en attente.</p>{% endif %}
+  </section>
+  {% if till is not None %}<section class="panel" id="caisse"><h2>Caisse et écritures</h2>
+    <dl class="facts"><div><dt>Versements en espèces</dt><dd>{{ till.expected|floatformat:"0g" }} FCFA</dd></div><div><dt>Portés en caisse</dt><dd>{{ till.found|floatformat:"0g" }} FCFA</dd></div><div><dt>Écart</dt><dd>{{ till.gap|floatformat:"0g" }} FCFA</dd></div></dl>
+    {% if till.loose %}<p class="muted">Entrées de caisse sans versement lié : {{ till.loose|floatformat:"0g" }} FCFA. Vérifiez qu’elles ne correspondent pas à un versement de la liste.</p>{% endif %}
+    {% if till.rows %}<div class="scroll" tabindex="0" role="region" aria-label="Versements à rapprocher"><table><thead><tr><th scope="col">Reçu</th><th scope="col">Jour</th><th scope="col">Élève</th><th scope="col" class="n">Versement</th><th scope="col" class="n">En caisse</th><th scope="col">Action</th></tr></thead>
+      <tbody>{% for row in till.rows|slice:":100" %}<tr><td>{{ row.payment.receipt_number }}{% if not row.valid %}<br><small>Remboursé ou supprimé</small>{% endif %}</td><td>{{ row.day|date:"d/m/Y" }}</td><td>{{ row.payment.student.admission_student.name }}</td><td class="n">{{ row.expected|floatformat:"0g" }}</td><td class="n">{{ row.found|floatformat:"0g" }}</td>
+        <td>{% if can_attach %}<form method="post" action="{% url 'school_modules:caisse_rattacher' %}">{% csrf_token %}<input type="hidden" name="source" value="{{ row.kind }}"><input type="hidden" name="versement" value="{{ row.payment.pk }}"><button class="btn2 small">{% if row.valid %}Mettre en caisse{% else %}Sortir de la caisse{% endif %}</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+      {% if till.rows|length > 100 %}<p class="muted">Les 100 plus récents sont affichés. L’export Excel les contient tous.</p>{% endif %}
+    {% else %}<p>La caisse correspond aux versements en espèces.</p>{% endif %}
+  </section>{% endif %}
+</div>
+{% endblock %}

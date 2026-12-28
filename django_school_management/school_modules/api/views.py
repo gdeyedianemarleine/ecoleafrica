@@ -66,6 +66,7 @@ from django_school_management.school_modules.services_reinscription import (
 from django_school_management.students.models import Student
 from django_school_management.teachers.models import Teacher
 
+from ..encaissement import cash_in, cash_out
 from ..planning_api import PlanningAccess
 from ..workspace import workspace
 from .scope import NoChange, NoDelete, SchoolResource, action_allowed
@@ -189,6 +190,9 @@ class TuitionPaymentViewSet(NoChange, viewsets.ModelViewSet):
             receipt_number=f'REC-{timezone.localdate():%Y%m%d}-{digest[:12].upper()}',
             defaults={'payment_date': timezone.localdate(), **data, 'recorded_by': request.user},
         )
+        if created:
+            with transaction.atomic():
+                cash_in(payment, workspace(request).school, request.user)
         return Response(self.get_serializer(payment).data,
                         status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
@@ -203,6 +207,7 @@ class TuitionPaymentViewSet(NoChange, viewsets.ModelViewSet):
         payment.is_deleted, payment.deleted_by, payment.deleted_at = True, self.request.user, timezone.now()
         payment.save(update_fields=['is_deleted', 'deleted_by', 'deleted_at'])
         cancel_receipts(payment, workspace(self.request).school, self.request)
+        cash_out(payment, workspace(self.request).school, self.request.user)
 
     @action(detail=True, methods=['post'])
     def soft_delete(self, request, pk=None):

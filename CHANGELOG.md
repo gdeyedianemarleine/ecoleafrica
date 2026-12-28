@@ -2,6 +2,21 @@
 
 Toutes les modifications notables apportées à ce projet seront documentées dans ce fichier.
 
+## [Présence, paiements et obligations] - 2026-12-28
+
+### Ajouté
+- **Cartes d’accès** des élèves, enseignants et administratifs : une carte par personne, impression recto verso (imprimante à cartes ou planche A4), contrôle à l’entrée par QR, puce ou numéro. Voir `docs/CARTES.md`.
+- **Pointeuses ZKTeco / ZKTime** : envoi direct ou relais, heures d’arrivée et de départ, retards, horaires par classe, clôture de la journée. Aucune donnée biométrique n’est reçue. Voir `docs/POINTEUSES.md`.
+- **Encaisser** : inscription, scolarité, droits d’examen et autres frais au même guichet, un seul reçu, une écriture de caisse. Tableau comptable et export Excel. Voir `docs/PAIEMENTS.md`.
+- **Paiement en ligne CinetPay** (Orange Money, MTN MoMo, Moov Money, Wave), inactif tant que l’école n’a pas saisi ses clés.
+- **Subvention de l’État** pour les élèves affectés, autorisations et agréments, inscriptions aux examens nationaux, échéances officielles. Voir `docs/OBLIGATIONS.md`.
+- **Séances** prévues, faites et à rattraper. **Préinscription** en ligne par les familles. Voir `docs/SEANCES_PREINSCRIPTIONS.md`.
+- **Préparer l’année**, élèves à suivre, aides à la décision et recherche en français, selon les enseignements de l’école.
+
+### Modifié
+- **Jours sans cours** : un seul calendrier pour les séances et le pointage.
+- **Droit d’examen payé** (ancien champ) : consultable, sans être compté une seconde fois.
+
 ## [Établissement complet] - 2026-12-28
 
 ### Ajouté

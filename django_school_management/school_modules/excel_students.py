@@ -43,6 +43,15 @@ FORMATS = (
     ('boursiers_niveau', 'Boursiers par niveau', 'niveau'),
     ('contacts_whatsapp', 'Contacts WhatsApp', 'debut fin'),
 )
+
+
+def useful(space, kind):
+    """Documents sans objet pour l'école retirés de la liste ; l'adresse directe reste ouverte."""
+    if kind in ('cio', 'cio_fin_annee'):
+        return space.offre.secondaire
+    return space.offre.trimestres or kind not in TERMS | ANNUAL | {'saisie_moyenne'}
+
+
 ANNUAL = {'cio_fin_annee', 'moyennes_annuelles', 'rapport_annuel_classe'}
 TERMS = {'cio', 'rapport_trim_1', 'rapport_trim_2', 'desps_moyennes', 'dob_actu_moyenne', 'dob_moyennes'}
 DESPS = {'classes_desps', 'desps_moyennes', 'dfa_dpes'}
@@ -93,7 +102,7 @@ def choices(space, params):
     context = dict(space=space, year=year, years=years, classes=list(classes.items()),
                    levels=[(name, name) for name in sorted(levels, key=cle_classe)],
                    subjects=[(str(pk), name) for pk, name in school_subjects(space.school).values_list('pk', 'name')],
-                   formats=[item for item in FORMATS if permitted(space, item[0])],
+                   formats=[item for item in FORMATS if permitted(space, item[0]) and useful(space, item[0])],
                    error='' if classes else ('Année scolaire indisponible.' if not selected_year else 'Aucune inscription pour cette année scolaire.'))
     return selected, context
 

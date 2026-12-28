@@ -1,0 +1,14 @@
+{% extends 'school_modules/preinscription/public_base.html' %}
+{% block title %}Préinscription · {{ school.name }}{% endblock %}
+{% block body %}<h1>Demande de préinscription {{ page.year_label }}</h1>
+{% if page.message %}<p>{{ page.message }}</p>{% endif %}
+<p class="note">Cette demande est destinée à l’école. <strong>Elle ne remplace pas l’inscription officielle en ligne de la DESPS</strong> et ne garantit pas une place. Une demande par enfant.</p>
+<p><a href="{% url 'preinscription:suivi' %}">Suivre une demande déjà envoyée</a></p>
+{% if form.errors %}<div class="alerte" role="alert">{% if form.non_field_errors %}{% for e in form.non_field_errors %}{{ e }} {% endfor %}{% else %}La demande n’est pas envoyée. Corrigez les champs signalés.{% endif %}{% if page.allow_files %} Choisissez de nouveau vos pièces.{% endif %}</div>{% endif %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.cle }}
+<fieldset><legend>L’élève</legend><div class="champs">{% for field in form.pupil %}{% include 'school_modules/preinscription/_champ.html' %}{% endfor %}</div></fieldset>
+<fieldset><legend>Vous</legend><div class="champs">{% for field in form.guardian %}{% include 'school_modules/preinscription/_champ.html' %}{% endfor %}</div></fieldset>
+{% if form.files_shown %}<fieldset><legend>Pièces</legend><div class="champs">{% for field in form.files_shown %}{% include 'school_modules/preinscription/_champ.html' %}{% endfor %}</div></fieldset>{% endif %}
+<div class="piege" aria-hidden="true"><label for="id_site">Ne pas remplir</label><input id="id_site" name="site" tabindex="-1" autocomplete="off"></div>
+<fieldset><legend>Votre accord</legend><label class="accord" for="id_consent">{{ form.consent }}<span>{{ form.consent.label }}</span></label>{{ form.consent.errors }}</fieldset>
+<button>Envoyer la demande</button></form>{% endblock %}

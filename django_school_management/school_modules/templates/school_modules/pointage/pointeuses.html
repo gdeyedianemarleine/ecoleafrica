@@ -1,0 +1,22 @@
+{% extends 'school_modules/pointage/_base.html' %}
+{% block page %}
+{% if codes %}<p class="alert alert-warning">{{ codes }} code{{ codes|pluralize }} inconnu{{ codes|pluralize }}. <a href="{% url 'school_modules:codes_inconnus' %}">Rattacher les codes</a></p>{% endif %}
+<section class="school-panel"><h2>Appareils de l’école</h2>
+  {% if rows %}<div class="scroll"><table>
+    <thead><tr><th>Pointeuse</th><th>État</th><th>Dernière communication</th><th>Connexion</th><th>Sens</th><th>Actions</th></tr></thead>
+    <tbody>{% for d in rows %}<tr>
+      <td><strong>{{ d.name }}</strong><small>N° de série {{ d.serial }}{% if d.location %} · {{ d.location }}{% endif %}</small></td>
+      <td data-label="État"><span class="etat {% if d.state == 'En service' %}ok{% elif d.enabled %}alerte{% endif %}">{{ d.state }}</span>{% if d.details.refused %}<small>{{ d.details.refused.count }} passage{{ d.details.refused.count|pluralize }} refusé{{ d.details.refused.count|pluralize }}</small>{% endif %}</td>
+      <td data-label="Dernière communication">{{ d.last_seen|date:"d/m/Y H:i"|default:"Aucune" }}</td>
+      <td data-label="Connexion">{{ d.get_mode_display }}</td><td data-label="Sens">{{ d.get_direction_display }}</td>
+      <td><a class="btn btn-light" href="{% url 'school_modules:pointeuse' d.pk %}">Ouvrir</a></td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p>Aucune pointeuse. Ajoutez la première ci-dessous, ou continuez avec <a href="{% url 'school_modules:zktime' %}">l’import d’un fichier ZKTime</a>.</p>{% endif %}
+</section>
+{% if space.can_edit %}
+<details class="school-panel" {% if form.errors or not rows %}open{% endif %}><summary><strong>Ajouter une pointeuse</strong></summary>
+  <div class="mt-3">{% include 'school_modules/pointage/_biometrie.html' %}</div>
+  <p>Le numéro de série se lit sur l’étiquette de l’appareil ou dans son menu « Info système ».</p>
+  <form method="post">{% csrf_token %}{% include 'school_modules/_champs.html' %}
+    <button class="btn btn-primary">Enregistrer la pointeuse</button></form>
+</details>{% endif %}
+{% endblock %}

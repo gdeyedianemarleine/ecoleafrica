@@ -16,6 +16,7 @@ from django.views.generic import ListView, DetailView
 from django_school_management.academics.models import (
     AcademicSession, Semester,
 )
+from django_school_management.school_modules.fee_rules import FEE_FIELDS, current_schedules, level_code, restriction
 from django_school_management.school_modules.workspace import workspace
 
 from .models import (
@@ -323,18 +324,18 @@ def enrollment_calculate_fees(request, pk):
     enrollment = _draft(request, pk)
     level = enrollment.level
 
-    # Barème simplifié (à adapter par établissement via configuration future)
-    base_fees = {
-        'PS': 50000, 'MS': 50000, 'GS': 55000,
-        'CP': 60000, 'CE1': 60000, 'CE2': 60000, 'CM1': 65000, 'CM2': 65000,
-        '6eme': 85000, '5eme': 85000, '4eme': 85000, '3eme': 90000,
-        '2nde': 100000, '1ere': 105000, 'Tle': 110000,
-    }
-    registration_fee = 25000
-    transport_fee = 40000 if enrollment.transport_needed else 0
-    canteen_fee = 60000 if enrollment.canteen_needed else 0
+    # Uniquement le tarif publié par l'école. Sans tarif, aucun montant n'est proposé.
+    status = 'assigned' if enrollment.assigned_status == 'Y' else 'unassigned'
+    code = level_code(level)
+    rate = current_schedules(
+        workspace(request).school, enrollment.academic_session_id, code, status).filter(batch=None).order_by('-valid_from', '-pk').first()
 
-    tuition = base_fees.get(level, 0)
+    def amount_of(kind):
+        return getattr(rate, FEE_FIELDS[kind]) if rate and not restriction(kind, code, status) else 0
+
+    registration_fee, tuition = amount_of('registration'), amount_of('tuition')
+    transport_fee = amount_of('transport') if enrollment.transport_needed else 0
+    canteen_fee = amount_of('canteen') if enrollment.canteen_needed else 0
     total = registration_fee + tuition + transport_fee + canteen_fee
 
     # Supprimer les anciens frais et recréer
@@ -368,15 +369,15 @@ def enrollment_calculate_fees(request, pk):
     # Générer un échéancier simple : 3 échéances
     installments = []
     if total > 0:
-        per = total / 3
+        per, extra = divmod(int(total), 3)
         base_date = date(enrollment.academic_session.year, 9, 1)
         for i in range(3):
             due = base_date + timedelta(days=30 * i)
             Installment.objects.create(
-                enrollment=enrollment, due_date=due, amount=per)
+                enrollment=enrollment, due_date=due, amount=per + (0 if i else extra))
             installments.append({
                 'due_date': due.isoformat(),
-                'amount': float(per),
+                'amount': float(per + (0 if i else extra)),
             })
 
     return JsonResponse({

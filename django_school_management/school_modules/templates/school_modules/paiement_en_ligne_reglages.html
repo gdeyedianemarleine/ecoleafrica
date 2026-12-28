@@ -1,0 +1,22 @@
+{% extends 'dashboard.html' %}{% load static %}
+{% block title %}Réglage du paiement en ligne | ÉCOLE PRO AFRICA{% endblock %}
+{% block extra_header %}<link rel="stylesheet" href="{% static 'css/payroll.css' %}">{% endblock %}
+{% block dashboard-body %}
+<div class="pay">
+  <div class="top"><header><div><h1>Paiement en ligne</h1><p>{{ space.school.name }}</p></div><a class="btn2" href="{% url 'school_modules:paiements_en_ligne' %}">Voir les paiements</a></header></div>
+  <section class="panel"><p>État : <span class="tag {% if ready %}good{% else %}wait{% endif %}">{% if ready %}Actif{% elif record and record.active %}Clés illisibles, à saisir de nouveau{% elif has_api and has_secret %}Configuré, arrêté{% else %}Non configuré{% endif %}</span></p>
+    <p>Les parents paient par Orange Money, MTN MoMo, Moov Money ou Wave, selon les moyens ouverts sur votre compte marchand CinetPay. L’argent arrive sur ce compte, jamais sur celui de l’application.</p></section>
+  <section class="panel"><h2>Compte CinetPay</h2>
+    <form class="grid" method="post" autocomplete="off">{% csrf_token %}{% if form.non_field_errors %}<div class="wide wrong" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="field"><label for="id_site_id">{{ form.site_id.label }}</label>{{ form.site_id }}{% for e in form.site_id.errors %}<span class="wrong">{{ e }}</span>{% endfor %}</div>
+      <div class="field"><label for="id_api_key">{{ form.api_key.label }}</label>{{ form.api_key }}<small>{% if has_api %}Une clé est enregistrée. Laissez vide pour la garder.{% else %}Aucune clé enregistrée.{% endif %}</small></div>
+      <div class="field"><label for="id_secret_key">{{ form.secret_key.label }}</label>{{ form.secret_key }}<small>{% if has_secret %}Une clé est enregistrée. Laissez vide pour la garder.{% else %}Aucune clé enregistrée.{% endif %}</small></div>
+      <div class="field check">{{ form.active }}<label for="id_active">{{ form.active.label }}</label>{% for e in form.active.errors %}<span class="wrong">{{ e }}</span>{% endfor %}</div>
+      <div class="wide"><button class="btn2 main">Enregistrer les réglages</button></div></form>
+    <p class="muted" style="margin-top:12px;overflow-wrap:anywhere">Adresse de notification transmise à chaque paiement : {{ notify_url }}</p>
+    <p class="muted">Les clés se trouvent dans votre espace marchand CinetPay. Elles sont chiffrées et ne sont plus jamais affichées. Faites un premier paiement réel de faible montant avant d’informer les familles.</p>
+  </section>
+  {% if has_api or has_secret %}<section class="panel"><h2>Effacer les clés</h2><p>Le bouton de paiement disparaît. Les paiements déjà enregistrés restent dans la comptabilité, mais une demande en attente ne pourra plus être vérifiée.</p>
+    <form method="post" onsubmit="return confirm('Effacer les clés CinetPay ?')">{% csrf_token %}<button class="btn2 danger" name="action" value="delete_cles">Effacer les clés</button></form></section>{% endif %}
+</div>
+{% endblock %}

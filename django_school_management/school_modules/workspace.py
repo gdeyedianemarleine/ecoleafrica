@@ -129,6 +129,11 @@ class Workspace:
         return (self.management or self.role == 'informaticien') and 'parametrage' not in self.denied
 
     @cached_property
+    def offre(self):
+        from .enseignements import Offre
+        return Offre(self.school)
+
+    @cached_property
     def technical(self):
         from .school_setup import teaching_types
         return bool(self.school and {'technique', 'professionnel'}.intersection(teaching_types(self.school)))
@@ -245,7 +250,7 @@ class Workspace:
     def open_invoices(self):
         """Factures à régler avec leur solde rapproché, calculées une seule fois par page."""
         from .billing import PAYABLE, balances
-        return balances(self.invoices.select_related('fee_schedule__academic_session').filter(status__in=PAYABLE))
+        return balances(self.invoices.select_related('fee_schedule__academic_session', 'ac_session').filter(status__in=PAYABLE))
 
     @cached_property
     def session(self):

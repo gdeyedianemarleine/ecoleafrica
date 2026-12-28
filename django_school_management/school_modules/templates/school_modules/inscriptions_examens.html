@@ -1,0 +1,49 @@
+{% extends 'dashboard.html' %}
+{% load payroll_tags %}
+{% block title %}Inscriptions aux examens nationaux{% endblock %}
+{% block extra_header %}{% include 'school_modules/_obligations_style.html' %}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home patrimoine">
+  <section class="school-banner"><div><p>Examens nationaux{% if session %} · {{ session }}{% endif %}</p><h1>Inscriptions officielles{% if exam %} · {{ exam }}{% endif %}</h1>
+    {% if exam and space.can_export %}<a class="btn btn-light" href="?{{ params }}&amp;examen={{ exam }}&amp;export=1">Exporter en Excel</a>{% endif %}</div></section>
+  {% include 'school_modules/_obligations_messages.html' %}
+  {% if unknown %}<p class="alert alert-warning">Durée de la formation inconnue pour {{ unknown|join:", " }} : renseignez le nombre d’années dans les filières pour repérer les candidats.</p>{% endif %}
+  {% if not exam %}<section class="school-panel"><p>Aucun élève en classe d’examen cette année.</p></section>{% else %}
+  <nav class="line" aria-label="Examens">{% for e in exams %}<a class="btn {% if e == exam %}btn-primary{% else %}btn-light{% endif %}" {% if e == exam %}aria-current="page"{% endif %} href="?examen={{ e }}">{{ e }}</a>{% endfor %}</nav>
+  {% if due %}<p class="alert alert-info">{{ due.title }} : date limite le {{ due.due_on|date:"d/m/Y" }}.</p>{% endif %}
+
+  {% if form %}<form method="post" class="school-panel" id="fiche">{% csrf_token %}<h2>{{ student.admission_student.name }}</h2>
+    <p>{{ student.admission_student.choosen_department.name }} · {{ student.registration_number|default:"Sans matricule" }}{% if form.instance.checked_at %} · reçu vérifié le {{ form.instance.checked_at|date:"d/m/Y" }}{% endif %}</p>
+    <input type="hidden" name="action" value="save"><input type="hidden" name="examen" value="{{ exam }}"><input type="hidden" name="eleve" value="{{ student.pk }}">
+    {% include 'school_modules/_obligations_champs.html' %}{% if fee %}<p>Droit officiel saisi par l’école : {{ fee.amount|fcfa }} FCFA.</p>{% endif %}
+    <div class="line"><button class="btn btn-primary">Enregistrer la démarche</button><a class="btn btn-light" href="{{ back }}">Annuler</a></div></form>{% endif %}
+
+  <div class="school-stats">{% for key,label,n in counts %}<div><strong>{{ n }}</strong>{{ label }}</div>{% endfor %}</div>
+
+  <form method="get" class="school-panel"><input type="hidden" name="examen" value="{{ exam }}"><div class="fields">
+    <div><label for="f-c">Classe</label><select id="f-c" name="classe">{% if classes|length != 1 %}<option value="">Toutes les classes</option>{% endif %}{% for c in classes %}<option value="{{ c.pk }}" {% if c == classe %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+    <div><label for="f-e">Situation</label><select id="f-e" name="etat"><option value="">Toutes</option>{% for key,label in statuses.items %}<option value="{{ key }}" {% if key == status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div></div>
+    <button class="btn btn-outline-primary">Afficher</button></form>
+
+  <section class="school-panel"><h2>Candidats</h2>
+    {% if items %}<form method="post" id="lot">{% csrf_token %}<input type="hidden" name="examen" value="{{ exam }}">
+    {% if space.can_edit %}<p>Cochez des élèves, puis choisissez l’étape faite pour eux. Le paiement se saisit élève par élève, avec son reçu.</p>
+    <div class="fields"><div><label for="lot-date">Date de l’inscription ou de la validation</label><input id="lot-date" type="date" name="date"></div></div>
+    <div class="line mb-3"><button class="btn btn-light" name="action" value="online">Marquer inscrits en ligne</button><button class="btn btn-light" name="action" value="check">Marquer les reçus vérifiés</button><button class="btn btn-light" name="action" value="validate">Marquer validés</button></div>{% endif %}
+    <div class="scroll"><table><thead><tr>{% if space.can_edit %}<th><span class="sr-only">Choisir</span></th>{% endif %}<th>Élève</th><th>Classe</th><th>Situation</th><th>Droit versé à l’État</th>{% if space.can_edit %}<th>Action</th>{% endif %}</tr></thead>
+    <tbody>{% for s in items %}<tr>{% if space.can_edit %}<td><label style="min-height:44px;display:flex;align-items:center"><input type="checkbox" name="eleves" value="{{ s.pk }}"><span class="sr-only">Choisir {{ s.admission_student.name }}</span></label></td>{% endif %}
+      <td><strong>{{ s.admission_student.name }}</strong><small>{{ s.registration_number|default:"Sans matricule" }}</small></td><td data-label="Classe">{{ s.admission_student.choosen_department.name }}</td>
+      <td data-label="Situation"><span class="tag {% if s.etat == 'validated' %}good{% elif s.etat == 'paid' or s.etat == 'todo' %}wait{% endif %}">{{ s.situation }}</span>{% if s.fiche.note %}<small>{{ s.fiche.note }}</small>{% endif %}{% if s.fiche.receipt and not s.fiche.online_on %}<small>Inscription en ligne à faire</small>{% endif %}</td>
+      <td data-label="Droit versé">{% if s.fiche.receipt %}{{ s.fiche.paid_amount|fcfa }} FCFA<small>Reçu {{ s.fiche.receipt }} · {{ s.fiche.paid_on|date:"d/m/Y" }}</small>{% if s.shared %}<small><strong>Référence utilisée pour plusieurs élèves</strong></small>{% endif %}{% if s.differs %}<small><strong>Montant différent du droit saisi</strong></small>{% endif %}{% else %}Non payé{% endif %}</td>
+      {% if space.can_edit %}<td><a class="btn btn-light" href="?examen={{ exam }}&amp;eleve={{ s.pk }}#fiche">Mettre à jour<span class="sr-only"> {{ s.admission_student.name }}</span></a></td>{% endif %}</tr>{% endfor %}</tbody></table></div></form>
+    {% include 'school_modules/_obligations_pages.html' %}{% else %}<p>Aucun élève pour ce filtre.</p>{% endif %}
+  </section>
+
+  <section class="school-panel"><h2>Droit versé à l’État</h2>
+    <p>Total déclaré payé au Trésor : <strong>{{ paid|fcfa }} FCFA</strong>. Ce montant ne compte pas dans les recettes de l’école. Les frais que l’école encaisse se règlent en comptabilité.</p>
+    <p>{% if fee %}Droit saisi : <strong>{{ fee.amount|fcfa }} FCFA</strong> par candidat · {{ fee.reference }}{% else %}Aucun droit saisi pour le {{ exam }}. Reprenez le montant du communiqué officiel de l’année.{% endif %}</p>
+    {% if space.can_edit %}<details {% if action == 'set_fee' %}open{% endif %}><summary><strong>{% if fee %}Corriger le droit{% else %}Saisir le droit{% endif %}</strong></summary>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="set_fee"><input type="hidden" name="examen" value="{{ exam }}">{% include 'school_modules/_obligations_champs.html' with form=fee_form %}<button class="btn btn-primary">Enregistrer le droit</button></form></details>{% endif %}
+  </section>{% endif %}
+</div>
+{% endblock %}

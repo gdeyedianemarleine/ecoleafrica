@@ -20,7 +20,7 @@ from django_school_management.institute.models import InstituteProfile
 from .catalogue_matieres import add_subjects
 from .coefficients import parse_value, store_levels
 from .models import FeeSchedule, LevelCoefficient
-from .niveaux import BAC, parse
+from .niveaux import BAC, MAX_YEARS, parse
 from .planning import school_subjects, selected
 from .school_setup import teaching_types
 from .technique_models import Filiere, MatiereFiliere, Stage
@@ -47,9 +47,14 @@ def _undeclared(request, space):
 
 
 class FiliereForm(forms.ModelForm):
+    stages_attendus = forms.TypedMultipleChoiceField(
+        label='Années avec un stage en entreprise', coerce=int, required=False, widget=forms.CheckboxSelectMultiple,
+        choices=[(n, f'Année {n}') for n in range(1, MAX_YEARS + 1)],
+        help_text='Un élève de ces années sans stage est signalé dans « À traiter ». Sans choix, rien n’est signalé.')
+
     class Meta:
         model = Filiere
-        fields = ['nom', 'diplome', 'sigle', 'serie_2nde', 'annees', 'seuil', 'active']
+        fields = ['nom', 'diplome', 'sigle', 'serie_2nde', 'annees', 'seuil', 'stages_attendus', 'active']
 
     def __init__(self, space, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -61,7 +66,8 @@ class FiliereForm(forms.ModelForm):
             (key, label) for key, label in Filiere._meta.get_field('diplome').choices
             if ('technique' if key == BAC else 'professionnel') in types or key == self.instance.diplome]
         self.fields['annees'].required = False
-        self.fields['annees'].help_text = 'Trois années pour un baccalauréat technique (2nde, 1ère, Tle).'
+        if 'technique' in types:
+            self.fields['annees'].help_text = 'Trois années pour un baccalauréat technique (2nde, 1ère, Tle).'
 
     def clean_sigle(self):
         return ' '.join(self.cleaned_data['sigle'].split())
@@ -78,6 +84,8 @@ class FiliereForm(forms.ModelForm):
             if not data.get('annees'):
                 self.add_error('annees', 'Indiquez le nombre d’années de la formation.')
                 return data
+        if any(year > data['annees'] for year in data['stages_attendus']):
+            self.add_error('stages_attendus', f'La formation dure {data["annees"]} an(s).')
         track = Filiere(diplome=data['diplome'], sigle=data['sigle'], serie_2nde=data['serie_2nde'], annees=data['annees'])
         found = [parse(level) for level in track.levels]
         if any(not item or item.level != level or item.index for item, level in zip(found, track.levels)):

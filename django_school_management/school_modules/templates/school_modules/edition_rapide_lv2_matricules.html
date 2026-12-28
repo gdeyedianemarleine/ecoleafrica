@@ -1,5 +1,5 @@
 {% extends 'dashboard.html' %}
-{% block title %}Édition groupée Matricules, Indices &amp; LV2 | ECOLE PRO AFRICA{% endblock %}
+{% block title %}Édition groupée Matricules, Indices{% if space.offre.lv2 %} &amp; LV2{% endif %} | ECOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
 <div class="space-y-6">
@@ -20,7 +20,7 @@
           <i class="fas fa-language"></i> Mise à jour rapide par classe
         </span>
         <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
-          Modifier en masse Matricules, Indices (1..20 / A..M) &amp; LV2
+          Modifier en masse Matricules, Indices (1..20 / A..M){% if space.offre.lv2 %} &amp; LV2{% endif %}
         </h2>
         <p class="text-blue-100/90 text-sm mb-0">
           Modifiez simultanément les matricules nationaux, Langue Vivante 2 (Espagnol / Allemand) et statuts Affecté/Non Affecté.
@@ -44,7 +44,7 @@
         <select name="mode">
           <option value="tous" {% if filter_mode == 'tous' %}selected{% endif %}>Tous les élèves</option>
           <option value="sans_matricule" {% if filter_mode == 'sans_matricule' %}selected{% endif %}>Sans matricule national</option>
-          <option value="sans_lv2" {% if filter_mode == 'sans_lv2' %}selected{% endif %}>Sans LV2 renseignée</option>
+          {% if space.offre.lv2 %}<option value="sans_lv2" {% if filter_mode == 'sans_lv2' %}selected{% endif %}>Sans LV2 renseignée</option>{% endif %}
         </select>
       </div>
       <div>
@@ -74,7 +74,7 @@
           <tr>
             <th>Élève et classe</th>
             <th style="width:180px;">Matricule national</th>
-            <th style="width:170px;">Langue Vivante 2</th>
+            {% if space.offre.lv2 %}<th style="width:170px;">Langue Vivante 2</th>{% endif %}
             <th style="width:170px;">Statut</th>
           </tr>
         </thead>
@@ -89,13 +89,13 @@
               <td class="align-middle">
                 <input type="text" name="mat_{{ st.pk }}" value="{{ st.registration_number|default:'' }}" placeholder="Matricule..." style="text-transform:uppercase;">
               </td>
-              <td class="align-middle">
+              {% if space.offre.lv2 %}<td class="align-middle">
                 <select name="lv2_{{ st.pk }}">
                   {% for lv in lv2_choices %}
                     <option value="{{ lv }}" {% if st.extended_profile and st.extended_profile.lv2 == lv %}selected{% endif %}>{{ lv|default:"— Aucune —" }}</option>
                   {% endfor %}
                 </select>
-              </td>
+              </td>{% endif %}
               <td class="align-middle">
                 <select name="stat_{{ st.pk }}">
                   <option value="Affecté" {% if st.extended_profile and st.extended_profile.statut_affecte == 'Affecté' %}selected{% endif %}>Affecté</option>

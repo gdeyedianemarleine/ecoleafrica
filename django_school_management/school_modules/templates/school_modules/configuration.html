@@ -41,7 +41,7 @@
       </div>
       {% if title == 'Scolarité' %}
         <h3>Classes</h3>
-        <p>Les classes s’ouvrent à l’inscription d’un élève : vous choisissez son niveau et l’indice de sa classe. Le choix ci-dessus fixe seulement la forme de l’indice, par exemple « 6ème A » ou « 6ème 1 ». Les classes déjà ouvertes gardent leur nom.</p>
+        <p>Les classes s’ouvrent à l’inscription d’un élève : vous choisissez son niveau et l’indice de sa classe. Le choix ci-dessus fixe seulement la forme de l’indice, lettres ou chiffres. Les classes déjà ouvertes gardent leur nom.</p>
         {% if space.technical and space.management %}<p>Les spécialités techniques et professionnelles se complètent dans <a href="{% url 'school_modules:filieres' %}">vos filières</a>.</p>{% endif %}
         <details><summary>Classes déjà ouvertes · {{ classes|length }}</summary>
           {% for dept in classes %}{{ dept.nom_classe }}{% if not forloop.last %} · {% endif %}{% empty %}Aucune classe pour le moment.{% endfor %}

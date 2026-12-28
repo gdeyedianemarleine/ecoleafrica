@@ -1,0 +1,13 @@
+{% load static %}<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paiement en ligne | {{ space.school.name }}</title><link rel="stylesheet" href="{% static 'css/family.css' %}"></head>
+<body><main style="max-width:560px;margin:0 auto;padding:24px 16px"><section class="family-card" role="status">
+  <h1>{% if payment.status == 'reussi' %}Paiement confirmé{% elif payment.status == 'echoue' %}Paiement non abouti{% elif payment.status == 'a_verifier' %}Paiement à vérifier{% else %}Paiement en attente{% endif %}</h1>
+  <p>{{ payment.student.admission_student.name }} · <strong>{{ payment.amount|floatformat:"0g" }} FCFA</strong></p>
+  {% if payment.status == 'reussi' %}<p>Reçu {{ payment.allocation.receipt_number }}. Le solde de votre enfant est à jour.</p>
+  {% elif payment.status == 'echoue' %}<p>Aucun versement n’est enregistré. Si votre compte a été débité, gardez la référence et contactez l’établissement avant de payer de nouveau.</p>
+  {% elif payment.status == 'a_verifier' %}<p>La comptabilité doit vérifier ce paiement. Ne payez pas une seconde fois.</p>
+  {% else %}<p>L’opérateur n’a pas encore confirmé. Ne payez pas une seconde fois : actualisez cette page dans quelques minutes.</p>{% endif %}
+  <p class="family-muted" style="overflow-wrap:anywhere">Référence {{ payment.reference }}</p>
+  <p>{% if payment.status == 'en_attente' %}<a class="family-btn" href="{% url 'parents:pay_return' payment.reference %}">Actualiser</a> {% endif %}<a class="family-btn" href="{{ back }}">Retour aux paiements</a></p>
+</section></main></body></html>

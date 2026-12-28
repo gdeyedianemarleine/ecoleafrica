@@ -1,6 +1,7 @@
 {% extends "school_modules/vie/base.html" %}
 {% block heading %}{{ info.name }}{% endblock %}
-{% block action %}<a class="btn" href="{% url 'school_modules:student_directory' %}">Retour à l’annuaire</a>{% if can_edit_file %}
+{% block action %}<a class="btn" href="{% url 'school_modules:student_directory' %}">Retour à l’annuaire</a>
+{% if space.can_collect %}<a class="btn" href="{% url 'school_modules:record_payment' %}?student={{ student.pk }}">Encaisser</a>{% endif %}{% if can_edit_file %}
 <a class="btn" href="{% url 'students:update_student' student.pk %}">Modifier</a>{% if can_remove %}
 <a class="btn" href="{% url 'students:delete_student' student.pk %}">Retirer de l’effectif</a>{% endif %}{% endif %}{% endblock %}
 {% block body %}

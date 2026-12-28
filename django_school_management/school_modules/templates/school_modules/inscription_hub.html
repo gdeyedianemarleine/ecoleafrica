@@ -14,6 +14,8 @@
     </div>
   {% endif %}
 
+  {% if enrolled %}<p><a class="btn btn-primary" href="{% url 'school_modules:record_payment' %}?student={{ enrolled }}">Encaisser les frais du nouvel élève</a></p>{% endif %}
+
   <!-- Bannière d'en-tête -->
   <div class="welcome-banner">
     <div class="flex flex-wrap items-center justify-between gap-4">
@@ -33,7 +35,7 @@
         <a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-sm bg-ecole-royal text-white border-0 font-semibold px-3 py-2 rounded-xl shadow-soft hover:opacity-95 no-underline">
           <i class="fas fa-user-check mr-1.5"></i>Réinscrire
         </a>
-        <a href="{% url 'school_modules:nouveaux_affectes' %}" class="btn btn-sm btn-light">Nouveaux affectés</a>
+        {% if space.offre.secondaire or space.offre.technique %}<a href="{% url 'school_modules:nouveaux_affectes' %}" class="btn btn-sm btn-light">Nouveaux affectés</a>{% endif %}
         <a href="{% url 'school_modules:modif_inscription' %}" class="btn btn-sm btn-light">Modifier une inscription</a>
         {% endif %}
       </div>
@@ -102,15 +104,15 @@
 
   <!-- Outils d'importation et de mise à jour des matricules -->
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <section class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
-      <h3 class="font-display font-bold text-ecole-navy text-lg">Nouveaux affectés · 6e et 2nde</h3>
+    {% if space.offre.secondaire or space.offre.technique %}<section class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
+      <h3 class="font-display font-bold text-ecole-navy text-lg">Nouveaux affectés · {% if space.offre.secondaire %}6e et {% endif %}2nde</h3>
       <p class="text-slate-600">Retrouvez les dossiers de l’année active, puis complétez les inscriptions en brouillon.</p>
       <a href="{% url 'school_modules:nouveaux_affectes' %}" class="btn btn-outline-primary mb-3">Voir les dossiers</a>
       {% if space.can_create %}
       <p class="text-slate-600">Importez une liste par classe et vérifiez tous les matricules avant de confirmer.</p>
       <a href="{% url 'school_modules:import_assigned' %}" class="btn btn-primary">Importer un fichier Excel ou CSV</a>
       {% endif %}
-    </section>
+    </section>{% endif %}
 
     <!-- Modifier / Ajouter matricule -->
     <div id="matricule-card" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft transition">

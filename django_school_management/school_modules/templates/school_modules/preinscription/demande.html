@@ -1,0 +1,38 @@
+{% extends 'dashboard.html' %}
+{% block title %}Demande {{ item.number }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/_patrimoine_style.html' %}{% endblock %}
+{% block dashboard-body %}
+{% url 'school_modules:demandes_familles' as list_url %}
+{% include 'school_modules/seances/_tete.html' with heading=item.name back=list_url back_label='Toutes les demandes' %}
+  <section class="school-panel"><h2>{{ item.get_status_display }}</h2>
+    <p>Demande {{ item.number }}, reçue le {{ item.created|date:"d/m/Y à H:i" }}. Ces informations sont déclarées par la famille : vérifiez-les avec les pièces.</p>
+    {% if item.status != 'erased' %}
+    <div class="school-line"><span>Niveau demandé</span><b>{{ item.level }}, rentrée {{ item.year }}</b></div>
+    <div class="school-line"><span>Naissance et sexe</span><b>{{ item.birth_date|date:"d/m/Y" }} · {{ item.get_gender_display }}</b></div>
+    <div class="school-line"><span>École actuelle ou précédente</span><b style="white-space:normal">{{ item.previous_school|default:"Non précisée" }}</b></div>
+    <div class="school-line"><span>{{ item.get_relation_display }}</span><b style="white-space:normal">{{ item.guardian_name }}</b></div>
+    <div class="school-line"><span>Téléphone</span><b><a href="tel:+225{{ item.phone }}">{{ item.phone }}</a></b></div>
+    {% for f in files %}<div class="school-line"><span>{{ f.label }}<small>{{ f.size|filesizeformat }}, fichier non vérifié</small></span><a href="{% url 'school_modules:demande_piece' f.pk %}">Télécharger</a></div>{% endfor %}
+    {% if item.family_reply %}<div class="school-line"><span>Réponse de la famille<small style="font-size:1rem">{{ item.family_reply }}</small></span></div>{% endif %}
+    {% if item.student %}<div class="school-line"><span>Élève inscrit</span><a href="{% url 'school_modules:student_dossier' item.student_id %}">Ouvrir le dossier</a></div>{% endif %}
+    {% endif %}
+  </section>
+  {% if same or pupils %}<section class="school-panel"><h2>Doublon possible</h2><p>Même nom et même date de naissance :</p>
+    {% for r in same %}<div class="school-line"><span>{{ r.name }}<small>{{ r.number }} · {{ r.get_status_display }} · {{ r.phone }}</small></span><a href="{% url 'school_modules:demande_famille' r.pk %}">Ouvrir</a></div>{% endfor %}
+    {% for s in pupils %}<div class="school-line"><span>{{ s.admission_student.name }}<small>Déjà élève de l’école</small></span><a href="{% url 'school_modules:student_dossier' s.pk %}">Ouvrir le dossier</a></div>{% endfor %}</section>{% endif %}
+  {% if item.status == 'accepted' %}<section class="school-panel"><h2>Inscrire l’élève</h2>
+    {% if right_year %}<p>La fiche d’inscription sera préremplie. Vous y choisirez la classe ; elle ne s’ouvre qu’à l’enregistrement de l’élève.</p>{% if space.can_create %}<a class="btn btn-primary" href="{% url 'school_modules:inscription_complete' %}?preinscription={{ item.pk }}">Inscrire l’élève</a>{% endif %}
+    {% else %}<p>La demande concerne la rentrée {{ item.year }}. L’année active de l’école est {{ space.session|default:"non définie" }} : inscrivez l’élève une fois la nouvelle année choisie dans la configuration.</p>{% endif %}</section>{% endif %}
+  {% if space.can_edit and item.status in 'received more accepted' %}
+  <form method="post" class="school-panel">{% csrf_token %}<h2>Décider</h2>
+    <div class="fields"><div style="grid-column:1/-1"><label for="message">Message à la famille</label><input id="message" name="message" maxlength="400" value="{% if item.status == 'more' %}{{ item.school_message }}{% endif %}"><p class="mb-0">Visible sur la page de suivi. Obligatoire pour demander un complément. N’y écrivez pas le nom de l’enfant.</p></div></div>
+    <div class="line">{% if item.status != 'accepted' %}<button class="btn btn-primary" name="action" value="accepter">Accepter</button>{% endif %}
+      <button class="btn btn-light" name="action" value="complement">Demander un complément</button>
+      <button class="btn btn-light" name="action" value="refuser" onclick="return confirm('Refuser cette demande ?')">Refuser</button></div></form>
+  {% elif item.status == 'refused' and space.can_edit %}
+  <section class="school-panel"><div class="line"><form method="post">{% csrf_token %}<button class="btn btn-light" name="action" value="rouvrir">Rouvrir la demande</button></form>
+    {% if can_erase %}<form method="post" onsubmit="return confirm('Effacer définitivement les informations et les pièces de cette famille ?')">{% csrf_token %}<button class="btn btn-light" name="action" value="effacer">Effacer les données de la famille</button></form>{% endif %}</div></section>{% endif %}
+  <section class="school-panel"><h2>Historique</h2>{% for h in item.history %}<div class="school-line"><span>{{ h.quoi }}<small>{{ h.le }} · {{ h.par }}</small></span></div>{% endfor %}
+    <details class="mt-3"><summary>Accord donné par la famille le {{ item.consent_at|date:"d/m/Y à H:i" }}</summary><p class="mt-2">{{ item.consent }}</p></details></section>
+</div>
+{% endblock %}

@@ -44,7 +44,7 @@
     <div class="ea-actions">
       <a href="?tab=niveau_statut">Rapports statistiques</a>
       <a href="?tab=classe_statut&amp;niveau={{ selected_niveau|urlencode }}">Par classe et statut</a>
-      <a href="?tab=lv2">Par LV2</a>
+      {% if space.offre.lv2 %}<a href="?tab=lv2">Par LV2</a>{% endif %}
     </div>
   </header>
   <section id="choisir">

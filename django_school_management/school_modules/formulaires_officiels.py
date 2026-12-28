@@ -350,7 +350,7 @@ def hub(request):
     if statut in Demarche.Statut.values:
         demarches = demarches.filter(statut=statut)
     return render(request, 'school_modules/formulaires/hub.html', {
-        'space': space, 'forms': FORMS, 'slug': slug, 'query': query, 'found': _find(space, query) if slug and query else [],
+        'space': space, 'forms': {key: item for key, item in FORMS.items() if key != 'seconde' or space.offre.secondaire}, 'slug': slug, 'query': query, 'found': _find(space, query) if slug and query else [],
         'transfer_page': TRANSFER_PAGE, 'transfer_links': TRANSFER_LINKS,
         'open_dossier': space.academic or space.enrollment, 'statuts': Demarche.Statut.choices, 'statut': statut,
         'demarches': Paginator(demarches, 25).get_page(request.GET.get('page')),

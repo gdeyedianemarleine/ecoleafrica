@@ -1,0 +1,25 @@
+{% extends 'school_modules/enseignements/base.html' %}
+{% block page_title %}Demander en français{% endblock %}
+{% block surtitle %}{{ space.school.name }} · {{ space.session|default:'' }}{% endblock %}
+{% block heading %}Demander en français{% endblock %}
+{% block body %}
+<section class="school-panel">
+  <form method="get" role="search"><label for="q">Votre demande</label>
+    <div class="actions"><input id="q" name="q" type="search" maxlength="200" value="{{ phrase }}" placeholder="Ex. élèves sans photo" style="flex:1 1 220px;width:auto" {% if not phrase %}autofocus{% endif %}>
+    <button class="btn btn-primary">Chercher</button></div></form>
+  {% if refused %}<div class="alert alert-info mt-3" role="status">{{ refused }}</div>
+  {% elif phrase %}
+    <p class="mt-3" role="status"><strong>{{ count }} résultat{{ count|pluralize }}</strong><br>Compris : {{ understood|join:' + ' }}.</p>
+    {% for line in lines %}<div class="school-line flex-wrap"><span style="flex:1 1 230px"><strong>{{ line.name }}</strong>
+      <small>{% if kind == 'eleves' %}{{ line.classe }} · {{ line.number|default:'Sans matricule' }}{% if line.note %} · {% endif %}{% endif %}{{ line.note }}</small></span><a href="{{ line.url }}">Ouvrir →</a></div>
+    {% empty %}<p>Aucun résultat pour ces critères.</p>{% endfor %}
+    {% include 'includes/pager.html' %}
+  {% endif %}
+</section>
+<section class="school-panel">
+  <h2>Formulations comprises</h2>
+  <p>Combinez une classe ou un niveau avec un ou plusieurs critères. Les réponses suivent les droits de votre compte et portent sur l’année en cours.</p>
+  {% for title, phrases in examples %}<h3 style="font-size:1rem;margin:14px 0 6px">{{ title }}</h3>
+  <div class="actions">{% for text in phrases %}<a class="btn btn-outline-primary" href="?q={{ text|urlencode }}">{{ text }}</a>{% endfor %}</div>{% endfor %}
+</section>
+{% endblock %}

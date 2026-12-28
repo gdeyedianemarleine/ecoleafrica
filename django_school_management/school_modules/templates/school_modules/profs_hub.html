@@ -13,7 +13,7 @@
   <nav class="pa-stats" aria-label="Suivi des affectations">
     <a href="#registre"><b>{{ service_count }}</b>Matières attribuées par classe</a>
     <a href="#section-pp"><b>{{ missing_pp|length }}</b>Classes sans professeur principal</a>
-    <a href="#a-verifier"><b>{{ gaps|length }}</b>Trimestres à couvrir par matière</a>
+    {% if space.offre.trimestres %}<a href="#a-verifier"><b>{{ gaps|length }}</b>Trimestres à couvrir par matière</a>{% endif %}
     <a href="#a-verifier"><b>{{ unused|length }}</b>Enseignants sans classe</a>
   </nav>
   <details id="a-verifier" class="pa-card">
@@ -47,7 +47,7 @@
           <details><summary>Réattribuer</summary><form method="post" data-confirm="Transférer {{ a.subject.name }} en {{ a.classe.nom_classe }} pour toutes les périodes et tous les groupes attribués ?">
             {% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><input type="hidden" name="ancien" value="{{ a.teacher_id }}"><input type="hidden" name="action" value="replace_teacher">
             <input type="hidden" name="revision" value="{{ a.revision }}">
-            {% if a.service_size > 1 %}<p>Les {{ a.service_size }} affectations de cette matière dans cette classe seront transférées ensemble, tous groupes et trimestres confondus.</p>{% endif %}
+            {% if a.service_size > 1 %}<p>Les {{ a.service_size }} affectations de cette matière dans cette classe seront transférées ensemble, tous groupes et périodes confondus.</p>{% endif %}
             <label>Nouvel enseignant<select name="teacher" required><option value="">Sélectionner</option>{% for t in teachers %}{% if t.pk != a.teacher_id %}<option value="{{ t.pk }}">{{ t.name }} · {{ t.employee_id }}</option>{% endif %}{% endfor %}</select></label><button>Confirmer</button></form></details>
           {% endif %}
           {% if can_delete %}<form method="post" data-confirm="Retirer cette affectation ?">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="action" value="delete_assignment"><input type="hidden" name="version" value="{{ a.modified.isoformat }}"><input type="hidden" name="assignment_id" value="{{ a.pk }}"><button class="pa-danger">Retirer</button></form>{% endif %}
@@ -77,9 +77,9 @@
         <label>Cycle
           <select name="cycle">{% for value,text in cycles %}<option value="{{ value }}" {% if request.POST.cycle == value or not request.POST.cycle and value == 'SECONDAIRE GENERAL' %}selected{% endif %}>{{ text }}</option>{% endfor %}</select>
         </label>
-        <label>Période
-          <select name="semester"><option value="">Tous les trimestres</option>{% for term in semesters %}<option value="{{ term.pk }}" {% if choice_term == term.pk|stringformat:'s' %}selected{% endif %}>{{ semester_label }} {{ term.number }}</option>{% endfor %}</select>
-        </label>
+        {% if space.offre.trimestres %}<label>Période
+          <select name="semester"><option value="">Toute l’année</option>{% for term in semesters %}<option value="{{ term.pk }}" {% if choice_term == term.pk|stringformat:'s' %}selected{% endif %}>{{ semester_label }} {{ term.number }}</option>{% endfor %}</select>
+        </label>{% endif %}
       </div>
       <div class="pa-columns">
         <fieldset><legend>Classes</legend>

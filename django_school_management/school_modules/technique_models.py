@@ -23,6 +23,8 @@ class Filiere(TimeStampedModel):
         'Moyenne de passage sur 20', max_digits=4, decimal_places=2, null=True, blank=True,
         validators=[MinValueValidator(Decimal(0)), MaxValueValidator(Decimal(20))],
         help_text='Laissez vide si le conseil décide au cas par cas.')
+    # Aucun texte lu ne fixe les stages : vide tant que l'école ne les a pas choisis.
+    stages_attendus = models.JSONField('Années avec un stage en entreprise', default=list, blank=True)
     active = models.BooleanField('Proposée à l’inscription', default=True)
 
     class Meta:

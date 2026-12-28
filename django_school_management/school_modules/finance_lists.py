@@ -16,6 +16,7 @@ from django_school_management.result.models import Result
 from django_school_management.students.models import Student
 
 from .billing import PAYABLE, balances
+from .fee_rules import EXAM_KINDS
 from .models import FeeReduction, InKindFee, PreviousYearBalance, TuitionPayment
 from .services import export_tabular_response
 from .views_finance import anonymous_salaries, direct_balances, finance_required, legacy_balances, school_expenses, without_payment
@@ -30,7 +31,16 @@ LISTS = {
     'reliquats-passes': 'Reliquats des années passées',
     'depenses': 'Dépenses et salaires enregistrés',
     'nature': 'Frais en nature',
+    'etat': 'Versements de l’État',
 }
+
+
+def lists_for(space):
+    """La créance sur l'État n'est pas ouverte à la caisse."""
+    from .subventions import manages
+    return LISTS if manages(space) else {k: v for k, v in LISTS.items() if k != 'etat'}
+
+
 PUPIL = 'admission_student__choosen_department__institute'
 
 
@@ -42,7 +52,8 @@ def carry_balance(institute, student, target):
     space = SimpleNamespace(school=institute, students=Student._base_manager.filter(pk=student.pk).select_related(
         'admission_student__choosen_department', 'extended_profile'))
     billed = student.fee_invoices.filter(
-        institute=institute, fee_schedule__academic_session=old).exclude(status__in=('draft', 'cancelled')).exists()
+        institute=institute).filter(Q(ac_session=old) | Q(ac_session=None, fee_schedule__academic_session=old)).exclude(
+        status__in=('draft', 'cancelled')).exclude(invoice_type__in=EXAM_KINDS).exists()
     row = None if billed else next(legacy_balances(space), None)
     if row and row['du']:
         PreviousYearBalance.objects.get_or_create(
@@ -71,12 +82,14 @@ def previous_balances(space):
     if not space.session:
         return
     invoices = space.invoices.filter(
-        status__in=PAYABLE, student__in=space.students, fee_schedule__academic_session__year__lt=space.session.year,
-    ).select_related('fee_schedule__academic_session')
+        Q(ac_session__year__lt=space.session.year)
+        | Q(ac_session=None, fee_schedule__academic_session__year__lt=space.session.year),
+        status__in=PAYABLE, student__in=space.students,
+    ).select_related('fee_schedule__academic_session', 'ac_session')
     for invoice in balances(invoices):
         rest = invoice.total_amount - invoice._allocated
         if rest > 0:
-            yield (invoice.student, invoice.fee_schedule.academic_session, invoice.total_amount, invoice._allocated, rest,
+            yield (invoice.student, invoice.year, invoice.total_amount, invoice._allocated, rest,
                    'À rapprocher' if invoice.reconciliation else f'Facture {invoice.invoice_number}')
 
 
@@ -110,6 +123,9 @@ def _find(queryset, query, *fields):
 def _rows(space, kind, query):
     """En-têtes, lignes et rang de la colonne à totaliser."""
     school = space.school
+    if kind == 'etat':
+        from .subventions import payment_rows
+        return payment_rows(school, query)
     names = ('student__admission_student__name', 'student__registration_number')
     pupils = 'student__admission_student__choosen_department'
     if kind in ('versements', 'supprimes'):
@@ -175,9 +191,10 @@ def _rows(space, kind, query):
 @never_cache
 @require_GET
 def finance_list(request, kind):
-    if kind not in LISTS:
-        raise Http404
     space = request.space
+    lists = lists_for(space)
+    if kind not in lists:
+        raise Http404
     query = request.GET.get('q', '').strip()[:80]
     headers, rows, column = _rows(space, kind, query)
     if 'export' in request.GET:
@@ -186,7 +203,7 @@ def finance_list(request, kind):
         return export_tabular_response(f'comptabilite-{kind}.xlsx', headers, rows, LISTS[kind])
     rows = [[_cell(value) for value in row] for row in rows]
     return render(request, 'school_modules/finance_list.html', dict(
-        lists=LISTS, kind=kind, title=LISTS[kind], headers=headers, query=query, count=len(rows),
+        lists=lists, kind=kind, title=LISTS[kind], headers=headers, query=query, count=len(rows),
         total=sum(row[column] for row in rows) if column is not None else None,
         total_label=headers[column] if column is not None else '',
         page=Paginator(rows, 50).get_page(request.GET.get('page')),

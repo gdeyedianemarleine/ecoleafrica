@@ -135,14 +135,16 @@
               <label>Ordre d'enseignement</label>
               <select name="ordre_enseignement">
                 <option value="TOUS">TOUS</option>
-                <option value="SECONDAIRE GENERAL" {% if params.ordre_enseignement == 'SECONDAIRE GENERAL' %}selected{% endif %}>SECONDAIRE GÉNÉRAL</option>
-                <option value="PRIMAIRE" {% if params.ordre_enseignement == 'PRIMAIRE' %}selected{% endif %}>PRIMAIRE</option>
+                {% if space.offre.secondaire %}<option value="SECONDAIRE GENERAL" {% if params.ordre_enseignement == 'SECONDAIRE GENERAL' %}selected{% endif %}>SECONDAIRE GÉNÉRAL</option>{% endif %}
+                {% if space.offre.petits %}<option value="PRIMAIRE" {% if params.ordre_enseignement == 'PRIMAIRE' %}selected{% endif %}>PRÉSCOLAIRE ET PRIMAIRE</option>{% endif %}
+                {% if space.offre.technique %}<option value="technique" {% if params.ordre_enseignement == 'technique' %}selected{% endif %}>TECHNIQUE</option>{% endif %}
+                {% if space.offre.professionnel %}<option value="professionnel" {% if params.ordre_enseignement == 'professionnel' %}selected{% endif %}>PROFESSIONNEL</option>{% endif %}
                 <option value="AUTRE" {% if params.ordre_enseignement == 'AUTRE' %}selected{% endif %}>AUTRE</option>
               </select>
             </div>
             <div>
               <label>Niveau (optionnel)</label>
-              <input type="text" name="niveau_label" value="{{ params.niveau_label }}" placeholder="Ex: 6ème, 3ème, Tle D...">
+              <input type="text" name="niveau_label" value="{{ params.niveau_label }}" placeholder="Ex. {{ space.offre.exemple }}">
             </div>
             <div>
               <label>Statut</label>

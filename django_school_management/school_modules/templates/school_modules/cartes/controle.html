@@ -1,0 +1,217 @@
+{% load static %}<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Contrôle à l’entrée | {{ space.school.name }}</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:400 17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#12263a;background:#eef2f6;min-height:100dvh;display:grid;grid-template-rows:auto 1fr;overflow-wrap:anywhere}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:#133864;color:#fff;padding:10px max(16px,env(safe-area-inset-left))}
+header h1{font-size:1.15rem;margin:0}header p{margin:0;font-size:.9rem}
+header div:last-child{display:flex;gap:8px}
+main{display:grid;gap:16px;padding:16px;grid-template-columns:minmax(0,1fr);align-content:start;max-width:1500px;width:100%;margin:0 auto}
+.carte{background:#fff;border:1px solid #d5dee8;border-radius:16px;padding:16px;min-width:0}
+h2{font-size:1rem;margin:0 0 8px}
+button,.lien,select,input{font:inherit;min-height:48px;border-radius:10px;padding:8px 16px}
+button,.lien{border:1px solid #133864;background:#133864;color:#fff;font-weight:650;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+header button,header .lien{background:transparent;border-color:#a9bdd6;min-height:44px}
+select,input{border:1px solid #7d90a5;background:#fff;color:inherit;width:100%;min-width:0}
+label{font-weight:650;display:block;margin-bottom:4px}
+:is(button,a,input,select):focus-visible{outline:3px solid #f2a900;outline-offset:2px}
+form{display:flex;gap:8px;align-items:flex-end;margin-top:14px}form>div{flex:1;min-width:0}
+video{width:100%;max-height:46dvh;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:#12263a;margin-top:12px}
+[hidden]{display:none!important}
+#resultat{display:flex;flex-direction:column;gap:12px;justify-content:center;align-items:center;text-align:center;border-width:3px;min-height:240px}
+#resultat.oui{background:#0b6e4f;border-color:#0b6e4f;color:#fff}
+#resultat.non{background:#a4232a;border-color:#a4232a;color:#fff}
+#resultat .verdict{font-size:clamp(1.7rem,7vw,3rem);font-weight:800;line-height:1.1;margin:0}
+#resultat .motif{font-size:1.2rem;font-weight:650;margin:0}
+#resultat .nom{font-size:clamp(1.3rem,5vw,2.1rem);font-weight:750;line-height:1.2;margin:0}
+#resultat p{margin:0}
+#photo{width:min(46vw,220px);aspect-ratio:220/280;object-fit:cover;border-radius:14px;border:4px solid #fff;background:#fff}
+ul{list-style:none;margin:0;padding:0}li{display:flex;gap:12px;justify-content:space-between;padding:8px 0;border-top:1px solid #e1e8ef}
+@media(max-width:899px){#resultat{order:-1}}
+@media(min-width:900px){main{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}#resultat{grid-row:span 2;min-height:min(70dvh,640px)}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Contrôle à l’entrée</h1><p>{{ space.school.name }}</p></div>
+  <div><button type="button" id="plein">Plein écran</button><a class="lien" href="{% if cards_page %}{% url 'school_modules:cartes' %}{% else %}{% url 'account:dashboard' %}{% endif %}">Quitter</a></div>
+</header>
+<main>
+  <section class="carte">
+    <label for="sens">Passages à enregistrer</label>
+    <select id="sens"><option value="">Entrées et sorties</option><option value="in">Entrées seulement</option><option value="out">Sorties seulement</option></select>
+    <p id="aide" role="status" style="margin:12px 0 0"></p>
+    <button type="button" id="camera" hidden style="margin-top:10px">Démarrer la caméra</button>
+    <video id="video" playsinline muted hidden aria-label="Image de la caméra"></video>
+    <form id="saisie" autocomplete="off">{% csrf_token %}
+      <div><label for="code">Numéro de carte ou lecteur USB</label><input id="code" name="code" maxlength="64" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Ex. E26-0001"></div>
+      <button>Contrôler</button></form>
+  </section>
+  <section class="carte" id="resultat" aria-live="assertive" aria-atomic="true">
+    <p class="verdict" id="verdict">Prêt</p><p class="motif" id="motif">Présentez une carte.</p>
+    <img id="photo" alt="" hidden>
+    <p class="nom" id="nom" hidden></p><p id="detail" hidden></p>
+  </section>
+  <section class="carte"><h2>Derniers contrôles sur cet appareil</h2><ul id="liste"><li>Aucun contrôle pour le moment.</li></ul></section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const token = document.querySelector('[name=csrfmiddlewaretoken]').value;
+  let busy = false, last = '', lastAt = 0, stream = null, clear = 0, detector = null, empty = true, wanted = false;
+
+  function show(data) {
+    clearTimeout(clear);
+    $('resultat').className = 'carte ' + (data.idle ? '' : data.accepted ? 'oui' : 'non');
+    $('verdict').textContent = data.idle ? 'Prêt' : data.accepted ? '✓ Accepté' : '✕ Refusé';
+    $('motif').textContent = data.idle ? 'Présentez une carte.' : data.reason ||
+      (data.repeated ? `Déjà enregistré à ${data.at}` : `Passage enregistré à ${data.at}`);
+    for (const [id, value] of [['nom', data.name], ['detail', data.name && `${data.category} · ${data.label} · ${data.number}`]]) {
+      $(id).textContent = value || '';
+      $(id).hidden = !value;
+    }
+    $('photo').hidden = !data.photo;
+    if (data.photo) { $('photo').src = data.photo; $('photo').alt = 'Photo de ' + data.name; } else $('photo').removeAttribute('src');
+    if (data.idle) return;
+    if (navigator.vibrate) navigator.vibrate(data.accepted ? 80 : [200, 100, 200]);
+    // La photo ne reste pas affichée sans surveillance.
+    clear = setTimeout(() => show({idle: true}), 12000);
+    if (data.failed) return;
+    if (empty) { $('liste').textContent = ''; empty = false; }
+    const row = document.createElement('li'), who = document.createElement('span'), what = document.createElement('strong');
+    who.textContent = data.name || 'Carte inconnue';
+    what.textContent = (data.accepted ? 'Accepté' : 'Refusé') + (data.at ? ' · ' + data.at : '');
+    row.append(who, what);
+    $('liste').prepend(row);
+    while ($('liste').children.length > 6) $('liste').lastChild.remove();
+  }
+
+  async function check(code) {
+    code = code.trim();
+    if (!code || busy) return;
+    busy = true;
+    try {
+      const body = new URLSearchParams({action: 'create_passage', code, sens: $('sens').value});
+      const answer = await fetch(location.pathname, {method: 'POST', body, headers: {'X-CSRFToken': token}, signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined});
+      if (!(answer.headers.get('content-type') || '').includes('json')) {
+        show({failed: true, reason: 'Session terminée ou accès retiré. Rechargez la page, puis recommencez.'});
+      } else show(await answer.json());
+    } catch (error) {
+      show({failed: true, reason: 'Connexion perdue. Vérifiez le réseau, puis présentez de nouveau la carte.'});
+      last = '';
+    }
+    busy = false;
+  }
+
+  $('saisie').addEventListener('submit', event => {
+    event.preventDefault();
+    const code = $('code').value;
+    $('code').value = '';
+    check(code);
+  });
+  // Un lecteur USB écrit comme un clavier : la case reçoit la lecture même si l'on a cliqué ailleurs.
+  document.addEventListener('keydown', event => {
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && event.key !== ' ' &&
+        !['INPUT', 'SELECT'].includes(document.activeElement.tagName)) $('code').focus();
+  });
+  if (!touch) $('code').focus();
+
+  try { $('sens').value = localStorage.getItem('controle-sens') || ''; } catch (error) { /* stockage refusé */ }
+  $('sens').addEventListener('change', () => { try { localStorage.setItem('controle-sens', $('sens').value); } catch (error) { /* stockage refusé */ } });
+  if (document.documentElement.requestFullscreen) $('plein').addEventListener('click', () =>
+    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}));
+  else $('plein').hidden = true;
+
+  function stop(message) {
+    wanted = false;
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    stream = null;
+    $('video').hidden = true;
+    $('camera').textContent = 'Démarrer la caméra';
+    $('aide').textContent = message || 'Démarrez la caméra ou utilisez un lecteur USB.';
+  }
+
+  async function read() {
+    if (!stream) return;
+    if (!busy && $('video').readyState >= 2 && !document.hidden) {
+      try {
+        const [found] = await detector.detect($('video'));
+        const now = Date.now();
+        // La même carte tenue devant la caméra n'est envoyée qu'une fois.
+        if (found && found.rawValue && (found.rawValue !== last || now - lastAt > 5000)) {
+          last = found.rawValue;
+          lastAt = now;
+          await check(found.rawValue);
+        } else if (found && found.rawValue === last) lastAt = now;
+      } catch (error) { /* image non lisible, on essaie la suivante */ }
+    }
+    setTimeout(read, 250);
+  }
+
+  // Safari et Firefox n'ont pas de lecteur intégré : jsQR 1.4.0 (Apache-2.0), chargé seulement dans ce cas.
+  function localReader() {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = "{% static 'vendor/jsQR.js' %}";
+      script.onload = () => {
+        const canvas = document.createElement('canvas'), brush = canvas.getContext('2d', {willReadFrequently: true});
+        resolve({detect: async video => {
+          // Carré central réduit à 480 px : assez fin pour la carte, léger pour un téléphone modeste.
+          const side = Math.min(video.videoWidth, video.videoHeight), size = Math.min(side, 480);
+          if (!size) return [];
+          if (canvas.width !== size) canvas.width = canvas.height = size;
+          brush.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, size, size);
+          const found = jsQR(brush.getImageData(0, 0, size, size).data, size, size, {inversionAttempts: 'dontInvert'});
+          return found ? [{rawValue: found.data}] : [];
+        }});
+      };
+      script.onerror = () => { script.remove(); reject(new Error('lecteur')); };
+      document.head.append(script);
+    });
+  }
+
+  async function start() {
+    wanted = true;
+    try {
+      detector = detector || await localReader();
+      const opened = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1280}}, audio: false});
+      if (!wanted) return opened.getTracks().forEach(track => track.stop());
+      stream = opened;
+      stream.getVideoTracks()[0].addEventListener('ended', () => stop('La caméra s’est arrêtée. Redémarrez-la.'));
+      $('video').srcObject = stream;
+      $('video').hidden = false;
+      await $('video').play();
+      $('camera').textContent = 'Arrêter la caméra';
+      $('aide').textContent = 'Présentez le QR au verso de la carte.';
+      if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+      read();
+    } catch (error) {
+      stop(error.message === 'lecteur' ? 'Le lecteur de QR n’a pas pu être chargé. Vérifiez le réseau, puis redémarrez la caméra.'
+        : error.name === 'NotAllowedError'
+        ? 'La caméra est bloquée. Autorisez-la dans les réglages du navigateur, ou tapez le numéro.'
+        : 'Aucune caméra disponible. Tapez le numéro ou utilisez un lecteur USB.');
+    }
+  }
+
+  $('camera').addEventListener('click', () => stream ? stop() : start());
+  (async () => {
+    const formats = 'BarcodeDetector' in window ? await BarcodeDetector.getSupportedFormats().catch(() => []) : [];
+    if (formats.includes('qr_code')) detector = new BarcodeDetector({formats: ['qr_code']});
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      $('camera').hidden = false;
+      $('aide').textContent = 'Démarrez la caméra ou utilisez un lecteur USB.';
+    } else $('aide').textContent = window.isSecureContext
+      ? 'Ce navigateur n’a pas accès à la caméra. Utilisez un lecteur USB, ou tapez le numéro écrit sur la carte.'
+      : 'La caméra exige une adresse en https. Tapez le numéro ou utilisez un lecteur USB.';
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+{% extends 'dashboard.html' %}{% load static %}
+{% block title %}Droits d’examen | ÉCOLE PRO AFRICA{% endblock %}
+{% block extra_header %}<link rel="stylesheet" href="{% static 'css/payroll.css' %}">{% endblock %}
+{% block dashboard-body %}
+<div class="pay">
+  <div class="top">
+    <header><div><h1>Droits d’examen</h1><p>{{ space.school.name }} · {{ space.session|default:"Aucune année ouverte" }}</p></div>
+      <a class="btn2" href="{% url 'school_modules:tableau_comptable' %}">Tableau comptable</a></header>
+    <nav aria-label="Examens">{% for key,label in exams %}<a href="?examen={{ key }}" {% if key == kind %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  </div>
+  <section class="panel"><h2>Montant du droit {{ name }}</h2>
+    {% if fee %}<p><strong>{{ fee.amount|floatformat:"0g" }} FCFA</strong> par candidat.</p>
+    {% else %}<p>Aucun montant commun saisi pour cette année. L’application n’en propose aucun : saisissez celui de votre établissement.</p>{% endif %}
+    {% if kind == 'bepc' or kind == 'bac' %}<p class="muted">Un droit {{ name }} indiqué dans le tarif d’une classe remplace ce montant commun.</p>{% endif %}
+    {% if can_set %}<form class="inline" method="post">{% csrf_token %}<input type="hidden" name="action" value="montant"><input type="hidden" name="examen" value="{{ kind }}">
+      <div class="field"><label for="montant">Montant (FCFA)</label><input id="montant" name="montant" inputmode="numeric" pattern="[0-9 ]*" maxlength="13" required value="{{ fee.amount|default_if_none:'' }}"></div>
+      <button class="btn2 main">Enregistrer le montant</button></form>{% endif %}
+  </section>
+  <section class="panel"><h2>Suivi des candidats</h2>
+    <dl class="facts"><div class="big"><dt>Candidats</dt><dd>{{ count }}</dd></div><div class="big"><dt>À payer</dt><dd>{{ total|floatformat:"0g" }} FCFA</dd></div>
+      <div class="big net"><dt>Payé au guichet ou en ligne</dt><dd>{{ paid|floatformat:"0g" }} FCFA</dd></div><div class="big"><dt>Reste</dt><dd>{{ rest|floatformat:"0g" }} FCFA</dd></div></dl>
+    {% if before %}<p class="muted">Anciens relevés : {{ before|floatformat:"0g" }} FCFA notés sur les fiches avant le guichet. Ils sont déduits du dû et ne comptent pas dans les recettes.</p>{% endif %}
+    <div class="row between" style="margin:12px 0">
+      <form class="inline" method="get"><input type="hidden" name="examen" value="{{ kind }}">
+        <div class="field"><label for="etat">État</label><select id="etat" name="etat">{% for key,label in states.items %}<option value="{{ key }}" {% if key == state %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <button class="btn2">Afficher</button></form>
+      {% if space.can_export and count %}<a class="btn2" href="?examen={{ kind }}&amp;etat={{ state }}&amp;export=1">Exporter en Excel</a>{% endif %}
+    </div>
+    {% if page.object_list %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="create_factures"><input type="hidden" name="examen" value="{{ kind }}">
+    <div class="scroll" tabindex="0" role="region" aria-label="Candidats"><table>
+      <thead><tr>{% if space.can_collect %}<th scope="col">Facturer</th>{% endif %}<th scope="col">Élève</th><th scope="col">Classe</th><th scope="col" class="n">Dû</th><th scope="col" class="n">Payé</th><th scope="col" class="n">Reste</th><th scope="col">État</th>{% if kind == 'bepc' or kind == 'bac' %}<th scope="col">Liste DECO</th>{% endif %}<th scope="col">Action</th></tr></thead>
+      <tbody>{% for row in page %}<tr>
+        {% if space.can_collect %}<td>{% if row.state == 'a-facturer' %}<input type="checkbox" name="eleve" value="{{ row.student.pk }}" checked aria-label="Facturer {{ row.student.admission_student.name }}">{% endif %}</td>{% endif %}
+        <td>{{ row.student.admission_student.name }}<br><small>{{ row.student.registration_number|default:row.student.temporary_id|default:"" }}</small></td>
+        <td>{{ row.student.admission_student.choosen_department }}</td><td class="n">{{ row.total|floatformat:"0g" }}</td><td class="n">{{ row.paid|floatformat:"0g" }}</td><td class="n">{{ row.rest|floatformat:"0g" }}</td>
+        <td><span class="tag {% if row.state == 'paye' or row.state == 'inclus' %}good{% elif row.state == 'impaye' %}bad{% else %}wait{% endif %}">{{ row.label }}</span>{% if row.before %}<br><small>Ancien relevé {{ row.before|floatformat:"0g" }} FCFA</small>{% endif %}</td>
+        {% if kind == 'bepc' or kind == 'bac' %}<td>{% if row.listed %}Inscrit{% else %}À inscrire{% endif %}</td>{% endif %}
+        <td>{% if space.can_collect and row.rest %}<a class="btn2 small" href="{% url 'school_modules:record_payment' %}?student={{ row.student.pk }}">Encaisser</a>{% endif %}</td>
+      </tr>{% endfor %}</tbody></table></div>
+    {% if space.can_collect and to_bill %}<div class="row" style="margin-top:12px"><div class="field"><label for="due_date">Échéance</label><input id="due_date" type="date" name="due_date" min="{{ today_iso }}" required></div>
+      <button class="btn2 main">Facturer les candidats cochés</button></div>{% endif %}
+    </form>
+    {% with base='examen='|add:kind|add:'&etat='|add:state|add:'&' %}{% include 'school_modules/_pager.html' with extra='' %}{% endwith %}
+    {% else %}<p>{% if state %}Aucun candidat dans cet état.{% else %}Aucun élève de cette année n’est dans une classe qui prépare le {{ name }}.{% endif %}</p>
+      {% if kind == 'cap' or kind == 'bep' or kind == 'bt' or kind == 'bp' %}<p class="muted">Pour les formations professionnelles, déclarez la durée de chaque filière : seule la dernière année passe l’examen.</p>{% endif %}{% endif %}
+  </section>
+</div>
+{% endblock %}

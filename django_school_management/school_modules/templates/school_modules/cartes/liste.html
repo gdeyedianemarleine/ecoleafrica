@@ -1,0 +1,80 @@
+{% extends 'dashboard.html' %}
+{% block title %}Cartes d’accès · {{ title }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/cartes/_style.html' %}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home patrimoine cartes">
+  <section class="school-banner"><div><p>Cartes d’accès{% if space.session %} · {{ space.session }}{% endif %}</p><h1>{{ title }}</h1>
+    {% if group %}<a class="btn btn-light" href="?categorie=eleve">Toutes les classes</a>{% endif %}
+    {% if controls %}<a class="btn btn-light" href="{% url 'school_modules:controle_entree' %}">Ouvrir le contrôle à l’entrée</a>{% endif %}</div></section>
+  {% for message in messages %}<p role="status" class="alert alert-{% if message.level >= 30 %}warning{% else %}success{% endif %}">{{ message }}</p>{% endfor %}
+  {% if blocked %}<p class="alert alert-warning">{{ blocked }}</p>{% endif %}
+  {% if not contact %}<p class="alert alert-info">Le téléphone et l’adresse de l’école ne sont pas saisis : le verso des cartes n’indiquera pas où rapporter une carte trouvée.{% if space.configure %} <a href="{% url 'school_modules:configuration' %}">Compléter la configuration</a>{% endif %}</p>{% endif %}
+
+  {% if tabs|length > 1 %}<nav class="onglets" aria-label="Catégories">
+    {% for key, label in tabs %}<a href="?categorie={{ key }}"{% if key == category %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>{% endif %}
+
+  {% if not query %}
+  <div class="school-stats">
+    <div><strong>{{ summary.total }}</strong>{% if category == 'eleve' %}Élève{{ summary.total|pluralize }}{% else %}Personne{{ summary.total|pluralize }}{% endif %}</div>
+    <div><strong>{{ summary.ready }}</strong>Carte{{ summary.ready|pluralize }} à jour</div>
+    <div><strong>{{ summary.missing }}</strong>Sans carte à jour</div>
+    <div><strong>{{ summary.photo }}</strong>Sans photo</div>
+  </div>
+
+  <section class="school-panel"><h2>Créer et imprimer</h2>
+    <div class="line">
+      {% if can_make and summary.missing %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="create_cards"><input type="hidden" name="categorie" value="{{ category }}">{% if group %}<input type="hidden" name="classe" value="{{ group.key }}">{% endif %}
+        <button class="btn btn-primary">Créer {% if summary.missing == 1 %}la carte manquante{% else %}les {{ summary.missing }} cartes manquantes{% endif %}</button></form>
+      {% elif not summary.missing and summary.total %}<p class="mb-0">Toutes les cartes sont à jour.</p>
+      {% elif not summary.total %}<p class="mb-0">{% if category == 'eleve' %}Aucun élève inscrit cette année.{% else %}Personne dans cette catégorie.{% endif %}</p>{% endif %}
+    </div>
+    {% if batch and lots and space.can_print %}
+    <h3 class="mt-3" style="font-size:1rem">Imprimer</h3>
+    {% if fresh_lots %}<div class="line mb-2"><strong>Nouvelles cartes ({{ summary.fresh }})</strong>
+      {% for number, label in fresh_lots %}{% if forloop.first %}
+      <a class="btn btn-primary" target="_blank" rel="noopener" href="{% url 'school_modules:print_cartes' %}?categorie={{ category }}{% if group %}&amp;classe={{ group.key }}{% endif %}&amp;etat=nouvelles">Imprimante à cartes{% if fresh_lots|length > 1 %} · {{ label }}{% endif %}</a>
+      <a class="btn btn-light" target="_blank" rel="noopener" href="{% url 'school_modules:print_cartes' %}?categorie={{ category }}{% if group %}&amp;classe={{ group.key }}{% endif %}&amp;etat=nouvelles&amp;format=a4">Planche A4{% if fresh_lots|length > 1 %} · {{ label }}{% endif %}</a>{% endif %}{% endfor %}</div>{% endif %}
+    <div class="line"><strong>Toutes les cartes ({{ summary.ready }})</strong>
+      {% for number, label in lots %}
+      <a class="btn btn-light" target="_blank" rel="noopener" href="{% url 'school_modules:print_cartes' %}?categorie={{ category }}{% if group %}&amp;classe={{ group.key }}{% endif %}&amp;lot={{ number }}">Imprimante à cartes{% if lots|length > 1 %} · {{ label }}{% endif %}</a>
+      <a class="btn btn-light" target="_blank" rel="noopener" href="{% url 'school_modules:print_cartes' %}?categorie={{ category }}{% if group %}&amp;classe={{ group.key }}{% endif %}&amp;lot={{ number }}&amp;format=a4">Planche A4{% if lots|length > 1 %} · {{ label }}{% endif %}</a>{% endfor %}</div>
+    <p class="mt-3 mb-0">Imprimez à la taille réelle (100 %), recto verso, en retournant sur le bord long.{% if fresh_lots|length > 1 %} Rechargez cette page pour obtenir la suite des nouvelles cartes.{% endif %}</p>
+    {% elif category == 'eleve' and not group and summary.ready %}<p class="mt-3 mb-0">Ouvrez une classe pour imprimer ses cartes.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  <form method="get" class="school-panel" role="search">
+    <input type="hidden" name="categorie" value="{{ category }}">
+    <div class="fields"><div><label for="q">{% if category == 'eleve' %}Nom ou matricule de l’élève{% else %}Nom{% endif %}</label><input id="q" type="search" name="q" maxlength="100" value="{{ query }}"></div></div>
+    <div class="line"><button class="btn btn-outline-primary">Rechercher</button>{% if query %}<a class="btn btn-light" href="?categorie={{ category }}">Effacer</a>{% endif %}</div>
+  </form>
+
+  {% if people is None %}
+  <section class="school-panel"><h2>Classes</h2>
+    {% if classes %}<div class="scroll"><table>
+      <thead><tr><th>Classe</th><th class="num">Élèves</th><th class="num">Cartes à jour</th><th class="num">Sans carte à jour</th><th class="num">Sans photo</th><th>Actions</th></tr></thead>
+      <tbody>{% for row in classes %}<tr>
+        <td><strong>{{ row.name }}</strong></td><td class="num" data-label="Élèves">{{ row.total }}</td><td class="num" data-label="Cartes à jour">{{ row.ready }}</td>
+        <td class="num" data-label="Sans carte à jour">{{ row.missing }}</td><td class="num" data-label="Sans photo">{{ row.photo }}</td>
+        <td><div class="line"><a class="btn btn-light" href="?categorie=eleve&amp;classe={{ row.key }}">Ouvrir<span class="sr-only"> {{ row.name }}</span></a>
+          {% if can_make and row.missing %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="create_cards"><input type="hidden" name="categorie" value="eleve"><input type="hidden" name="classe" value="{{ row.key }}"><button class="btn btn-outline-primary">Créer les cartes<span class="sr-only"> de {{ row.name }}</span></button></form>{% endif %}</div></td></tr>{% endfor %}</tbody>
+    </table></div>{% else %}<p>Une classe apparaît dès qu’un élève y est inscrit.</p>{% endif %}
+  </section>
+  {% else %}
+  <section class="school-panel"><h2>{% if query %}Résultats pour « {{ query }} »{% else %}{{ title }}{% endif %}</h2>
+    {% if hidden_files %}<p>Les personnes connues seulement par leur dossier de paie n’apparaissent pas ici. Un responsable de la paie peut créer leur carte.</p>{% endif %}
+    {% if people %}<div class="scroll"><table>
+      <thead><tr><th>Nom</th><th>{% if category == 'eleve' %}Classe{% else %}Fonction{% endif %}</th><th>Carte</th><th>État</th><th>Photo</th><th>Actions</th></tr></thead>
+      <tbody>{% for p in people %}<tr>
+        <td><strong>{{ p.name }}</strong>{% if p.gone %}<small>N’est plus en activité</small>{% endif %}{% if p.extra %}<small>Plusieurs cartes ouvertes : annulez celle en trop</small>{% endif %}</td>
+        <td data-label="{% if category == 'eleve' %}Classe{% else %}Fonction{% endif %}">{{ p.label }}</td>
+        <td data-label="Carte">{% if p.card %}{{ p.card.number }}{% if not p.card.printed_at %}<small>Jamais imprimée</small>{% endif %}{% else %}—{% endif %}</td>
+        <td data-label="État"><span class="etat {{ p.state }}">{{ p.state_label }}</span></td>
+        <td data-label="Photo">{% if p.has_photo %}Oui{% else %}<span class="etat warn">Sans photo</span>{% endif %}</td>
+        <td><a class="btn btn-light" href="{{ p.url }}">Gérer<span class="sr-only"> la carte de {{ p.name }}</span></a></td></tr>{% endfor %}</tbody>
+    </table></div>{% else %}<p>{% if query %}Aucun nom ne correspond.{% else %}Rien à afficher pour le moment.{% endif %}</p>{% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

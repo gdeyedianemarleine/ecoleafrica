@@ -1,0 +1,4 @@
+<div class="school-home patrimoine">
+  <section class="school-banner"><div><p>{{ space.school.name }}</p><h1>{{ heading }}</h1>
+    {% if back %}<a class="btn btn-light" href="{{ back }}">{{ back_label }}</a>{% endif %}</div></section>
+  {% for message in messages %}<p role="status" class="alert alert-{% if message.level >= 30 %}warning{% else %}success{% endif %}">{{ message }}</p>{% endfor %}

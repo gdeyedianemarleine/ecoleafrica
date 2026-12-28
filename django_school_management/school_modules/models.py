@@ -583,6 +583,11 @@ class FeeInvoice(TimeStampedModel):
         ('annex', 'Frais annexes'),
         ('bepc', 'Droit BEPC'),
         ('bac', 'Droit BAC'),
+        ('cepe', 'Droit CEPE'),
+        ('cap', 'Droit CAP'),
+        ('bep', 'Droit BEP'),
+        ('bt', 'Droit BT'),
+        ('bp', 'Droit BP'),
         ('total', 'Total cumulé'),
     ]
 
@@ -616,6 +621,8 @@ class FeeInvoice(TimeStampedModel):
         blank=True,
         related_name='invoices'
     )
+    # Année facturée. Vide sur les anciennes factures : celle du tarif, du dossier puis de l'élève.
+    ac_session = models.ForeignKey(AcademicSession, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     notes = models.TextField(blank=True, default='')
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -632,6 +639,10 @@ class FeeInvoice(TimeStampedModel):
             models.Index(fields=['student', 'status']),
             models.Index(fields=['issue_date', 'status']),
         ]
+
+    @property
+    def year(self):
+        return self.ac_session or (self.fee_schedule.academic_session if self.fee_schedule else None)
 
     @property
     def paid_amount(self):
@@ -914,6 +925,8 @@ class CashMovement(TimeStampedModel):
         blank=True,
         related_name='cash_movements'
     )
+    related_tuition = models.ForeignKey(  # versement direct, hors facture
+        TuitionPayment, on_delete=models.SET_NULL, null=True, blank=True, related_name='cash_movements')
     related_expense = models.ForeignKey(
         'SchoolExpense',
         on_delete=models.SET_NULL,
@@ -2408,6 +2421,13 @@ from .conseil_models import ClassCouncil, CouncilEvent, CouncilSettings
 from .exchange_models import ExchangeSettings, StaffPost
 from .technique_models import Filiere, MatiereFiliere, Stage
 from .assistant_models import AssistantSettings
+from .presence_models import AccessCard, ClassHours, ClockDevice, Passage, PresenceDay, PresenceSettings
+from .cartes_models import CardPhoto
+from .paiement_models import ExamFee, OnlinePayment, OnlinePaymentSettings
+from .presence_models import AccessCard, ClockDevice, Passage, PresenceSettings
+from .seances_models import LessonFollowUp, LessonSettings, PastLesson, SchoolClosure
+from .preinscription_famille_models import FamilyRequest, FamilyRequestFile, FamilyRequestSettings
+from .enseignements_models import TeacherService, WeeklyHours
 
 
 class EvaluationMark(TimeStampedModel):
@@ -2429,3 +2449,7 @@ class EvaluationMark(TimeStampedModel):
 
 
 from .primaire_models import CepeFile, Composition, CompositionMark, CompositionSubject, PrimarySubject
+from .subventions_models import SubsidyLine, SubsidyMovement, SubsidyRate, SubsidyStatement
+from .autorisations_models import AuthorizationDocument, OfficialAuthorization
+from .echeances_models import OfficialDeadline
+from .inscriptions_examens_models import ExamRegistration, ExamStateFee

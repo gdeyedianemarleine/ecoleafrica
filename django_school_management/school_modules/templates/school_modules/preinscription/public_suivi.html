@@ -1,0 +1,14 @@
+{% extends 'school_modules/preinscription/public_base.html' %}
+{% block title %}Suivre une demande{% endblock %}
+{% block body %}<h1>Suivre une demande</h1>
+{% if item %}{% if sent %}<p class="ok" role="status">Votre réponse est transmise à l’école.</p>{% endif %}
+<p>Demande {{ item.number }} du {{ item.created|date:"d/m/Y" }}, rentrée {{ item.year }}</p><p class="note"><strong>{{ state }}</strong></p>
+{% if item.school_message and not sent %}<p><strong>Message de l’école :</strong> {{ item.school_message }}</p>{% endif %}
+{% if reply %}<form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="acces" value="{{ acces }}">
+{% if reply.non_field_errors %}<div class="alerte" role="alert">{{ reply.non_field_errors }}</div>{% endif %}
+<fieldset><legend>Répondre à l’école</legend><div class="champs">{% for field in reply %}{% include 'school_modules/preinscription/_champ.html' %}{% endfor %}</div></fieldset><button>Envoyer la réponse</button></form>{% endif %}
+<p style="margin-top:18px"><a href="{% url 'preinscription:suivi' %}">Suivre une autre demande</a></p>
+{% else %}<p>Saisissez le numéro reçu après l’envoi et le téléphone indiqué dans la demande.</p>
+{% if form.non_field_errors %}<div class="alerte" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+<form method="post">{% csrf_token %}<div class="champs" style="margin-bottom:16px">{% for field in form %}{% include 'school_modules/preinscription/_champ.html' %}{% endfor %}</div><button>Voir l’état de ma demande</button></form>
+<p style="margin-top:18px">Numéro perdu ? Contactez l’école.</p>{% endif %}{% endblock %}

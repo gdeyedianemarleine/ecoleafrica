@@ -21,6 +21,29 @@ class SettingsForm(forms.ModelForm):
         model = AssistantSettings
         exclude = ('institute',)
 
+    def __init__(self, offre, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Seuls les seuils des enseignements de l'école ; les autres gardent leur valeur.
+        if not offre.trimestres:
+            for name in ('moyenne', 'baisse', 'preavis_notes', 'rappel_cloture'):
+                del self.fields[name]
+        for name in ('moyenne_primaire', 'baisse_primaire'):
+            if offre.primaire:
+                self.fields[name].required = False  # vide : valeur inchangée
+            else:
+                del self.fields[name]
+        if not offre.trimestres and offre.primaire:
+            self.fields['delai_notes'].label = 'Signaler une composition incomplète après (jours)'
+            self.fields['heures_absence'].label = 'ou dont les relevés mensuels de la période atteignent (heures d’absence)'
+            self.fields['jours_absence'].label = 'ou absent à l’appel sans justification pendant (jours de la période)'
+
+    def clean(self):
+        data = super().clean()
+        for name in ('moyenne_primaire', 'baisse_primaire'):
+            if name in self.fields and data.get(name) is None and name not in self.errors:
+                data[name] = getattr(self.instance, name)
+        return data
+
 
 class BirthForm(forms.Form):
     naissance = forms.DateField(input_formats=['%Y-%m-%d'])
@@ -74,7 +97,7 @@ def a_traiter(request):
             AssistantSettings.objects.filter(institute=space.school).delete()
             messages.success(request, 'Valeurs de l’application rétablies.')
             return redirect('school_modules:a_traiter')
-        form = SettingsForm(request.POST, instance=AssistantSettings.for_school(space.school))
+        form = SettingsForm(space.offre, request.POST, instance=AssistantSettings.for_school(space.school))
         if form.is_valid():
             form.instance.updated_by = request.user
             form.save()
@@ -88,7 +111,7 @@ def a_traiter(request):
     context = {
         'space': space, 'domains': DOMAINS, 'levels': LEVELS, 'terms': TERMS, 'total': len(everything),
         'domain': params.get('domaine', ''), 'level': params.get('gravite', ''),
-        'form': form or (SettingsForm(instance=assistant.limits) if can_set else None), 'invalid': bool(form),
+        'form': form or (SettingsForm(space.offre, instance=assistant.limits) if can_set else None), 'invalid': bool(form),
         'own_settings': bool(assistant.limits.pk), 'can_complete': can_complete, 'today': timezone.localdate(),
     }
     key = params.get('regle')

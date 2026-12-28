@@ -1,0 +1,42 @@
+{% extends 'school_modules/pointage/_base.html' %}
+{% block banner %}{% if space.can_export %}<a class="btn btn-light" href="?{% if params %}{{ params }}&amp;{% endif %}export=1">Exporter en Excel</a>{% endif %}{% endblock %}
+{% block page %}
+<section class="school-panel">
+  {% with day|date:"Y-m-d" as iso %}{% with "jour="|add:iso as keep %}{% include 'school_modules/pointage/_groupes.html' %}{% endwith %}{% endwith %}
+  <form method="get"><input type="hidden" name="groupe" value="{{ group }}"><div class="fields">
+    <div><label for="p-jour">Jour</label><input id="p-jour" type="date" name="jour" max="{{ today|date:'Y-m-d' }}" value="{{ day|date:'Y-m-d' }}"></div>
+    {% if group == 'eleves' %}<div><label for="p-classe">Classe</label><select id="p-classe" name="classe"><option value="">Toutes les classes</option>{% for d in departments %}<option value="{{ d.pk }}" {% if d.pk == department.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>{% endif %}
+    <div><label for="p-etat">Afficher</label><select id="p-etat" name="etat"><option value="">Tout le monde</option>{% for key, label in states.items %}<option value="{{ key }}" {% if key == state %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div></div>
+    <button class="btn btn-outline-primary">Afficher</button></form>
+</section>
+<div class="school-stats"><div><strong>{{ counts.seen }} / {{ counts.total }}</strong>Avec un passage</div>
+  {% if day == today %}<div><strong>{{ counts.inside }}</strong>Encore présents</div>{% endif %}
+  <div><strong>{% if start %}{{ counts.late }}{% else %}—{% endif %}</strong>{% if start %}En retard{% else %}Retards : horaire non saisi{% endif %}</div></div>
+<section class="school-panel"><h2>Registre du {{ day|date:"d/m/Y" }}</h2>
+  {% if items %}<div class="scroll"><table><thead><tr><th>Nom</th><th>{% if group == 'eleves' %}Classe{% else %}Fonction{% endif %}</th><th>Arrivée</th><th>Départ</th><th>Retard</th><th>État</th></tr></thead>
+    <tbody>{% for r in items %}<tr><td><strong>{{ r.name }}</strong></td><td data-label="{% if group == 'eleves' %}Classe{% else %}Fonction{% endif %}">{{ r.detail }}</td>
+      <td data-label="Arrivée">{{ r.arrival|time:"H:i"|default:"—" }}</td><td data-label="Départ">{{ r.departure|time:"H:i"|default:"—" }}</td>
+      <td data-label="Retard">{% if r.late %}{{ r.late }} min{% else %}—{% endif %}</td>
+      <td data-label="État">{% if r.inside %}<span class="etat ok">Présent</span>{% if r.count > 1 %}<small>Dernier passage à {{ r.last|time:"H:i" }}</small>{% endif %}{% elif r.departure %}<span class="etat">Sorti</span>{% elif r.count %}<span class="etat alerte">Départ non pointé</span>{% elif r.off %}Pas de cours{% else %}Aucun passage{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% include 'school_modules/pointage/_pages.html' %}
+  {% else %}<p>Personne ne correspond à ce choix.</p>{% endif %}
+  <p class="mt-3">« Aucun passage » ne veut pas dire absent. Ce registre aide à la gestion interne et n’est pas un document officiel.</p>
+</section>
+{% if refused %}<section class="school-panel" id="refus"><h2>Passages refusés à vérifier</h2>
+  <p>Ces passages sont conservés mais ne comptent pas comme présence. Vérifiez la personne, puis sa carte.</p>
+  <div class="scroll"><table><thead><tr><th>Nom</th><th>Heure</th><th>Motif</th><th>Lieu</th></tr></thead><tbody>{% for p in refused %}<tr>
+    <td><strong>{% if p.student %}{{ p.student.admission_student.name }}{% elif p.user %}{% firstof p.user.get_full_name p.user.username %}{% else %}{{ p.holder.name }}{% endif %}</strong></td>
+    <td data-label="Heure">{{ p.at|time:"H:i" }}</td><td data-label="Motif"><span class="etat alerte">{{ p.refused }}</span></td><td data-label="Lieu">{{ p.device.name|default:"—" }}</td></tr>{% endfor %}</tbody></table></div>
+</section>{% endif %}
+{% if may_close and not closing %}<section class="school-panel" id="cloture"><h2>Clôturer la journée</h2><p>{% if closure %}Jour sans cours : {{ closure }}.{% else %}Aucune classe à clôturer pour l’instant : pas de cours ce jour-là, ou l’heure d’arrivée n’est pas passée ou pas saisie.{% endif %}</p>
+  {% if closed %}<form method="post">{% csrf_token %}<input type="hidden" name="jour" value="{{ day|date:'Y-m-d' }}"><p>Cette journée a été clôturée avec {{ closed.absents }} absence{{ closed.absents|pluralize }}.</p><button class="btn btn-light" name="action" value="rouvrir">Rouvrir et retirer ces absences</button></form>{% endif %}</section>{% endif %}
+{% if closing %}<section class="school-panel" id="cloture"><h2>Clôturer la journée</h2>
+  {% if closed %}<p>Clôturée le {{ closed.closed_at|date:"d/m/Y à H:i" }}{% if closed.closed_by %} par {% firstof closed.closed_by.get_full_name closed.closed_by.username %}{% endif %} : {{ closed.absents }} absence{{ closed.absents|pluralize }}.</p>
+  <form method="post" class="mb-3">{% csrf_token %}<input type="hidden" name="jour" value="{{ day|date:'Y-m-d' }}"><button class="btn btn-light" name="action" value="rouvrir">Rouvrir et retirer ces absences</button></form>{% endif %}
+  {% if muted %}<p class="alert alert-warning">Pointeuse sans nouvelles : {% for d in muted %}{{ d.name }}{% if not forloop.last %}, {% endif %}{% endfor %}. Des passages manquent peut-être. Vérifiez avant de clôturer.</p>{% endif %}
+  <p>Les élèves des classes cochées sans passage et sans appel seront notés absents à la date du {{ day|date:"d/m/Y" }}. Un appel déjà fait n’est pas modifié. Seules les classes qui ont cours ce jour-là sont proposées.</p>
+  <form method="post">{% csrf_token %}<input type="hidden" name="jour" value="{{ day|date:'Y-m-d' }}">
+    <fieldset><legend class="h6">Classes à clôturer</legend><div class="fields choices">{% for d, active in closing %}<label><input type="checkbox" name="classes" value="{{ d.pk }}" {% if active %}checked{% endif %}>{{ d.name }}{% if not active %} (aucun passage){% endif %}</label>{% endfor %}</div></fieldset>
+    <button class="btn btn-primary" name="action" value="cloturer">Clôturer et noter les absents</button></form>
+</section>{% endif %}
+{% endblock %}

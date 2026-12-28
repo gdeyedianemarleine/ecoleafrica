@@ -57,7 +57,7 @@
         {% for n in levels %}<option {% if n == level %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
       </label>
       <label>Classe
-        <input type="search" name="q" maxlength="100" value="{{ query }}" placeholder="Ex. 6ème A">
+        <input type="search" name="q" maxlength="100" value="{{ query }}" placeholder="Ex. {{ space.offre.exemple }}">
       </label>
       <label>État
         <select name="etat">

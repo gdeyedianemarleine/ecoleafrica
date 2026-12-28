@@ -31,7 +31,7 @@ Le menu latéral, la barre d’onglets de chaque rubrique et les accès rapides 
 | Scolarité | Inscriptions, Élèves et classes, Absences et conduite, Prise de vue |
 | Pédagogie | Matières et profs, Cours et planning, Notes et moyennes, Primaire et préscolaire, Technique et professionnel |
 | Documents officiels | Impressions, Examens, DESPS et DECO, Rapports, Excel, Archives |
-| Personnel | Espace du personnel, Paie du personnel |
+| Personnel | Espace du personnel, Pointage, Paie du personnel |
 | Finances | Comptabilité, Documents financiers |
 | Communication | Messages, Familles |
 | Administration | Paramétrage, Patrimoine, Autres actions |
@@ -91,4 +91,4 @@ Une décision n’est imprimée que si le conseil l’a prise. À défaut, le do
 
 ## Valeurs que l’école doit saisir
 
-L’application n’invente pas ces valeurs : seuil du tableau d’honneur, barèmes et dispenses du primaire, durée et règles des filières techniques, code officiel de l’établissement, code DRENA, poids du devoir.
+L’application n’invente pas ces valeurs : seuil du tableau d’honneur, barèmes et dispenses du primaire, durée et règles des filières techniques, code officiel de l’établissement, code DRENA, poids du devoir, droits d’examen, montants de la subvention, échéances officielles, jours sans cours, horaires d’arrivée et de départ.

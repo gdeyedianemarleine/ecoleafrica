@@ -4,7 +4,7 @@
 <section class="school-panel">
   <h1 class="h3">{% if bulk %}Paiement groupé{% else %}Encaisser un versement{% endif %}</h1>
   {% if not bulk %}{% include "school_modules/cashier.html" %}{% endif %}
-  {% if available and not reconcile and space.can_collect %}
+  {% if available and not reconcile and space.can_collect and not pupil or resent %}
     <p>Réglez tout ou partie du solde.{% if bulk %} Remplissez une ligne par facture et laissez les autres vides.{% endif %}</p>
     <form method="post" class="ecole-form" data-no-double-submit>
       {% csrf_token %}

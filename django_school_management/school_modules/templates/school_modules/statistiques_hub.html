@@ -117,7 +117,7 @@
           <span>Effectifs des élèves · {{ active_academic_year }}</span>
         </h2>
         <p class="text-blue-100/90 text-sm">
-          Les 6 états statistiques officiels (Niveau/Statut, Classe/Statut, Âge, Nationalité, LV2, Redoublants) prêts à imprimer ou exporter.
+          Les 6 états statistiques officiels (Niveau/Statut, Classe/Statut, Âge, Nationalité{% if space.offre.lv2 %}, LV2{% endif %}, Redoublants) prêts à imprimer ou exporter.
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -216,10 +216,10 @@
         <i class="fas fa-globe-africa text-blue-600"></i>
         <span>Nationalité</span>
       </a>
-      <a href="?tab=lv2" class="drena-tab-link {% if active_tab == 'lv2' %}is-active" aria-current="page{% endif %}">
+      {% if space.offre.lv2 %}<a href="?tab=lv2" class="drena-tab-link {% if active_tab == 'lv2' %}is-active" aria-current="page{% endif %}">
         <i class="fas fa-language text-blue-600"></i>
         <span>LV2</span>
-      </a>
+      </a>{% endif %}
       <a href="?tab=redoublant" class="drena-tab-link {% if active_tab == 'redoublant' %}is-active" aria-current="page{% endif %}">
         <i class="fas fa-redo-alt text-blue-600"></i>
         <span>Redoublants</span>

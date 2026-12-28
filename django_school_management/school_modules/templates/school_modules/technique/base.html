@@ -24,7 +24,7 @@
 {% block dashboard-body %}
 <article id="technique" class="school-home">
   {% for message in messages %}<div class="alert {% if message.level == 40 %}alert-danger{% else %}alert-info{% endif %}" role="status">{{ message }}</div>{% endfor %}
-  <section class="school-banner"><div><p>Enseignement technique et professionnel</p><h1>{% block heading %}{% endblock %}</h1>{% block links %}{% endblock %}</div></section>
+  <section class="school-banner"><div><p>{% block surtitle %}Enseignement technique et professionnel{% endblock %}</p><h1>{% block heading %}{% endblock %}</h1>{% block links %}{% endblock %}</div></section>
   {% block body %}{% endblock %}
 </article>
 {% endblock %}

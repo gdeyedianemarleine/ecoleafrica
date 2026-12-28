@@ -1,13 +1,18 @@
 from .assigned_import import import_assigned
-from . import coefficients, planning_enseignant, programme_lycee, affectations, catalogue_classes, catalogue_matieres, catalogue_enseignants
+from . import (
+    affectations, autorisations, cartes_vues, catalogue_classes, catalogue_enseignants, catalogue_matieres,
+    coefficients, configuration, conseils, desps, echeances, examens_frais, family, family_talk, fichiers_echange,
+    formulaires_officiels, grade_exports, inscriptions_examens, paiement_en_ligne_views, patrimoine, photo_batch,
+    planning_enseignant, planning_grille, pointeuses_vues, preinscription_famille, preinscriptions, primaire,
+    programme_lycee, rapports_officiels, repartition, seances_views, student_space, subventions, tableau_comptable,
+    technique, views_personnel,
+)
 from .timetable_pdf import timetable_pdf
-from . import patrimoine, planning_grille
 from .family_alerts import retry_sms
 from .finance_lists import finance_list
 from .sms_delivery import receive_sms
 from .sms_info import sms_from_data
 from django.views.generic import RedirectView
-from . import family, family_talk, student_space
 from .excel_students import excel_students
 from django.urls import include, path
 from .portrait_view import portrait_view
@@ -18,6 +23,7 @@ from . import configuration, conseils, desps, rapports_officiels, views_personne
 from . import configuration, desps, repartition, views_personnel, grade_exports, photo_batch, preinscriptions
 from . import configuration, desps, fichiers_echange, views_personnel, grade_exports, photo_batch, preinscriptions
 from . import technique
+from . import pilotage, preparation, recherche_phrases, suivi_eleves
 
 from django_school_management.accounts import views_school_auth
 from . import (
@@ -231,4 +237,50 @@ urlpatterns = [
     path('ma-scolarite/', student_space.my_schooling, name='my_schooling'),
     # 24. Assistant « À traiter »
     path('a-traiter/', assistant_view.a_traiter, name='a_traiter'),
+    # Pointage : pointeuses, passages et horaires
+    path('pointage/', pointeuses_vues.day_page, name='passages_jour'),
+    path('pointage/mois/', pointeuses_vues.month_page, name='pointage_mois'),
+    path('pointage/horaires/', pointeuses_vues.presence_settings, name='pointage_reglages'),
+    path('pointage/codes/', pointeuses_vues.unknown_codes, name='codes_inconnus'),
+    path('pointage/pointeuses/', pointeuses_vues.devices, name='pointeuses'),
+    path('pointage/pointeuses/relais/', pointeuses_vues.relay_script, name='relais_script'),
+    path('pointage/pointeuses/<int:pk>/', pointeuses_vues.device_page, name='pointeuse'),
+    # Cartes d'accès et contrôle à l'entrée
+    path('cartes/', cartes_vues.cards, name='cartes'),
+    path('cartes/imprimer.pdf', cartes_vues.print_cards, name='print_cartes'),
+    path('cartes/controle/', cartes_vues.entrance, name='controle_entree'),
+    path('cartes/<str:kind>/<int:pk>/', cartes_vues.card_person, name='carte_personne'),
+    # Paiements : droits d'examen, tableau comptable et paiement en ligne
+    path('comptabilite/tableau/', tableau_comptable.tableau_comptable, name='tableau_comptable'),
+    path('comptabilite/caisse/rattacher/', tableau_comptable.cash_attach, name='caisse_rattacher'),
+    path('comptabilite/droits-examen/', examens_frais.droits_examen, name='droits_examen'),
+    path('comptabilite/paiements-en-ligne/', paiement_en_ligne_views.paiements_en_ligne, name='paiements_en_ligne'),
+    path('comptabilite/paiements-en-ligne/reglages/', paiement_en_ligne_views.paiement_en_ligne_reglages,
+         name='paiement_en_ligne_reglages'),
+    path('paiements/cinetpay/notification/', paiement_en_ligne_views.cinetpay_notification, name='cinetpay_notification'),
+    # Obligations : subvention des affectés, autorisations, examens nationaux, échéances
+    path('comptabilite/subvention/', subventions.subventions, name='subventions'),
+    path('comptabilite/subvention/<int:pk>/', subventions.subvention, name='subvention'),
+    path('autorisations/', autorisations.autorisations, name='autorisations'),
+    path('autorisations/piece/<int:pk>/', autorisations.autorisation_piece, name='autorisation_piece'),
+    path('examens/inscriptions/', inscriptions_examens.inscriptions_examens, name='inscriptions_examens'),
+    path('echeances/', echeances.echeances, name='echeances'),
+    # Séances prévues, faites et à rattraper
+    path('seances/', seances_views.lessons, name='seances'),
+    path('seances/fiche/', seances_views.lesson, name='seance'),
+    path('seances/jours-sans-cours/', seances_views.closures, name='seances_conges'),
+    path('seances/heures/', seances_views.lesson_hours, name='seances_heures'),
+    # Préinscriptions déposées par les familles
+    path('inscription/demandes-familles/', preinscription_famille.requests, name='demandes_familles'),
+    path('inscription/demandes-familles/<int:pk>/', preinscription_famille.detail, name='demande_famille'),
+    path('inscription/demandes-familles/piece/<int:pk>/', preinscription_famille.attachment, name='demande_piece'),
+    path('inscription/page-familles/', preinscription_famille.page_settings, name='preinscription_reglages'),
+    # Assistant par type d'enseignement
+    path('preparer-annee/', preparation.preparer_annee, name='preparer_annee'),
+    path('eleves-a-suivre/', suivi_eleves.eleves_suivis, name='eleves_suivis'),
+    path('eleves-a-suivre/<int:pk>/', suivi_eleves.suivi_eleve, name='suivi_eleve'),
+    path('eleves-a-suivre/<int:pk>/convocation.pdf', suivi_eleves.convocation_pdf, name='convocation_pdf'),
+    path('aides-decision/', pilotage.pilotage, name='pilotage'),
+    path('aides-decision/volumes/', pilotage.volumes_horaires, name='volumes_horaires'),
+    path('demander/', recherche_phrases.demander, name='demander'),
 ]

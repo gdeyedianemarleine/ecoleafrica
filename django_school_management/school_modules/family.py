@@ -19,6 +19,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from .family_login import parent_schools
 from .family_alerts import mobile, ready, visible
 from .family_finance import finance_context, receipt_response
+from .paiement_en_ligne_views import parent_context
 from .family_study import study_context
 from .family_talk import active_links, conversation, talk_action, talk_context
 from .models import FamilyLink, SchoolInvitation, UserSchoolMembership
@@ -89,6 +90,7 @@ def portal(request):
             context['sanctions'] = StudentSanction.objects.filter(institute=space.school, student=student)
         if 'paiements' in available and tab in ('accueil', 'paiements'):
             context.update(finance_context(space, student))
+            context.update(parent_context(space, student))
         if tab in ('accueil', 'notes', 'devoirs', 'absences', 'planning'):
             context.update(study_context(space, student, request.GET))
         if 'communication' not in space.denied and tab in ('accueil', 'messages', 'reunions', 'informations'):

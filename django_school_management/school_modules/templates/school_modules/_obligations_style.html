@@ -1,0 +1,20 @@
+{% include 'school_modules/_patrimoine_style.html' %}
+<style>
+.patrimoine .fields>div>small{display:block;color:#4b617a;margin-top:4px;font-weight:400}
+.patrimoine input[type=checkbox]{display:inline-block;width:22px;min-width:22px;height:22px;min-height:0;margin:0 8px 0 0;vertical-align:middle}
+.patrimoine input[type=file]{border-style:dashed}
+.patrimoine fieldset{border:0;padding:0;margin:0 0 14px;min-width:0}
+.patrimoine legend{font-weight:650;font-size:.92rem;color:#133864;margin:0 0 4px}
+.patrimoine .cases,.patrimoine .cases>div{display:flex;flex-wrap:wrap;gap:2px 18px}
+.patrimoine .cases label{font-weight:400;display:flex;align-items:center;min-height:44px}
+.patrimoine .tag{display:inline-block;padding:3px 9px;border-radius:8px;font-weight:650;font-size:.84rem;background:#e8eef6;color:#133864}
+.patrimoine .tag.good{background:#e0f3e8;color:#14532d}.patrimoine .tag.wait{background:#fdf0d5;color:#6b4300}.patrimoine .tag.bad{background:#fde4e4;color:#8f1d20}
+.patrimoine details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.patrimoine summary{list-style:none;color:#17429a}
+.patrimoine summary::-webkit-details-marker{display:none}
+.patrimoine summary::before{content:"";width:7px;height:7px;margin-right:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none}
+.patrimoine details[open]>summary::before{transform:rotate(45deg)}
+.patrimoine summary:focus-visible{outline:3px solid #1d63ed;outline-offset:2px}
+.patrimoine .school-banner{overflow-wrap:anywhere}
+.patrimoine td details form{margin-top:8px}
+</style>

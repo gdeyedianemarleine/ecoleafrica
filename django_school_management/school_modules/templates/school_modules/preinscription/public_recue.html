@@ -1,0 +1,6 @@
+{% extends 'school_modules/preinscription/public_base.html' %}
+{% block title %}Demande envoyée{% endblock %}
+{% block body %}<h1>Demande envoyée</h1><p class="ok" role="status">Votre numéro de suivi <span class="numero">{{ item.number }}</span></p>
+<p><strong>Notez ce numéro ou faites une capture d’écran.</strong> Avec votre téléphone, il permet de suivre la demande et de répondre à l’école. Aucun message n’est envoyé automatiquement.</p>
+<p>L’école vous répondra sur la page de suivi. Cette demande ne remplace pas l’inscription officielle en ligne de la DESPS.</p>
+<p><a class="bouton" href="{% url 'preinscription:suivi' %}">Suivre ma demande</a></p>{% endblock %}

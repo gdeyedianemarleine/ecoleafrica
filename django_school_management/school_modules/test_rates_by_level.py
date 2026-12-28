@@ -45,7 +45,8 @@ class SchoolRateTests(SchoolModulesFixtureMixin, TestCase):
         self.rate(canteen_fee=4000, transport_fee=7000)
         StudentExtendedProfile.objects.create(student=self.student, cantine=True, transport=False)
         rate, required, options = student_quote(self.space, self.student)
-        self.assertEqual(required, dict(registration=5000, annex=3000, tuition=100000, canteen=4000))
+        # 50 000 FCFA de scolarité déjà versés en direct (jeu d'essai) sont déduits du tarif.
+        self.assertEqual(required, dict(registration=5000, annex=3000, tuition=50000, canteen=4000))
         self.assertEqual(options, dict(uniform=6000, other=500))
         with self.assertRaises(ValidationError):
             issue_student_fees(self.space, self.student, rate, dict(required, tuition=1), self.today)
@@ -72,9 +73,9 @@ class SchoolRateTests(SchoolModulesFixtureMixin, TestCase):
         specific = self.rate(batch=self.batch, tuition_fee=125000)
         selected, required, _ = student_quote(self.space, self.student)
         self.assertEqual(selected, specific)
-        self.assertEqual(required['tuition'], 125000)
+        self.assertEqual(required['tuition'], 75000)
         self.assertEqual(preview(self.space, common)[0], [])
-        self.assertEqual(preview(self.space, specific)[0][0][-1], 133000)
+        self.assertEqual(preview(self.space, specific)[0][0][-1], 83000)
 
     def test_ambiguous_rates_and_class_mismatch(self):
         rate = self.rate()

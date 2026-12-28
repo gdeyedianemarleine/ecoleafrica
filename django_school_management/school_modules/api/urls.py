@@ -1,7 +1,9 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+from ..cartes_api import AccessCardViewSet
 from ..planning_api import TeacherUnavailabilityViewSet
 
+from .pointage import ClockDeviceViewSet, DayPresenceViewSet, PassageViewSet
 from .views import (
     AnnualAcademicResultViewSet,
     AutoReminderScheduleViewSet,
@@ -42,8 +44,10 @@ from .views import (
     TuitionPaymentViewSet,
     UserSchoolMembershipViewSet,
 )
+from .paiements import AccountingAPIView, ExamFeesAPIView, OnlinePaymentViewSet, StudentDuesAPIView
 
 router = DefaultRouter()
+router.register(r'access-cards', AccessCardViewSet, basename='access-card')
 router.register(r'teacher-unavailability', TeacherUnavailabilityViewSet, basename='teacher-unavailability')
 router.register(r'settings', SchoolModuleSettingsViewSet, basename='module-settings')
 router.register(r'fee-configs', FeeConfigViewSet, basename='fee-config')
@@ -77,8 +81,16 @@ router.register(r'promotion-rules', PromotionRuleConfigViewSet, basename='promot
 router.register(r'annual-results', AnnualAcademicResultViewSet, basename='annual-result')
 router.register(r'reenrollment-derogations', ReenrollmentDerogationViewSet, basename='reenrollment-derogation')
 router.register(r'reenrollment-audits', ReenrollmentAuditLogViewSet, basename='reenrollment-audit')
+router.register(r'passages', PassageViewSet, basename='passage')
+router.register(r'clock-devices', ClockDeviceViewSet, basename='clock-device')
+router.register(r'day-presence', DayPresenceViewSet, basename='day-presence')
+
+router.register(r'online-payments', OnlinePaymentViewSet, basename='online-payment')
 
 urlpatterns = [
+    path('student-dues/<int:student_id>/', StudentDuesAPIView.as_view(), name='api_student_dues'),
+    path('exam-fees/<str:exam>/', ExamFeesAPIView.as_view(), name='api_exam_fees'),
+    path('accounting/', AccountingAPIView.as_view(), name='api_accounting'),
     path('', include(router.urls)),
     path('stats/students/', StudentStatisticsAPIView.as_view(), name='api_student_stats'),
     path('search/', MultiCriteriaSearchAPIView.as_view(), name='api_multicriteria_search'),
