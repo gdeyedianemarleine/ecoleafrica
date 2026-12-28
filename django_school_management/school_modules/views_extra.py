@@ -144,6 +144,7 @@ def class_capacity_view(request):
 
     cycle = request.GET.get('cycle', request.POST.get('cycle', ''))
     departments = request.space.populated_departments()
+    present = {capacity_cycle(name) for name in departments.values_list('name', flat=True)} | {cycle}
     if cycle:
         ids = [pk for pk, name in departments.values_list('pk', 'name') if capacity_cycle(name) == cycle]
         departments = departments.filter(pk__in=ids)
@@ -185,7 +186,7 @@ def class_capacity_view(request):
         )
 
     return render(request, 'school_modules/class_capacity.html', {
-        'cycles': CAPACITY_CYCLES,
+        'cycles': {key: label for key, label in CAPACITY_CYCLES.items() if key in present},
         'cycle': cycle,
         'capacities': ClassCapacity.objects.filter(department__in=departments).select_related('department', 'ac_session').all(),
         'departments': departments,

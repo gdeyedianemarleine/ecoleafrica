@@ -55,9 +55,10 @@ class StudentCashierTests(SchoolModulesFixtureMixin, TestCase):
         self.rate.tuition_fee = 120000
         self.rate.save()
         response = self.client.post(self.page, dict(self.quote(), option='other'), follow=True)
-        self.assertEqual(response.context['fees'], 132200)
+        # Les 50 000 FCFA déjà versés en direct sur la scolarité ne sont pas réclamés deux fois.
+        self.assertEqual(response.context['fees'], 82200)
         self.assertEqual(response.context['pending'], 0)
-        self.assertEqual(FeeInvoice.objects.get(invoice_type='tuition').total_amount, 120000)
+        self.assertEqual(FeeInvoice.objects.get(invoice_type='tuition').total_amount, 70000)
 
     def test_recalculate_before_issuing(self):
         quote = self.quote()

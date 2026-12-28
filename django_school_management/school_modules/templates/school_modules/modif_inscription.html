@@ -28,7 +28,7 @@
           <i class="fas fa-sliders-h text-amber-300 mr-2"></i>Modifications sur l'inscription
         </h2>
         <p class="text-blue-100/90 text-sm mb-0">
-          Modifiez classe, LV2, sexe, matricule, statut affecté, contact, droits d'examen, quartier, bourse, transport/cantine ou archivez une inscription.
+          Modifiez classe,{% if space.offre.lv2 %} LV2,{% endif %} sexe, matricule, statut affecté, contact, quartier, bourse, transport/cantine ou archivez une inscription.
         </p>
       </div>
       <a href="{% url 'school_modules:inscription_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs sm:text-sm no-underline transition">
@@ -121,7 +121,7 @@
               </select>
               <p id="etat-classe" data-etat-classe aria-live="polite" class="text-xs text-slate-600 mt-1 mb-0"></p>
             </div>
-            <div>
+            {% if space.offre.lv2 %}<div>
               <label for="modifLv2">LV2</label>
               <select id="modifLv2" name="lv2" class="w-full">
                 <option value="">Inchangée</option>
@@ -131,7 +131,7 @@
                 <option value="Anglais">Anglais</option>
                 <option value="Latin">Latin</option>
               </select>
-            </div>
+            </div>{% endif %}
             <div>
               <label for="modifAffecte">Statut Affecté</label>
               <select id="modifAffecte" name="statut_affecte" class="w-full">
@@ -168,8 +168,8 @@
               <input type="text" id="modifWhatsapp" name="whatsapp_correspondant" placeholder="+225..." class="w-full">
             </div>
             <div>
-              <label for="modifDroitExamen">Droits d'examen (FCFA)</label>
-              <input type="number" id="modifDroitExamen" name="droit_examen_paye" min="0" max="9999999999" placeholder="Ex: 5000" class="w-full">
+              <span>Droits d'examen</span>
+              <p class="text-xs text-slate-500 mb-0">Ils s’encaissent à la comptabilité, avec un reçu.{% if space.finance %} <a href="{% url 'school_modules:droits_examen' %}">Ouvrir les droits d’examen</a>{% endif %}</p>
             </div>
             <div class="md:col-span-2">
               <datalist id="quartiers">{% for q in quartiers %}<option value="{{ q.nom }}">{{ q.commune }}</option>{% endfor %}</datalist>

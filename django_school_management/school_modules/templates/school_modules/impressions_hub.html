@@ -47,6 +47,7 @@
     </a>
     {% endfor %}
   </nav>
+  {% if space.offre.petits and space.can_grade %}<p><a class="btn btn-outline-primary" href="{% url 'school_modules:primaire_compositions' %}">Bulletins de composition{% if space.offre.prescolaire %} et bilans{% endif %}</a>{% if space.offre.primaire %} <a class="btn btn-outline-primary" href="{% url 'school_modules:primaire_annee' %}">Livrets annuels du primaire</a>{% endif %}</p>{% endif %}
   {% include 'school_modules/bulletin_menu.html' %}
 </div>
 {% endblock %}

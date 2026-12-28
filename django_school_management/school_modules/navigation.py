@@ -68,6 +68,31 @@ def primary(*levels):
     return show
 
 
+def cards(s):
+    from .cartes import manages_staff, manages_students
+    return manages_students(s) or manages_staff(s)
+
+
+def entrance(s):
+    from .cartes import controls
+    return controls(s)
+
+
+def ask(s):
+    from .recherche_phrases import can_ask
+    return can_ask(s)
+
+
+def offers(*kinds):
+    """Page utile à l'un de ces enseignements ; voir `enseignements.Offre`."""
+    return lambda s: any(getattr(s.offre, kind) for kind in kinds)
+
+
+def lacks(kind):
+    return lambda s: not getattr(s.offre, kind)
+
+
+TERMS = offers('trimestres')
 ENROLL = has('enrollment')
 CREATE = has('enrollment', 'can_create')
 GRADES = has('can_grade')
@@ -85,8 +110,13 @@ ADMIN = 'Administration'
 MODULES = [
     Module('assistant', 'À traiter', 'fa-tasks', DAILY, [
         Item('Points à traiter', 'a_traiter', lambda s: s.academic or s.finance or s.enrollment),
+        Item('Échéances officielles', 'echeances', ENROLL),
+        Item('Élèves à suivre', 'eleves_suivis', both(GRADES, role(*DIRECTION, 'teacher')), 'suivi_eleve'),
+        Item('Préparer l’année', 'preparer_annee', direction()),
+        Item('Aides à la décision', 'pilotage', direction('profs'), 'volumes_horaires'),
     ]),
     Module('recherche', 'Recherche', 'fa-search', DAILY, [
+        Item('Demander en français', 'demander', ask),
         Item('Élèves et personnel', 'recherche_globale', direction('recherche')),
     ]),
     Module('statistiques', 'Statistiques élèves', 'fa-chart-pie', DAILY, [
@@ -96,10 +126,11 @@ MODULES = [
         Item('Inscrire', 'inscription_complete', CREATE),
         Item('Réinscrire', 'reinscription_ancien', CREATE, 'reinscription_ancien_detail'),
         Item('Réinscription collective', 'reinscription_collective', CREATE),
-        Item('Nouveaux affectés', 'nouveaux_affectes', CREATE, 'import_assigned'),
+        Item('Nouveaux affectés', 'nouveaux_affectes', both(CREATE, offers('secondaire', 'technique')), 'import_assigned'),
         Item('Candidatures', 'students:all_applicants',
              both(ENROLL, lambda s: s.user.requested_role in ('admin', 'academic_officer')),
              'students:admitted_student_list students:update_online_registrant students:admit_student'),
+        Item('Préinscriptions des familles', 'demandes_familles', ENROLL, 'demande_famille preinscription_reglages'),
         Item('Transferts', 'transferts_eleves', ENROLL),
         Item('Suivi des inscriptions', 'inscription_hub', ENROLL),
         Item('Règles de passage', 'reinscription_admin', CREATE),
@@ -110,14 +141,19 @@ MODULES = [
         Item('Effectifs des classes', 'class_capacity', direction('inscription')),
         Item('Répartition automatique', 'repartition_auto', ENROLL),
         Item('Modifier une inscription', 'modif_inscription', CREATE),
-        Item('Matricules et LV2', 'edition_rapide_lv2_matricules', CREATE),
+        Item('Matricules et LV2', 'edition_rapide_lv2_matricules', both(CREATE, offers('lv2'))),
+        Item('Matricules', 'edition_rapide_lv2_matricules', both(CREATE, lacks('lv2'))),
         Item('Actualiser les élèves', 'actualisation_eleves', CREATE),
         Item('Anciens élèves', 'students:alumnus', ENROLL),
     ]),
     Module('vie', 'Absences et conduite', 'fa-user-clock', SCHOOL, [
         Item('Faire l’appel', 'daily_attendance', has('academic')),
         Item('Bilan des appels', 'attendance_report', has('academic'), 'excuse_absence'),
-        Item('Heures d’absence et conduite', 'conduite_absences', has('academic')),
+        Item('Heures d’absence et conduite', 'conduite_absences', both(has('academic'), TERMS)),
+    ]),
+    Module('cartes', 'Cartes d’accès', 'fa-id-card', SCHOOL, [
+        Item('Cartes', 'cartes', cards, 'carte_personne print_cartes'),
+        Item('Contrôle à l’entrée', 'controle_entree', entrance),
     ]),
     Module('photos', 'Prise de vue', 'fa-camera', SCHOOL, [
         Item('Photos des élèves', 'photos_hub', direction('photos')),
@@ -125,7 +161,7 @@ MODULES = [
         Item('Diagnostic des images', 'diagnostic_images_pdf', direction('photos')),
     ]),
     Module('profs', 'Matières et profs', 'fa-chalkboard-teacher', TEACH, [
-        Item('Matières', 'matieres', direction('profs'), 'programme_lycee'),
+        Item('Matières', 'matieres', both(direction('profs'), TERMS), 'programme_lycee'),
         Item('Enseignants', 'enseignants', direction('profs')),
         Item('Affectations', 'profs_hub', direction('profs')),
         Item('Créer un compte professeur', 'create_teacher_account', both(direction('profs', 'droits'), has('can_create'))),
@@ -138,14 +174,16 @@ MODULES = [
         Item('Semaine et planification', 'timetable_hub', has('can_plan'), 'teacher_schedule'),
         Item('Plages horaires', 'schedule_periods', has('can_create_schedule')),
         Item('Cahier de textes', 'cahier_de_texte', GRADES),
+        Item('Séances et rattrapages', 'seances', both(GRADES, has('can_plan')), 'seance seances_heures'),
+        Item('Jours fériés et congés', 'seances_conges', both(GRADES, has('can_create_schedule'))),
         Item('Devoirs', 'devoirs_notifications', GRADES),
     ]),
     Module('notes', 'Notes et moyennes', 'fa-pen-alt', TEACH, [
-        Item('Saisie et résultats', 'notes_hub', GRADES),
-        Item('Suivi des évaluations', 'suivi_evaluations', both(direction('notes'), GRADES)),
-        Item('Trimestres et arrêt des notes', 'grade_deadlines', direction('trimestres')),
-        Item('Dates limites des professeurs', 'teacher_deadlines', direction('dates_profs')),
-        Item('Coefficients', 'subject_coefficients', direction('coefficients')),
+        Item('Saisie et résultats', 'notes_hub', both(GRADES, TERMS)),
+        Item('Suivi des évaluations', 'suivi_evaluations', both(direction('notes'), GRADES, offers('secondaire'))),
+        Item('Trimestres et arrêt des notes', 'grade_deadlines', both(direction('trimestres'), TERMS)),
+        Item('Dates limites des professeurs', 'teacher_deadlines', both(direction('dates_profs'), TERMS)),
+        Item('Coefficients', 'subject_coefficients', both(direction('coefficients'), TERMS)),
     ]),
     Module('primaire', 'Primaire et préscolaire', 'fa-child', TEACH, [
         Item('Compositions et bilans', 'primaire_compositions', primary(), 'primaire_composition'),
@@ -162,25 +200,26 @@ MODULES = [
         Item('Bulletins et documents', 'impressions_hub', has('impressions')),
     ]),
     Module('examens', 'Fiches pour examens', 'fa-tags', PAPERS, [
-        Item('Candidats et fiches', 'fiches_examens', direction('fiches_examens')),
+        Item('Candidats et fiches', 'fiches_examens', both(direction('fiches_examens'), offers('fiches'))),
+        Item('Inscriptions officielles', 'inscriptions_examens', both(ENROLL, offers('examens'))),
     ]),
     Module('desps', 'DESPS et DECO', 'fa-balance-scale', PAPERS, [
         Item('Importer et exporter', 'fichiers_echange', has('desps')),
         Item('Listes et moyennes', 'controle_desps', direction('controle_desps')),
         Item('Vérifier un fichier DESPS', 'desps', has('desps')),
         Item('Préinscriptions', 'preinscriptions', has('desps')),
-        Item('Remontée des moyennes', 'remontee_desps', direction('controle_desps')),
+        Item('Remontée des moyennes', 'remontee_desps', both(direction('controle_desps'), TERMS)),
         Item('Formulaires officiels', 'formulaires_officiels', has('desps'), 'formulaire_officiel'),
     ]),
     Module('rapports', 'Rapports de l’établissement', 'fa-file-word', PAPERS, [
         Item('Rapports de l’établissement', 'rapports_officiels', REPORTS),
-        Item('Conseils de classe', 'conseils_classe', REPORTS, 'conseil_classe conseil_pv'),
-        Item('États pour le CIO', 'rapports_cio', REPORTS),
+        Item('Conseils de classe', 'conseils_classe', both(REPORTS, TERMS), 'conseil_classe conseil_pv'),
+        Item('États pour le CIO', 'rapports_cio', both(REPORTS, offers('primaire', 'secondaire'))),
     ]),
     Module('excel', 'Génération en Excel', 'fa-file-excel', PAPERS, [
         Item('Élèves', 'excel_students', both(direction(), has('can_export'))),
         Item('Personnel et autres états', 'exports_excel_hub', both(direction(), has('can_export')), query='?autres=1'),
-        Item('Moyennes', 'export_grades', has('desps', 'can_grade', 'can_export')),
+        Item('Moyennes', 'export_grades', both(has('desps', 'can_grade', 'can_export'), TERMS)),
     ]),
     Module('archives', 'Archives', 'fa-archive', PAPERS, [
         Item('Années antérieures', 'archives_hub', archives),
@@ -188,9 +227,16 @@ MODULES = [
     Module('personnel', 'Espace du personnel', 'fa-id-badge', STAFF, [
         Item('Personnel et profil', 'espace_personnel', has('profile')),
         Item('Arrivées et sorties', 'staff_attendance', has('pointage')),
-        Item('Pointeuse ZKTime', 'zktime', has('staff_time')),
         Item('Mes bulletins de paie', 'my_payslips', has('pointage'), 'my_payslip_pdf'),
         Item('Créer un compte personnel', 'account:create_staff_account', has('can_add_staff')),
+    ]),
+    Module('pointage', 'Pointage', 'fa-fingerprint', STAFF, [
+        Item('Passages du jour', 'passages_jour', lambda s: s.academic or s.staff_time),
+        Item('Bilan du mois', 'pointage_mois', lambda s: s.academic or s.staff_time),
+        Item('Pointeuses', 'pointeuses', has('staff_time'), 'pointeuse relais_script'),
+        Item('Codes à rattacher', 'codes_inconnus', has('staff_time')),
+        Item('Horaires et retards', 'pointage_reglages', has('management', 'staff_time')),
+        Item('Import ZKTime', 'zktime', has('staff_time')),
     ]),
     Module('paie', 'Paie du personnel', 'fa-wallet', STAFF, [
         Item('Tableau de bord', 'payroll:home', pay()),
@@ -206,12 +252,16 @@ MODULES = [
         Item('Encaisser', 'record_payment', has('can_collect')),
         Item('Paiement groupé', 'bulk_payment', has('can_collect')),
         Item('Factures', 'fee_invoice_list', MONEY, 'fee_invoice_create student_statement'),
+        Item('Tableau comptable', 'tableau_comptable', MONEY, 'caisse_rattacher'),
+        Item('Droits d’examen', 'droits_examen', both(MONEY, offers('examens'))),
+        Item('Paiements en ligne', 'paiements_en_ligne', MONEY, 'paiement_en_ligne_reglages'),
         Item('Journal des paiements', 'payment_history', MONEY, 'payment_audit_trail payment_refund_create'),
         Item('Versements et dépenses', 'comptabilite_hub', MONEY, 'print_receipt'),
         Item('Recouvrement', 'finance_reports', MONEY),
         Item('États et recherche', 'finance_list', MONEY),
         Item('Caisse', 'cash_register_session_list', both(MONEY, on('caisse')),
              'cash_register_open cash_register_close cash_movement_create'),
+        Item('Subvention de l’État', 'subventions', both(MONEY, lambda s: s.role != 'caissiere'), 'subvention'),
         Item('Tarifs', 'fee_schedule_list', MONEY, 'fee_schedule_create fee_schedule_update fee_schedule_issue'),
         Item('Droits et scolarité', 'fee_config', MONEY),
         Item('Fiche de renseignements', 'fiche_preparametrage', direction('comptabilite', 'autres_actions')),
@@ -240,6 +290,7 @@ MODULES = [
         Item('Vue d’ensemble', 'parametrage_hub', direction('parametrage')),
         Item('Configuration', 'configuration', has('configure')),
         Item('Établissement', 'institute_info', direction('parametrage', 'etablissement')),
+        Item('Autorisations et agréments', 'autorisations', direction('etablissement')),
         Item('Utilisateurs', 'user_access', direction('droits')),
         Item('Demandes d’accès', 'account:user_requests', direction('droits'), 'account:approval_with_modification'),
         Item('Privilèges', 'user_privileges', direction('droits')),

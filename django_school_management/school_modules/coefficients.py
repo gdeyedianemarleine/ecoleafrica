@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.result.models import Result, SubjectGroup
 from .models import LevelCoefficient, SchoolModuleSettings, SubjectCoefficient
+from .enseignements import kind_of_class
 from .planning import school_subjects, selected
 from .niveaux import rank
 from .referentiel_secondaire import COEFFICIENTS, YEAR, notes, official
@@ -190,7 +191,9 @@ def subject_coefficients_view(request):
     groups = groups_for(space.school)
     levels = available_levels(groups, space.school)
     subjects = school_subjects(space.school)
-    initial = next((name for name in levels if name in groups), '6ème' if '6ème' in levels else levels[0])
+    # Le primaire se note par barèmes : ses niveaux restent accessibles par adresse, sans être proposés.
+    shown = [name for name in levels if kind_of_class(name) not in ('prescolaire', 'primaire')] or levels
+    initial = next((name for name in shown if name in groups), '6ème' if '6ème' in shown else shown[0])
     level = (request.POST if post else request.GET).get('level') or initial
     if (post and request.POST.get('action') in ('save_grid', 'delete_level')
             and (not request.POST.get('level') or not request.POST.get('ecole'))):
@@ -232,6 +235,6 @@ def subject_coefficients_view(request):
         'gaps': sum(row['gap'] for row in rows), 'official_year': YEAR,
         'official_notes': notes(level, subjects, used,
                                 SchoolModuleSettings.for_school(space.school).include_conduite_in_average),
-        'levels': levels, 'mena_horaires': MENA_HORAIRES_TABLE, 'has_defaults': bool(suggestions),
+        'levels': shown if level in shown else [*shown, level], 'mena_horaires': MENA_HORAIRES_TABLE, 'has_defaults': bool(suggestions),
         'can_delete': not space.permissions or space.permissions.can_delete,
     })

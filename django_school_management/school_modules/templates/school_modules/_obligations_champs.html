@@ -1,0 +1,5 @@
+{% if form.non_field_errors %}<div role="alert">{{ form.non_field_errors }}</div>{% endif %}
+<div class="fields">{% for field in form %}{% if field.name != 'levels' %}<div>
+  {% if field.name == 'absent' %}<label for="{{ field.id_for_label }}">{{ field }}{{ field.label }}</label>
+  {% else %}<label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} (facultatif){% endif %}</label>{{ field }}{% endif %}
+  {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{{ field.errors }}</div>{% endif %}{% endfor %}</div>

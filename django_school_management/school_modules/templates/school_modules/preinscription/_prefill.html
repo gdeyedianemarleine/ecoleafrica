@@ -1,0 +1,21 @@
+{{ request.preinscription|json_script:"demande-famille" }}
+<script>
+(() => {
+  const values = JSON.parse(document.getElementById('demande-famille').textContent);
+  const field = document.querySelector('input[name="preinscription"]');
+  const form = field && field.form;
+  if (!form) return;
+  const note = document.createElement('p');
+  note.setAttribute('role', 'status');
+  note.style.cssText = 'margin:0 0 12px;padding:12px 14px;border-radius:12px;background:#e9f7f3;color:#0b4f43;font-weight:600';
+  note.textContent = 'Fiche préremplie avec la demande de la famille. Vérifiez chaque information avec les pièces, puis choisissez l’indice de la classe.';
+  form.prepend(note);
+  for (const [name, value] of Object.entries(values)) {
+    const input = form.elements[name];
+    if (!input || !value) continue;
+    input.value = value;
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  }
+})();
+</script>

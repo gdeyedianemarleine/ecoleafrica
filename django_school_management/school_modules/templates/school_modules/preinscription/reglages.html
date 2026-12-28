@@ -1,0 +1,31 @@
+{% extends 'dashboard.html' %}
+{% block title %}Page des familles | {{ space.school.name }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/_patrimoine_style.html' %}<style>
+.patrimoine .coche{display:flex;gap:10px;align-items:center;font-weight:650;margin-bottom:12px}
+.patrimoine .coche input,.patrimoine .niveaux input{display:inline-block;width:20px!important;min-height:20px!important;margin:0!important;flex:none}
+.patrimoine .niveaux>div{display:grid;gap:4px 14px;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));margin:8px 0 14px}
+.patrimoine .niveaux label{display:flex;gap:8px;align-items:center;min-height:38px;font-weight:500}
+.patrimoine .qr{width:220px;max-width:100%;height:auto;border:1px solid #dbe5f0;border-radius:12px}
+@media print{body *{visibility:hidden}#affiche,#affiche *{visibility:visible}#affiche{position:absolute;inset:0;text-align:center;border:0}#affiche .no-print{display:none}#affiche .qr{width:320px}}
+</style>{% endblock %}
+{% block dashboard-body %}
+{% url 'school_modules:demandes_familles' as list_url %}
+{% include 'school_modules/seances/_tete.html' with heading='Page des familles' back=list_url back_label='Demandes reçues' %}
+  {% if link %}<section class="school-panel" id="affiche"><h2>Préinscription en ligne · {{ space.school.name }}</h2>
+    <p>{% if saved.is_open %}Page ouverte jusqu’au {{ saved.closes_on|date:"d/m/Y" }}.{% else %}Page fermée aujourd’hui. Ouverture du {{ saved.opens_on|date:"d/m/Y" }} au {{ saved.closes_on|date:"d/m/Y" }}.{% endif %}</p>
+    <img class="qr" src="{{ qr }}" alt="Code QR de la page de préinscription">
+    <p style="overflow-wrap:anywhere"><a href="{{ link }}" target="_blank" rel="noopener">{{ link }}</a></p>
+    <p>Cette demande ne remplace pas l’inscription officielle de la DESPS.</p>
+    <div class="line no-print"><button type="button" class="btn btn-primary" id="copier" data-lien="{{ link }}">Copier le lien</button><button type="button" class="btn btn-light" onclick="print()">Imprimer l’affiche</button></div>
+    <script>document.getElementById('copier').addEventListener('click',async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(b.dataset.lien);b.textContent='Lien copié'}catch{b.textContent='Copiez le lien affiché ci-dessus'}})</script>
+  </section>{% endif %}
+  <form method="post" class="school-panel">{% csrf_token %}<h2>Réglages</h2>
+    {% if form.errors %}<p role="alert" class="alert alert-warning">La page n’est pas enregistrée. Corrigez les champs signalés.</p>{% endif %}
+    <label class="coche" for="{{ form.enabled.id_for_label }}">{{ form.enabled }} {{ form.enabled.label }}</label>
+    <div class="fields">{% for field in form %}{% if field.name in 'opens_on closes_on year message' %}<div><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.name == 'message' %} (facultatif){% endif %}</label>{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}</div>
+    <fieldset class="niveaux"><legend style="font-size:.92rem;font-weight:650;color:#133864">{{ form.levels.label }}</legend>{{ form.levels }}{{ form.levels.errors }}</fieldset>
+    <label class="coche" for="{{ form.allow_files.id_for_label }}">{{ form.allow_files }} {{ form.allow_files.label }} (acte de naissance, bulletin)</label>
+    <p>Les pièces sont chiffrées dans la base et visibles seulement par les agents chargés des inscriptions. Aucune classe n’est créée par une demande.</p>
+    <button class="btn btn-primary">Enregistrer</button></form>
+</div>
+{% endblock %}

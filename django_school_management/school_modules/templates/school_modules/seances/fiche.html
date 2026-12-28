@@ -1,0 +1,44 @@
+{% extends 'dashboard.html' %}
+{% block title %}Séance du {{ lesson.day|date:"d/m/Y" }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/_patrimoine_style.html' %}{% endblock %}
+{% block dashboard-body %}
+{% url 'school_modules:seances' as list_url %}
+{% include 'school_modules/seances/_tete.html' with heading='Séance' back=list_url back_label='Toutes les séances' %}
+  <section class="school-panel"><h2>{{ lesson.department.nom_classe }} · {{ lesson.subject.name }}</h2>
+    <p>{{ lesson.day|date:"l j F Y"|capfirst }}, de {{ lesson.start|time:"H:i" }} à {{ lesson.end|time:"H:i" }} · {{ lesson.teacher.name|default:"Sans professeur affecté" }}</p>
+    <p><strong>{{ lesson.state_label }}</strong>{% if lesson.replacement %} : {{ lesson.replacement }}{% endif %}{% if lesson.missed %} · {{ lesson.follow_label }}{% endif %}</p>
+    {% if lesson.missed %}<p>Aucune séance n’est inscrite au cahier de textes pour ce cours. Si le cours a eu lieu, <a href="{% url 'school_modules:cahier_de_texte' %}">complétez le cahier de textes</a> : l’état se met à jour seul.</p>{% endif %}
+    {% if clocking %}<p class="mb-0"><strong>Pointage du jour, pour information :</strong>
+      {% if clocking.record %}{{ clocking.record.get_status_display }}{% if clocking.record.arrival_time %}, arrivée {{ clocking.record.arrival_time|time:"H:i" }}{% endif %}{% if clocking.record.departure_time %}, départ {{ clocking.record.departure_time|time:"H:i" }}{% endif %}.{% endif %}
+      {% for at,way in clocking.passages %}{{ at|time:"H:i" }}{% if way %} ({{ way|lower }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}
+      {% if not clocking.record and not clocking.passages %}aucun relevé.{% endif %} Un pointage ne dit pas si ce cours a eu lieu.</p>{% endif %}
+  </section>
+  {% if lesson.missed %}
+  <section class="school-panel"><h2>Motif</h2>
+    {% if item.reason %}<p>{{ item.reason }} · <strong>{{ item.get_reason_status_display }}</strong></p>{% endif %}
+    {% if decides and item.reason %}<form method="post" class="line mb-3">{% csrf_token %}
+      {% if item.reason_status != 'accepted' %}<button class="btn btn-primary" name="action" value="accepter_motif">Accepter le motif</button>{% endif %}
+      {% if item.reason_status != 'refused' %}<button class="btn btn-light" name="action" value="refuser_motif">Refuser le motif</button>{% endif %}</form>{% endif %}
+    {% if space.can_edit %}{% if space.manages or item.reason_status != 'accepted' %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="justifier">
+      <div class="fields"><div><label for="motif">{% if item.reason %}Changer le motif{% else %}Motif de l’absence de cours{% endif %}</label><input id="motif" name="reason" maxlength="250" required></div></div>
+      <button class="btn btn-light">Enregistrer le motif</button></form>{% endif %}{% endif %}
+  </section>
+  <section class="school-panel"><h2>Rattrapage</h2>
+    {% if item.makeup_date %}<p>{{ item.makeup_date|date:"l j F Y"|capfirst }}, de {{ item.makeup_start|time:"H:i" }} à {{ item.makeup_end|time:"H:i" }} · <strong>{{ item.get_makeup_status_display }}</strong></p>
+      <p>{% if recorded %}Le cahier de textes contient une séance de cette classe et de cette matière ce jour-là.{% else %}Aucune séance inscrite au cahier de textes ce jour-là pour cette classe et cette matière.{% endif %}</p>{% endif %}
+    {% if decides and item.makeup_status == 'pending' %}<form method="post" class="mb-3">{% csrf_token %}<button class="btn btn-primary" name="action" value="valider">Valider le rattrapage</button></form>{% endif %}
+    {% if decides %}{% if item.makeup_status == 'pending' or item.makeup_status == 'validated' %}<details class="mb-3"><summary>Refuser {% if closed_makeup %}finalement {% endif %}ce rattrapage</summary><form method="post" class="mt-3">{% csrf_token %}<input type="hidden" name="action" value="refuser">
+      <div class="fields"><div><label for="refus">Raison du refus</label><input id="refus" name="reason" maxlength="250" required></div></div><button class="btn btn-light">Refuser le rattrapage</button></form></details>{% endif %}{% endif %}
+    {% if space.can_edit and item.makeup_status == 'pending' %}<form method="post" class="mb-3">{% csrf_token %}<button class="btn btn-light" name="action" value="annuler_declaration">Annuler la déclaration</button></form>{% endif %}
+    {% if space.can_edit and not closed_makeup and not item.dispensed %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="declarer">
+      <div class="fields"><div><label for="m-d">Date du rattrapage</label><input id="m-d" type="date" name="makeup_date" min="{{ lesson.day|date:'Y-m-d' }}" required></div>
+        <div><label for="m-s">Début</label><input id="m-s" type="time" name="makeup_start" value="{{ lesson.start|time:'H:i' }}" required></div>
+        <div><label for="m-e">Fin</label><input id="m-e" type="time" name="makeup_end" value="{{ lesson.end|time:'H:i' }}" required></div></div>
+      <button class="btn {% if item.makeup_status == 'pending' %}btn-light{% else %}btn-primary{% endif %}">{% if item.makeup_status == 'pending' %}Changer la date{% else %}Déclarer un rattrapage{% endif %}</button></form>{% endif %}
+    {% if decides and not closed_makeup %}<form method="post" class="mt-3">{% csrf_token %}{% if item.dispensed %}<p>La direction a classé cette séance sans rattrapage.</p><button class="btn btn-light" name="action" value="demander_rattrapage">Demander un rattrapage</button>{% else %}<button class="btn btn-light" name="action" value="dispenser">Classer sans rattrapage</button>{% endif %}</form>
+    {% elif item.dispensed %}<p>La direction a classé cette séance sans rattrapage.</p>{% endif %}
+  </section>
+  {% endif %}
+  {% if item.history %}<section class="school-panel"><h2>Historique</h2>{% for h in item.history %}<div class="school-line"><span>{{ h.quoi }}<small>{{ h.le }} · {{ h.par }}</small></span></div>{% endfor %}</section>{% endif %}
+</div>
+{% endblock %}

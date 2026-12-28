@@ -8,6 +8,7 @@ direction et aux opérateurs de la plateforme.
 
 L'API utilise la session de l'application : connectez-vous sur la page habituelle, puis appelez l'API avec le même
 navigateur. Toute écriture exige l'en-tête `X-CSRFToken`. Aucun jeton n'est délivré aux programmes externes.
+Seule exception : le relais de pointeuse, qui envoie des passages avec sa propre clé (voir [POINTEUSES.md](POINTEUSES.md)).
 
 ## Consulter
 
@@ -21,8 +22,12 @@ navigateur. Toute écriture exige l'en-tête `X-CSRFToken`. Aucun jeton n'est d�
 | `academics/report-cards/?class=12&term=1` | Moyennes et rangs. `term` : 1, 2, 3 ou `annuel` |
 | `modules/timetable/` | Emploi du temps |
 | `modules/stats/students/` | Statistiques des effectifs |
+| `modules/access-cards/` | Cartes d'accès : titulaire, état, validité. Jamais le jeton du QR |
 | `teachers/` | Professeurs |
 | `payments/invoices/`, `payments/receipts/` | Factures et reçus |
+| `modules/passages/?start=2026-10-01&end=2026-10-31` | Passages reçus des pointeuses ; `refused` donne le motif d'un refus |
+| `modules/day-presence/?group=eleves&day=2026-10-05` | Arrivées, départs et retards d'un jour. `group` : `eleves`, `enseignants`, `administratifs` |
+| `modules/clock-devices/` | Pointeuses et dernière communication |
 | `payments/balances/` | Restes de l'année et reliquats des années passées |
 
 `page`, `page_size` (100 au plus) et `search` s'appliquent à la plupart des listes.

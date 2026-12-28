@@ -1,0 +1,47 @@
+{% extends 'dashboard.html' %}
+{% block title %}Séances et rattrapages | {{ space.school.name }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/_patrimoine_style.html' %}{% endblock %}
+{% block dashboard-body %}
+{% include 'school_modules/seances/_tete.html' with heading='Séances et rattrapages' %}
+  <form method="get" class="school-panel">
+    <div class="fields">
+      <div><label for="f-du">Du</label><input id="f-du" type="date" name="du" value="{{ start|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></div>
+      <div><label for="f-au">Au</label><input id="f-au" type="date" name="au" value="{{ end|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></div>
+      <div><label for="f-c">Classe</label><select id="f-c" name="classe"><option value="">Toutes les classes</option>{% for d in classes %}<option value="{{ d.pk }}"{% if d.pk|stringformat:"d" == class_id %} selected{% endif %}>{{ d.nom_classe }}</option>{% endfor %}</select></div>
+      {% if space.manages %}<div><label for="f-p">Professeur</label><select id="f-p" name="professeur"><option value="">Tous les professeurs</option>{% for t in teachers %}<option value="{{ t.pk }}"{% if t.pk|stringformat:"d" == teacher_id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></div>{% endif %}
+      <div><label for="f-e">État</label><select id="f-e" name="etat"><option value="">Toutes les séances</option>{% for key,label in filters.items %}<option value="{{ key }}"{% if key == state %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="line"><button class="btn btn-primary">Afficher</button>
+      {% if space.can_export %}<a class="btn btn-light" href="?{% if query %}{{ query }}&amp;{% endif %}export=1">Exporter en Excel</a>{% endif %}
+      <a class="btn btn-light" href="{% url 'school_modules:seances_heures' %}">Heures du mois</a>
+      {% if space.can_create_schedule %}<a class="btn btn-light" href="{% url 'school_modules:seances_conges' %}">Jours sans cours</a>{% endif %}</div>
+  </form>
+  <div class="school-stats">{% for label,value in totals %}<div><strong>{{ value }}</strong>{{ label }}</div>{% endfor %}</div>
+  <section class="school-panel"><details><summary><strong>Comment ces nombres sont comptés</strong></summary>
+    <p class="mt-3">Une séance est <strong>prévue</strong> si l’emploi du temps la place un jour de cours. Elle est <strong>faite</strong> si le cahier de textes contient une séance de cette classe et de cette matière à cette date. Sinon elle est « non faite » : cela peut aussi être un cahier non rempli. Vérifiez auprès du professeur avant de conclure.</p>
+    <p>Les cours du jour ne comptent comme non faits qu’à partir du lendemain. Un cours compte à partir du jour où il a été ajouté à l’emploi du temps, sauf date indiquée dans « Jours sans cours ». Aucun salaire n’est modifié par cette page.</p></details>
+    {% if closed %}<p class="mb-0">{{ closed }} jour{{ closed|pluralize }} sans cours sur la période.</p>{% else %}<p class="mb-0">Aucun jour férié ni congé saisi sur la période{% if space.can_create_schedule %} : <a href="{% url 'school_modules:seances_conges' %}">les saisir</a>{% endif %}.</p>{% endif %}
+    {% if replaced %}<p class="mb-0">{{ replaced }} séance{{ replaced|pluralize }} assurée{{ replaced|pluralize }} par un autre professeur, comptée{{ replaced|pluralize }} comme faite{{ replaced|pluralize }}.</p>{% endif %}
+    {% if extras %}<p class="mb-0">{{ extras }} séance{{ extras|pluralize }} du cahier de textes hors emploi du temps, non comptée{{ extras|pluralize }}.</p>{% endif %}
+    {% if no_start and space.manages %}<p class="mb-0">La date de rentrée n’est pas renseignée dans la configuration.</p>{% endif %}
+  </section>
+  {% for label,first,rows in tables %}{% if rows %}
+  <section class="school-panel"><h2>{{ label }}</h2><div class="scroll"><table>
+    <thead><tr><th scope="col">{{ first }}</th>{% for c in columns %}<th scope="col" class="num">{{ c.1 }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for name,cells in rows %}<tr><td><strong>{{ name }}</strong></td>{% for c,value in cells %}<td class="num" data-label="{{ c }}">{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div></section>{% endif %}{% endfor %}
+  <section class="school-panel"><h2>Séances{% if state %} · {% for key,label in filters.items %}{% if key == state %}{{ label }}{% endif %}{% endfor %}{% endif %}</h2>
+    {% if page_obj.object_list %}<div class="scroll"><table>
+      <thead><tr><th scope="col">Date</th><th scope="col">Classe et matière</th>{% if space.manages %}<th scope="col">Professeur</th>{% endif %}<th scope="col">État</th><th scope="col">Suite</th><th scope="col">Action</th></tr></thead>
+      <tbody>{% for row in page_obj %}<tr>
+        <td><strong>{{ row.day|date:"D d/m/Y" }}</strong><small>{{ row.start|time:"H:i" }} – {{ row.end|time:"H:i" }}</small></td>
+        <td>{{ row.department.nom_classe }}<small>{{ row.subject.name }}</small></td>
+        {% if space.manages %}<td data-label="Professeur">{{ row.teacher.name|default:"Non affecté" }}</td>{% endif %}
+        <td data-label="État">{{ row.state_label }}{% if row.replacement %}<small>{{ row.replacement }}</small>{% endif %}</td>
+        <td data-label="Suite">{% if row.missed %}{{ row.follow_label }}{% if row.follow.reason_status %}<small>{{ row.follow.get_reason_status_display }}</small>{% endif %}{% else %}—{% endif %}</td>
+        <td><a href="{{ row.url }}">{% if row.missed %}Traiter{% else %}Voir{% endif %}</a></td>
+      </tr>{% endfor %}</tbody></table></div>{% include 'includes/pager.html' %}
+    {% else %}<p>Aucune séance pour ces critères.{% if not classes %} Vérifiez que l’emploi du temps est publié et que des élèves sont inscrits.{% endif %}</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

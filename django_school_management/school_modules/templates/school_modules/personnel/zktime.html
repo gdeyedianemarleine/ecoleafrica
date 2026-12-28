@@ -1,6 +1,7 @@
 {% extends "school_modules/personnel/base.html" %}
 {% block heading %}Pointeuse ZKTime{% endblock %}
 {% block content_personnel %}
+<section><p class="mb-0">Cette page importe un fichier. Pour recevoir les passages automatiquement, <a href="{% url 'school_modules:pointeuses' %}">raccordez une pointeuse</a>.</p></section>
 {% if preview %}
 <section>
   <div class="line"><h3>Aperçu des dix premières journées</h3><a href="#journal" class="jump">Revenir à l’import</a></div>

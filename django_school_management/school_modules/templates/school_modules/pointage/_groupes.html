@@ -1,0 +1,1 @@
+{% if groups|length > 1 %}<nav class="line mb-3" aria-label="Personnes affichées">{% for key, label in groups %}<a class="btn {% if key == group %}btn-primary{% else %}btn-light{% endif %}" {% if key == group %}aria-current="page"{% endif %} href="?groupe={{ key }}&amp;{{ keep }}">{{ label }}</a>{% endfor %}</nav>{% endif %}

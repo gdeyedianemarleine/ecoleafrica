@@ -1,7 +1,7 @@
 """Dossier d’encaissement limité à l’établissement et à l’année du dossier élève."""
-from hashlib import sha256
+from types import SimpleNamespace
+from uuid import uuid4
 
-from django import forms
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -12,7 +12,9 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .billing import balances, PAYABLE
-from .fee_rules import billing_students, is_terminale, previously_billed, student_terms, student_quote, issue_student_fees
+from .encaissement import NATURE_ORDER, add_months, due_date, issue_charges, nature, quote, version
+from .examens_frais import exam_due, exam_kind, tracks
+from .fee_rules import billing_students, previously_billed, student_terms
 from .models import FeeInvoice, FeeSchedule, PaymentAllocation
 
 LABELS = dict(FeeInvoice.INVOICE_TYPE_CHOICES, tuition='Scolarité annuelle')
@@ -60,16 +62,10 @@ def find_student(request, invoices):
     return None, {'search_name': query, 'matches': results}
 
 
-def _version(student, schedule, charges, options):
-    payload = (student.pk, student.ac_session_id, schedule.pk, schedule.modified.isoformat(),
-               sorted(charges.items()), sorted(options.items()))
-    return sha256(repr(payload).encode()).hexdigest()
-
-
 @transaction.atomic
 def issue(request, student):
-    schedule, charges, options = student_quote(request.space, student, lock=True)
-    if not schedule or request.POST.get('quote') != _version(student, schedule, charges, options):
+    schedule, charges, options = quote(request.space, student, lock=True)
+    if request.POST.get('quote') != version(student, schedule, charges, options):
         raise ValidationError('Le tarif ou les factures ont changé. Vérifiez le nouveau détail.')
     selected = set(request.POST.getlist('option'))
     if not selected <= options.keys():
@@ -77,10 +73,33 @@ def issue(request, student):
     lines = {**charges, **{k: v for k, v in options.items() if k in selected}}
     if not lines:
         raise ValidationError('Sélectionnez au moins un frais.')
-    due = forms.DateField(input_formats=['%Y-%m-%d']).clean(request.POST.get('due_date'))
-    if due < timezone.localdate():
-        raise ValidationError('Choisissez une échéance à partir d’aujourd’hui.')
-    return issue_student_fees(request.space, student, schedule, lines, due)
+    return issue_charges(request.space, student, schedule, lines, due_date(request.POST.get('due_date')))
+
+
+def previous_debts(space, student):
+    """Restes des années passées de cet élève : (année, reste, origine, facture)."""
+    from .finance_lists import previous_balances
+    scope = SimpleNamespace(school=space.school, session=space.session, students=space.students.filter(pk=student.pk),
+                            invoices=space.invoices.filter(student=student))
+    numbers = dict(scope.invoices.values_list('invoice_number', 'pk'))
+    return [dict(year=year, rest=rest, origin=origin, invoice=numbers.get(origin.removeprefix('Facture ')))
+            for _, year, _, _, rest, origin in previous_balances(scope)]
+
+
+def dues(bills, charges, options):
+    """Lignes encaissables regroupées par nature : factures émises puis frais à facturer."""
+    rows = [dict(key=f'f{b.pk}', kind=b.invoice_type, label=b.label, detail=b.invoice_number, total=b.total_amount,
+                 paid=b.paid_amount, rest=b.remaining_balance, due=b.first_due, late=b.overdue_amount, bill=b)
+            for b in bills if b.remaining_balance and b.status != 'paid']
+    rows += [dict(key=f'n{k}', kind=k, label=LABELS[k], detail='À facturer', total=amount, paid=0, rest=amount, new=True)
+             for k, amount in charges.items()]
+    rows += [dict(key=f'n{k}', kind=k, label=LABELS[k], detail='Facultatif, à facturer', total=amount, paid=0,
+                  rest=amount, new=True, optional=True) for k, amount in options.items()]
+    groups = {}
+    for row in rows:
+        groups.setdefault(nature(row['kind']), []).append(row)
+    return [dict(name=name, rows=groups[name], rest=sum(r['rest'] for r in groups[name] if not r.get('optional')))
+            for name in NATURE_ORDER if name in groups]
 
 
 def account(space, student, invoice_id):
@@ -96,19 +115,18 @@ def account(space, student, invoice_id):
     charges, options, schedule, warning = {}, {}, None, ''
     if not older:
         try:
-            schedule, charges, options = student_quote(space, student)
+            schedule, charges, options = quote(space, student)
         except ValidationError as exc:
             warning = ' '.join(exc.messages)
-    # Les factures d’examen ne portent que sur la part non réglée à l’inscription.
-    # Afficher le coût complet et l’avance, sans la déduire deux fois.
+    # L'ancien relevé « droits d'examen payés » est déjà déduit de la facture d'examen :
+    # l'afficher une seule fois, sans jamais le compter dans les recettes.
     advance = 0
-    if schedule:
-        exam = 'bepc' if level == '3eme' else 'bac' if is_terminale(level) else None
-        if exam and not any(b.invoice_type == 'total' or (
-            b.invoice_type == exam and b.fee_schedule_id != schedule.pk
-        ) for b in bills):
-            profile = getattr(student, 'extended_profile', None)
-            advance = min(getattr(schedule, exam + '_fee'), getattr(profile, 'droit_examen_paye', 0))
+    profile = getattr(student, 'extended_profile', None)
+    exam = exam_kind(student, tracks(space.school)) if not older else ''
+    due = exam and exam_due(space.school, [student], exam).get(student.pk)
+    if due and not any(b.invoice_type == 'total' or (
+            b.invoice_type == exam and b.total_amount + due['before'] != due['gross']) for b in bills):
+        advance = due['before']
     paid = sum(b.paid_amount for b in bills)
     billed = sum(b.total_amount for b in bills)
     outstanding = sum(b.remaining_balance for b in bills)
@@ -121,10 +139,15 @@ def account(space, student, invoice_id):
         'to_pay': outstanding + pending, 'fees': billed + pending + advance, 'direct': direct,
         'outstanding': outstanding, 'pending': pending, 'schedule': schedule, 'warning': warning,
         'reconcile': any(b.reconciliation for b in bills),
-        'quote': _version(student, schedule, charges, options) if schedule else '',
+        'quote': version(student, schedule, charges, options),
         'charges': [(LABELS[k], amount) for k, amount in charges.items()],
         'options': [(k, LABELS[k], amount) for k, amount in options.items()],
         'today_iso': timezone.localdate().isoformat(),
+        'month_iso': add_months(timezone.localdate(), 1).isoformat(),
+        'dues': dues(bills, charges, options), 'jeton': uuid4().hex,
+        'methods': PaymentAllocation.PAYMENT_METHOD_CHOICES,
+        'old_exam': getattr(profile, 'droit_examen_paye', 0) if not older else 0,
+        'previous': [] if older else previous_debts(space, student),
         'receipts': PaymentAllocation.objects.filter(student=student, transaction_status='completed'
                                                     ).order_by('-payment_date', '-pk')[:5],
     }

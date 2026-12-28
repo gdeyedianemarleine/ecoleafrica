@@ -98,7 +98,7 @@
     </form>
     {% endif %}{% endfor %}{% endif %}
   </section>
-  <details class="sheet"><summary>Consulter les horaires de référence</summary>
+  {% if space.offre.secondaire %}<details class="sheet"><summary>Consulter les horaires de référence</summary>
   {% if mena_horaires %}
   <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
     <div class="p-4 border-b border-slate-100 bg-blue-50/70 flex flex-wrap items-center justify-between gap-2">
@@ -142,6 +142,6 @@
     </div>
   </div>
   {% endif %}
-  </details>
+  </details>{% endif %}
 </article>
 {% endblock %}

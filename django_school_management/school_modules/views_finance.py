@@ -10,8 +10,9 @@ from django.core.paginator import Paginator
 
 from .classes_ecole import libelle_eleve
 from .workspace import workspace
-from .fee_rules import TUITION_ERROR, billing_students, level_code, preview, previously_billed, student_terms
+from .fee_rules import EXAM_KINDS, TUITION_ERROR, billing_students, level_code, preview, previously_billed, student_terms
 from .billing import PAYABLE, balances, payment_parts, settle
+from .encaissement import cash_in, cash_out
 from .forms import InvoiceLine, ReceiptForm, ClosingForm
 
 from django.contrib import messages
@@ -29,6 +30,7 @@ from django_school_management.academics.models import AcademicSession, Departmen
 from django_school_management.students.models import Student
 
 from .models import (
+    SchoolConfiguration,
     CYCLE_CHOICES,
     STATUT_ELEVE_CHOICES,
     AutoReminderSchedule,
@@ -135,12 +137,15 @@ def legacy_balances(space, students=None):
             continue
         # Un versement de scolarité ne solde pas automatiquement des droits d’inscription.
         paid = reduction = 0
+        rest = {}
         for kind, due in fees.items():
             discount = min(due, total(reductions, student, kind))
             reduction += discount
-            paid += min(due - discount, total(payments, student, kind))
+            settled = min(due - discount, total(payments, student, kind))
+            paid += settled
+            rest[kind] = due - discount - settled
         gross = sum(fees.values())
-        yield dict(student=student, du=gross, paid=paid, reduction=reduction, reste=gross-paid-reduction)
+        yield dict(student=student, detail=rest, du=gross, paid=paid, reduction=reduction, reste=gross-paid-reduction)
 
 
 def school_students(space):
@@ -149,8 +154,9 @@ def school_students(space):
 
 
 def billed_this_year(space):
-    return previously_billed(
-        FeeInvoice.objects.filter(institute=space.school, student=OuterRef('pk')), OuterRef('ac_session_id'))
+    # Un droit d'examen facturé seul ne remplace ni l'inscription ni la scolarité.
+    return previously_billed(FeeInvoice.objects.filter(
+        institute=space.school, student=OuterRef('pk')).exclude(invoice_type__in=EXAM_KINDS), OuterRef('ac_session_id'))
 
 
 def direct_balances(space, students):
@@ -167,10 +173,17 @@ def without_payment(space, students):
     for invoice in balances(previously_billed(
             space.invoices.filter(student__in=students), F('student__ac_session_id'))):
         bills.setdefault(invoice.student_id, []).append(invoice)
+    known = {row['student'].pk: row for row in rows}
     for pk, invoices in bills.items():
         if pk in paid or any(inv.paid_amount or inv.reconciliation for inv in invoices):
+            if pk in known:
+                rows.remove(known[pk])
             continue
         due = sum(inv.total_amount for inv in invoices)
+        if pk in known:
+            known[pk]['du'] += due
+            known[pk]['reste'] += due
+            continue
         rows.append(dict(student=invoices[0].student, du=due, paid=0, reduction=0, reste=due))
     return sorted(rows, key=lambda row: (row['student'].admission_student.name, row['student'].pk))
 
@@ -261,6 +274,8 @@ def _hub_action(request, action):
             messages.warning(request, f"Ce versement est déjà enregistré (Reçu {payment.receipt_number}).")
         else:
             messages.success(request, f"Versement enregistré (Reçu {payment.receipt_number}).")
+            if not cash_in(payment, space.school, request.user):
+                messages.warning(request, 'Aucune caisse ouverte à votre nom : ce versement en espèces reste à rattacher.')
             if billed and paid_year in (None, student.ac_session):
                 messages.warning(request, "Cet élève a des factures. Ce versement direct ne les solde pas : "
                                           "utilisez « Encaisser » pour régler une facture.")
@@ -277,6 +292,11 @@ def _hub_action(request, action):
             payment.save(update_fields=['is_deleted', 'deleted_by', 'deleted_at'])
             cancel_receipts(payment, space.school, request)
             messages.warning(request, f"Versement {payment.receipt_number} supprimé (archivé).")
+            if not cash_out(payment, space.school, request.user):
+                messages.warning(request, 'Ce versement est encore en caisse. Enregistrez sa sortie.')
+            if previously_billed(space.invoices.filter(student=payment.student), payment.student.ac_session_id).exists():
+                messages.warning(request, 'Cet élève a des factures. Si ce versement en avait été déduit, '
+                                          'facturez de nouveau ce montant.')
 
     elif action == 'add_reduction':
         values = dict(student=student, reduction_type=kind, amount=amount, reason=_text(request, 'reason', 255))
@@ -475,13 +495,15 @@ def comptabilite_hub(request):
         or 0
     )
 
-    from .finance_lists import LISTS
+    from .finance_lists import lists_for
+    from .subventions import manages, received
 
     return render(
         request,
         'school_modules/comptabilite_hub.html',
         {
-            'finance_lists': LISTS,
+            'recettes_etat': received(request.space.school) if manages(request.space) else None,
+            'finance_lists': lists_for(request.space),
             'students': request.space.students.order_by('admission_student__name', 'pk'),
             'sessions': AcademicSession.objects.order_by('-year')[:6],
             'payments': payments_qs[:60],
@@ -713,13 +735,14 @@ def fee_schedule_list(request):
     prices = {}
     for rate in active:
         prices.setdefault((rate.level, rate.assignment_status), []).append(rate)
+    configured = SchoolConfiguration.objects.filter(institute=space.school).exists()
     matrix = []
     for key, label in fee_levels(space.school):
         if parse(key):
             # Séries techniques et spécialités : écoles concernées, ou tarif déjà enregistré.
             if not space.technical and not any(level == key for level, _ in prices):
                 continue
-        elif key not in ('6eme', '5eme', '4eme', '3eme', '2ndeA', '2ndeC', '1ereA', '1ereC', '1ereD',
+        elif not configured and key not in ('6eme', '5eme', '4eme', '3eme', '2ndeA', '2ndeC', '1ereA', '1ereC', '1ereD',
                        'TleA', 'TleC', 'TleD'):
             continue
         cells = []
@@ -845,6 +868,7 @@ def fee_schedule_issue(request, pk):
             FeeInvoice.objects.bulk_create([
                 FeeInvoice(
                     institute=request.space.school, student=student, fee_schedule=schedule,
+                    ac_session_id=schedule.academic_session_id,
                     issue_date=today, due_date=due, status='issued', created_by=request.user,
                     invoice_type=kind, total_amount=amount,
                     invoice_number=f'FCT-{today.year}-{uuid.uuid4().hex[:14].upper()}',
@@ -1027,6 +1051,8 @@ def fee_invoice_create(request):
             invoice_number = f"FCT-{session_year}-{uuid.uuid4().hex[:14].upper()}"
             invoice.invoice_number = invoice_number
             invoice.institute = request.space.school
+            invoice.ac_session = (invoice.fee_schedule.academic_session if invoice.fee_schedule
+                                  else invoice.student.ac_session)
             invoice.created_by = request.user
             invoice.save()
             messages.success(request, f"Facture {invoice_number} créée avec succès.")
@@ -1057,6 +1083,31 @@ def bulk_payment_view(request):
     return _payment(request, bulk=True)
 
 
+def _counter(request, student, bills, destination):
+    """Guichet : encaissement ou échéancier, avec retour sur le dossier de l'élève."""
+    from .encaissement import plan, receive
+
+    try:
+        if request.POST['action'] == 'echeancier':
+            invoice, count = plan(request, bills)
+            messages.success(request, f'{invoice.invoice_number} : {count} échéances enregistrées.')
+            return redirect(destination)
+        payment, created = receive(request, student, bills)
+    except ValidationError as error:
+        messages.error(request, ' '.join(error.messages))
+        if request.GET.get('invoice', '').isdecimal():
+            destination += f"&invoice={request.GET['invoice']}"
+        return redirect(destination)
+    if not created:
+        messages.info(request, f'Ce versement est déjà enregistré (reçu {payment.receipt_number}).')
+    else:
+        messages.success(request, f'{payment.amount:.0f} FCFA encaissés · Reçu {payment.receipt_number}.')
+        if not payment.in_till:
+            messages.warning(request, 'Aucune caisse ouverte à votre nom. Ouvrez votre caisse puis rattachez ce versement '
+                                      'en espèces depuis le tableau comptable.')
+    return redirect(f'{destination}&recu={payment.pk}')
+
+
 def _payment(request, bulk):
     invoices = request.space.invoices.filter(status__in=PAYABLE).order_by('due_date', 'pk')
     from .cashier import account, find_student, issue
@@ -1084,6 +1135,8 @@ def _payment(request, bulk):
                     else:
                         messages.success(request, f'{len(created)} facture(s) émise(s). Vous pouvez encaisser.')
                     return redirect(destination)
+                if request.POST.get('action') in ('encaisser', 'echeancier'):
+                    return _counter(request, student, context['bills'], destination)
         elif request.method == 'GET':
             return render(request, 'school_modules/record_payment.html', context)
         elif request.POST.get('action') or 'pupil' in request.POST:
@@ -1091,6 +1144,9 @@ def _payment(request, bulk):
     if selected.isdecimal() and len(selected) < 19:
         invoice = get_object_or_404(invoices, pk=selected)
         initial = [{'invoice': invoice, 'amount': int(invoice.remaining_balance)}]
+    if student and request.GET.get('recu', '').isdecimal() and len(request.GET['recu']) < 19:
+        context['receipt'] = PaymentAllocation.objects.filter(
+            pk=request.GET['recu'], student=student, transaction_status='completed').first()
     size = 5 if bulk else 1
     lines_form = forms.formset_factory(
         InvoiceLine,
@@ -1123,7 +1179,8 @@ def _payment(request, bulk):
     return render(
         request,
         'school_modules/record_payment.html',
-        {**context, 'form': form, 'lines': lines, 'bulk': bulk, 'available': invoices.exists()},
+        {**context, 'form': form, 'lines': lines, 'bulk': bulk, 'available': invoices.exists(),
+         'resent': student and data is not None, 'chosen': selected if student and not context['older'] else ''},
     )
 
 
@@ -1544,6 +1601,12 @@ def payment_refund_create(request, pk):
             payment.transaction_status = 'refunded'
             payment.save()
             cancel_receipts(payment, request.space.school, request)
+            if not cash_out(payment, request.space.school, request.user):
+                messages.warning(request, 'Ce versement est encore en caisse. Enregistrez sa sortie depuis la caisse '
+                                          'qui rend l’argent.')
+            if hasattr(payment, 'online_payment'):
+                messages.warning(request, 'Paiement en ligne : l’argent se rend depuis votre espace CinetPay. '
+                                          'L’application ne déclenche aucun remboursement.')
             ids = [int(line['invoice_id']) for line in payment.allocations_json or []
                    if isinstance(line, dict) and str(line.get('invoice_id', '')).isdecimal()]
             # Une facture annulée ne redevient pas exigible à cause d'un remboursement.

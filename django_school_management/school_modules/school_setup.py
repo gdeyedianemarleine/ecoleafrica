@@ -152,6 +152,9 @@ class SchoolForm(forms.ModelForm):
                        nommage=config.nommage or 'lettres', enseignement=config.enseignement or 'general',
                        types_enseignement=teaching_types(school))
         super().__init__(*args, instance=config, initial=initial, **kwargs)
+        level = space.offre.exemple.rpartition(' ')[0]
+        self.fields['nommage'].choices = [('lettres', f'Lettres · {level} A, {level} B'),
+                                          ('chiffres', f'Chiffres · {level} 1, {level} 2')]
         # Ancien choix unique, encore accepté des fichiers de configuration.
         self.fields['enseignement'].required = False
         for field in self.fields.values():

@@ -1,0 +1,46 @@
+{% extends 'school_modules/enseignements/base.html' %}
+{% block page_title %}Suivi de {{ info.name }}{% endblock %}
+{% block surtitle %}{{ classe }} · {{ student.ac_session|default:'' }}{% endblock %}
+{% block heading %}{{ info.name }}{% endblock %}
+{% block links %}<div class="actions"><a class="btn btn-light" href="{% url 'school_modules:eleves_suivis' %}?trimestre={{ term }}">Tous les élèves à suivre</a>{% if space.academic or space.enrollment %}<a class="btn btn-light" href="{% url 'school_modules:student_dossier' student.pk %}">Ouvrir le dossier</a>{% endif %}</div>{% endblock %}
+{% block body %}
+<section class="school-panel">
+  <h2>Pourquoi le suivre</h2>
+  {% if reasons or debt %}<ul>{% for reason in reasons %}<li>{{ reason }}</li>{% endfor %}{% if debt %}<li>{{ debt }} en retard de paiement</li>{% endif %}</ul>
+  {% else %}<p>Aucun seuil dépassé au {{ term }}{% if term == 1 %}er{% else %}e{% endif %} trimestre.</p>{% endif %}
+  <details><summary style="cursor:pointer;padding:6px 0">Règles utilisées</summary><p>{{ rule }}</p></details>
+</section>
+<section class="school-panel">
+  <h2>Résultats</h2>
+  {% if group %}
+    <div class="school-line">Moyenne des compositions mensuelles ({{ annual.count }}) <strong>{{ annual.monthly|default_if_none:'—' }} / 10</strong></div>
+    <div class="school-line">Composition de passage <strong>{{ annual.passage|default_if_none:'—' }}{% if annual.passage is not None %} / 10{% endif %}</strong></div>
+    {% if annual.mga is not None %}<div class="school-line">Moyenne annuelle <strong>{{ annual.mga }} / 10</strong></div>{% elif annual.reason %}<p>{{ annual.reason }}.</p>{% endif %}
+  {% else %}
+    {% for label, value, open in averages %}<div class="school-line">{{ label }}{% if value is not None and open %} (provisoire){% endif %} <strong>{% if value is None %}—{% else %}{{ value }} / 20{% endif %}</strong></div>{% empty %}<p>Aucune moyenne enregistrée.</p>{% endfor %}
+  {% endif %}
+  {% if estimate %}<div class="alert alert-info mt-3" style="margin-bottom:0"><strong>Estimation</strong><br>{{ estimate.text }}{% if estimate.basis %}<br><small>{{ estimate.basis }} Ce calcul ne remplace pas la décision du conseil.</small>{% endif %}</div>{% endif %}
+</section>
+<section class="school-panel">
+  <h2>Convoquer les parents</h2>
+  {% if can_print %}
+  <form method="get" action="{% url 'school_modules:convocation_pdf' student.pk %}" target="_blank" class="fields">
+    <div><label for="jour">Date du rendez-vous</label><input type="date" id="jour" name="jour"></div>
+    <div><label for="heure">Heure</label><input type="time" id="heure" name="heure"></div>
+    <div><label for="motif">Motif à imprimer (facultatif)</label><input id="motif" name="motif" maxlength="200"></div>
+    <div style="align-self:end"><button class="btn btn-outline-primary">Imprimer la convocation</button></div>
+  </form>
+  {% endif %}
+  {% if allowed %}
+    {% if phone %}
+    <form method="post" class="mt-3">{% csrf_token %}
+      <label for="{{ form.texte.id_for_label }}">{{ form.texte.label }} · {{ phone }}</label>{{ form.texte }}<small>{{ form.texte.help_text }}</small>{{ form.texte.errors }}
+      <div class="actions mt-3"><button class="btn btn-primary">Préparer le message</button>
+      {% if prepared %}<a class="btn btn-outline-primary" href="{% url 'school_modules:sms_hub' %}">Voir les messages préparés</a>{% endif %}</div>
+      <small>Le message n’est pas envoyé d’ici. Vous l’envoyez vous-même depuis la page SMS.</small>
+    </form>
+    {% else %}<p class="mt-3">Aucun numéro de téléphone valable sur la fiche. Complétez-la pour préparer un message.</p>{% endif %}
+  {% endif %}
+  {% if not allowed and not can_print %}<p>Signalez cet élève à la direction : votre compte ne peut pas convoquer les parents.</p>{% endif %}
+</section>
+{% endblock %}

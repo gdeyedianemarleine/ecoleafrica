@@ -425,7 +425,8 @@ class FinanceAndRightsTests(AssistantCase):
         with self.assertNumQueries(len(small)):
             after = self.found()
         self.assertEqual((before['suivi'].count, after['suivi'].count), (2, 29))
-        self.assertLessEqual(len(small), 45)
+        # Lectures constantes : une à trois par rubrique, quel que soit le nombre d'élèves.
+        self.assertLessEqual(len(small), 65)
         for path in ('/dashboard/', url('a_traiter') + '?regle=suivi'):
             self.client.get(path)
             with CaptureQueriesContext(connection) as large:

@@ -1,0 +1,31 @@
+{% extends 'dashboard.html' %}{% load static %}
+{% block title %}Paiements en ligne | ÉCOLE PRO AFRICA{% endblock %}
+{% block extra_header %}<link rel="stylesheet" href="{% static 'css/payroll.css' %}">{% endblock %}
+{% block dashboard-body %}
+<div class="pay">
+  <div class="top"><header><div><h1>Paiements en ligne</h1><p>{{ space.school.name }}</p></div>
+    {% if space.management %}<a class="btn2" href="{% url 'school_modules:paiement_en_ligne_reglages' %}">Régler le compte</a>{% endif %}</header>
+    <nav aria-label="États"><a href="?" {% if not state %}aria-current="page"{% endif %}>Tous</a>{% for key,label in states %}<a href="?etat={{ key }}" {% if key == state %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav></div>
+  {% if not configured %}<section class="panel"><p><strong>Paiement en ligne non configuré ou arrêté.</strong> Les parents ne voient aucun bouton de paiement.</p></section>{% endif %}
+  <section class="panel">
+    <div class="row between"><form class="inline" method="get" role="search"><input type="hidden" name="etat" value="{{ state }}"><div class="field"><label for="q">Élève ou référence</label><input id="q" type="search" name="q" value="{{ query }}" maxlength="80"></div><button class="btn2">Rechercher</button></form>
+      {% if space.can_collect %}<form method="post" action="?etat={{ state }}">{% csrf_token %}<input type="hidden" name="action" value="verifier_tout"><button class="btn2">Vérifier les demandes en attente</button></form>{% endif %}</div>
+    {% if page.object_list %}<div class="scroll" tabindex="0" role="region" aria-label="Paiements en ligne" style="margin-top:12px"><table>
+      <thead><tr><th scope="col">Date</th><th scope="col">Élève</th><th scope="col" class="n">Montant</th><th scope="col">État</th><th scope="col">Opérateur</th><th scope="col">Reçu</th><th scope="col">Action</th></tr></thead>
+      <tbody>{% for item in page %}<tr>
+        <td>{{ item.created|date:"d/m/Y H:i" }}<br><small>{{ item.reference }}</small></td>
+        <td>{{ item.student.admission_student.name }}<br><small>{{ item.student.admission_student.choosen_department }}</small></td>
+        <td class="n">{{ item.amount|floatformat:"0g" }}{% if item.fee is not None %}<br><small>Frais {{ item.fee|floatformat:"0g" }}</small>{% endif %}</td>
+        <td><span class="tag {% if item.status == 'reussi' %}good{% elif item.status == 'en_attente' %}wait{% else %}bad{% endif %}">{{ item.get_status_display }}</span>{% if item.detail %}<br><small>{{ item.detail }}</small>{% endif %}</td>
+        <td>{{ item.operator|default:"—" }}{% if item.operator_reference %}<br><small>{{ item.operator_reference }}</small>{% endif %}</td>
+        <td>{{ item.allocation.receipt_number|default:"—" }}</td>
+        <td>{% if space.can_collect %}<div class="row">
+          {% if item.status != 'reussi' %}<form method="post" action="?etat={{ state }}">{% csrf_token %}<input type="hidden" name="paiement" value="{{ item.pk }}"><button class="btn2 small" name="action" value="verifier">Vérifier</button>{% if item.status == 'a_verifier' %} <button class="btn2 small" name="action" value="affecter">Affecter aux factures ouvertes</button>{% endif %}</form>
+          {% elif can_fee and item.fee is None %}<form class="inline" method="post" action="?etat={{ state }}">{% csrf_token %}<input type="hidden" name="paiement" value="{{ item.pk }}"><input type="hidden" name="action" value="frais"><input name="frais" inputmode="numeric" pattern="[0-9 ]*" maxlength="10" required aria-label="Frais CinetPay en FCFA" placeholder="Frais FCFA" style="width:120px"><button class="btn2 small">Enregistrer les frais</button></form>{% endif %}</div>{% endif %}</td>
+      </tr>{% endfor %}</tbody></table></div>
+      {% with base='etat='|add:state|add:'&' %}{% include 'school_modules/_pager.html' with extra=query %}{% endwith %}
+    {% else %}<p>Aucun paiement en ligne.</p>{% endif %}
+    <p class="muted">Un paiement devient « Réussi » seulement après confirmation de CinetPay. Relevez les frais réels dans votre espace CinetPay.</p>
+  </section>
+</div>
+{% endblock %}

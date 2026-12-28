@@ -1,0 +1,16 @@
+{% extends 'dashboard.html' %}
+{% block title %}Préinscriptions des familles | {{ space.school.name }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/_patrimoine_style.html' %}{% endblock %}
+{% block dashboard-body %}
+{% include 'school_modules/seances/_tete.html' with heading='Préinscriptions des familles' %}
+  <section class="school-panel"><p>{% if not settings or not settings.enabled %}La page publique n’est pas activée.{% elif settings.is_open %}Page ouverte jusqu’au {{ settings.closes_on|date:"d/m/Y" }}, pour la rentrée {{ settings.year_label }}.{% else %}Page fermée aujourd’hui. Ouverture du {{ settings.opens_on|date:"d/m/Y" }} au {{ settings.closes_on|date:"d/m/Y" }}.{% endif %} Une demande ne remplace pas l’inscription officielle de la DESPS.</p>
+    <div class="line">{% if can_configure %}<a class="btn btn-primary" href="{% url 'school_modules:preinscription_reglages' %}">{% if settings.enabled %}Lien, code QR et réglages{% else %}Activer la page{% endif %}</a>{% endif %}
+      {% if applications %}<a class="btn btn-light" href="{% url 'students:all_applicants' %}">Autres candidatures</a>{% endif %}</div></section>
+  <section class="school-panel">
+    <nav class="line mb-3" aria-label="Filtrer les demandes"><a class="btn {% if not state %}btn-primary{% else %}btn-light{% endif %}" href="?"{% if not state %} aria-current="page"{% endif %}>Toutes</a>{% for key,label,total in tabs %}<a class="btn {% if key == state %}btn-primary{% else %}btn-light{% endif %}" href="?etat={{ key }}"{% if key == state %} aria-current="page"{% endif %}>{{ label }} ({{ total }})</a>{% endfor %}</nav>
+    <form method="get" class="mb-3">{% if state %}<input type="hidden" name="etat" value="{{ state }}">{% endif %}<div class="fields"><div><label for="q">Nom, numéro de suivi ou téléphone</label><input id="q" type="search" name="q" maxlength="60" value="{{ query }}"></div></div><button class="btn btn-light">Rechercher</button></form>
+    {% if page_obj.object_list %}<div class="scroll"><table><thead><tr><th scope="col">Élève</th><th scope="col">Niveau</th><th scope="col">Responsable</th><th scope="col">Reçue le</th><th scope="col">État</th><th scope="col">Action</th></tr></thead>
+    <tbody>{% for r in page_obj %}<tr><td><strong>{{ r.name }}</strong><small>{{ r.number }}</small></td><td data-label="Niveau">{{ r.level }} · {{ r.year }}</td><td data-label="Responsable">{{ r.guardian_name }}<small>{{ r.phone }}</small></td><td data-label="Reçue le">{{ r.created|date:"d/m/Y" }}</td><td data-label="État">{{ r.get_status_display }}{% if r.pieces %}<small>{{ r.pieces }} pièce{{ r.pieces|pluralize }}</small>{% endif %}</td><td><a href="{% url 'school_modules:demande_famille' r.pk %}" aria-label="Ouvrir la demande de {{ r.name }}">Ouvrir</a></td></tr>{% endfor %}</tbody></table></div>{% include 'includes/pager.html' %}
+    {% else %}<p>Aucune demande{% if state or query %} pour ce filtre{% endif %}.</p>{% endif %}</section>
+</div>
+{% endblock %}

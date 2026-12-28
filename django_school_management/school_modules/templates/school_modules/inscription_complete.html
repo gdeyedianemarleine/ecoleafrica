@@ -111,7 +111,7 @@
           </span>
         </div>
         <p class="text-sm text-slate-500 mt-1 mb-0">
-          Renseignez l'état civil, la scolarité (LV2, statut affecté, bourse, redoublant) ainsi que les parents et le correspondant.
+          Renseignez l'état civil, la scolarité ({% if space.offre.lv2 %}LV2, {% endif %}statut affecté, bourse, redoublant) ainsi que les parents et le correspondant.
         </p>
       </div>
     </div>
@@ -193,6 +193,7 @@
   <form method="POST" id="inscription-form" class="ecole-form" novalidate>
     {% csrf_token %}
     <input type="hidden" name="fiche_complete" value="1">
+    {% if request.preinscription %}<input type="hidden" name="preinscription" value="{{ request.preinscription.preinscription }}">{% endif %}
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
@@ -297,7 +298,7 @@
               </span>
               <div>
                 <h3 class="font-display font-extrabold text-ecole-navy text-lg m-0 leading-snug">2. Scolarité &amp; Affectation</h3>
-                <p class="text-xs text-slate-500 m-0">Parcours antérieur, niveau actuel, classe, LV2 et régime boursier</p>
+                <p class="text-xs text-slate-500 m-0">Parcours antérieur, niveau actuel, classe{% if space.offre.lv2 %}, LV2{% endif %} et régime boursier</p>
               </div>
             </div>
             <span class="text-xs font-bold text-slate-500"><span class="text-rose-600">*</span> Obligatoire</span>
@@ -346,7 +347,7 @@
                 </select>
                 <p id="etat-classe" data-etat-classe aria-live="polite" class="text-[11px] text-slate-600 mt-1 mb-0"></p>
               </div>
-              <div class="epa-insc-field">
+              {% if space.offre.lv2 %}<div class="epa-insc-field">
                 <label for="lv2_select">Langue Vivante 2 (LV2)</label>
                 <select name="lv2" id="lv2_select">
                   <option value="">Aucune</option>
@@ -356,7 +357,7 @@
                   <option value="Latin">Latin</option>
                 </select>
                 <p id="lv2-hint" class="text-[11px] text-slate-400 mt-1 mb-0">Actif dès la 4ème (4ème, 3ème, 2nde, 1ère A, Tle A).</p>
-              </div>
+              </div>{% endif %}
               <div class="epa-insc-field">
                 <label for="id_regime">Régime boursier <span class="text-rose-600 font-extrabold">*</span></label>
                 <select id="id_regime" name="regime" required>
@@ -571,7 +572,7 @@
                 <dl class="space-y-1.5 text-xs m-0">
                   <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Classe</dt><dd id="recap-classe" class="font-bold text-ecole-navy text-right m-0">—</dd></div>
                   <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Statut</dt><dd id="recap-statut" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
-                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Régime / LV2</dt><dd id="recap-regime-lv2" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
+                  <div class="flex justify-between gap-2"><dt class="text-slate-500 font-semibold">Régime{% if space.offre.lv2 %} / LV2{% endif %}</dt><dd id="recap-regime-lv2" class="font-semibold text-slate-700 text-right m-0">—</dd></div>
                 </dl>
               </div>
 
@@ -691,7 +692,7 @@
           </div>
           <ul class="text-xs text-slate-700 space-y-2 pl-4 m-0 list-disc leading-relaxed">
             <li>Les champs marqués d'un astérisque rouge (<span class="text-rose-600 font-bold">*</span>) sont indispensables pour finaliser l'inscription.</li>
-            <li>La <strong>Langue Vivante 2 (LV2)</strong> s'active automatiquement à partir de la <strong>4ème</strong> jusqu'en <strong>Tle A</strong>.</li>
+            {% if space.offre.lv2 %}<li>La <strong>Langue Vivante 2 (LV2)</strong> s'active automatiquement à partir de la <strong>4ème</strong> jusqu'en <strong>Tle A</strong>.</li>{% endif %}
             <li>Le numéro <strong>WhatsApp du correspondant (+225)</strong> servira aux notifications de scolarité, absences et bulletins.</li>
             <li>Vous pouvez naviguer librement entre les étapes ou cliquer sur <strong>Tout voir</strong> pour afficher tout le formulaire.</li>
           </ul>
@@ -888,7 +889,7 @@
     setText('recap-residence', residenceTxt);
     setText('recap-classe', classeTxt);
     setText('recap-statut', statutTxt);
-    setText('recap-regime-lv2', regimeTxt + ' · LV2: ' + lv2Txt);
+    setText('recap-regime-lv2', regimeTxt + (lv2El ? ' · LV2: ' + lv2Txt : ''));
     setText('recap-corresp', correspTxt);
     setText('recap-whatsapp', whatsappTxt);
     setText('recap-orphelin', orphelinTxt);
@@ -995,4 +996,5 @@
     updateLiveSummaryAndProgress();
   })();
 </script>
+{% if request.preinscription %}{% include "school_modules/preinscription/_prefill.html" %}{% endif %}
 {% endblock %}

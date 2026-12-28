@@ -44,7 +44,7 @@ def migrate_private_tables():
     from django.db import connection, transaction
     from django.db.migrations.executor import MigrationExecutor
 
-    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal'), ('school_modules', '0021_family_alerts'), ('school_modules', '0022_configuration_ecole'), ('school_modules', '0023_evaluations'), ('school_modules', '0024_coefficients_niveau'), ('school_modules', '0025_modules_par_ecole'), ('school_modules', '0026_transfert_dossier'), ('school_modules', '0027_demarches_officielles'), ('result', '0012_annee_des_moyennes'), ('financial_documents', '0002_payrollentry_engine_detail'), ('payroll', '0001_initial'), ('school_modules', '0028_conseils_classe'), ('school_modules', '0029_patrimoine_plages'), ('school_modules', '0030_regles_secondaire'), ('school_modules', '0031_fichiers_echange'), ('school_modules', '0032_primaire'), ('school_modules', '0033_enseignement_technique'), ('school_modules', '0034_assistant')]
+    targets = [('students', '0040_private_portrait'), ('school_modules', '0020_family_portal'), ('school_modules', '0021_family_alerts'), ('school_modules', '0022_configuration_ecole'), ('school_modules', '0023_evaluations'), ('school_modules', '0024_coefficients_niveau'), ('school_modules', '0025_modules_par_ecole'), ('school_modules', '0026_transfert_dossier'), ('school_modules', '0027_demarches_officielles'), ('result', '0012_annee_des_moyennes'), ('financial_documents', '0002_payrollentry_engine_detail'), ('payroll', '0001_initial'), ('school_modules', '0028_conseils_classe'), ('school_modules', '0029_patrimoine_plages'), ('school_modules', '0030_regles_secondaire'), ('school_modules', '0031_fichiers_echange'), ('school_modules', '0032_primaire'), ('school_modules', '0033_enseignement_technique'), ('school_modules', '0034_assistant'), ('school_modules', '0035_presence'), ('school_modules', '0036_pointeuses'), ('school_modules', '0037_cartes'), ('school_modules', '0038_paiements'), ('school_modules', '0039_enseignements'), ('school_modules', '0040_obligations'), ('school_modules', '0041_seances_preinscriptions')]
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_schema(), pg_advisory_xact_lock(724364, 811905)")
@@ -86,6 +86,33 @@ def migrate_private_tables():
             cursor.execute('SELECT student_id, debut, fin FROM ecoleafrica.school_modules_stage LIMIT 0')
             cursor.execute('SELECT types_enseignement FROM ecoleafrica.school_modules_schoolconfiguration LIMIT 0')
             cursor.execute('SELECT institute_id, moyenne, delai_notes FROM ecoleafrica.school_modules_assistantsettings LIMIT 0')
+            cursor.execute('SELECT institute_id, pin, token, staff_file_id FROM ecoleafrica.school_modules_accesscard LIMIT 0')
+            cursor.execute('SELECT institute_id, user_id, image FROM ecoleafrica.school_modules_cardphoto LIMIT 0')
+            cursor.execute('SELECT institute_id, serial, key_hash FROM ecoleafrica.school_modules_clockdevice LIMIT 0')
+            cursor.execute('SELECT institute_id, level, amount FROM ecoleafrica.school_modules_subsidyrate LIMIT 0')
+            cursor.execute('SELECT institute_id, status, carried FROM ecoleafrica.school_modules_subsidystatement LIMIT 0')
+            cursor.execute('SELECT statement_id, student_id, excluded FROM ecoleafrica.school_modules_subsidyline LIMIT 0')
+            cursor.execute('SELECT statement_id, kind, cancelled_at FROM ecoleafrica.school_modules_subsidymovement LIMIT 0')
+            cursor.execute('SELECT institute_id, holder, expires_on FROM ecoleafrica.school_modules_officialauthorization LIMIT 0')
+            cursor.execute('SELECT authorization_id, content_type FROM ecoleafrica.school_modules_authorizationdocument LIMIT 0')
+            cursor.execute('SELECT institute_id, due_on, done_on FROM ecoleafrica.school_modules_officialdeadline LIMIT 0')
+            cursor.execute('SELECT student_id, exam, status FROM ecoleafrica.school_modules_examregistration LIMIT 0')
+            cursor.execute('SELECT institute_id, exam, amount FROM ecoleafrica.school_modules_examstatefee LIMIT 0')
+            cursor.execute('SELECT institute_id, device_id, pin, at, refused FROM ecoleafrica.school_modules_passage LIMIT 0')
+            cursor.execute('SELECT institute_id, mark_students, student_days FROM ecoleafrica.school_modules_presencesettings LIMIT 0')
+            cursor.execute('SELECT institute_id, day, departments, absents FROM ecoleafrica.school_modules_presenceday LIMIT 0')
+            cursor.execute('SELECT department_id, weekday, start FROM ecoleafrica.school_modules_classhours LIMIT 0')
+            cursor.execute('SELECT institute_id, kind, "start", "end" FROM ecoleafrica.school_modules_schoolclosure LIMIT 0')
+            cursor.execute('SELECT institute_id, valid_from FROM ecoleafrica.school_modules_lessonsettings LIMIT 0')
+            cursor.execute('SELECT slot_id, since, until FROM ecoleafrica.school_modules_pastlesson LIMIT 0')
+            cursor.execute('SELECT institute_id, day, makeup_status FROM ecoleafrica.school_modules_lessonfollowup LIMIT 0')
+            cursor.execute('SELECT institute_id, token, enabled FROM ecoleafrica.school_modules_familyrequestsettings LIMIT 0')
+            cursor.execute('SELECT institute_id, number, status FROM ecoleafrica.school_modules_familyrequest LIMIT 0')
+            cursor.execute('SELECT request_id, content FROM ecoleafrica.school_modules_familyrequestfile LIMIT 0')
+            cursor.execute('SELECT institute_id, level, subject_id, hours FROM ecoleafrica.school_modules_weeklyhours LIMIT 0')
+            cursor.execute('SELECT institute_id, teacher_id, hours FROM ecoleafrica.school_modules_teacherservice LIMIT 0')
+            cursor.execute('SELECT stages_attendus FROM ecoleafrica.school_modules_filiere LIMIT 0')
+            cursor.execute('SELECT moyenne_primaire, baisse_primaire FROM ecoleafrica.school_modules_assistantsettings LIMIT 0')
             cursor.execute('SELECT ac_session_id FROM ecoleafrica.result_result LIMIT 0')
             cursor.execute('SELECT user_id, route, day FROM ecoleafrica.school_modules_pagevisit LIMIT 0')
             cursor.execute('SELECT result_id, evaluated_on, scale, score FROM ecoleafrica.school_modules_evaluationmark LIMIT 0')
@@ -97,6 +124,11 @@ def migrate_private_tables():
             cursor.execute('SELECT run_id, staff_id, result FROM ecoleafrica.payroll_payrollline LIMIT 0')
             cursor.execute('SELECT institute_id, drenet_code, homework_weight FROM ecoleafrica.school_modules_exchangesettings LIMIT 0')
             cursor.execute('SELECT staff_id, cycle, arrived_on FROM ecoleafrica.school_modules_staffpost LIMIT 0')
+            cursor.execute('SELECT institute_id, exam, amount FROM ecoleafrica.school_modules_examfee LIMIT 0')
+            cursor.execute('SELECT institute_id, active FROM ecoleafrica.school_modules_onlinepaymentsettings LIMIT 0')
+            cursor.execute('SELECT reference, status, allocation_id FROM ecoleafrica.school_modules_onlinepayment LIMIT 0')
+            cursor.execute('SELECT ac_session_id FROM ecoleafrica.school_modules_feeinvoice LIMIT 0')
+            cursor.execute('SELECT related_tuition_id FROM ecoleafrica.school_modules_cashmovement LIMIT 0')
 
         # Même verrou et même schéma privé. Aucun changement aux programmes ni aux notes.
         complete_catalogue()

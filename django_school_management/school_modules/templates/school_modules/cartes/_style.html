@@ -1,0 +1,15 @@
+{% include 'school_modules/_patrimoine_style.html' %}
+<style>
+.cartes .etat{display:inline-block;padding:3px 10px;border-radius:99px;font-size:.85rem;font-weight:650;background:#e8edf3;color:#33475b;white-space:nowrap}
+.cartes .etat.good{background:#dcf5e8;color:#0a5a3c}.cartes .etat.warn{background:#fff0d2;color:#7a4300}.cartes .etat.bad{background:#fde4e4;color:#8f1d20}
+.cartes .onglets{display:flex;flex-wrap:wrap;gap:8px}
+.cartes .onglets a{flex:none;min-height:44px;display:flex;align-items:center;padding:8px 16px;border-radius:10px;border:1px solid #c8d7eb;background:#fff;color:#133864;font-weight:650}
+.cartes .onglets a[aria-current]{background:#133864;color:#fff}
+.cartes .deux{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.cartes .deux>*{margin:0}
+.cartes .identite{display:flex;gap:18px;flex-wrap:wrap}
+.cartes .identite>div:last-child{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.cartes .portrait{width:132px;height:168px;object-fit:cover;border-radius:10px;border:1px solid #c8d7eb;display:grid;place-items:center;text-align:center;color:#4b617a;background:#f1f5f9;flex:none}
+.cartes .btn-danger{background:#a4282b;border-color:#a4282b}
+.cartes a:focus-visible,.cartes button:focus-visible,.cartes summary:focus-visible{outline:3px solid #1d63ed;outline-offset:2px}
+</style>

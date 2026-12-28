@@ -15,6 +15,13 @@ class AssistantSettings(models.Model):
     baisse = models.DecimalField(
         'ou dont la moyenne a baissé d’au moins (points)', max_digits=4, decimal_places=2, default=2,
         validators=[MinValueValidator(Decimal('0.01')), MaxValueValidator(20)])
+    # Primaire : 5 sur 10 est la moyenne de passage de la circulaire n°3027/MENAET/DPFC du 11/09/2026.
+    moyenne_primaire = models.DecimalField(
+        'Au primaire, suivre un élève dont la moyenne est inférieure à (sur 10)', max_digits=4, decimal_places=2,
+        default=5, validators=[MinValueValidator(0), MaxValueValidator(10)])
+    baisse_primaire = models.DecimalField(
+        'ou dont la moyenne a baissé d’une composition à l’autre d’au moins (points)', max_digits=4, decimal_places=2,
+        default=1, validators=[MinValueValidator(Decimal('0.01')), MaxValueValidator(10)])
     heures_absence = models.PositiveSmallIntegerField(
         'ou dont les relevés mensuels du trimestre atteignent (heures d’absence)', default=10,
         validators=[MinValueValidator(1), MaxValueValidator(744)])

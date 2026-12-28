@@ -1,0 +1,4 @@
+{% extends 'school_modules/preinscription/public_base.html' %}
+{% block body %}<h1>Préinscriptions fermées</h1>
+<p>{% if today < page.opens_on %}Les demandes ouvrent le {{ page.opens_on|date:"d/m/Y" }} et ferment le {{ page.closes_on|date:"d/m/Y" }}.{% else %}Les demandes ont fermé le {{ page.closes_on|date:"d/m/Y" }}. Contactez l’école.{% endif %}</p>
+<p><a href="{% url 'preinscription:suivi' %}">Suivre une demande déjà envoyée</a></p>{% endblock %}

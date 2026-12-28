@@ -1,0 +1,1 @@
+{% for message in messages %}<p role="status" class="alert alert-{% if message.level >= 40 %}danger{% elif message.level >= 30 %}warning{% elif message.level == 20 %}info{% else %}success{% endif %}">{{ message }}</p>{% endfor %}

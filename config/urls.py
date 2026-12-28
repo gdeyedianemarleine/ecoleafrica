@@ -11,6 +11,7 @@ from django_school_management.institute.models import InstituteProfile
 from django_school_management.accounts import password_views
 from django_school_management.accounts.views import dashboard
 from django_school_management.accounts.views_school_auth import super_admin_login_view
+from django_school_management.school_modules import pointeuses
 from django_school_management.school_modules.configuration import logo_ecole
 from django_school_management.utils.views import health_view
 
@@ -52,6 +53,9 @@ urlpatterns = [
     # La connexion passe par la page de l'école, qui contrôle le code et l'établissement.
     path('api-auth/<path:page>', lambda request, page: redirect('index_view')),
     path('api/', include('django_school_management.api.urls')),
+    # Pointeuses ZKTeco : adresses fixées par l'appareil, avec ou sans barre finale, sans redirection.
+    re_path(r'^iclock/cdata/?$', pointeuses.cdata, name='iclock_cdata'),
+    re_path(r'^iclock/(?:getrequest|devicecmd)/?$', pointeuses.heartbeat, name='iclock_heartbeat'),
     path('dashboard/', dashboard, name='index_view'),
     # Seule la demande liée à un établissement est ouverte au public.
     path('accounts/signup/', retired_page),
@@ -76,6 +80,7 @@ urlpatterns = [
     path('password-reset-complete/', password_views.reset_complete, name='password_reset_complete'),
     path('dashboard/payments/', include('django_school_management.payments.urls')),
     path('parents/', include('django_school_management.school_modules.parent_urls')),
+    path('preinscription/', include('django_school_management.school_modules.preinscription_famille_urls')),
     path('modules/', include('django_school_management.school_modules.urls')),
     path('documents-financiers/', include('django_school_management.financial_documents.urls')),
     path('paie-rh/', include('django_school_management.payroll.urls')),

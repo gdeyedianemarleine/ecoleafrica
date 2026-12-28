@@ -1,0 +1,60 @@
+{% extends 'school_modules/enseignements/base.html' %}
+{% block page_title %}Aides à la décision{% endblock %}
+{% block surtitle %}{{ space.school.name }} · {{ space.session|default:'' }}{% endblock %}
+{% block heading %}Aides à la décision{% endblock %}
+{% block body %}
+<nav class="actions" aria-label="Vues" style="margin:16px 0">
+  {% for key, label in tabs.items %}<a class="btn {% if key == tab %}btn-primary{% else %}btn-outline-primary{% endif %}" {% if key == tab %}aria-current="page"{% endif %} href="?vue={{ key }}">{{ label }}</a>{% endfor %}
+</nav>
+{% if tab == 'professeurs' %}
+<section class="school-panel">
+  <h2>Heures par professeur</h2>
+  <p>Heures affectées : somme des volumes horaires saisis pour ses matières et ses classes. Écart : heures affectées moins heures prévues au contrat. Rien n’est calculé sans vos saisies.</p>
+  <p><a class="btn btn-primary" href="{% url 'school_modules:volumes_horaires' %}">Saisir les volumes horaires</a></p>
+  <div class="scroll"><table><thead><tr><th>Professeur</th><th>Cours</th><th>Heures affectées</th><th>À l’emploi du temps</th><th>Prévues</th><th>Écart</th></tr></thead><tbody>
+  {% for row in teachers %}<tr><td><strong>{{ row.teacher.name }}</strong></td><td>{{ row.courses }}</td>
+    <td>{% if row.assigned is not None %}{{ row.assigned|floatformat }} h{% else %}—{% endif %}{% if row.unknown %}<small>{{ row.unknown }} cours sans volume saisi</small>{% endif %}</td>
+    <td>{% if row.planned %}{{ row.planned|floatformat }} h{% else %}—{% endif %}</td><td>{% if row.due %}{{ row.due|floatformat }} h{% else %}—{% endif %}</td>
+    <td>{% if row.gap is None %}—{% elif row.gap > 0 %}+{{ row.gap|floatformat }} h : au-dessus{% elif row.gap < 0 %}{{ row.gap|floatformat }} h : à compléter{% else %}Équilibré{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6">Aucun professeur enregistré.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="school-panel">
+  <h2>Sans professeur</h2>
+  {% for row in uncovered %}<div class="school-line flex-wrap"><span style="flex:1 1 230px"><strong>{{ row.title }}</strong><small>{{ row.detail }}</small></span><a href="{{ row.url }}">Affecter →</a></div>{% endfor %}
+  {% for label in masterless %}<div class="school-line flex-wrap"><span style="flex:1 1 230px"><strong>{{ label }}</strong><small>Aucun maître désigné</small></span><a href="{% url 'school_modules:profs_hub' %}">Désigner →</a></div>{% endfor %}
+  {% if not uncovered and not masterless %}<p>Aucune matière au programme et aucune classe du primaire sans professeur.</p>{% endif %}
+</section>
+<section class="school-panel">
+  <h2>Conflits d’emploi du temps</h2>
+  {% for row in overlaps %}<div class="school-line flex-wrap"><span style="flex:1 1 230px"><strong>{{ row.causes|join:', ' }}</strong>
+    <small>{{ row.first.get_day_of_week_display }} : {{ row.first.department.nom_classe }}, {{ row.first.subject.name }} ({{ row.first.start_time|time:'H:i' }}–{{ row.first.end_time|time:'H:i' }}) et {{ row.second.department.nom_classe }}, {{ row.second.subject.name }} ({{ row.second.start_time|time:'H:i' }}–{{ row.second.end_time|time:'H:i' }})</small></span>
+    <a href="{% url 'school_modules:schedule_grid' %}?classe={{ row.first.department_id }}">Corriger →</a></div>
+  {% empty %}<p>Aucun professeur, aucune classe et aucune salle pris deux fois au même moment.</p>{% endfor %}
+</section>
+{% if hours %}<section class="school-panel">
+  <h2>Volume saisi et emploi du temps</h2>
+  {% for row in gaps %}<div class="school-line flex-wrap"><span style="flex:1 1 230px"><strong>{{ row.classe }} · {{ row.subject }}</strong><small>{{ row.planned|floatformat }} h placées pour {{ row.volume|floatformat }} h prévues</small></span><a href="{{ row.url }}">Ouvrir l’emploi du temps →</a></div>
+  {% empty %}<p>Aucun écart pour les classes qui ont un emploi du temps.</p>{% endfor %}
+</section>{% endif %}
+{% elif tab == 'effectifs' %}
+<section class="school-panel">
+  <h2>{{ over }} classe{{ over|pluralize }} en sureffectif</h2>
+  <p>Comparaison avec le plafond enregistré par votre école.{% if uncapped %} {{ uncapped }} classe{{ uncapped|pluralize }} sans plafond : aucun contrôle possible.{% endif %}</p>
+  <p><a class="btn btn-primary" href="{% url 'school_modules:class_capacity' %}">Saisir les plafonds</a></p>
+  <div class="scroll"><table><thead><tr><th>Classe</th><th>Élèves</th><th>Plafond</th><th>Situation</th></tr></thead><tbody>
+  {% for row in rows %}<tr><td><strong>{{ row.department.nom_classe }}</strong></td><td>{{ row.count }}</td><td>{{ row.limit|default_if_none:'—' }}</td>
+    <td>{% if row.over %}<span class="badge badge-danger">Sureffectif</span>{% elif row.limit is None %}Plafond à saisir{% else %}{{ row.free }} place{{ row.free|pluralize }} libre{{ row.free|pluralize }}{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="4">Aucune classe avec des élèves cette année.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% else %}
+<section class="school-panel">
+  <h2>Estimation des effectifs de l’année suivante</h2>
+  <p>Calculée sur les seules décisions de fin d’année validées et publiées : {{ forecast.decided }} élève{{ forecast.decided|pluralize }} sur {{ forecast.now }}. {% if forecast.waiting %}<strong>{{ forecast.waiting }} sans décision ne {{ forecast.waiting|pluralize:'est,sont' }} pas compté{{ forecast.waiting|pluralize }}.</strong>{% endif %} Les nouvelles inscriptions et les départs volontaires ne sont pas connus.</p>
+  <div class="scroll"><table><thead><tr><th>Niveau</th><th>Cette année</th><th>Passages</th><th>Redoublants</th><th>Total estimé</th><th>Sans décision</th><th>Classes au plafond actuel</th></tr></thead><tbody>
+  {% for row in forecast.rows %}<tr><td><strong>{{ row.level }}</strong></td><td>{{ row.now }}</td><td>{{ row.up }}</td><td>{{ row.again }}</td><td><strong>{{ row.total }}</strong></td><td>{{ row.waiting }}</td>
+    <td>{% if row.needed %}{{ row.needed }} (plafond {{ row.cap }}, {{ row.classes }} cette année){% else %}—{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="7">Aucun élève cette année.</td></tr>{% endfor %}</tbody></table></div>
+  {% if forecast.leaving %}<p class="mt-3">Départs prévus : {% for label, total in forecast.leaving %}{{ label|lower }} {{ total }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

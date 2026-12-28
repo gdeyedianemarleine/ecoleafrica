@@ -11,6 +11,7 @@ from django.views.decorators.http import require_GET
 from django_school_management.academics.models import Semester
 from django_school_management.school_modules.classes_ecole import lot_annuel
 from django_school_management.school_modules.models import ClassCapacity
+from django_school_management.school_modules.preinscription_famille_models import FamilyRequest
 from django_school_management.school_modules.services_reinscription import class_headcount
 from django_school_management.school_modules.workspace import workspace
 from django_school_management.students.models import AdmissionStudent, Student
@@ -53,6 +54,7 @@ def applicant_list(request, state=None):
     rows = records.filter(STATES[state][1]).select_related('choosen_department', 'department_choice')
     return render(request, 'students/all_applicants.html', {
         'space': space, 'tabs': tabs, 'state': state,
+        'family_requests': FamilyRequest.objects.filter(institute=space.school, status__in=('received', 'accepted')).count(),
         'page': Paginator(rows.order_by('-created', '-pk'), 25).get_page(request.GET.get('page')),
     })
 

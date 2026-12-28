@@ -34,7 +34,8 @@ def available(space):
     if not can_issue(space):
         return {'liste_classe': DOCUMENTS['liste_classe']}
     return {k: v for k, v in DOCUMENTS.items()
-            if not (k == 'badges_personnel' and 'profs' in space.denied)}
+            if not (k == 'badges_personnel' and 'profs' in space.denied)
+            and (space.offre.trimestres or k not in ('bulletin', *RESULTS))}
 
 
 @never_cache
@@ -91,6 +92,9 @@ def print_sheet(request, doc_type):
     options = available(space)
     if doc_type not in DOCUMENTS:
         raise Http404
+    if doc_type not in options and not space.offre.trimestres and doc_type in ('bulletin', *RESULTS):
+        from django.shortcuts import redirect
+        return redirect('school_modules:primaire_annee')  # livrets et compositions remplacent les bulletins
     if doc_type not in options:
         raise PermissionDenied
     if doc_type == 'bulletin':

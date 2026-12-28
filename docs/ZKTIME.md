@@ -1,6 +1,8 @@
 # Importer les pointages ZKTime dans École Pro Africa
 
-Ce guide concerne le transfert **par fichier** depuis ZKTime.Net. La pointeuse communique avec son logiciel habituel. Le site de l’école ne se connecte pas au terminal et ne demande ni mot de passe de l’appareil, ni empreinte, ni photo.
+Ce guide concerne le transfert **par fichier** depuis ZKTime.Net, pour le personnel. La pointeuse communique avec son logiciel habituel. Cet import ne demande ni mot de passe de l’appareil, ni empreinte, ni photo.
+
+Pour recevoir les passages automatiquement, élèves compris, suivez [POINTEUSES.md](POINTEUSES.md). Une journée déjà remplie par une pointeuse raccordée est protégée : le fichier ne la modifie pas.
 
 ## Préparer le journal
 
@@ -34,7 +36,7 @@ PIN;Date;Heure
 
 ## Configurer l’école et importer
 
-1. Dans l’établissement sélectionné, ouvrez **Présences du personnel → ZKTime** avec un compte autorisé à gérer les pointages.
+1. Dans l’établissement sélectionné, ouvrez **Pointage → Import ZKTime** avec un compte autorisé à gérer les pointages.
 2. Donnez un nom à la pointeuse et cochez **Autoriser les imports**. Choisissez le point-virgule, la virgule ou la tabulation pour les fichiers texte. Le séparateur est ignoré pour Excel.
 3. Indiquez les en-têtes du matricule et de l’horodatage. Par défaut, ce sont `PIN` et `DateTime`. Les majuscules et l’ordre des colonnes sont indifférents. Les en-têtes `Date` et `Heure` ou `Date` et `Time` sont reconnus automatiquement pour trois colonnes. Pour des titres différents, configurez le titre de la date à l’étape 1 et renseignez **Colonne heure séparée** à l’import.
 4. Choisissez par défaut `AAAA-MM-JJ` ou `JJ/MM/AAAA`. **Dates de ce fichier** permet de modifier le format pour un import et propose aussi `JJ-MM-AAAA`, `AAAA/MM/JJ` et `MM/JJ/AAAA`. Pour les dates ambiguës, contrôlez le mois dans l’aperçu. En texte, utilisez `HH:MM` ou `HH:MM:SS`, sur 24 heures ou avec AM/PM. Dans une colonne combinée, séparez date et heure par une espace ou `T`. Les heures restent locales.

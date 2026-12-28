@@ -83,6 +83,7 @@
     <span><strong>Important :</strong> Les informations affichées sur l'élève proviennent de son dossier précédent et sont à vérifier / compléter pour la nouvelle année scolaire.</span>
   </div>
 
+  {% if space.can_collect %}<p><a class="btn btn-primary" href="{% url 'school_modules:record_payment' %}?student={{ student.pk }}">Encaisser les frais de cet élève</a></p>{% endif %}
   <form method="POST" id="reinscriptionForm" class="ecole-form space-y-6">
     {% csrf_token %}
 

@@ -1,0 +1,29 @@
+{% extends 'dashboard.html' %}
+{% block title %}Échéances officielles{% endblock %}
+{% block extra_header %}{% include 'school_modules/_obligations_style.html' %}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home patrimoine">
+  <section class="school-banner"><div><p>Démarches de l’école</p><h1>Échéances officielles</h1>
+    {% if space.can_export %}<a class="btn btn-light" href="?export=1">Exporter en Excel</a>{% endif %}</div></section>
+  {% include 'school_modules/_obligations_messages.html' %}
+  <p>Saisissez les dates des circulaires que vous recevez. L’application n’en propose aucune : elles changent chaque année.</p>
+  {% if empty %}<section class="school-panel"><p>Aucune échéance à faire.</p></section>{% endif %}
+  {% for title,items,tone in groups %}{% if items %}<section class="school-panel"><h2>{{ title }}</h2><div class="scroll"><table>
+    <thead><tr><th>Échéance</th><th>Date limite</th><th>Référence</th><th>Actions</th></tr></thead>
+    <tbody>{% for d in items %}<tr><td><strong>{{ d.title }}</strong><small>{{ d.get_kind_display }}{% if d.note %} · {{ d.note }}{% endif %}</small></td>
+      <td data-label="Date limite">{{ d.due_on|date:"d/m/Y" }} <span class="tag {{ tone }}">{% if d.days < 0 %}Dépassée{% elif d.days == 0 %}Aujourd’hui{% else %}Dans {{ d.days }} jour{{ d.days|pluralize }}{% endif %}</span></td>
+      <td data-label="Référence">{{ d.reference|default:"À compléter" }}</td>
+      <td><div class="line">{% if space.can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="item" value="{{ d.pk }}"><button class="btn btn-primary" name="action" value="done" aria-label="Marquer « {{ d.title }} » comme fait">Marquer comme fait</button></form><a class="btn btn-light" href="?modifier={{ d.pk }}#fiche">Modifier</a>{% endif %}
+        {% if can_delete %}<details><summary>Supprimer</summary><form method="post">{% csrf_token %}<input type="hidden" name="item" value="{{ d.pk }}"><button class="btn btn-light" name="action" value="delete_item">Supprimer l’échéance</button></form></details>{% endif %}</div></td></tr>{% endfor %}</tbody></table></div></section>{% endif %}{% endfor %}
+
+  {% if can_save %}<details class="school-panel" id="fiche" {% if open_form or empty %}open{% endif %}>
+    <summary><strong>{% if editing %}Modifier « {{ editing.title }} »{% else %}Ajouter une échéance{% endif %}</strong></summary>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="{% if editing %}edit_item{% else %}add_item{% endif %}">{% if editing %}<input type="hidden" name="item" value="{{ editing.pk }}">{% endif %}
+      {% include 'school_modules/_obligations_champs.html' %}
+      <div class="line"><button class="btn btn-primary">Enregistrer l’échéance</button>{% if editing %}<a class="btn btn-light" href="{{ request.path }}">Annuler</a>{% endif %}</div></form></details>{% endif %}
+
+  {% if done %}<details class="school-panel"><summary><strong>Échéances faites</strong></summary>
+    {% for d in done %}<div class="school-line flex-wrap"><span style="flex:1 1 230px"><strong>{{ d.title }}</strong><small>Limite : {{ d.due_on|date:"d/m/Y" }} · fait le {{ d.done_on|date:"d/m/Y" }}{% if d.done_by %} par {% firstof d.done_by.get_full_name d.done_by.username %}{% endif %}</small></span>
+      {% if space.can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="item" value="{{ d.pk }}"><button class="btn btn-light" name="action" value="undo">Remettre à faire</button></form>{% endif %}</div>{% endfor %}</details>{% endif %}
+</div>
+{% endblock %}

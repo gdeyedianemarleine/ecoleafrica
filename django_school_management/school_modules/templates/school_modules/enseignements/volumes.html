@@ -1,0 +1,33 @@
+{% extends 'school_modules/enseignements/base.html' %}
+{% block page_title %}Volumes horaires{% endblock %}
+{% block surtitle %}{{ space.school.name }}{% endblock %}
+{% block heading %}Volumes horaires{% endblock %}
+{% block links %}<a class="btn btn-light" href="{% url 'school_modules:pilotage' %}">Retour aux aides à la décision</a>{% endblock %}
+{% block body %}
+{% if level %}
+<section class="school-panel">
+  <h2>Heures par semaine et par matière</h2>
+  <form method="get" class="fields"><div><label for="niveau">Niveau</label><select id="niveau" name="niveau">{% for item in levels %}<option {% if item == level %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></div>
+    <div style="align-self:end"><button class="btn btn-outline-primary">Afficher</button></div></form>
+  {% if rows %}
+  <form method="post" class="mt-3">{% csrf_token %}<input type="hidden" name="niveau" value="{{ level }}">
+    <div class="fields">{% for row in rows %}<div><label for="h_{{ row.pk }}">{{ row.name }}</label><input id="h_{{ row.pk }}" name="h_{{ row.pk }}" inputmode="decimal" value="{{ row.hours|default_if_none:''|floatformat:'-2' }}">
+      {% if row.official %}<small>Officiel : {{ row.official|floatformat:'-2' }} h</small>{% endif %}</div>{% endfor %}</div>
+    <p class="mt-3">Total saisi : <strong>{{ total|floatformat:'-2' }} h</strong>. Laissez vide une matière non contrôlée.</p>
+    {% if space.can_edit %}<div class="actions"><button class="btn btn-primary" name="action" value="volumes">Enregistrer les heures</button>
+    {% if proposal %}<button class="btn btn-outline-primary" name="action" value="proposer">Remplir les cases vides avec les heures officielles</button>{% endif %}</div>{% endif %}
+    {% if proposal %}<small>Secondaire général 2026-2027, circulaire n°3032/MENAET/DPFC du 11/09/2026. Une séance d’une semaine sur deux compte pour moitié.</small>{% endif %}
+  </form>
+  {% else %}<p class="mt-3">Aucune matière pour ce niveau. <a href="{% url 'school_modules:matieres' %}">Ajouter les matières</a></p>{% endif %}
+</section>
+{% else %}<section class="school-panel"><p>Inscrivez d’abord des élèves : les niveaux apparaîtront ici.</p></section>{% endif %}
+{% if teachers %}
+<section class="school-panel" id="services">
+  <h2>Heures prévues par professeur</h2>
+  <p>Heures par semaine de son contrat. Votre école les fixe.</p>
+  <form method="post">{% csrf_token %}<input type="hidden" name="niveau" value="{{ level }}">
+    <div class="fields">{% for row in teachers %}<div><label for="t_{{ row.pk }}">{{ row.name }}</label><input id="t_{{ row.pk }}" name="h_{{ row.pk }}" inputmode="decimal" value="{{ row.hours|default_if_none:''|floatformat:'-2' }}"></div>{% endfor %}</div>
+    {% if space.can_edit %}<div class="actions mt-3"><button class="btn btn-primary" name="action" value="services">Enregistrer les heures prévues</button></div>{% endif %}
+  </form>
+</section>{% endif %}
+{% endblock %}

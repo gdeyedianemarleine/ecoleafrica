@@ -286,10 +286,10 @@ class BalanceViewSet(Finance, viewsets.ViewSet):
                  'paid': row['paid'], 'reduction': row['reduction'], 'remaining': row['reste'],
                  'origin': 'Hors facture'} for row in direct_balances(space, space.current_students)]
         current = space.invoices.filter(status__in=PAYABLE).select_related(
-            'fee_schedule__academic_session', 'student__admission_student__choosen_department')
+            'fee_schedule__academic_session', 'ac_session', 'student__admission_student__choosen_department')
         for invoice in balances(current):
             rest = invoice.total_amount - invoice._allocated
-            year = invoice.fee_schedule.academic_session if invoice.fee_schedule else None
+            year = invoice.year
             if rest > 0 and not (year and space.session and year.year < space.session.year):
                 rows.append({'student': person(invoice.student), 'year': str(year or ''), 'due': invoice.total_amount,
                              'paid': invoice._allocated, 'reduction': 0, 'remaining': rest,

@@ -1,0 +1,24 @@
+{% extends 'school_modules/enseignements/base.html' %}
+{% block page_title %}Élèves à suivre{% endblock %}
+{% block surtitle %}{{ space.school.name }} · {{ space.session|default:'' }}{% endblock %}
+{% block heading %}Élèves à suivre{% endblock %}
+{% block body %}
+<section class="school-panel">
+  <form method="get" class="fields">
+    <div><label for="trimestre">{% if calendar %}Trimestre{% else %}Période{% endif %}</label><select id="trimestre" name="trimestre">
+      {% for number, label in terms.items %}<option value="{{ number }}" {% if number == term %}selected{% endif %}>{% if calendar %}{{ label }}{% else %}Absences, {{ number }}{% if number == 1 %}re{% else %}e{% endif %} période{% endif %}</option>{% endfor %}</select></div>
+    <div><label for="classe">Classe</label><select id="classe" name="classe"><option value="">Toutes les classes</option>
+      {% for item in options %}<option value="{{ item.value }}" {% if item.value == classe %}selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></div>
+    <div><label for="motif">Raison</label><select id="motif" name="motif"><option value="">Toutes les raisons</option>
+      {% for key, label in motifs.items %}<option value="{{ key }}" {% if key == motif %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div style="align-self:end"><button class="btn btn-outline-primary">Afficher</button></div>
+  </form>
+  <p class="mt-3"><strong>{{ count }} élève{{ count|pluralize }}</strong>{% if count != total %} sur {{ total }}{% endif %}{% if provisional and calendar %} · trimestre en cours, résultats provisoires{% endif %}.</p>
+  <details><summary style="cursor:pointer;padding:6px 0">Comment la liste est faite</summary><p>{{ rule }} Les élèves ayant le plus de raisons sont en tête, puis les moyennes les plus basses.{% if space.finance %} Un retard de paiement s’ajoute aux autres raisons, mais ne fait jamais entrer seul un élève dans la liste.{% endif %} Aucun score n’est calculé.</p></details>
+  {% for line in lines %}
+  <div class="school-line flex-wrap"><span style="flex:1 1 230px"><strong>{{ line.name }}</strong> · {{ line.classe }}
+    <small>{{ line.reasons|join:' ; ' }}</small></span><a href="{{ line.url }}">Voir le suivi →</a></div>
+  {% empty %}<p>Aucun élève à suivre pour ces critères.</p>{% endfor %}
+  {% include 'includes/pager.html' %}
+</section>
+{% endblock %}

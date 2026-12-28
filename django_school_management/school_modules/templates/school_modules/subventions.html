@@ -1,0 +1,60 @@
+{% extends 'dashboard.html' %}
+{% load payroll_tags %}
+{% block title %}Subvention de l’État{% endblock %}
+{% block extra_header %}{% include 'school_modules/_obligations_style.html' %}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home patrimoine">
+  <section class="school-banner"><div><p>Élèves affectés{% if session %} · {{ session }}{% endif %}</p><h1>Subvention de l’État</h1>
+    {% if space.can_export and statements %}<a class="btn btn-light" href="?export=1">Exporter en Excel</a>{% endif %}</div></section>
+  {% include 'school_modules/_obligations_messages.html' %}
+  <p class="alert alert-info">Ces montants sont dus par l’État, jamais par les familles : ils n’apparaissent ni dans les factures, ni dans les relances. N’enregistrez pas un versement de l’État comme paiement d’élève ou entrée de caisse, il compterait deux fois.</p>
+  {% if not can_write %}<p class="alert alert-info">Exercice clôturé : consultation seulement.</p>{% endif %}
+
+  <div class="school-stats">
+    <div><strong>{{ totals.expected|fcfa }}</strong>Attendu (FCFA)</div>
+    <div><strong>{{ totals.mandated|fcfa }}</strong>Mandaté (FCFA)</div>
+    <div><strong>{{ totals.received|fcfa }}</strong>Reçu (FCFA)</div>
+    <div><strong>{{ totals.gap|fcfa }}</strong>Écart attendu − reçu (FCFA)</div>
+  </div>
+
+  <section class="school-panel"><h2>États par période</h2>
+    {% if statements %}<div class="scroll"><table>
+      <thead><tr><th>Période</th><th>État</th><th class="num">Attendu</th><th class="num">Mandaté</th><th class="num">Reçu</th><th class="num">Écart</th><th>Action</th></tr></thead>
+      <tbody>{% for s in statements %}<tr>
+        <td><strong>{{ s.label }}</strong><small>{{ s.ac_session }} · au {{ s.reference_date|date:"d/m/Y" }}{% if not s.nominative %} · report{% endif %}</small>{% if s.note %}<small>{{ s.note }}</small>{% endif %}</td>
+        <td data-label="État"><span class="tag {% if s.status == 'closed' %}good{% elif s.status == 'draft' %}wait{% endif %}">{{ s.get_status_display }}</span></td>
+        <td class="num" data-label="Attendu">{{ s.expected|fcfa }}</td><td class="num" data-label="Mandaté">{{ s.mandated|fcfa }}</td>
+        <td class="num" data-label="Reçu">{{ s.received|fcfa }}</td><td class="num" data-label="Écart">{{ s.gap|fcfa }}</td>
+        <td><a class="btn btn-light" href="{% url 'school_modules:subvention' s.pk %}">Ouvrir<span class="sr-only"> {{ s.label }}</span></a></td></tr>{% endfor %}</tbody>
+    </table></div>{% else %}<p>Aucun état pour le moment. {{ pupils }} élève{{ pupils|pluralize }} affecté{{ pupils|pluralize }} cette année.</p>{% endif %}
+  </section>
+
+  {% if can_write and space.can_create %}
+  {% if form %}<details class="school-panel" {% if action == 'add_statement' or not statements %}open{% endif %}>
+    <summary><strong>Préparer un état nominatif</strong></summary>
+    <p>La liste reprend les {{ pupils }} élève{{ pupils|pluralize }} affecté{{ pupils|pluralize }} de l’année. Vous la vérifiez avant de l’arrêter.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="add_statement">
+      {% include 'school_modules/_obligations_champs.html' %}<button class="btn btn-primary">Préparer la liste</button></form>
+  </details>{% endif %}
+  {% endif %}
+
+  <section class="school-panel" id="montants"><h2>Montants officiels par élève</h2>
+    <p>L’application ne propose aucun montant. Saisissez celui de votre convention ou du texte en vigueur, avec sa référence.</p>
+    {% if missing %}<p class="alert alert-warning">Montant à saisir pour cette année : {{ missing|join:", " }}.</p>{% endif %}
+    {% if can_write and space.can_edit %}<details {% if action == 'set_rates' or missing %}open{% endif %}><summary><strong>Saisir ou corriger un montant</strong></summary>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="set_rates">
+        {% include 'school_modules/_obligations_champs.html' with form=rates_form %}
+        <fieldset class="cases"><legend>Niveaux concernés</legend>{% for box in rates_form.levels %}<label for="{{ box.id_for_label }}">{{ box.tag }}{{ box.choice_label }}</label>{% endfor %}{{ rates_form.levels.errors }}</fieldset>
+        <button class="btn btn-primary">Enregistrer ce montant</button></form></details>{% endif %}
+    {% if rates %}<div class="scroll"><table><thead><tr><th>Niveau</th><th>Année</th><th class="num">Montant annuel</th><th>Référence</th></tr></thead>
+      <tbody>{% for r,name in rates %}<tr><td><strong>{{ name }}</strong></td><td data-label="Année">{{ r.ac_session }}</td><td class="num" data-label="Montant annuel">{{ r.amount|fcfa }} FCFA</td><td data-label="Référence">{{ r.reference }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  </section>
+
+  {% if can_write and space.can_create and carried_form.fields.ac_session.queryset %}<details class="school-panel" {% if action == 'add_carried' %}open{% endif %}>
+    <summary><strong>Reporter un montant dû d’une année antérieure</strong></summary>
+    <p>Pour suivre une ancienne période d’après vos états papier, sans liste d’élèves.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="add_carried">
+      {% include 'school_modules/_obligations_champs.html' with form=carried_form %}<button class="btn btn-primary">Enregistrer le report</button></form>
+  </details>{% endif %}
+</div>
+{% endblock %}

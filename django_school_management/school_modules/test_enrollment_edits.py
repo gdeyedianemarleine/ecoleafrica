@@ -20,13 +20,16 @@ class EnrollmentEdits(SchoolModulesFixtureMixin, TestCase):
 
     def test_partial(self):
         self.assertContains(self.client.get(self.url), 'Transport scolaire')
-        self.edit(matricule='mat234', cantine='off', lv2='aucune', droit_examen_paye='2000')
+        self.edit(matricule='mat234', cantine='off', lv2='aucune')
         self.profile.refresh_from_db()
         self.assertTrue(self.profile.transport)
         self.assertFalse(self.profile.cantine)
         self.assertEqual(self.profile.lv2, '')
         self.assertEqual(self.profile.student.registration_number, 'MAT234')
-        self.assertEqual(self.profile.droit_examen_paye, 2000)
+        # Un droit d'examen payé passe désormais par le guichet : la fiche n'en change plus le montant.
+        self.edit(droit_examen_paye='2000')
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.droit_examen_paye, 0)
 
     def test_move_and_capacity(self):
         self.edit(niveau_label='4ème', classe_indice='B')

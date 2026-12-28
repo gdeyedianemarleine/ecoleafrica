@@ -127,8 +127,8 @@
         <label for="desps-profile">Format de la liste</label>
         <select id="desps-profile" name="profile">
           <option value="standard">Liste locale ou modèle personnalisé</option>
-          <option value="dfa_3eme" {% if profile == 'dfa_3eme' %}selected{% endif %}>DFA · 3ème uniquement (avec FAC)</option>
-          <option value="dfa_tle" {% if profile == 'dfa_tle' %}selected{% endif %}>DFA · Terminale uniquement</option>
+          {% if space.offre.secondaire %}<option value="dfa_3eme" {% if profile == 'dfa_3eme' %}selected{% endif %}>DFA · 3ème uniquement (avec FAC)</option>{% endif %}
+          {% if space.offre.lv2 %}<option value="dfa_tle" {% if profile == 'dfa_tle' %}selected{% endif %}>DFA · Terminale uniquement</option>{% endif %}
         </select>
         <p id="dfa-help">Pour les formats DFA, vérifiez les noms composés avant dépôt. Le premier mot sert de nom, les suivants de prénoms. Les colonnes PROBLÈME et FAC restent à compléter.</p>
         <div id="desps-template-options">

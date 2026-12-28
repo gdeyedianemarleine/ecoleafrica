@@ -143,12 +143,12 @@
             {% for c in classes %}<option value="{{ c.value }}">{{ c.label }}</option>{% endfor %}
           </select>
         </div>
-        <div>
+        {% if space.offre.trimestres %}<div>
           <label class="text-xs">Trimestre</label>
           <select name="trimestre">
             {% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}
           </select>
-        </div>
+        </div>{% endif %}
         <div>
           <label class="text-xs">Format de fichier</label>
           <select name="file_format">
@@ -205,7 +205,7 @@
               <p class="text-xs text-slate-500 m-0">Fichiers officiels DESPS, DFA-DPES, CIO et DOB</p>
             </div>
           </div>
-          <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">7 exports</span>
+          <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">DESPS</span>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
@@ -222,7 +222,7 @@
             </div>
           </button>
 
-          <button type="submit" name="export_type" value="desps_moyennes" class="export-item-btn group">
+          {% if space.offre.trimestres %}<button type="submit" name="export_type" value="desps_moyennes" class="export-item-btn group">
             <div class="flex items-start justify-between gap-2 mb-2">
               <span class="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
                 <i class="fas fa-calculator text-xs"></i>
@@ -233,9 +233,9 @@
               <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">ACTU_MOYENNE DESPS</div>
               <div class="text-[11px] text-slate-500 mt-0.5">Moyennes trimestrielles DESPS</div>
             </div>
-          </button>
+          </button>{% endif %}
 
-          <button type="submit" name="export_type" value="transfert_desps" class="sm:col-span-2 export-item-btn highlight-amber group">
+          {% if space.offre.trimestres %}<button type="submit" name="export_type" value="transfert_desps" class="sm:col-span-2 export-item-btn highlight-amber group">
             <div class="flex items-center justify-between gap-3 w-full">
               <div class="flex items-center gap-3">
                 <span class="w-9 h-9 rounded-xl bg-amber-100 border border-amber-300 text-amber-700 flex items-center justify-center shrink-0">
@@ -251,7 +251,7 @@
                 <i class="fas fa-arrow-right text-amber-700"></i>
               </div>
             </div>
-          </button>
+          </button>{% endif %}
 
           <button type="submit" name="export_type" value="dfa_dpes" class="export-item-btn group">
             <div class="flex items-start justify-between gap-2 mb-2">
@@ -266,7 +266,7 @@
             </div>
           </button>
 
-          <button type="submit" name="export_type" value="cio" class="export-item-btn group">
+          {% if space.offre.trimestres %}<button type="submit" name="export_type" value="cio" class="export-item-btn group">
             <div class="flex items-start justify-between gap-2 mb-2">
               <span class="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-[#1D63ED] flex items-center justify-center shrink-0">
                 <i class="fas fa-compass text-xs"></i>
@@ -277,7 +277,7 @@
               <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">Fichier CIO</div>
               <div class="text-[11px] text-slate-500 mt-0.5">Trimestre &amp; fin d'année</div>
             </div>
-          </button>
+          </button>{% endif %}
 
           <button type="submit" name="export_type" value="dob_identite" class="export-item-btn group">
             <div class="flex items-start justify-between gap-2 mb-2">
@@ -292,7 +292,7 @@
             </div>
           </button>
 
-          <button type="submit" name="export_type" value="dob_moyennes" class="export-item-btn group">
+          {% if space.offre.trimestres %}<button type="submit" name="export_type" value="dob_moyennes" class="export-item-btn group">
             <div class="flex items-start justify-between gap-2 mb-2">
               <span class="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
                 <i class="fas fa-chart-line text-xs"></i>
@@ -303,12 +303,12 @@
               <div class="text-xs font-extrabold text-ecole-navy group-hover:text-[#1D63ED]">DOB ACTU_MOYENNE</div>
               <div class="text-[11px] text-slate-500 mt-0.5">Moyennes DOB par trimestre</div>
             </div>
-          </button>
+          </button>{% endif %}
         </div>
       </div>
 
       <!-- Catégorie 2 : Rapports & Moyennes (3 exports) -->
-      <div class="export-category-card bg-white rounded-2xl border border-slate-200 p-6 shadow-soft flex flex-col justify-between h-full" data-category="rapports">
+      {% if space.offre.trimestres %}<div class="export-category-card bg-white rounded-2xl border border-slate-200 p-6 shadow-soft flex flex-col justify-between h-full" data-category="rapports">
         <div class="flex flex-col flex-1">
           <div class="flex items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
             <div class="flex items-center gap-3">
@@ -384,7 +384,7 @@
           <i class="fas fa-info-circle text-[#1D63ED]"></i>
           Astuce : sélectionnez une matière dans la barre de filtres ci-dessus avant de générer le modèle de saisie.
         </div>
-      </div>
+      </div>{% endif %}
 
       <!-- Catégorie 3 : Scolarité / Pointeuse / WhatsApp (5 exports) -->
       <div class="export-category-card bg-white rounded-2xl border border-slate-200 p-6 shadow-soft flex flex-col h-full" data-category="scolarite">
@@ -573,18 +573,18 @@
             <select name="export_type" required>
               <optgroup label="DESPS / Ministère">
                 <option value="desps_classes">Fichiers classes DESPS par niveau</option>
-                <option value="desps_moyennes">ACTU_MOYENNE DESPS via Excel</option>
-                <option value="transfert_desps">Transfert direct des moyennes disciplinaires vers DESPS</option>
+                {% if space.offre.trimestres %}<option value="desps_moyennes">ACTU_MOYENNE DESPS via Excel</option>{% endif %}
+                {% if space.offre.trimestres %}<option value="transfert_desps">Transfert direct des moyennes disciplinaires vers DESPS</option>{% endif %}
                 <option value="dfa_dpes">Fichiers DFA - DPES</option>
-                <option value="cio">Fichier CIO (Trimestre &amp; Fin d'année)</option>
+                {% if space.offre.trimestres %}<option value="cio">Fichier CIO (Trimestre &amp; Fin d'année)</option>{% endif %}
                 <option value="dob_identite">Fichier DOB pour identité élève</option>
-                <option value="dob_moyennes">Fichier DOB ACTU_MOYENNE par trimestre</option>
+                {% if space.offre.trimestres %}<option value="dob_moyennes">Fichier DOB ACTU_MOYENNE par trimestre</option>{% endif %}
               </optgroup>
-              <optgroup label="Rapports &amp; Moyennes">
+              {% if space.offre.trimestres %}<optgroup label="Rapports &amp; Moyennes">
                 <option value="rapport_trimestriel">Rapport trimestriel par classe (N°1 &amp; N°2)</option>
                 <option value="moyennes_annuelles">Moyennes trimestrielles et annuelles par niveau</option>
                 <option value="saisie_moyenne">Fichier modèle pour saisie de moyenne</option>
-              </optgroup>
+              </optgroup>{% endif %}
               <optgroup label="Scolarité / Pointeuse / WhatsApp">
                 <option value="eleves_classe">Élèves inscrits par classe</option>
                 <option value="eleves_periode">Élèves inscrits par période</option>
@@ -603,12 +603,12 @@
                 {% for c in classes %}<option value="{{ c.value }}">{{ c.label }}</option>{% endfor %}
               </select>
             </div>
-            <div>
+            {% if space.offre.trimestres %}<div>
               <label>Trimestre</label>
               <select name="trimestre">
                 {% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}
               </select>
-            </div>
+            </div>{% endif %}
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -639,7 +639,7 @@
     </div>
 
     <div class="bg-white rounded-2xl border border-amber-200 p-6 shadow-soft flex flex-col justify-between h-full">
-      <div>
+      {% if space.offre.trimestres %}<div>
         <div class="flex items-center justify-between gap-2 mb-3">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
@@ -662,10 +662,10 @@
           <input type="hidden" name="year" value="{{ year|default:'' }}">
           <input type="hidden" name="export_type" value="transfert_desps">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+            {% if space.offre.trimestres %}<div>
               <label>Trimestre</label>
               <select name="trimestre">{% for num, label in trimestres %}<option value="{{ num }}">{{ label }}</option>{% endfor %}</select>
-            </div>
+            </div>{% endif %}
             <div>
               <label>Classe</label>
               <select name="department">
@@ -678,7 +678,7 @@
             <i class="fas fa-cloud-upload-alt mr-1.5"></i> Générer le transfert DESPS
           </button>
         </form>
-      </div>
+      </div>{% endif %}
 
       <div class="mt-6 p-4 rounded-xl bg-[#EFF6FF] border border-blue-200 text-xs text-slate-700 space-y-1.5">
         <div class="font-display font-bold text-ecole-navy flex items-center gap-1.5">

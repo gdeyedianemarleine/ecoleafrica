@@ -5,6 +5,13 @@
 #student-cash .sc-find {align-items:end;margin:1rem 0}
 #student-cash label {font-size:.92rem;font-weight:600;margin:0;flex:1 1 220px}
 #student-cash input:not([type=checkbox]) {width:100%;display:block;min-height:46px;padding:.6rem .8rem;margin-top:.3rem;border-radius:10px;border:1px solid #aec2d9;font-size:1rem;color:#153153;background:white}
+#student-cash select {width:100%;display:block;min-height:46px;padding:.6rem .8rem;margin-top:.3rem;border-radius:10px;border:1px solid #aec2d9;font-size:1rem;color:#153153;background:white}
+#student-cash fieldset {border:0;padding:0;margin:0 0 .6rem}
+#student-cash legend {width:100%;font-size:1rem}
+#student-cash .sc-row>span {flex:1 1 200px}
+#student-cash .sc-row>input.sc-part {flex:0 1 170px;width:170px;text-align:right;margin-top:0}
+#student-cash details {margin:1rem 0}
+#student-cash summary {cursor:pointer;min-height:44px;padding:.6rem 0;font-weight:600}
 #student-cash input[readonly] {background:#edf1f6;border-color:#dfe7ed;color:#364f68}
 #student-cash .sc-row {border-top:1px solid #dce6f0;padding:.8rem 0}
 #student-cash small {display:block;color:#49657d}

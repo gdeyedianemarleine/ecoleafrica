@@ -62,6 +62,6 @@ def configure(request):
         else:
             request.session.pop('skip_onboarding', None)
             messages.success(request, 'Configuration enregistrée. Les classes s’ouvriront à l’inscription des élèves.')
-            return redirect('school_modules:configuration')
+            return redirect('school_modules:' + ('preparer_annee' if space.management else 'configuration'))
     return render(request, 'school_modules/configuration.html', {
         'classes': par_ordre(space.school.departments.all()), 'form': form, 'space': space, 'readonly': readonly})

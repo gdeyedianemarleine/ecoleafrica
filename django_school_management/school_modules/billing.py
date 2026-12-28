@@ -3,15 +3,13 @@
 from collections import defaultdict
 from decimal import Decimal
 from hashlib import sha256
-from uuid import uuid4
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
-from .models import FeeInstallment, FeeInvoice, PaymentAllocation, PaymentAuditLog, SMSTransactionNotification
-from .services import calculate_sms_segments
+from .models import FeeInstallment, FeeInvoice, PaymentAllocation
 
 PAYABLE = ('issued', 'partially_paid')
 
@@ -101,6 +99,7 @@ def balances(invoices):
         invoice._allocated = amounts[str(invoice.pk)]
         schedule = payment_schedule(invoice, invoice._allocated, assigned)
         unpaid = [(day, due) for day, _, due in schedule if due]
+        invoice.unpaid = unpaid
         invoice.first_due, invoice.first_amount = unpaid[0] if unpaid else (invoice.due_date, 0)
         invoice.overdue_amount = sum(due for day, due in unpaid if day < today)
         invoice.past_billed = sum(gross for day, gross, _ in schedule if day < today)
@@ -109,59 +108,22 @@ def balances(invoices):
 
 @transaction.atomic
 def settle(space, receipt, lines):
+    """Paiement groupé : un versement et un reçu par élève."""
+    from .encaissement import collect
+
     entries = {line['invoice'].pk: line['amount'] for line in lines}
     if not entries or len(entries) != len(lines):
         raise ValidationError("Renseignez chaque facture une seule fois.")
-    locked = space.invoices.select_related(None).select_for_update().filter(pk__in=entries, status__in=PAYABLE)
-    invoices = list(locked.order_by('pk'))
-    if len(invoices) != len(entries):
-        raise ValidationError("Une facture est déjà réglée ou indisponible.")
-    # Un versement non rapproché fausse le solde : même blocage que dans le dossier de l'élève.
-    if reconciled_allocations(invoices)[2]:
-        raise ValidationError("Rapprochez les versements de l’élève avant tout encaissement.")
+    students = {}
+    for invoice in sorted((line['invoice'] for line in lines), key=lambda item: item.pk):
+        if invoice.institute_id != space.school.pk:
+            raise ValidationError("Une facture est déjà réglée ou indisponible.")
+        students.setdefault(invoice.student_id, []).append(invoice)
     receipts = []
-    for invoice in invoices:
-        amount = entries[invoice.pk]
-        balance = invoice.remaining_balance
-        if amount <= 0 or amount > balance:
-            raise ValidationError(f"{invoice.invoice_number} · Le solde disponible est de {balance:.0f} FCFA.")
+    for invoices in students.values():
+        parts = {invoice.pk: entries[invoice.pk] for invoice in invoices}
         ref = receipt['reference']
-        key = sha256(f"{invoice.pk}:{ref.casefold()}".encode()).hexdigest()
-        payment, created = PaymentAllocation.objects.get_or_create(
-            idempotency_key=key,
-            defaults={
-                'student': invoice.student,
-                'amount': amount,
-                'transaction_reference': ref,
-                'payment_method': receipt['method'],
-                'notes': receipt['notes'],
-                'transaction_status': 'completed',
-                'payment_date': timezone.now(),
-                'processed_by': space.user,
-                'receipt_number': f"REC-{uuid4().hex[:12].upper()}",
-                'allocations_json': [{'invoice_id': invoice.pk, 'amount': int(amount)}],
-            },
-        )
-        if not created:
-            raise ValidationError("Cette référence a déjà été utilisée sur cette facture.")
-        invoice.status = 'paid' if amount == balance else 'partially_paid'
-        invoice.save(update_fields=['status', 'modified'])
-        PaymentAuditLog.objects.create(
-            payment=payment,
-            action='create',
-            performed_by=space.user,
-            new_value={'invoice': invoice.pk, 'amount': str(amount), 'reference': ref},
-        )
-        student = invoice.student.admission_student
-        if student.guardian_mobile_number:
-            body = f"{space.school.name} · Versement de {amount:.0f} FCFA enregistré. Reçu {payment.receipt_number}."
-            SMSTransactionNotification.objects.create(
-                student=invoice.student,
-                recipient_phone=student.guardian_mobile_number,
-                recipient_name=student.name,
-                notification_type='payment_success',
-                body=body,
-                sms_segments=calculate_sms_segments(body)['segments'],
-            )
-        receipts.append(payment.receipt_number)
+        key = sha256(f"{','.join(map(str, sorted(parts)))}:{ref.casefold()}".encode()).hexdigest()
+        receipts.append(collect(space.school, invoices[0].student, parts, method=receipt['method'], reference=ref,
+                                key=key, notes=receipt['notes'], user=space.user).receipt_number)
     return receipts

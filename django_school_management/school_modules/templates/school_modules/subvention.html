@@ -1,0 +1,65 @@
+{% extends 'dashboard.html' %}
+{% load payroll_tags %}
+{% block title %}{{ statement.label }} · Subvention de l’État{% endblock %}
+{% block extra_header %}{% include 'school_modules/_obligations_style.html' %}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home patrimoine">
+  <section class="school-banner"><div><p>Subvention de l’État · {{ statement.ac_session }}</p><h1>{{ statement.label }}</h1>
+    <p>{% if statement.nominative %}Élèves présents au {{ statement.reference_date|date:"d/m/Y" }} · {{ statement.get_share_display|lower }}{% else %}Report d’après un document du {{ statement.reference_date|date:"d/m/Y" }}{% endif %} · {{ statement.get_status_display|lower }}</p>
+    <div class="line"><a class="btn btn-light" href="{% url 'school_modules:subventions' %}">Toutes les périodes</a>
+    {% if statement.nominative and space.can_export %}<a class="btn btn-light" href="?export=excel">Exporter en Excel</a>{% if space.can_print %}<a class="btn btn-light" href="?export=pdf">Ouvrir le PDF</a>{% endif %}{% endif %}</div></div></section>
+  {% include 'school_modules/_obligations_messages.html' %}
+  {% if statement.status == 'cancelled' %}<p class="alert alert-warning">État annulé le {{ statement.cancelled_at|date:"d/m/Y" }}{% if statement.cancelled_by %} par {% firstof statement.cancelled_by.get_full_name statement.cancelled_by.username %}{% endif %} : {{ statement.cancel_reason }}</p>{% endif %}
+
+  {% if statement.status == 'draft' %}
+  <section class="school-panel"><h2>Vérifier, puis arrêter</h2>
+    <p>{{ headcount }} élève{{ headcount|pluralize }} retenu{{ headcount|pluralize }}{% if excluded %}, {{ excluded }} retiré{{ excluded|pluralize }}{% endif %}. {% if unpriced %}Montant à saisir pour {{ unpriced|join:", " }}.{% else %}Montant provisoire : <strong>{{ provisional|fcfa }} FCFA</strong>.{% endif %}</p>
+    {% if not called %}<p>Aucun appel n’est enregistré à cette date : l’application ne peut pas signaler les absents.</p>{% endif %}
+    {% if can_write and space.can_edit %}<div class="line">
+      {% if unpriced %}<a class="btn btn-primary" href="{% url 'school_modules:subventions' %}#montants">Saisir les montants</a>
+      {% else %}<form method="post">{% csrf_token %}<button class="btn btn-primary" name="action" value="close">Arrêter cet état</button></form>{% endif %}
+      <form method="post">{% csrf_token %}<button class="btn btn-light" name="action" value="refresh">Actualiser la liste</button></form></div>
+    <p class="mt-2">Une fois arrêtés, la liste et les montants ne changent plus.</p>{% endif %}
+  </section>
+  {% elif statement.status == 'closed' %}
+  <div class="school-stats">
+    <div><strong>{{ statement.expected|fcfa }}</strong>Attendu (FCFA)</div><div><strong>{{ statement.mandated|fcfa }}</strong>Mandaté (FCFA)</div>
+    <div><strong>{{ statement.received|fcfa }}</strong>Reçu (FCFA)</div><div><strong>{{ statement.gap|fcfa }}</strong>Écart attendu − reçu (FCFA)</div>
+  </div>
+  {% if statement.over %}<p class="alert alert-warning">Reçu supérieur à l’attendu de {{ statement.over|fcfa }} FCFA. Vérifiez les références et les montants.</p>{% endif %}
+  {% if form and can_write and space.can_create %}
+  <details class="school-panel" {% if form.is_bound or not movements %}open{% endif %}><summary><strong>Enregistrer un mandat ou un versement</strong></summary>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="add_movement">
+      {% include 'school_modules/_obligations_champs.html' %}<button class="btn btn-primary">Enregistrer l’opération</button></form></details>
+  {% endif %}
+  {% endif %}
+
+  {% if movements %}<section class="school-panel"><h2>Mandats et versements</h2><div class="scroll"><table>
+    <thead><tr><th>Date</th><th>Opération</th><th>Référence</th><th class="num">Montant</th><th>Action</th></tr></thead>
+    <tbody>{% for m in movements %}<tr><td><strong>{{ m.date|date:"d/m/Y" }}</strong></td><td data-label="Opération">{{ m.get_kind_display }}{% if m.account %}<small>{{ m.account }}</small>{% endif %}</td>
+      <td data-label="Référence">{{ m.reference }}{% if m.recorded_by %}<small>Saisi par {% firstof m.recorded_by.get_full_name m.recorded_by.username %}</small>{% endif %}</td>
+      <td class="num" data-label="Montant">{{ m.amount|fcfa }} FCFA</td>
+      <td>{% if m.cancelled_at %}<span class="tag bad">Annulé</span><small>{{ m.cancel_reason }}</small>{% elif can_write and space.can_edit %}<details><summary>Annuler</summary><form method="post">{% csrf_token %}<input type="hidden" name="movement" value="{{ m.pk }}">
+        <label for="motif-m{{ m.pk }}">Motif</label><input id="motif-m{{ m.pk }}" name="reason" maxlength="200" required><button class="btn btn-light mt-2" name="action" value="cancel_movement">Annuler l’opération</button></form></details>{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+
+  {% if recap %}<section class="school-panel"><h2>Par niveau</h2><div class="scroll"><table>
+    <thead><tr><th>Niveau</th><th class="num">Élèves</th><th class="num">Montant par élève</th><th class="num">Total</th></tr></thead>
+    <tbody>{% for r in recap %}<tr><td><strong>{{ r.level }}</strong></td><td class="num" data-label="Élèves">{{ r.count }}</td>
+      <td class="num" data-label="Montant par élève">{% if r.unit is None %}À saisir{% else %}{{ r.unit|fcfa }} FCFA{% endif %}</td><td class="num" data-label="Total">{% if r.total is None %}À saisir{% else %}{{ r.total|fcfa }} FCFA{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+
+  {% if statement.nominative %}<section class="school-panel"><h2>Liste nominative</h2>
+    {% if lines %}<div class="scroll"><table><thead><tr><th>Élève</th><th>Classe</th><th class="num">Montant</th><th>À vérifier</th>{% if statement.status == 'draft' %}<th>Action</th>{% endif %}</tr></thead>
+    <tbody>{% for x in lines %}<tr><td><strong>{{ x.name }}</strong><small>{{ x.matricule|default:"Sans matricule" }}{% if x.birth_date %} · né(e) le {{ x.birth_date|date:"d/m/Y" }}{% endif %}</small></td>
+      <td data-label="Classe">{{ x.classroom }}</td><td class="num" data-label="Montant">{% if x.excluded %}Retiré{% elif x.unit is None %}À saisir{% else %}{{ x.unit|fcfa }} FCFA{% endif %}</td>
+      <td {% if x.flag or x.reason %}data-label="À vérifier"{% endif %}>{{ x.flag }}{% if x.reason %}<small>{{ x.reason }}</small>{% endif %}</td>
+      {% if statement.status == 'draft' %}<td>{% if can_write and space.can_edit %}{% if x.excluded %}<form method="post">{% csrf_token %}<input type="hidden" name="line" value="{{ x.pk }}"><button class="btn btn-light" name="action" value="include" aria-label="Reprendre {{ x.name }}">Reprendre</button></form>
+        {% else %}<details><summary>Retirer<span class="sr-only"> {{ x.name }}</span></summary><form method="post">{% csrf_token %}<input type="hidden" name="line" value="{{ x.pk }}"><label for="motif{{ x.pk }}">Motif</label><input id="motif{{ x.pk }}" name="reason" maxlength="200" required><button class="btn btn-light mt-2" name="action" value="exclude">Retirer de l’état</button></form></details>{% endif %}{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>
+    {% include 'school_modules/_obligations_pages.html' with items=lines %}
+    {% else %}<p>Aucun élève affecté trouvé. Le statut « Affecté » se règle dans l’inscription de l’élève.</p>{% endif %}</section>{% endif %}
+
+  {% if can_write and space.can_edit and statement.status != 'cancelled' %}
+  <section class="school-panel"><form method="post">{% csrf_token %}<label for="note">Observation ou motif de l’écart</label><input id="note" name="note" maxlength="250" value="{{ statement.note }}"><button class="btn btn-outline-primary mt-2" name="action" value="note">Enregistrer l’observation</button></form>
+    <details class="mt-3"><summary>Annuler cet état</summary><form method="post">{% csrf_token %}<label for="motif-etat">Motif de l’annulation</label><input id="motif-etat" name="reason" maxlength="200" required><button class="btn btn-light mt-2" name="action" value="cancel">Annuler l’état</button></form></details></section>
+  {% endif %}
+</div>
+{% endblock %}

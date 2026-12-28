@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>{% block title %}Préinscription{% endblock %}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:16px;background:#eef4fb;font:1rem/1.5 system-ui,sans-serif;color:#102f56;overflow-wrap:anywhere}
+main{width:min(100%,680px);margin:0 auto;background:#fff;border-radius:18px;border-top:6px solid #154ea5;padding:clamp(18px,5vw,34px)}
+h1{margin:4px 0 12px;font-size:1.6rem;line-height:1.25}h2,legend{font-size:1.12rem;font-weight:750;margin:0 0 6px;padding:0}p{margin:0 0 14px}
+.ecole{font-weight:750;color:#154ea5;margin:0}.note{background:#fff6dc;border-radius:12px;padding:12px 14px}.alerte{background:#fdecee;color:#8d1b2b;border-radius:12px;padding:12px 14px;font-weight:600}.ok{background:#e6f6f0;color:#0b4f43;border-radius:12px;padding:12px 14px}
+fieldset{border:0;border-top:1px solid #dbe5f0;margin:0;padding:18px 0 8px;min-width:0}.champs{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));margin-top:8px}
+legend{float:left;width:100%}legend+*{clear:both}label{display:block;font-weight:650;font-size:.95rem}small{color:#45607a;display:block}
+input:not([type=checkbox]),select,textarea{width:100%;min-height:46px;margin-top:5px;padding:10px;border:1px solid #8ea6c0;border-radius:10px;font:inherit;color:inherit;background:#fff}
+:is(input,select,textarea,button,a):focus-visible{outline:3px solid #1d63ed;outline-offset:2px}
+.accord{display:flex;gap:12px;align-items:flex-start;font-weight:500;margin:6px 0 16px}.accord input{width:24px;height:24px;flex:none;margin:2px 0 0}
+button,.bouton{display:inline-block;min-height:48px;padding:12px 20px;background:#154ea5;color:#fff;border:0;border-radius:10px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+.errorlist{list-style:none;margin:4px 0 0;padding:0;color:#a32234;font-weight:600;font-size:.93rem}.numero{font-size:1.5rem;font-weight:800;letter-spacing:.04em;display:block}
+.piege{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}a{color:#154ea5}
+</style>
+</head>
+<body><main>{% if school %}<p class="ecole">{{ school.name }}</p>{% endif %}{% block body %}{% endblock %}</main></body></html>

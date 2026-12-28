@@ -22,6 +22,7 @@ from .models import (
 
 
 from .fee_rules import (
+    EXAM_KINDS,
     FEE_FIELDS, billing_students, fee_levels, breakdown, level_code, matches, previously_billed, restriction, student_terms,
 )
 
@@ -215,7 +216,7 @@ class FeeInvoiceForm(forms.ModelForm):
                     self.add_error('fee_schedule', "Vérifiez le niveau, l’affectation, la classe, l’année et la période du tarif.")
                 elif breakdown(schedule, student).get(kind) != data.get('total_amount'):
                     self.add_error('fee_schedule', "Ce montant ou ce poste ne correspond pas au tarif applicable.")
-            if kind in ('registration', 'annex', 'tuition', 'bepc', 'bac') and previously_billed(
+            if kind in ('registration', 'annex', 'tuition', *EXAM_KINDS) and previously_billed(
                 self.space.invoices, student.ac_session_id
             ).filter(student=student, invoice_type__in=[kind, 'total']).exists():
                 self.add_error('invoice_type', "Ce poste est déjà facturé pour cette année.")

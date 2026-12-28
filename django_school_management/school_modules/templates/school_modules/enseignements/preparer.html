@@ -1,0 +1,24 @@
+{% extends 'school_modules/enseignements/base.html' %}
+{% block page_title %}Préparer l’année{% endblock %}
+{% block surtitle %}{{ space.school.name }} · {{ space.session|default:'année à choisir' }}{% endblock %}
+{% block heading %}Préparer l’année{% endblock %}
+{% block body %}
+<section class="school-panel">
+  <p><strong>{{ done }} étape{{ done|pluralize }} sur {{ steps|length }} terminée{{ done|pluralize }}.</strong> Seules les étapes utiles à votre école sont affichées : {{ space.offre.labels|join:', ' }}.</p>
+  {% if next %}<p>Prochaine étape : <a class="btn btn-primary" href="{{ next.url }}">{{ next.title }} : {{ next.action|lower }}</a></p>{% endif %}
+  <ol style="list-style:none;padding:0;margin:0">
+  {% for item in steps %}
+    <li class="school-line flex-wrap">
+      <span style="flex:1 1 240px">
+        <span class="badge {% if item.state == 'fait' %}badge-success{% elif item.state == 'cours' %}badge-warning{% else %}badge-secondary{% endif %}">{{ item.label }}</span>
+        <strong>{{ item.title }}</strong>{% if item.total %} · {{ item.done }} sur {{ item.total }}{% endif %}
+        {% if item.detail %}<small>{{ item.detail }}</small>{% endif %}
+        {% if item.total %}<progress value="{{ item.done }}" max="{{ item.total }}" aria-label="Avancement : {{ item.title }}" style="width:100%;max-width:260px;height:8px;display:block">{{ item.percent }} %</progress>{% endif %}
+        <details><summary style="cursor:pointer;padding:6px 0">Comment cette étape est comptée</summary><small>{{ item.rule }}</small></details>
+      </span>
+      <a href="{{ item.url }}">{{ item.action }} →</a>
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+{% endblock %}

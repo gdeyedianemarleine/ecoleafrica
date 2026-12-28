@@ -26,13 +26,17 @@ from .assistant_models import AssistantSettings
 from .deadlines import teacher_periods
 from .devoirs import tracks_marks, with_state
 from .disciplines import identify
+from .fee_rules import EXAM_KINDS
 from .models import (
     CahierDeTexteEntry, CashRegisterSession, ClassCapacity, DailyAttendance, DevoirMaison, GradeDeadline,
-    PreviousYearBalance, ReenrollmentDerogation, StudentConductAbsence, TimetableSlot, TuitionPayment,
+    OnlinePayment, PreviousYearBalance, ReenrollmentDerogation, StudentConductAbsence, TimetableSlot, TuitionPayment,
 )
+from .presence_models import ClockDevice
 from .planning import school_assignments, school_subjects
+from .seances_preinscriptions_points import family_requests, lessons
 
-DOMAINS = {'scolarite': 'Scolarité', 'pedagogie': 'Pédagogie', 'suivi': 'Élèves à suivre', 'finances': 'Finances'}
+DOMAINS = {'scolarite': 'Scolarité', 'pedagogie': 'Pédagogie', 'suivi': 'Élèves à suivre', 'finances': 'Finances',
+           'demarches': 'Démarches officielles', 'pointage': 'Pointage'}
 LEVELS = {'urgent': 'Urgent', 'important': 'Important', 'prevoir': 'À prévoir'}
 ORDER = {key: rank for rank, key in enumerate(LEVELS)}
 TERMS = {1: '1er trimestre', 2: '2e trimestre', 3: '3e trimestre'}
@@ -147,6 +151,12 @@ class Assistant:
             'name').values_list('pk', 'name'))
 
     @cached_property
+    def graded(self):
+        """Classes à moyennes trimestrielles. Le primaire et le préscolaire suivent leurs compositions et bilans."""
+        from .enseignements import kind_of_class
+        return {pk: name for pk, name in self.classes.items() if kind_of_class(name) not in ('prescolaire', 'primaire')}
+
+    @cached_property
     def year(self):
         """Bornes de l'année scolaire, comme pour les relevés mensuels du bulletin."""
         first = self.space.session.year if self.space.session else self.today.year - (self.today.month < 8)
@@ -167,7 +177,7 @@ class Assistant:
     def programme(self):
         """Matières prévues par classe et trimestre."""
         return list(SubjectGroup.objects.filter(
-            department__in=self.classes, subjects__in=self.subjects, semester__number__in=(1, 2, 3),
+            department__in=self.graded, subjects__in=self.subjects, semester__number__in=(1, 2, 3),
         ).order_by('department__name', 'subjects__name', 'semester__number').values_list(
             'department_id', 'subjects__pk', 'subjects__name', 'semester__number').distinct())
 
@@ -315,6 +325,26 @@ class Assistant:
                         detail=f'{item.department.name} · {item.get_status_display()}',
                         url=page('students:enrollment_detail', item.pk)) for item in items])
 
+    def cards(self):
+        """Muette tant que l'école n'a créé aucune carte, ou si l'année suivie est terminée."""
+        from .cartes import covering, manages_students
+        from .presence_models import AccessCard
+
+        end = self.year[1]
+        issued = AccessCard.objects.filter(institute=self.school).exclude(student=None)
+        if not (manages_students(self.space) and self.space.session and end >= self.today and issued.exists()):
+            return
+        missing = self.pupils.exclude(pk__in=issued.filter(covering(end)).values('student_id'))
+        count = missing.count()
+        yield Alert('cartes', 'scolarite', 'prevoir', count,
+                    'élève sans carte valable' if count == 1 else 'élèves sans carte valable',
+                    'Leur passage est refusé au contrôle à l’entrée.',
+                    'Élèves de l’année en cours sans carte ouverte jusqu’à la fin de l’année scolaire.',
+                    url=page('cartes'), action='Créer les cartes',
+                    rows=lambda: missing.select_related(CLASSROOM).order_by('admission_student__name', 'pk'),
+                    lines=lambda items: [person(s, action='Voir la carte', url=page('carte_personne', 'student', s.pk))
+                                         for s in items])
+
     # --- Pédagogie ---------------------------------------------------------------------------------
 
     def organisation(self):
@@ -324,7 +354,7 @@ class Assistant:
         if 'profs' not in space.denied:
             planned = {row[0] for row in self.programme}
             empty = [dict(title=name, detail='Aucune matière au programme', action='Ajouter les matières',
-                          url=page('matieres', classe=pk)) for pk, name in self.classes.items() if pk not in planned]
+                          url=page('matieres', classe=pk)) for pk, name in self.graded.items() if pk not in planned]
             yield Alert('programme', 'pedagogie', 'important', len(empty),
                         'classe sans matière au programme' if len(empty) == 1 else 'classes sans matière au programme',
                         'Leurs professeurs et leurs moyennes ne peuvent pas être contrôlés.',
@@ -399,7 +429,7 @@ class Assistant:
     def expected(self, terms):
         """Matières attendues : (classe, matière, trimestre) -> groupes concernés, None pour toute la classe."""
         wanted, names = defaultdict(set), {}
-        entries = [(*row[:4], row[4]) for row in self.services]
+        entries = [(*row[:4], row[4]) for row in self.services if row[0] in self.graded]
         if not self.teacher:
             entries += [(dept, None, subject, name, term) for dept, subject, name, term in self.programme]
         for dept, batch, subject, name, term in entries:
@@ -535,6 +565,9 @@ class Assistant:
                 Q(department_id=OuterRef('student__' + CLASSROOM + '_id')) | Q(department=None),
                 Q(batch_id=OuterRef('student__batch_id')) | Q(batch=None),
                 Q(semester_id=OuterRef('semester_id')) | Q(semester=None), subject_id=OuterRef('subject_id'))))
+        small = self.classes.keys() - self.graded.keys()
+        if small:
+            results = results.exclude(**{'student__' + CLASSROOM + '__in': small})
         return results.annotate(score=Coalesce(
             'scale_record__normalized_20', Cast('total_marks', NUMBER), output_field=NUMBER)).filter(score__isnull=False)
 
@@ -588,7 +621,7 @@ class Assistant:
     def watch(self, term):
         """Élèves dépassant au moins un seuil, avec leurs raisons."""
         limits, first = self.limits, f'{self.year[0].year}-08'
-        reasons, rank = defaultdict(list), {}
+        reasons, kinds, rank = defaultdict(list), defaultdict(set), {}
         for pk, values in self.averages([n for n in (term - 1, term) if n]).items():
             average, before = values.get(term), values.get(term - 1)
             if average is None:
@@ -597,14 +630,23 @@ class Assistant:
             fall = before - average if before is not None else 0
             if average < limits.moyenne:
                 reasons[pk].append(('moyenne dans vos matières ' if self.teacher else 'moyenne ') + decimal(average))
+                kinds[pk].add('resultats')
             if fall >= limits.baisse:
+                kinds[pk].add('baisse')
                 if average >= limits.moyenne:
                     reasons[pk].append(f'moyenne {decimal(average)}')
                 reasons[pk].append(f'−{decimal(fall)} points')
+        if self.space.offre.primaire:
+            from .suivi_eleves import primary_reasons
+            for pk, (average, texts, found) in primary_reasons(self).items():
+                rank[pk] = average * 2
+                reasons[pk] += texts
+                kinds[pk] |= found
         for pk, hours in StudentConductAbsence.objects.filter(student__in=self.pupils, trimestre=term).exclude(
                 month_label__regex=r'^\d{4}-\d{2}$', month_label__lt=first).order_by().values_list(
                 'student_id').annotate(total=Sum('absence_hours')).filter(total__gte=limits.heures_absence):
             reasons[pk].append(f'{hours} h d’absence')
+            kinds[pk].add('absences')
         row = self.calendar.get(term)
         if row and row.start_date and row.end_date:
             for pk, days in DailyAttendance.objects.filter(
@@ -612,7 +654,8 @@ class Assistant:
                     day__range=(row.start_date, row.end_date)).order_by().values_list('student_id').annotate(
                     total=Count('pk')).filter(total__gte=limits.jours_absence):
                 reasons[pk].append(f'{days} jours d’absence non justifiée à l’appel')
-        found = [dict(pk=pk, reasons=texts) for pk, texts in reasons.items()]
+                kinds[pk].add('absences')
+        found = [dict(pk=pk, reasons=texts, kinds=kinds[pk]) for pk, texts in reasons.items()]
         return sorted(found, key=lambda item: (-len(item['reasons']), rank.get(item['pk'], Decimal(20)), item['pk']))
 
     def follow_up(self, term=None):
@@ -623,14 +666,24 @@ class Assistant:
         limits = self.limits
         state = '' if self.ended(number) else ' (provisoire)'
         yield Alert('suivi', 'suivi', 'important', len(rows), 'élève à suivre' if len(rows) == 1 else 'élèves à suivre',
-                    f'D’après le {TERMS[number]}{state} : résultats, baisse ou absences.',
-                    f'Seuils de l’application, réglables par l’école : moyenne inférieure à {decimal(limits.moyenne)} sur 20, '
-                    f'baisse d’au moins {decimal(limits.baisse)} points par rapport au trimestre précédent, '
-                    f'{limits.heures_absence} h d’absence aux relevés mensuels ou {limits.jours_absence} jours non justifiés '
-                    'à l’appel.' + (' Seules vos matières entrent dans la moyenne.' if self.teacher else ''),
-                    rows=lambda: rows, lines=lambda items: [person(
-                        student, action='Ouvrir le dossier', url=page('student_dossier', student.pk),
+                    f'D’après le {TERMS[number]}{state} : résultats, baisse ou absences.', self.follow_rule(),
+                    rows=lambda: rows, url=page('eleves_suivis', trimestre=number), action='Ouvrir le suivi',
+                    lines=lambda items: [person(
+                        student, action='Voir le suivi', url=page('suivi_eleve', student.pk, trimestre=number),
                         reasons=' ; '.join(item['reasons'])) for student, item in self.students(items)])
+
+    def follow_rule(self):
+        limits, offre = self.limits, self.space.offre
+        marks = []
+        if offre.trimestres:
+            marks.append(f'moyenne inférieure à {decimal(limits.moyenne)} sur 20, '
+                         f'baisse d’au moins {decimal(limits.baisse)} points par rapport au trimestre précédent')
+        if offre.primaire:
+            marks.append(f'au primaire, moyenne de la dernière composition inférieure à {decimal(limits.moyenne_primaire)} '
+                         f'sur 10 ou baisse d’au moins {decimal(limits.baisse_primaire)} point par rapport à la précédente')
+        return ('Seuils de l’application, réglables par l’école : ' + ', '.join(marks) + (', ' if marks else '') +
+                f'{limits.heures_absence} h d’absence aux relevés mensuels ou {limits.jours_absence} jours non justifiés '
+                'à l’appel.' + (' Seules vos matières entrent dans la moyenne trimestrielle.' if self.teacher else ''))
 
     # --- Finances ----------------------------------------------------------------------------------
 
@@ -655,6 +708,22 @@ class Assistant:
                         'Sessions de caisse d’un jour précédent qui n’ont pas été clôturées.',
                         url=page('cash_register_session_list', status='open'), action='Clôturer la caisse',
                         due=tills['first'])
+        exams = [invoice for invoice in space.open_invoices
+                 if invoice.invoice_type in EXAM_KINDS and invoice.total_amount > invoice._allocated]
+        yield Alert('droits-examen', 'finances', 'important', len(exams),
+                    'droit d’examen impayé' if len(exams) == 1 else 'droits d’examen impayés',
+                    f'{money(sum(invoice.total_amount - invoice._allocated for invoice in exams))} restent dus.',
+                    'Factures de droit d’examen émises et non soldées.',
+                    url=page('droits_examen', **({'examen': exams[0].invoice_type} if exams else {})),
+                    action='Voir les candidats', due=min((invoice.first_due for invoice in exams), default=None))
+        online = OnlinePayment.objects.filter(institute=self.school).filter(
+            Q(status=OnlinePayment.REVIEW)
+            | Q(status=OnlinePayment.PENDING, created__lt=timezone.now() - timedelta(hours=1))).count()
+        yield Alert('paiements-en-ligne', 'finances', 'urgent', online,
+                    'paiement en ligne à vérifier' if online == 1 else 'paiements en ligne à vérifier',
+                    'De l’argent a peut-être été reçu sans être affecté.',
+                    'Paiements à vérifier, ou en attente depuis plus d’une heure.',
+                    url=page('paiements_en_ligne'), action='Vérifier les paiements')
         settled = Subquery(TuitionPayment.objects.filter(
             student=OuterRef('student'), ac_session=OuterRef('ac_session'), is_deleted=False,
         ).order_by().values('student').annotate(total=Sum('amount')).values('total'))
@@ -663,7 +732,7 @@ class Assistant:
         ).filter(rest__gt=0).aggregate(n=Count('pk'), total=Sum('rest'))
         count, total = old['n'], old['total'] or 0
         for invoice in space.open_invoices if space.session else ():
-            pupil, year = invoice.student, getattr(invoice.fee_schedule, 'academic_session', None)
+            pupil, year = invoice.student, invoice.year
             rest = invoice.total_amount - invoice._allocated
             if rest > 0 and year and year.year < space.session.year and not (pupil.is_dropped or pupil.is_alumni):
                 count, total = count + 1, total + rest
@@ -673,12 +742,46 @@ class Assistant:
                     'Restes dus au titre des années antérieures par des élèves encore inscrits.',
                     url=page('finance_list', 'reliquats-passes'), action='Voir les reliquats')
 
+    # --- Pointage ----------------------------------------------------------------------------------
+
+    def clocks(self):
+        if not self.space.staff_time:
+            return
+        from .pointeuses import silent
+        from .presence import unknown
+        owned = list(ClockDevice.objects.filter(institute=self.school))
+        if not owned:
+            return  # sans pointeuse, aucun code inconnu à chercher
+        devices = [device for device in owned if device.enabled]
+        muted = silent(devices)
+        yield Alert('pointeuses-muettes', 'pointage', 'urgent', len(muted),
+                    'pointeuse sans nouvelles' if len(muted) == 1 else 'pointeuses sans nouvelles',
+                    ', '.join(device.name for device in muted) + '. Vérifiez le courant, le réseau et le relais.',
+                    'Pointeuses autorisées sans aucune communication depuis un jour ouvré. Les jours fériés comptent.',
+                    url=page('pointeuses'), action='Voir les pointeuses')
+        refused = [device for device in devices if device.details.get('refused')]
+        yield Alert('pointeuses-horloge', 'pointage', 'urgent', len(refused),
+                    'pointeuse avec des passages refusés' if len(refused) == 1 else 'pointeuses avec des passages refusés',
+                    ', '.join(device.name for device in refused) + '. L’horloge est peut-être mal réglée.',
+                    'Passages dont la date est future, trop ancienne ou illisible.',
+                    url=page('pointeuses'), action='Voir les pointeuses')
+        codes = unknown(self.school).order_by().values('pin').distinct().count()
+        yield Alert('codes-inconnus', 'pointage', 'important', codes,
+                    'code de pointage inconnu' if codes == 1 else 'codes de pointage inconnus',
+                    'Leurs passages sont gardés, sans être comptés pour personne.',
+                    'Codes reçus d’une pointeuse sans carte active ni salarié associé.',
+                    url=page('codes_inconnus'), action='Rattacher les codes')
+
     # -----------------------------------------------------------------------------------------------
 
     def alerts(self, term=None):
         """Alertes non nulles, de la plus grave à la moins grave puis par échéance."""
-        rules = (self.files(), self.duplicates(), self.capacity(), self.requests(), self.organisation(), self.homework(),
-                 self.marks(), self.calls(), self.closing(), self.follow_up(term), self.finances())
+        from .assistant_enseignements import rules as by_type
+        from .echeances_alertes import obligations
+
+        rules = (self.files(), self.duplicates(), self.capacity(), self.requests(), self.cards(), self.organisation(),
+                 self.homework(), self.marks(), self.calls(), self.closing(), self.follow_up(term), self.finances(),
+                 obligations(self.space, self.today), self.clocks(), lessons(self), family_requests(self), *by_type(self))
         found = [alert for rule in rules for alert in rule if alert.count]
         return sorted(found, key=lambda item: (ORDER[item.level], item.due or date.max, item.label))
 

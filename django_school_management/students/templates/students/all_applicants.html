@@ -8,6 +8,7 @@
   </header>
   <nav class="mb-3" aria-label="Filtrer les candidatures">
     {% for key, label, count in tabs %}<a class="btn btn-sm mb-1 {% if key == state %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{% url 'students:all_applicants' %}?etat={{ key }}"{% if key == state %} aria-current="page"{% endif %}>{{ label }} ({{ count }})</a> {% endfor %}
+    <a class="btn btn-sm btn-outline-primary mb-1" href="{% url 'school_modules:demandes_familles' %}">Demandes des familles ({{ family_requests }})</a>
     <a class="btn btn-sm btn-light mb-1" href="{% url 'students:counsel_monthly_report' %}">Rapport du mois</a>
   </nav>
   <section class="school-panel">

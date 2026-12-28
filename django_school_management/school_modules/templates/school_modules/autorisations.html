@@ -1,0 +1,38 @@
+{% extends 'dashboard.html' %}
+{% block title %}Autorisations et agréments{% endblock %}
+{% block extra_header %}{% include 'school_modules/_obligations_style.html' %}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home patrimoine">
+  <section class="school-banner"><div><p>Registre {% if person %}des personnes{% else %}de l’établissement{% endif %}</p><h1>Autorisations et agréments</h1>
+    {% if space.can_export and items %}<a class="btn btn-light" href="?registre={% if person %}personnes{% endif %}{% if archives %}&amp;etat=archives{% endif %}&amp;export=1">Exporter en Excel</a>{% endif %}</div></section>
+  {% include 'school_modules/_obligations_messages.html' %}
+  <nav class="line" aria-label="Registres">
+    <a class="btn {% if not person %}btn-primary{% else %}btn-light{% endif %}" {% if not person %}aria-current="page"{% endif %} href="{% url 'school_modules:autorisations' %}">Établissement</a>
+    {% if people %}<a class="btn {% if person %}btn-primary{% else %}btn-light{% endif %}" {% if person %}aria-current="page"{% endif %} href="?registre=personnes">Personnes</a>{% endif %}</nav>
+
+  {% if recall and can_save %}<p class="alert alert-info">L’agrément n° {{ recall.agrement }} figure dans la configuration. <a href="?reprendre=1#fiche">L’ajouter au registre</a></p>{% endif %}
+
+  <section class="school-panel"><h2>{% if archives %}Autorisations archivées{% else %}Autorisations en cours{% endif %}</h2>
+    {% if items %}<div class="scroll"><table><thead><tr><th>Autorisation</th><th>Numéro et autorité</th><th>Délivrée le</th><th>Situation</th><th>Pièces</th><th>Actions</th></tr></thead>
+    <tbody>{% for a in items %}<tr><td><strong>{% if person %}{{ a.holder }}{% else %}{{ a.label }}{% endif %}</strong><small>{% if person %}{{ a.label }}{% endif %}{% if a.title and a.title != a.label %}{% if person %} · {% endif %}{{ a.title }}{% endif %}</small>{% if a.note %}<small>{{ a.note }}</small>{% endif %}</td>
+      <td data-label="Numéro">{{ a.number }}<small>{{ a.authority }}</small></td><td data-label="Délivrée le">{{ a.issued_on|date:"d/m/Y" }}</td>
+      <td data-label="Situation"><span class="tag {% if a.state == 'expired' %}bad{% elif a.state == 'soon' %}wait{% elif a.state == 'ok' %}good{% endif %}">{{ a.state_label }}</span>{% if a.archive_reason %}<small>{{ a.archive_reason }}</small>{% endif %}</td>
+      <td data-label="Pièces">{% for d in a.files %}<div class="line"><a class="btn btn-light" href="{% url 'school_modules:autorisation_piece' d.pk %}" title="{{ d.filename }}">Ouvrir la pièce {{ forloop.counter }}</a>
+        {% if can_delete %}<details><summary>Supprimer</summary><form method="post">{% csrf_token %}{% if person %}<input type="hidden" name="registre" value="personnes">{% endif %}<input type="hidden" name="document" value="{{ d.pk }}"><button class="btn btn-light" name="action" value="delete_document">Supprimer la pièce {{ forloop.counter }}</button></form></details>{% endif %}</div>{% empty %}Aucune{% endfor %}</td>
+      <td>{% if space.can_edit and not a.archived_on %}<a class="btn btn-light" href="?{% if person %}registre=personnes&amp;{% endif %}modifier={{ a.pk }}#fiche">Modifier</a>
+        <details><summary>Archiver</summary><form method="post">{% csrf_token %}{% if person %}<input type="hidden" name="registre" value="personnes">{% endif %}<input type="hidden" name="item" value="{{ a.pk }}"><label for="motif{{ a.pk }}">Motif</label><input id="motif{{ a.pk }}" name="reason" maxlength="200" required placeholder="Renouvelée, retirée…"><button class="btn btn-light mt-2" name="action" value="archive">Archiver l’autorisation</button></form></details>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p>Aucune autorisation {% if archives %}archivée{% else %}enregistrée{% endif %}.</p>{% endif %}
+    <p class="mt-3 mb-0"><a href="?registre={% if person %}personnes{% endif %}{% if not archives %}&amp;etat=archives{% endif %}">{% if archives %}Voir les autorisations en cours{% else %}Voir les archives{% endif %}</a></p>
+  </section>
+
+  {% if bare %}<details class="school-panel"><summary><strong>{{ bare|length }} enseignant{{ bare|length|pluralize }} sans autorisation d’enseigner au registre</strong></summary>
+    <p>Rien n’est enregistré ici pour ces personnes. Confirmez auprès de votre tutelle qui doit en avoir une.</p><p>{{ bare|join:", " }}</p></details>{% endif %}
+
+  {% if can_save and not archives %}<details class="school-panel" id="fiche" {% if open_form or not items %}open{% endif %}>
+    <summary><strong>{% if editing %}Modifier « {{ editing }} »{% else %}Ajouter une autorisation{% endif %}</strong></summary>
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="{% if editing %}edit_item{% else %}add_item{% endif %}">
+      {% if person %}<input type="hidden" name="registre" value="personnes">{% endif %}{% if editing %}<input type="hidden" name="item" value="{{ editing.pk }}">{% endif %}
+      {% include 'school_modules/_obligations_champs.html' %}
+      <div class="line"><button class="btn btn-primary">Enregistrer l’autorisation</button>{% if editing %}<a class="btn btn-light" href="{{ back }}">Annuler</a>{% endif %}</div></form></details>{% endif %}
+</div>
+{% endblock %}

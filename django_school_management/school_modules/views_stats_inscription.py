@@ -21,9 +21,11 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.views.decorators.cache import never_cache
 from .fee_rules import billing_students, level_code, student_terms
+from .enseignements import PRESCHOOL, PRIMARY
 from .workspace import workspace
 from .classes_ecole import ChoixClasse, lot_annuel, niveau_dossier, ouvrir_classe
 from .niveaux import parse, rank
+from .preinscription_famille import attach_student, with_request
 from .school_setup import CYCLES, LEVELS, class_name, levels_for, school_session, teaching_types
 from .models import (
     ClassCapacity,
@@ -342,6 +344,7 @@ def _local_number(value):
 
 @login_required
 @never_cache
+@with_request
 def inscription_complete_view(request):
     """Fiche complète d'inscription d'un nouvel élève (sans champ département)."""
     import uuid
@@ -546,6 +549,7 @@ def inscription_complete_view(request):
                     contact_tuteur=_local_number(request.POST.get('contact_tuteur'))[:20],
                     whatsapp_correspondant=whatsapp,
                 )
+                attach_student(space, request.POST.get('preinscription'), student)
         except ValidationError as error:
             messages.error(request, error.messages[0])
             return redirect('school_modules:inscription_complete')
@@ -557,13 +561,16 @@ def inscription_complete_view(request):
             request,
             f"Élève {full_name} inscrit avec succès en {class_name(niveau_label, index)} (ID : {student.registration_number or student.temporary_id}).",
         )
+        request.session['enrolled'] = student.pk
         return redirect('school_modules:inscription_hub')
 
     return render(request, 'school_modules/inscription_complete.html', {
         'quartiers': Quartier.objects.all(),
         'communes': COMMUNES_CI,
         'choix_classe': choix,
-        'previous_levels': list(dict.fromkeys([*LEVELS, *levels_for(active_institute)])),
+        # Un élève du primaire ne vient jamais du secondaire ; ailleurs, toute classe antérieure est possible.
+        'previous_levels': list(dict.fromkeys([*(
+            LEVELS if workspace(request).offre.trimestres else PRESCHOOL + PRIMARY), *levels_for(active_institute)])),
         'today': timezone.localdate().isoformat(),
         'nationalites': NATIONALITES,
         'active_academic_year': str(active_session) if active_session else f"{timezone.localdate().year} - {timezone.localdate().year + 1}",
@@ -609,7 +616,9 @@ def _update_enrollment(data, student, space):
         amount = data['droit_examen_paye']
         if not re.fullmatch(r'[0-9]{1,10}', amount):
             raise ValidationError('Indiquez les droits d’examen en francs CFA entiers et positifs ou nuls.')
-        profile.droit_examen_paye = int(amount)
+        # Relevé d'avant le guichet : conservé tel quel, un nouveau paiement passe par la comptabilité.
+        if int(amount) != profile.droit_examen_paye:
+            raise ValidationError('Les droits d’examen s’encaissent à la comptabilité, avec un reçu.')
     for field in ('est_redoublant', 'transport', 'cantine'):
         if data.get(field) in ('on', 'off'):
             setattr(profile, field, data[field] == 'on')

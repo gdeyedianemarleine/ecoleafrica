@@ -16,7 +16,7 @@
     <label>Affectation<select name="affectation"><option value="">Tous les élèves</option>
       {% for key,name in statuses %}<option value="{{ key }}" {% if key == assignment %}selected{% endif %}>{{ name }}</option>{% endfor %}
     </select></label>
-    <label>Niveau ou classe<input name="q" value="{{ query }}" placeholder="Ex. 3ème"></label>
+    <label>Niveau ou classe<input name="q" value="{{ query }}" placeholder="Ex. {{ space.offre.exemple }}"></label>
     <label>Statut<select name="status"><option value="all">Tous</option>
       <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Actifs</option>
       <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactifs</option>

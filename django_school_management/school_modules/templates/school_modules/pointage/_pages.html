@@ -1,0 +1,4 @@
+{% if items.has_other_pages %}<nav class="line mt-3" aria-label="Pages">
+  {% if items.has_previous %}<a class="btn btn-light" href="?{% if params %}{{ params }}&amp;{% endif %}page={{ items.previous_page_number }}">Page précédente</a>{% endif %}
+  <span>Page {{ items.number }} sur {{ items.paginator.num_pages }}</span>
+  {% if items.has_next %}<a class="btn btn-light" href="?{% if params %}{{ params }}&amp;{% endif %}page={{ items.next_page_number }}">Page suivante</a>{% endif %}</nav>{% endif %}

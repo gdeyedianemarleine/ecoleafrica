@@ -1,0 +1,21 @@
+{% extends 'school_modules/pointage/_base.html' %}
+{% block banner %}{% if space.can_export %}<a class="btn btn-light" href="?{% if params %}{{ params }}&amp;{% endif %}export=1">Exporter en Excel</a>{% endif %}{% endblock %}
+{% block page %}
+<section class="school-panel">
+  {% with month|date:"Y-m" as iso %}{% with "mois="|add:iso as keep %}{% include 'school_modules/pointage/_groupes.html' %}{% endwith %}{% endwith %}
+  <form method="get"><input type="hidden" name="groupe" value="{{ group }}"><div class="fields">
+    <div><label for="m-mois">Mois</label><input id="m-mois" type="month" name="mois" max="{{ today|date:'Y-m' }}" value="{{ month|date:'Y-m' }}"></div>
+    {% if group == 'eleves' %}<div><label for="m-classe">Classe</label><select id="m-classe" name="classe">{% for d in departments %}<option value="{{ d.pk }}" {% if d.pk == department.pk %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>{% endif %}</div>
+    <button class="btn btn-outline-primary">Afficher</button></form>
+</section>
+<section class="school-panel"><h2>{% if department %}{{ department.name }} · {% endif %}{{ month|date:"F Y" }}</h2>
+  {% if not start %}<p class="alert alert-info">Aucun retard n’est calculé : l’heure d’arrivée n’est pas saisie.</p>{% endif %}
+  {% if items %}<div class="scroll"><table><thead><tr><th>Nom</th><th class="num">Jours pointés</th><th class="num">Retards</th><th class="num">Arrivée moyenne</th><th class="num">Jours sans départ</th><th class="num">{% if group == 'eleves' %}Absences à l’appel{% else %}Temps sur place{% endif %}</th></tr></thead>
+    <tbody>{% for r in items %}<tr><td><strong>{{ r.name }}</strong><small>{{ r.detail }}</small></td><td class="num" data-label="Jours pointés">{{ r.days }}</td>
+      <td class="num" data-label="Retards">{{ r.late }}{% if r.late %} ({{ r.late_time }} min){% endif %}</td><td class="num" data-label="Arrivée moyenne">{{ r.arrival|default:"—" }}</td>
+      <td class="num" data-label="Jours sans départ">{{ r.open }}</td><td class="num" data-label="{% if group == 'eleves' %}Absences à l’appel{% else %}Temps sur place{% endif %}">{% if group == 'eleves' %}{{ r.absences }}{% else %}{{ r.time }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% include 'school_modules/pointage/_pages.html' %}
+  {% else %}<p>Personne à afficher pour ce mois.</p>{% endif %}
+  <p class="mt-3">{% if group == 'eleves' %}Les absences viennent de l’appel.{% else %}Le temps sur place va de l’arrivée au départ, pauses comprises. Il ne change pas la paie.{% endif %} Ce bilan aide à la gestion interne et n’est pas un document officiel.</p>
+</section>
+{% endblock %}

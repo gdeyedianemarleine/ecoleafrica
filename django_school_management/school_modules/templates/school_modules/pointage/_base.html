@@ -1,0 +1,22 @@
+{% extends 'dashboard.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/_patrimoine_style.html' %}
+<style>
+.pointage input[type=checkbox]{display:inline-block;width:22px;min-height:22px;height:22px;margin:0 8px 0 0;vertical-align:middle;flex:none}
+.pointage .choices label{display:flex;align-items:center;min-height:44px;font-weight:500}
+.pointage .etat{display:inline-block;border-radius:8px;padding:3px 9px;font-weight:700;font-size:.86rem;background:#edf2f7;color:#33485f}
+.pointage .etat.ok{background:#dcf7ed;color:#07543f}
+.pointage .etat.alerte{background:#ffe9d6;color:#7c3300}
+.pointage ol li{margin-bottom:8px}
+.pointage code{overflow-wrap:anywhere;color:#143976}
+.pointage .cle{display:block;padding:12px;border-radius:10px;background:#0f2c52;color:#fff;font-size:1rem;user-select:all}
+.pointage dl{display:grid;gap:4px 16px;grid-template-columns:minmax(0,max-content) minmax(0,1fr);margin:0}
+.pointage dd{margin:0;overflow-wrap:anywhere}
+</style>{% endblock %}
+{% block dashboard-body %}
+<div class="school-home patrimoine pointage">
+  <section class="school-banner"><div><p>Pointage</p><h1>{{ title }}</h1>{% block banner %}{% endblock %}</div></section>
+  {% for message in messages %}<p role="status" class="alert alert-{% if message.level >= 30 %}warning{% else %}success{% endif %}">{{ message }}</p>{% endfor %}
+  {% block page %}{% endblock %}
+</div>
+{% endblock %}

@@ -16,6 +16,15 @@
     {% elif finance.invoices and not finance.balance %}
       <p>Toutes les factures sont réglées.</p>
     {% endif %}
+    {% if online_open and finance.balance and not finance.reconciliation %}
+      <form method="post" action="{% url 'parents:pay' student.pk %}">{% csrf_token %}<input type="hidden" name="jeton" value="{{ online_token }}">
+        <label for="online-amount">Montant à payer en ligne (FCFA)</label>
+        <input id="online-amount" name="montant" inputmode="numeric" pattern="[0-9 ]*" maxlength="13" required value="{% if finance.next_amount %}{{ finance.next_amount|floatformat:"0" }}{% else %}{{ finance.balance|floatformat:"0" }}{% endif %}">
+        <button>Payer par Mobile Money</button>
+        <p class="family-muted">Orange Money, MTN MoMo, Moov Money ou Wave, sur la page sécurisée de CinetPay. Montant multiple de {{ online_step }} FCFA, réparti sur les factures les plus anciennes.</p>
+      </form>
+    {% endif %}
+    {% for item in online_attempts %}<div class="family-row"><span>Paiement en ligne du {{ item.created|date:"d/m/Y H:i" }} · {{ item.amount|floatformat:"0g" }} FCFA</span><a href="{% url 'parents:pay_return' item.reference %}">{{ item.get_status_display }}</a></div>{% endfor %}
   </section>
 
   <section class="family-card" aria-labelledby="family-invoices-title">

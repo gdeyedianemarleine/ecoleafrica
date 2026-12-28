@@ -9,7 +9,7 @@
   <form method="get" class="fields" id="report-form">
     <label>Année scolaire<select name="year" class="form-control">{% for y in years %}<option value="{{ y.pk|unlocalize }}" {% if y.pk == year %}selected{% endif %}>{{ y }}</option>{% endfor %}</select></label>
     <label>Rapport<select name="type" class="form-control">{% for key, label in kinds %}<option value="{{ key }}" {% if key == kind %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-    <label id="term-field">Trimestre<select name="trimestre" class="form-control">{% for n, label in terms %}<option value="{{ n }}" {% if term == n|stringformat:"d" %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    {% if space.offre.trimestres %}<label id="term-field">Trimestre<select name="trimestre" class="form-control">{% for n, label in terms %}<option value="{{ n }}" {% if term == n|stringformat:"d" %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endif %}
     <button class="btn btn-primary">Afficher le rapport</button>
   </form>
 </section>
@@ -48,7 +48,7 @@
 <script>
 (() => {
   const form = document.getElementById('report-form'), field = document.getElementById('term-field');
-  const update = () => { field.hidden = form.elements.type.value !== 'trimestre'; field.style.display = field.hidden ? 'none' : ''; };
+  const update = () => { if (!field) return; field.hidden = form.elements.type.value !== 'trimestre'; field.style.display = field.hidden ? 'none' : ''; };
   form.elements.type.addEventListener('change', update); update();
 })();
 </script>

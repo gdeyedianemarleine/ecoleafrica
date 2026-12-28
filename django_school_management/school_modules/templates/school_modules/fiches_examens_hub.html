@@ -1,5 +1,5 @@
 {% extends 'dashboard.html' %}
-{% block title %}Fiches pour Examens (Bordereaux &amp; Étiquettes BEPC / BAC) | ECOLE PRO AFRICA{% endblock %}
+{% block title %}Fiches pour Examens (Bordereaux &amp; Étiquettes {{ space.offre.fiches|join:' / ' }}) | ECOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
 {% include "school_modules/_desps_exam_layout.html" %}
@@ -22,34 +22,35 @@
           <i class="fas fa-award"></i> Examens Nationaux DECO / MENA
         </span>
         <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white mb-1">
-          Examens · BEPC, TESTOR et BAC
+          Examens · {{ space.offre.fiches|join:' et ' }}
         </h2>
         <p class="text-blue-100/90 text-sm mb-0">
           Préparez les listes de candidats et imprimez les documents de chaque centre.
         </p>
       </div>
       <div class="exam-print-links flex flex-wrap gap-2 shrink-0">
-        <a href="{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}" target="_blank"
+        {% if 'BEPC' in space.offre.fiches or bepc_count %}<a href="{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}" target="_blank"
            class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs no-underline transition">
           <i class="fas fa-print mr-1.5"></i>Bordereau BEPC
-        </a>
-        <a href="{% url 'school_modules:print_examen_doc' 'etiquettes' 'BEPC' %}" target="_blank"
+        </a>{% endif %}
+        {% if 'BEPC' in space.offre.fiches or bepc_count %}<a href="{% url 'school_modules:print_examen_doc' 'etiquettes' 'BEPC' %}" target="_blank"
            class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-xs no-underline transition">
           <i class="fas fa-tags mr-1.5"></i>Étiquettes BEPC
-        </a>
-        <a href="{% url 'school_modules:print_examen_doc' 'bordereau' 'BAC' %}" target="_blank"
+        </a>{% endif %}
+        {% if 'BAC' in space.offre.fiches or bac_count %}<a href="{% url 'school_modules:print_examen_doc' 'bordereau' 'BAC' %}" target="_blank"
            class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs no-underline transition">
           <i class="fas fa-print mr-1.5"></i>Bordereau BAC
-        </a>
-        <a href="{% url 'school_modules:print_examen_doc' 'etiquettes' 'BAC' %}" target="_blank"
+        </a>{% endif %}
+        {% if 'BAC' in space.offre.fiches or bac_count %}<a href="{% url 'school_modules:print_examen_doc' 'etiquettes' 'BAC' %}" target="_blank"
            class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-xs no-underline transition">
           <i class="fas fa-tags mr-1.5"></i>Étiquettes BAC
-        </a>
+        </a>{% endif %}
       </div>
     </div>
   </div>
 
   <nav aria-label="Accès rapide aux examens" class="exam-shortcuts">
+    {% if space.finance %}<a href="{% url 'school_modules:droits_examen' %}">Droits d’examen</a>{% endif %}
     <a href="#centres">1. Centres</a>
     <a href="#import-deco">2. Ajouter</a>
     <a href="#candidats">3. Vérifier</a>
@@ -61,13 +62,13 @@
       <div>
         <div class="stat-label">Centres de composition</div>
         <div class="stat-value font-display">{{ centers|length }}</div>
-        <div class="text-xs font-semibold text-blue-700/80 mt-1">BEPC, TESTOR &amp; BAC</div>
+        <div class="text-xs font-semibold text-blue-700/80 mt-1">{{ space.offre.fiches|join:' et ' }}</div>
       </div>
       <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#DBEAFE;color:#1D63ED;">
         <i class="fas fa-building"></i>
       </div>
     </div>
-    <div class="stat-card kpi-amber flex items-center justify-between gap-3">
+    {% if 'BEPC' in space.offre.fiches or bepc_count %}<div class="stat-card kpi-amber flex items-center justify-between gap-3">
       <div>
         <div class="stat-label">Candidats BEPC / TESTOR</div>
         <div class="stat-value font-display">{{ bepc_count }}</div>
@@ -76,8 +77,8 @@
       <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#FEF3C7;color:#D97706;">
         <i class="fas fa-user-graduate"></i>
       </div>
-    </div>
-    <div class="stat-card kpi-green flex items-center justify-between gap-3">
+    </div>{% endif %}
+    {% if 'BAC' in space.offre.fiches or bac_count %}<div class="stat-card kpi-green flex items-center justify-between gap-3">
       <div>
         <div class="stat-label">Candidats BACCALAURÉAT</div>
         <div class="stat-value font-display">{{ bac_count }}</div>
@@ -86,7 +87,7 @@
       <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-lg" style="background:#D1FAE5;color:#059669;">
         <i class="fas fa-award"></i>
       </div>
-    </div>
+    </div>{% endif %}
   </div>
 
   <!-- 1. Saisie des Centres de composition + Importation / Synchronisation -->
@@ -158,7 +159,7 @@
         <h3 id="import-deco" class="font-display font-bold text-ecole-navy text-lg mb-0.5">
           <i class="fas fa-file-import text-emerald-600 mr-1.5"></i>Ajouter des candidats
         </h3>
-        <p class="text-xs text-slate-500 mb-0">Importez le fichier officiel DECO (Excel <code>.xlsx</code> ou CSV) ou synchronisez vos élèves inscrits en 3ème / Terminale.</p>
+        <p class="text-xs text-slate-500 mb-0">Importez le fichier officiel DECO (Excel <code>.xlsx</code> ou CSV) ou synchronisez vos élèves inscrits en classe d’examen.</p>
       </div>
 
       <!-- Synchronisation 1-clic -->
@@ -166,7 +167,7 @@
         {% csrf_token %}
         <input type="hidden" name="action" value="sync_from_enrolled">
         <div class="text-xs font-extrabold text-blue-900 uppercase">
-          <i class="fas fa-bolt mr-1"></i>Synchronisation automatique depuis les élèves inscrits (3ème / Tle)
+          <i class="fas fa-bolt mr-1"></i>Synchronisation automatique depuis les élèves inscrits
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
           <div>
@@ -206,12 +207,12 @@
               {% for c in centers %}<option value="{{ c.pk }}">{{ c.name }} ({{ c.exam_type }})</option>{% endfor %}
             </select>
           </div>
-          <div>
+          {% if 'BAC' in space.offre.fiches or bac_count %}<div>
             <label>Série (BAC)</label>
             <select name="serie_exam">
               {% for code, label in series_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
             </select>
-          </div>
+          </div>{% endif %}
         </div>
         <div>
           <label>Fichier DECO (.xlsx ou .csv) *</label>
@@ -250,7 +251,7 @@
       </div>
       <div>
         <label>N° Table</label>
-        <input type="text" name="table_number" placeholder="BEP-0001">
+        <input type="text" name="table_number" placeholder="0001">
       </div>
       <div>
         <label>Centre / Série</label>
@@ -286,7 +287,7 @@
               <td data-label="Examen"><span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-bold">{{ cand.exam_type }}</span></td>
               <td data-label="N° Table" class="font-mono text-xs font-bold">{{ cand.table_number|default:"—" }}</td>
               <td data-label="Matricule" class="font-mono text-xs">{{ cand.matricule }}</td>
-              <td data-label="Nom &amp; Prénoms" class="font-bold text-ecole-navy">{{ cand.full_name }}</td>
+              <td data-label="Nom &amp; Prénoms" class="font-bold text-ecole-navy">{{ cand.full_name }}{% if cand.student_id and space.can_collect %}<br><a class="text-xs" href="{% url 'school_modules:record_payment' %}?student={{ cand.student_id }}">Encaisser</a>{% endif %}</td>
               <td data-label="Naissance" class="text-xs text-slate-500">{{ cand.birth_date }} {{ cand.birth_place }}</td>
               <td data-label="Série" class="text-xs font-bold">{{ cand.serie_exam|default:"—" }}</td>
               <td data-label="Centre" class="text-xs">{{ cand.center.name|default:cand.center_name|default:"—" }}</td>
@@ -305,7 +306,7 @@
               <td data-label="Examen"><span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-bold">{{ cand.exam_type }}</span></td>
               <td data-label="N° Table" class="font-mono text-xs font-bold">{{ cand.table_number|default:"—" }}</td>
               <td data-label="Matricule" class="font-mono text-xs">{{ cand.matricule }}</td>
-              <td data-label="Nom &amp; Prénoms" class="font-bold text-ecole-navy">{{ cand.full_name }}</td>
+              <td data-label="Nom &amp; Prénoms" class="font-bold text-ecole-navy">{{ cand.full_name }}{% if cand.student_id and space.can_collect %}<br><a class="text-xs" href="{% url 'school_modules:record_payment' %}?student={{ cand.student_id }}">Encaisser</a>{% endif %}</td>
               <td data-label="Naissance" class="text-xs text-slate-500">{{ cand.birth_date }} {{ cand.birth_place }}</td>
               <td data-label="Série" class="text-xs font-bold">{{ cand.serie_exam|default:"—" }}</td>
               <td data-label="Centre" class="text-xs">{{ cand.center.name|default:cand.center_name|default:"—" }}</td>
@@ -334,7 +335,7 @@
     </h3>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
       <!-- Impression BEPC / TESTOR -->
-      <form method="GET" action="{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}" target="_blank" class="ecole-form rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-3" id="bepcPrintForm">
+      {% if 'BEPC' in space.offre.fiches or bepc_count %}<form method="GET" action="{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}" target="_blank" class="ecole-form rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-3" id="bepcPrintForm">
         <div class="font-display font-bold text-amber-900 text-base"><i class="fas fa-graduation-cap mr-1.5"></i>Zone BEPC &amp; TESTOR</div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -355,10 +356,10 @@
             <button type="submit" formaction="{% url 'school_modules:print_examen_doc' 'etiquettes' 'TESTOR' %}" class="btn btn-warning btn-sm">Étiquettes TESTOR</button>
           </div>
         </div>
-      </form>
+      </form>{% endif %}
 
       <!-- Impression BAC -->
-      <form method="GET" action="{% url 'school_modules:print_examen_doc' 'bordereau' 'BAC' %}" target="_blank" class="ecole-form rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3" id="bacPrintForm">
+      {% if 'BAC' in space.offre.fiches or bac_count %}<form method="GET" action="{% url 'school_modules:print_examen_doc' 'bordereau' 'BAC' %}" target="_blank" class="ecole-form rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3" id="bacPrintForm">
         <div class="font-display font-bold text-emerald-900 text-base"><i class="fas fa-award mr-1.5"></i>Zone BACCALAURÉAT</div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
@@ -384,7 +385,7 @@
             </button>
           </div>
         </div>
-      </form>
+      </form>{% endif %}
     </div>
   </div>
 </div>

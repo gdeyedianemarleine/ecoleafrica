@@ -1,0 +1,65 @@
+{% extends 'dashboard.html' %}
+{% block title %}Carte de {{ person.name }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/cartes/_style.html' %}{% endblock %}
+{% block dashboard-body %}
+<div class="school-home patrimoine cartes">
+  <section class="school-banner"><div><p>Carte d’accès</p><h1>{{ person.name }}</h1>
+    <a class="btn btn-light" href="{% url 'school_modules:cartes' %}?categorie={{ person.category }}">Retour aux cartes</a></div></section>
+  {% for message in messages %}<p role="status" class="alert alert-{% if message.level >= 30 %}warning{% else %}success{% endif %}">{{ message }}</p>{% endfor %}
+  {% if blocked %}<p class="alert alert-warning">{{ blocked }}</p>{% endif %}
+  {% if person.gone %}<p class="alert alert-warning">Cette personne n’est plus en activité dans l’école. Sa carte est refusée à l’entrée.</p>{% endif %}
+  {% if person.extra %}<p class="alert alert-warning">Cette personne a plusieurs cartes ouvertes. Annulez celle en trop dans l’historique.</p>{% endif %}
+
+  <div class="deux">
+    <section class="school-panel"><div class="identite">
+      {% if photo %}<img class="portrait" src="{{ photo }}" alt="Photo de {{ person.name }}">{% else %}<div class="portrait">Sans photo</div>{% endif %}
+      <div><h2>{{ person.label }}</h2>
+        {% if card %}<p><strong>N° {{ card.number }}</strong><br><span class="etat {{ person.state }}">{{ person.state_label }}</span></p>
+          <p>{% if card.valid_until %}Valable du {{ card.valid_from|date:"d/m/Y" }} au {{ card.valid_until|date:"d/m/Y" }}<br>{% endif %}Code de pointeuse : <strong>{{ card.pin }}</strong><br>{% if card.printed_at %}Dernier PDF le {{ card.printed_at|date:"d/m/Y à H:i" }}{% else %}Jamais imprimée{% endif %}</p>
+        {% else %}<p>Aucune carte ouverte.</p>{% endif %}
+        <div class="line">
+          {% if can_make and not person.ready %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="create_card"><button class="btn btn-primary">Créer la carte</button></form>{% endif %}
+          {% if person.ready and space.can_print %}<a class="btn btn-primary" target="_blank" rel="noopener" href="{% url 'school_modules:print_cartes' %}?personne={{ person.key }}">Imprimer la carte</a>
+          <a class="btn btn-light" target="_blank" rel="noopener" href="{% url 'school_modules:print_cartes' %}?personne={{ person.key }}&amp;format=a4">Imprimer sur A4</a>{% endif %}
+        </div></div></div>
+      {% if person.category != 'eleve' and space.can_edit %}
+      <form method="post" enctype="multipart/form-data" class="mt-3">{% csrf_token %}<input type="hidden" name="action" value="edit_photo">
+        <div class="fields"><div><label for="photo">{% if photo %}Changer la photo{% else %}Ajouter une photo{% endif %} (JPEG ou PNG)</label><input id="photo" type="file" name="photo" accept="image/jpeg,image/png" required></div></div>
+        <button class="btn btn-outline-primary">Enregistrer la photo</button></form>
+      {% elif person.category == 'eleve' and not photo and photo_page %}<p class="mt-3"><a href="{% url 'school_modules:photos_hub' %}?q={{ person.name|urlencode }}">Ajouter la photo de l’élève</a></p>{% endif %}
+    </section>
+
+    {% if card and space.can_edit %}
+    <section class="school-panel"><h2>Vie de la carte</h2>
+      <form method="post" class="mb-3">{% csrf_token %}<input type="hidden" name="action" value="edit_chip"><input type="hidden" name="carte" value="{{ card.pk }}">
+        <label for="{{ chip.rfid.id_for_label }}">Numéro de puce (facultatif)</label>{{ chip.rfid }}{{ chip.rfid.errors }}
+        <small class="d-block my-2">{{ chip.rfid.help_text }}</small>
+        <button class="btn btn-outline-primary">Enregistrer la puce</button></form>
+      {% if can_make %}<details class="mb-2"><summary><strong>Remplacer la carte</strong></summary>
+        <form method="post" class="mt-2">{% csrf_token %}<input type="hidden" name="action" value="edit_replace">
+          <p>L’ancienne carte ne passera plus. Le code de pointeuse reste le même. La puce est à saisir de nouveau.</p>
+          <button class="btn btn-primary">Remplacer {{ card.number }}</button></form></details>{% endif %}
+      <details class="mb-2"><summary><strong>Déclarer la carte perdue</strong></summary>
+        <form method="post" class="mt-2">{% csrf_token %}<input type="hidden" name="action" value="edit_lost"><input type="hidden" name="carte" value="{{ card.pk }}">
+          <p>La carte sera refusée tout de suite. Une carte retrouvée ne se rouvre pas : créez-en une nouvelle.</p>
+          <button class="btn btn-danger">Bloquer {{ card.number }}</button></form></details>
+      <details><summary><strong>Annuler la carte</strong></summary>
+        <form method="post" class="mt-2">{% csrf_token %}<input type="hidden" name="action" value="edit_cancel"><input type="hidden" name="carte" value="{{ card.pk }}">
+          <label for="reason">Motif</label><input id="reason" name="reason" maxlength="150" required>
+          <button class="btn btn-danger mt-2">Annuler {{ card.number }}</button></form></details>
+    </section>{% endif %}
+  </div>
+
+  <section class="school-panel"><h2>Historique des cartes</h2>
+    {% if history %}<div class="scroll"><table>
+      <thead><tr><th>Carte</th><th>Créée</th><th>État</th><th>Fermée</th><th>Motif</th></tr></thead>
+      <tbody>{% for item in history %}<tr>
+        <td><strong>{{ item.number }}</strong></td>
+        <td data-label="Créée">{{ item.created|date:"d/m/Y" }}{% if item.issued_by %} par {% firstof item.issued_by.get_full_name item.issued_by.username %}{% endif %}</td>
+        <td data-label="État">{{ item.get_status_display }}</td>
+        <td data-label="Fermée">{{ item.closed_at|date:"d/m/Y à H:i"|default:"—" }}</td>
+        <td data-label="Motif">{% if item.status == 'active' and item.pk != card.pk and space.can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="edit_cancel"><input type="hidden" name="carte" value="{{ item.pk }}"><input type="hidden" name="reason" value="Carte en double"><button class="btn btn-light">Annuler cette carte en double</button></form>{% else %}{{ item.closed_reason|default:"—" }}{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div>{% else %}<p>Aucune carte pour le moment.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

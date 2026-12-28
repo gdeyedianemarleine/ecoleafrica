@@ -70,16 +70,16 @@
               <input type="checkbox" class="custom-control-input" id="sw-exam" name="require_orientation_for_exam_classes"
                      {% if promo_config.require_orientation_for_exam_classes %}checked{% endif %} {% if not can_manage_rules %}disabled{% endif %}>
               <label class="custom-control-label small" for="sw-exam">
-                Exiger une décision officielle d'orientation/admission pour CM2 &rarr; 6ème et 3ème &rarr; 2nde
+                Exiger une décision officielle d'orientation/admission pour {% if space.offre.primaire %}CM2 &rarr; 6ème{% endif %}{% if space.offre.primaire and space.offre.secondaire %} et {% endif %}{% if space.offre.secondaire %}3ème &rarr; 2nde{% endif %}
               </label>
             </div>
-            <div class="custom-control custom-switch mb-2">
+            {% if space.offre.lv2 or promo_config.allow_terminale_repeat != True %}<div class="custom-control custom-switch mb-2">
               <input type="checkbox" class="custom-control-input" id="sw-tle" name="allow_terminale_repeat"
                      {% if promo_config.allow_terminale_repeat %}checked{% endif %} {% if not can_manage_rules %}disabled{% endif %}>
               <label class="custom-control-label small" for="sw-tle">
                 Autoriser le redoublement en Terminale lorsque MGA &lt; seuil
               </label>
-            </div>
+            </div>{% else %}<input type="hidden" name="allow_terminale_repeat" value="on">{% endif %}
             <div class="custom-control custom-switch mb-3">
               <input type="checkbox" class="custom-control-input" id="sw-derog" name="allow_derogations"
                      {% if promo_config.allow_derogations %}checked{% endif %} {% if not can_manage_rules %}disabled{% endif %}>
@@ -176,20 +176,20 @@
                   {% for code, lbl in validation_choices %}<option value="{{ code }}">{{ lbl }}</option>{% endfor %}
                 </select>
               </div>
-              <div class="col-md-6 mb-2">
+              {% if space.offre.secondaire %}<div class="col-md-6 mb-2">
                 <label class="font-weight-bold" for="up-mention">Mention en cas d’échec (3ème, Terminale)</label>
                 <select id="up-mention" name="exam_mention" class="form-control form-control-sm">
                   <option value="">Selon la moyenne</option>
                   {% for key, label in mention_choices %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
                 </select>
-              </div>
-              <div class="col-md-6 mb-2">
+              </div>{% endif %}
+              {% if space.offre.secondaire %}<div class="col-md-6 mb-2">
                 <label class="font-weight-bold" for="up-serie">Série accordée (passage en 2nde ou 1ère)</label>
                 <select id="up-serie" name="oriented_serie" class="form-control form-control-sm">
                   <option value="">Selon la proposition</option>
                   <option>A</option><option>C</option><option>D</option>
                 </select>
-              </div>
+              </div>{% endif %}
               <div class="col-12 mb-2">
                 <label class="font-weight-bold" for="up-reason">Motif du conseil, si la décision diffère de la proposition</label>
                 <input id="up-reason" type="text" name="council_reason" maxlength="500" class="form-control form-control-sm">

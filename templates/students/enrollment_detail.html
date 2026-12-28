@@ -54,6 +54,7 @@
     </div>
     <div class="d-flex gap-2">
       <span class="badge badge-{{ enrollment.status }}">{{ enrollment.get_status_display }}</span>
+      {% if enrollment.student_id and space.can_collect %}<a href="{% url 'school_modules:record_payment' %}?student={{ enrollment.student_id }}" class="btn btn-success">Encaisser</a>{% endif %}
       <a href="{% url 'students:enrollment_list' %}" class="btn btn-outline">Retour à la liste</a>
     </div>
   </div>

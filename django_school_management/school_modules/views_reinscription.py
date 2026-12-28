@@ -86,6 +86,14 @@ def canonical_choices(school):
     return [*CANONICAL_LEVEL_CHOICES, *((level, level) for level in extra)]
 
 
+def offered_choices(school):
+    """Niveaux suivis dans l’école, pour saisir un résultat annuel."""
+    from .services_reinscription import normalize_level_and_serie
+    from .school_setup import levels_for
+    offered = {normalize_level_and_serie(level)[0] for level in levels_for(school)} if school else set()
+    return [row for row in canonical_choices(school) if row[0] in offered] or canonical_choices(school)
+
+
 class DerogationForm(forms.Form):
     derogation_level = forms.ChoiceField()
 
@@ -872,7 +880,7 @@ def reinscription_admin_view(request):
         'audits': audits_qs,
         'students_list': students_list,
         'sessions': sessions,
-        'canonical_levels': canonical_choices(institute),
+        'canonical_levels': offered_choices(institute),
         'decision_choices': AnnualAcademicResult.COUNCIL_DECISION_CHOICES,
         'validation_choices': AnnualAcademicResult.VALIDATION_STATUS_CHOICES,
         'can_manage_rules': _can_manage_promotion_rules(workspace(request)),

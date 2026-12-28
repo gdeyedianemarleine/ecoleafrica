@@ -1,0 +1,33 @@
+{% extends 'school_modules/pointage/_base.html' %}
+{% block page %}
+<form method="post" class="school-panel">{% csrf_token %}
+  <h2>Horaires de l’école</h2>
+  <p>Sans heure d’arrivée, aucun retard n’est calculé. Cet horaire vaut pour toutes les classes qui n’ont pas le leur.</p>
+  {{ form.non_field_errors }}
+  <fieldset class="mb-3"><legend class="h6">Jours de cours</legend>{{ form.student_days.errors }}<div class="fields choices">{% for box in form.student_days %}<label for="{{ box.id_for_label }}">{{ box.tag }}{{ box.choice_label }}</label>{% endfor %}</div></fieldset>
+  <div class="fields">{% for field in form %}{% if field.name != 'student_days' %}<div><label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} (facultatif){% endif %}</label>{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}</div>
+  <p>L’appel fait par un professeur n’est jamais remplacé. Une absence n’est enregistrée que si vous clôturez la journée dans « Passages du jour ». Les messages aux parents sont préparés dans la page SMS et n’en partent jamais seuls.</p>
+  <button class="btn btn-primary">Enregistrer les horaires</button>
+</form>
+<section class="school-panel" id="classes"><h2>Horaires par classe</h2>
+  <p>Facultatif, par exemple pour la double vacation. Une classe qui a son horaire n’a cours que les jours indiqués ici.</p>
+  {% if plans %}<div class="scroll"><table><thead><tr><th>Classe</th><th>Horaire</th><th>Actions</th></tr></thead><tbody>{% for department, lines in plans %}<tr>
+    <td><strong>{{ department.name }}</strong></td>
+    <td data-label="Horaire">{% for days, start, end in lines %}<div>{{ days|capfirst }} : {{ start|time:"H:i" }}{% if end %} – {{ end|time:"H:i" }}{% endif %}</div>{% endfor %}</td>
+    <td>{% if space.can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="classe" value="{{ department.pk }}"><button class="btn btn-light" name="action" value="retirer_classe">Revenir à l’horaire général<span class="sr-only"> pour {{ department.name }}</span></button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if space.can_edit %}<form method="post" class="mt-3">{% csrf_token %}
+    {{ hours.non_field_errors }}
+    {% for field in hours %}{% if field.name == 'classes' or field.name == 'days' %}<fieldset class="mb-3"><legend class="h6">{{ field.label }}</legend>{{ field.errors }}<div class="fields choices">{% for box in field %}<label for="{{ box.id_for_label }}">{{ box.tag }}{{ box.choice_label }}</label>{% empty %}<p>Aucune classe n’a encore d’élève inscrit.</p>{% endfor %}</div></fieldset>{% endif %}{% endfor %}
+    <div class="fields"><div><label for="{{ hours.start.id_for_label }}">Arrivée</label>{{ hours.start }}{{ hours.start.errors }}</div>
+      <div><label for="{{ hours.end.id_for_label }}">Départ (facultatif)</label>{{ hours.end }}{{ hours.end.errors }}</div></div>
+    <button class="btn btn-primary" name="action" value="classe">Enregistrer pour ces classes</button></form>{% endif %}
+</section>
+<section class="school-panel" id="conges"><h2>Jours sans cours</h2>
+  <p>Déclarez ici les jours fériés et les congés : l’application ne les connaît pas. Ces jours-là, aucun retard ni aucune absence d’élève n’est noté.</p>
+  {% if closures %}<div class="scroll"><table><thead><tr><th>Motif</th><th>Dates</th><th>Actions</th></tr></thead><tbody>{% for row in closures %}<tr><td><strong>{{ row.label }}</strong></td>
+    <td data-label="Dates">{{ row.start|date:"d/m/Y" }}{% if row.end != row.start %} au {{ row.end|date:"d/m/Y" }}{% endif %}</td>
+    <td>{% if space.can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="conge" value="{{ row.pk }}"><button class="btn btn-light" name="action" value="retirer_conge">Retirer<span class="sr-only"> {{ row.label }}</span></button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if space.can_edit %}<form method="post" class="mt-3">{% csrf_token %}{% include 'school_modules/_champs.html' with form=closing %}
+    <button class="btn btn-primary" name="action" value="conge">Ajouter ces jours</button></form>{% endif %}
+</section>
+{% endblock %}
