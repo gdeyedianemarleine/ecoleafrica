@@ -1,4 +1,5 @@
 {% extends 'dashboard.html' %}
+{% load droits_ecole %}
 {% block dashboard-body %}
 <div class="container py-4">
   <a href="{% url 'school_modules:inscription_hub' %}">← Inscriptions</a>
@@ -46,7 +47,7 @@
   <p class="alert alert-info">Aucune année scolaire active pour cet établissement.</p>
   {% endif %}
   {% if can_create %}
-  <a class="btn btn-primary" href="{% url 'school_modules:inscription_complete' %}">Nouvelle inscription</a>
+  {% if space|peut:"inscription.create" %}<a class="btn btn-primary" href="{% url 'school_modules:inscription_complete' %}">Nouvelle inscription</a>{% endif %}
   {% endif %}
 </div>
 {% endblock %}

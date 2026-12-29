@@ -57,18 +57,18 @@ def _get_current_institute(request):
     return workspace(request).school
 
 
+def _alumni(request, institute):
+    return workspace(request).limit(school_alumni(institute))
+
+
 def _can_approve_derogation(space):
-    """Seule la direction de l'école sélectionnée statue : le rôle tenu dans une autre école ne compte pas."""
-    user = space.user
-    return bool(user.is_superuser or space.role in ('admin', 'director', 'principal')
-                or (user.is_staff and space.management)
-                or user.has_perm('school_modules.change_reenrollmentderogation'))
+    """Le rôle tenu dans l'école sélectionnée décide seul : ni compte technique, ni permission globale."""
+    return bool(space.school and space.management and space.enrollment and space.can_edit)
 
 
 def _can_manage_promotion_rules(space):
-    user = space.user
-    return bool(user.is_superuser or (user.is_staff and space.management)
-                or user.has_perm('school_modules.change_promotionruleconfig'))
+    """Toute la direction clôture l'année : chef d'établissement, directeur général et fondateur compris."""
+    return _can_approve_derogation(space)
 
 
 def _known(value, choices):
@@ -253,7 +253,7 @@ def reinscription_ancien_view(request, student_id=None):
     # ── ÉTAPE 1/2 : Recherche instantanée d'anciens élèves ──
     if student_id is None:
         q = (request.GET.get('q') or request.GET.get('nom') or '').strip()[:100]
-        qs = school_alumni(institute).select_related(
+        qs = _alumni(request, institute).select_related(
             'admission_student', 'admission_student__choosen_department',
             'ac_session', 'semester', 'extended_profile'
         ).order_by('-id')
@@ -291,7 +291,7 @@ def reinscription_ancien_view(request, student_id=None):
 
     # ── ÉTAPE 2/2 : Fiche récapitulative automatique & Validation sécurisée ──
     student = get_object_or_404(
-        school_alumni(institute).select_related(
+        _alumni(request, institute).select_related(
             'admission_student', 'admission_student__choosen_department', 'ac_session', 'semester'
         ),
         pk=student_id,
@@ -418,11 +418,11 @@ def reinscription_ancien_view(request, student_id=None):
                 request,
                 f"Réinscription validée pour {adm.name} en "
                 f"{libelle(new_enr.department.name, classe_indice)} ({active_session}) — Statut : {ev_after.status_label} "
-                f"(MGA {ev_after.mga}/20, N° inscription #{new_enr.pk})."
+                f"({f'moyenne annuelle {ev_after.mga}/20, ' if ev_after.mga is not None else ''}inscription n° {new_enr.pk})."
             )
             return redirect('school_modules:reinscription_ancien_detail', student_id=student.pk)
         else:
-            messages.error(request, f"Réinscription refusée ({refusal.code}) : {refusal.message}")
+            messages.error(request, 'Réinscription refusée : ' + refusal.message.removeprefix('Réinscription refusée : '))
             # Recharger l'évaluation à jour
             ev = evaluate_student_reenrollment(
                 student=student,
@@ -492,6 +492,12 @@ def reinscription_collective_view(request):
     dept_filter = request.GET.get('previous_department') or request.POST.get('previous_department') or ''
     dept_filter_id = int(dept_filter) if dept_filter.isdecimal() and len(dept_filter) < 19 else None
 
+    space = workspace(request)
+    if space.scope is not None and dept_filter_id not in space.scope:
+        # Agent limité à certaines classes : il réinscrit une de ses classes à la fois.
+        first = space.departments.order_by('name', 'pk').first()
+        dept_filter_id = first.pk if first else -1
+
     execution_report = None
 
     if request.method == 'POST' and request.POST.get('action') == 'execute_collective':
@@ -504,7 +510,7 @@ def reinscription_collective_view(request):
             if not raw_sid.isdecimal() or len(raw_sid) > 18:
                 continue
             sid = int(raw_sid)
-            st = school_alumni(institute).select_related('admission_student').filter(pk=sid).first()
+            st = _alumni(request, institute).select_related('admission_student').filter(pk=sid).first()
             if not st:
                 continue
             target_dept_id = request.POST.get(f'target_dept_{sid}') or ''
@@ -576,7 +582,7 @@ def reinscription_collective_view(request):
             propositions[key] = ChoixClasse(institute, active_session, key.__contains__).propositions()
         ev.classes = propositions[key]
     # Classes de l'année précédente : celles qui avaient des élèves.
-    departments = par_ordre(Department.objects.filter(institute=institute).filter(
+    departments = par_ordre(space.departments.filter(
         Q(enrollments__academic_session=previous_session, enrollments__status__in=('approved', 'completed'))
         | Q(pk__in=Student._base_manager.filter(ac_session=previous_session).values(
             'admission_student__choosen_department'))).distinct())
@@ -731,7 +737,7 @@ def reinscription_admin_view(request):
         if action == 'upsert_result':
             if not _can_manage_promotion_rules(workspace(request)):
                 raise PermissionDenied("Permission insuffisante.")
-            st = selected(school_alumni(institute), request.POST.get('student_id'))
+            st = selected(_alumni(request, institute), request.POST.get('student_id'))
             sess_id = request.POST.get('session_id')
             sess = selected(AcademicSession.objects, sess_id) if sess_id else previous_session
             if not sess or st.ac_session_id != sess.pk:
@@ -861,7 +867,7 @@ def reinscription_admin_view(request):
         'student__admission_student', 'performed_by', 'from_session', 'to_session', 'derogation'
     ).order_by('-created')[:100] if institute else []
 
-    students_list = school_alumni(institute).select_related('admission_student', 'ac_session').order_by('admission_student__name')
+    students_list = _alumni(request, institute).select_related('admission_student', 'ac_session').order_by('admission_student__name')
     sessions = AcademicSession.objects.all().order_by('-year')
 
     from .secondaire import Rules, pending, pending_forms

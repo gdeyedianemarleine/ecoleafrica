@@ -13,7 +13,7 @@
     <section class="school-panel mx-auto" style="max-width:520px">
       <p>École Pro Africa · 403</p>{% include 'includes/mark.html' %}
       <h1 class="h3">Accès restreint</h1>
-      <p>Votre compte ne permet pas d’ouvrir cette page. Vérifiez l’établissement sélectionné ou demandez à la direction de confirmer vos droits.</p>
+      <p>{% if exception %}{{ exception }}{% else %}Votre compte ne permet pas d’ouvrir cette page. Vérifiez l’établissement sélectionné ou demandez à la direction de confirmer vos droits.{% endif %}</p>
       {% if request.resolver_match.namespace == 'parents' %}
         <a href="{% url 'parents:home' %}" class="btn btn-primary">Espace Parents</a>
         <form method="post" action="{% url 'parents:logout' %}">{% csrf_token %}<button class="btn btn-link">Déconnexion</button></form>

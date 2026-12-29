@@ -267,6 +267,19 @@
   </div>
 
   {% endif %}
+  {% if person %}
+  <section class="bg-white rounded-2xl border border-slate-200 shadow-soft p-6 flex flex-wrap items-center gap-4">
+    {% if photo %}<img src="{{ photo }}" alt="Votre photo" width="88" height="112" style="border-radius:8px;object-fit:cover">{% endif %}
+    <div>
+      <h3 class="font-display font-bold text-ecole-navy text-lg mb-1">Ma carte d’accès</h3>
+      {% if card %}
+      <p class="mb-1">Carte n° <strong>{{ card.number }}</strong>{% if card.valid_until %} · valable jusqu’au {{ card.valid_until|date:"d/m/Y" }}{% endif %}</p>
+      <p class="mb-0">{% if blocked %}{{ blocked }}. Contactez l’administration.{% else %}Carte acceptée à l’entrée. En cas de perte, prévenez l’administration.{% endif %}</p>
+      {% else %}<p class="mb-0">Aucune carte active à votre nom. Adressez-vous à l’administration.</p>{% endif %}
+      {% if not photo %}<p class="mb-0">Votre photo n’est pas enregistrée. Remettez-la à l’administration.</p>{% endif %}
+    </div>
+  </section>
+  {% endif %}
   <!-- Voir / Modifier mes infos personnelles -->
   <div class="bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
     <div class="grid grid-cols-1 lg:grid-cols-3">

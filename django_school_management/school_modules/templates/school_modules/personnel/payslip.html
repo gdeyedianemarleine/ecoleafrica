@@ -28,9 +28,9 @@
   {% if space.policy.finance_mode == 'closed' %}
     <p class="muted">Exercice clôturé. Ce bulletin est en lecture seule.</p>
   {% elif not slip.approved_at and controls.edit %}
-    <form method="post">{% csrf_token %}<button class="btn btn-primary" name="action" value="approve">Valider et verrouiller</button></form>
+    {% if refusal %}<p class="muted">{{ refusal }}</p>{% else %}<form method="post">{% csrf_token %}<button class="btn btn-primary" name="action" value="approve">Valider et verrouiller</button></form>{% endif %}
     {% if controls.delete %}<form method="post">{% csrf_token %}<button class="btn btn-outline-danger" name="action" value="discard">Supprimer le brouillon</button></form>{% endif %}
-  {% elif not slip.expense_id and controls.pay %}
+  {% elif slip.approved_at and not slip.expense_id and controls.pay %}
     <form method="post">{% csrf_token %}<p><label for="method">Mode de règlement</label><select id="method" name="method">{% for key,label in methods %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></p><p><label for="reference">Référence du paiement effectué (obligatoire)</label><input id="reference" name="reference" maxlength="80" required></p><button class="btn btn-primary" name="action" value="pay">Enregistrer la dépense</button></form>
   {% endif %}
   {% if controls.print %}

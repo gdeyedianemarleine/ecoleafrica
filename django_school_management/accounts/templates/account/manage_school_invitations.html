@@ -44,16 +44,14 @@
               <div class="form-group col-md-6">
                 <label for="role" class="ep-label">Rôle <span class="text-danger">*</span></label>
                 <select class="form-control ep-select" id="role" name="role">
-                  <option value="teacher">Enseignant</option>
-                  <option value="educator">Éducateur</option>
-
-                  <option value="student">Élève</option>
+                  {% for key, label in roles %}<option value="{{ key }}"{% if key == 'teacher' %} selected{% endif %}>{{ label }}</option>{% endfor %}
                 </select>
               </div>
             </div>
 
+            <p class="text-muted mb-0">Aucun e-mail ne part automatiquement : copiez ensuite le lien et envoyez-le à la personne.</p>
             <button type="submit" class="btn btn-success ep-btn-success mt-3">
-              <i class="fas fa-paper-plane mr-1"></i> Envoyer l'Invitation
+              <i class="fas fa-plus mr-1"></i> Créer l’invitation
             </button>
           </form>
         </div>
@@ -79,7 +77,10 @@
               <tbody>
                 {% for inv in invitations %}
                 <tr>
-                  <td>{{ inv.email }}</td>
+                  <td>{{ inv.email }}
+                    {% if inv.is_valid %}<label class="d-block small mt-2 mb-0">Lien à envoyer
+                      <input class="form-control form-control-sm" readonly onfocus="this.select()" value="{{ request.scheme }}://{{ request.get_host }}{% url 'account:accept_invitation' inv.token %}">
+                    </label>{% endif %}</td>
                   <td>
                     <span class="badge badge-info ep-badge-small">{{ inv.get_role_display|default:inv.role }}</span>
                   </td>
@@ -150,7 +151,7 @@
               </tr>
               <tr>
                 <td><span class="badge badge-info">Élève</span></td>
-                <td class="text-small">Accès à ses notes etemploi du temps</td>
+                <td class="text-small">Accès à ses notes et emploi du temps</td>
               </tr>
             </tbody>
           </table>

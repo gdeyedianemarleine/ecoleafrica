@@ -14,7 +14,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.utils import timezone
 from .deadlines import teacher_periods, term_state
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, ProtectedError, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 
 from django_school_management.academics.models import (
@@ -32,7 +32,7 @@ from django_school_management.students.models import AdmissionStudent, Student
 from django_school_management.teachers.models import Teacher
 
 from .coefficients import count_levels, weights_for
-from .role_policy import DIRECTION as _DIRECTION_ROLES, LIMITS, canonical, module_names
+from .role_policy import DIRECTION as _DIRECTION_ROLES, canonical, module_names
 from .classes_ecole import choix_retenu, classes_de, classes_primaires, filtrer, libelle_eleve, lire_classe
 from .workspace import workspace, management_required
 from .models import (
@@ -49,6 +49,8 @@ from .models import (
     SchoolModuleSettings,
     StudentConductAbsence,
     TeacherAssignment,
+    AccessRight,
+    StaffAccess,
     UserModulePermission,
 )
 
@@ -150,6 +152,33 @@ def _agent_role(user, institute):
             .values_list('role', flat=True).first() or user.requested_role)
 
 
+def give_role(user, institute, role, actor):
+    """Changer de rôle : les modules suivent le nouveau rôle. Un compte sans aucun droit reste sans droit."""
+    if role == _agent_role(user, institute):
+        return
+    UserSchoolMembership.objects.filter(user=user, institute=institute).update(role=role)
+    user.requested_role = role
+    user.save(update_fields=['requested_role'])
+    permission = UserModulePermission.objects.filter(user=user).first()
+    if permission and permission.allowed_modules:
+        permission.allowed_modules = list(module_names(canonical(role), core=True))
+        permission.updated_by = actor
+        permission.save()
+
+
+def school_agents(actor, institute):
+    """Comptes que la direction peut modifier : ni le sien, ni la direction, ni un compte actif dans une autre école."""
+    from .views_rights import members
+
+    # Un rattachement explicite peut accorder plus de droits que le rôle principal.
+    protected = UserSchoolMembership.objects.filter(
+        Q(institute=institute, role__in=_DIRECTION_ROLES) | Q(institute=institute, is_active=False)
+        | (~Q(institute=institute) & Q(is_active=True))
+    ).values('user_id')
+    return members(institute)[1].filter(institute=institute).exclude(
+        Q(pk=actor.pk) | Q(is_staff=True) | Q(requested_role__in=_DIRECTION_ROLES) | Q(pk__in=protected))
+
+
 @management_required
 @transaction.atomic
 def user_access_management(request):
@@ -159,14 +188,7 @@ def user_access_management(request):
         raise PermissionDenied
     from .views_rights import ROLE_LABELS, members
     school_roles, users_qs = members(institute)
-    # Un rattachement explicite peut accorder plus de droits que le rôle principal.
-    protected = UserSchoolMembership.objects.filter(
-        Q(institute=institute, role__in=_DIRECTION_ROLES) | Q(institute=institute, is_active=False)
-        | (~Q(institute=institute) & Q(is_active=True))
-    ).values('user_id')
-    agents = users_qs.filter(institute=institute).exclude(
-        Q(pk=request.user.pk) | Q(is_staff=True) | Q(requested_role__in=_DIRECTION_ROLES) | Q(pk__in=protected)
-    )
+    agents = school_agents(request.user, institute)
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -176,7 +198,8 @@ def user_access_management(request):
             data = request.POST.copy()
             data.setdefault('requested_role', 'academic_officer')
             defaults = {'teacher': 'enseignant', 'educateur': 'educateur', 'academic_officer': 'censeur',
-                        'secretaire': 'secretaire', 'econome': 'econome', 'comptable': 'econome'}
+                        'secretaire': 'secretaire', 'econome': 'econome', 'comptable': 'econome',
+                        'caissiere': 'econome', 'directeur_etudes': 'censeur'}
             data.setdefault('user_type', defaults.get(canonical(data['requested_role']), 'utilisateur'))
             form = SchoolAgentForm(data)
             if form.is_valid():
@@ -187,8 +210,7 @@ def user_access_management(request):
                 UserModulePermission.objects.create(
                     user=agent,
                     user_type=form.cleaned_data['user_type'],
-                    allowed_modules=(list(module_names(agent.requested_role, core=True))
-                                     if agent.requested_role in LIMITS else ['recherche', 'personnel']),
+                    allowed_modules=list(module_names(canonical(agent.requested_role), core=True)),
                     updated_by=request.user,
                 )
                 messages.success(request, f"Compte « {agent.username} » créé et activé avec succès.")
@@ -218,10 +240,9 @@ def user_access_management(request):
             role = request.POST.get('requested_role')
             if role not in _AGENT_ROLES:
                 raise PermissionDenied
-            UserSchoolMembership.objects.filter(user=target, institute=institute).update(role=role)
-            target.requested_role = role
-            target.save(update_fields=['requested_role'])
-            messages.success(request, f"Rôle de {target.username} mis à jour ({_AGENT_ROLES[role]}).")
+            give_role(target, institute, role, request.user)
+            messages.success(request, f"Rôle de {target.username} mis à jour ({_AGENT_ROLES[role]}). "
+                                      "Ses accès sont maintenant ceux de ce rôle.")
         elif action == 'save_privileges':
             user_type = request.POST.get('user_type', 'utilisateur')
             if user_type not in _AGENT_TYPES:
@@ -245,6 +266,7 @@ def user_access_management(request):
                 perm.archive_sessions = archive_years
             perm.updated_by = request.user
             perm.save()
+            StaffAccess.objects.filter(user=target, institute=institute).update(follow_role=False)
             if not target.is_active and request.POST.get('activate_user') == 'on':
                 target.is_active = True
                 target.save(update_fields=['is_active'])
@@ -263,6 +285,8 @@ def user_access_management(request):
             perm.archive_sessions = []
             perm.updated_by = request.user
             perm.save()
+            StaffAccess.objects.filter(user=target, institute=institute).update(follow_role=False)
+            AccessRight.objects.filter(user=target, institute=institute, granted=True).delete()
             messages.warning(request, f"Tous les droits d'accès ont été retirés à {target.username}.")
         elif action == 'grant_archive_access':
             year_label = (request.POST.get('archive_year') or '').strip()
@@ -274,8 +298,14 @@ def user_access_management(request):
                 messages.success(request, f"Accès aux archives « {year_label} » attribué à {target.username}.")
         elif action == 'delete_user':
             uname = target.username
-            target.delete()
-            messages.warning(request, f"Compte utilisateur « {uname} » supprimé définitivement.")
+            try:
+                with transaction.atomic():
+                    target.delete()
+            except ProtectedError:
+                messages.error(request, f"Le compte « {uname} » est lié à des documents à conserver, comme un bulletin "
+                                        'de paie. Désactivez-le : il ne pourra plus se connecter.')
+            else:
+                messages.warning(request, f"Compte utilisateur « {uname} » supprimé définitivement.")
         return redirect('school_modules:user_access')
 
     users = list(users_qs.select_related('module_permission').order_by('-date_joined'))
@@ -301,7 +331,9 @@ def user_access_management(request):
         'users': users,
         'editable_users': editable_users,
         'agent_ids': agent_ids,
-        'role_choices': [(key, ROLE_LABELS[key]) for key in _AGENT_ROLES if canonical(key) == key],
+        'role_choices': [(key, ROLE_LABELS[key]) for key in _AGENT_ROLES
+                         if canonical(key) == key and (
+                             key not in ('subscriber', 'editor') or any(u.school_role == key for u in users))],
         'filter_roles': [(key, label) for key, label in ROLE_LABELS.items() if canonical(key) == key],
         'user_type_choices': tuple(_AGENT_TYPES.items()),
         'password_hints': password_validators_help_texts(),
@@ -321,12 +353,12 @@ def user_privileges_matrix_view(request):
 
 def _calendar_editable(space):
     # L'école modifie sa propre fiche, jamais le calendrier commun.
-    return space.management and space.can_edit and 'trimestres' not in space.denied
+    return space.leads('trimestres') and space.allows('trimestres', 'edit')
 
 
 def _shared_calendar_editable(space):
     # Le calendrier commun sert de repli à toutes les écoles.
-    return (space.management and space.can_edit and 'trimestres' not in space.denied
+    return (space.leads('trimestres') and space.allows('trimestres', 'edit')
             and not InstituteProfile.objects.exclude(pk=space.school.pk).exists())
 
 
@@ -444,7 +476,7 @@ def inscription_hub(request):
     space = workspace(request)
     if not space.enrollment:
         raise PermissionDenied
-    applicants = AdmissionStudent.objects.filter(choosen_department__institute=space.school)
+    applicants = space.limit(AdmissionStudent.objects.filter(choosen_department__institute=space.school), 'choosen_department')
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'update_matricule':
@@ -526,7 +558,9 @@ def inscription_hub(request):
     filters = dict(q=query, department=department, status=status)
     # Élève tout juste inscrit : proposer une fois l'encaissement de ses frais.
     enrolled = request.session.pop('enrolled', None) if space.can_collect else None
+    from .printing import papers
     return render(request, 'school_modules/inscription_hub.html', {
+        'papers': papers(space),
         'enrolled': enrolled if enrolled and space.students.filter(pk=enrolled).exists() else None,
         'students': students.select_related('batch__department', 'batch__year'),
         'student_page': page,
@@ -669,6 +703,12 @@ ENTRY_TABS = {'save_single': 'single', 'save_class_bulk': 'bulk', 'import_grades
               'delete_grade': 'results', 'toggle_lock_trimestre': 'lock', 'save_evaluation': 'evaluations'}
 
 
+def _listed(reasons, shown=10):
+    """Motifs de rejet, élève par élève, sans allonger le message au-delà de l'utile."""
+    more = f' · et {len(reasons) - shown} autre(s)' if len(reasons) > shown else ''
+    return ' · '.join(reasons[:shown]) + more
+
+
 def _back_to_notes(request):
     """Revenir à l'onglet d'où part l'action, avec la classe et la matière déjà choisies."""
     from urllib.parse import urlencode
@@ -744,6 +784,15 @@ def notes_hub(request):
         results = results.filter(Exists(matches))
     # Les anciennes moyennes restent consultables et supprimables, sans nouvelle saisie.
     primary = classes_primaires(space.school)
+    asked = lire_classe(request.GET.get('department') or '')[0]
+    if request.method == 'GET' and str(asked) in map(str, primary):
+        from urllib.parse import urlencode
+        from django.urls import reverse
+        from .primaire import classes as primary_classes
+        keys = [key for key, item in primary_classes(space).items() if str(item.department_id) == str(asked)]
+        if keys:
+            return redirect(reverse('school_modules:primaire_compositions') + (
+                '?' + urlencode({'classe': keys[0]}) if len(keys) == 1 else ''))
     students = students.exclude(admission_student__choosen_department__in=primary)
 
     from . import evaluations
@@ -836,8 +885,8 @@ def notes_hub(request):
             subject_id = request.POST.get('subject')
             scale = request.POST.get('scale') or '20'
             saved = 0
-            errors = 0
-            last_err = ''
+            errors = []
+            names = dict(students.filter(pk__in=ids).values_list('pk', 'admission_student__name'))
             for key, val in request.POST.items():
                 if key.startswith('mark_') and val.strip() != '':
                     sid = key.replace('mark_', '')
@@ -852,12 +901,11 @@ def notes_hub(request):
                         )
                         saved += 1
                     except ValueError as exc:
-                        errors += 1
-                        last_err = str(exc)
+                        errors.append(f'{names[int(sid)]} (« {val.strip()[:20]} ») : {exc}')
             if saved:
                 messages.success(request, f"{saved} note(s) sur /{scale} enregistrée(s) et convertie(s) sur /20.")
             if errors:
-                messages.error(request, f"{errors} note(s) rejetée(s) : {last_err}")
+                messages.error(request, f"{len(errors)} note(s) rejetée(s). {_listed(errors)}")
             return _back_to_notes(request)
 
         if action == 'delete_grade':
@@ -897,7 +945,7 @@ def notes_hub(request):
             subj_id = request.POST.get('subject')
             default_scale = request.POST.get('scale') or '20'
             count = 0
-            rejected = 0
+            rejected = []
             for row in reader:
                 reg = (row.get('matricule') or row.get('id') or '').strip()
                 mark = (row.get('moyenne') or row.get('note') or '').strip()
@@ -908,7 +956,7 @@ def notes_hub(request):
                     Q(registration_number=reg) | Q(temporary_id=reg)
                 ).first()
                 if not student:
-                    rejected += 1
+                    rejected.append(f'{reg[:30]} : matricule absent de vos classes pour cette matière')
                     continue
                 if student and sem_id and subj_id:
                     try:
@@ -921,12 +969,16 @@ def notes_hub(request):
                             user=request.user,
                         )
                         count += 1
-                    except ValueError:
-                        rejected += 1
+                    except ValueError as exc:
+                        rejected.append(f'{reg[:30]} (« {mark[:20]} ») : {exc}')
             msg = f"{count} note(s) importée(s) depuis le fichier (barème /{default_scale})."
-            if rejected:
-                msg += f" {rejected} ligne(s) non autorisée(s) ou invalide(s)."
-            (messages.success if count else messages.error)(request, msg)
+            refused = f"{len(rejected)} ligne(s) non autorisée(s) ou invalide(s). {_listed(rejected)}" if rejected else ''
+            if count:
+                messages.success(request, msg)
+                if refused:
+                    messages.error(request, refused)
+            else:
+                messages.error(request, f'{msg} {refused}'.strip())
             return _back_to_notes(request)
 
         if action == 'toggle_lock_trimestre':

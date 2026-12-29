@@ -996,5 +996,6 @@
     updateLiveSummaryAndProgress();
   })();
 </script>
-{% if request.preinscription %}{% include "school_modules/preinscription/_prefill.html" %}{% endif %}
+{% if saisie %}{% include "school_modules/preinscription/_prefill.html" with prefill=saisie prefill_note="Votre saisie est conservée. Corrigez le point signalé, puis validez." %}
+{% elif request.preinscription %}{% include "school_modules/preinscription/_prefill.html" with prefill=request.preinscription prefill_note="Fiche préremplie avec la demande de la famille. Vérifiez chaque information avec les pièces, puis choisissez l’indice de la classe." %}{% endif %}
 {% endblock %}

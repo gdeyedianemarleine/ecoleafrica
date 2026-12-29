@@ -53,7 +53,7 @@
                 {% endfor %}
               </td>
               <td class="text-right">
-                <a href="{% url 'school_modules:reinscription_ancien_detail' item.student.pk %}" class="btn btn-sm btn-outline-primary">
+                <a href="{% url 'school_modules:modif_inscription' %}?q={{ item.student.registration_number|default:item.student.temporary_id|default:item.student.admission_student.name|urlencode }}" class="btn btn-sm btn-outline-primary">
                   <i class="fas fa-edit"></i> Compléter
                 </a>
               </td>

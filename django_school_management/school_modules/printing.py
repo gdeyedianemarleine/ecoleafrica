@@ -25,17 +25,30 @@ DOCUMENTS = {
     'badges_personnel': ('Badges du personnel', 'id-badge'),
 }
 RESULTS = ('resultats_trimestriels', 'tableau_honneur')
+# Papiers du secrétariat : aucun ne porte de note, de moyenne ni de rang.
+OFFICE = ('liste_classe', 'certificat_scolarite', 'attestation_frequentation', 'fiche_inscription', 'badges_eleves',
+          'badges_controle', 'carte_entree')
 
 
 def available(space):
-    if (not space.school or not space.academic or 'impressions' in space.denied
-            or (space.permissions and not space.permissions.can_print)):
+    if not space.impressions:
         raise PermissionDenied
+    if not space.can_grade:
+        return {key: DOCUMENTS[key] for key in OFFICE}
     if not can_issue(space):
         return {'liste_classe': DOCUMENTS['liste_classe']}
     return {k: v for k, v in DOCUMENTS.items()
             if not (k == 'badges_personnel' and 'profs' in space.denied)
             and (space.offre.trimestres or k not in ('bulletin', *RESULTS))}
+
+
+def papers(space):
+    """Certificat et attestation proposés depuis le dossier de l'élève."""
+    try:
+        found = available(space)
+    except PermissionDenied:
+        return []
+    return [(key, found[key][0]) for key in ('certificat_scolarite', 'attestation_frequentation') if key in found]
 
 
 @never_cache

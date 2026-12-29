@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from functools import wraps
 from collections import Counter, defaultdict
 from datetime import date
 
@@ -19,13 +20,16 @@ from django_school_management.institute.models import InstituteProfile
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from .fee_rules import billing_students, level_code, student_terms
 from .enseignements import PRESCHOOL, PRIMARY
+from .anciens_dossiers import check_level, check_new, identity, known
 from .workspace import workspace
 from .classes_ecole import ChoixClasse, lot_annuel, niveau_dossier, ouvrir_classe
 from .niveaux import parse, rank
 from .preinscription_famille import attach_student, with_request
+from .transfers import departed
 from .school_setup import CYCLES, LEVELS, class_name, levels_for, school_session, teaching_types
 from .models import (
     ClassCapacity,
@@ -342,8 +346,23 @@ def _local_number(value):
     return digits
 
 
+def _keep_entry(view):
+    """Une erreur de saisie ne fait pas perdre la fiche : elle est rendue une seule fois au formulaire."""
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        response = view(request, *args, **kwargs)
+        if request.method == 'POST' and getattr(response, 'url', '').startswith(
+                reverse('school_modules:inscription_complete')):
+            request.session['saisie_inscription'] = {
+                key: value[:200] for key, value in list(request.POST.items())[:80]
+                if value and key not in ('csrfmiddlewaretoken', 'preinscription', 'fiche_complete')}
+        return response
+    return wrapped
+
+
 @login_required
 @never_cache
+@_keep_entry
 @with_request
 def inscription_complete_view(request):
     """Fiche complète d'inscription d'un nouvel élève (sans champ département)."""
@@ -357,7 +376,7 @@ def inscription_complete_view(request):
     active_institute = space.school
 
     active_session = school_session(active_institute)
-    choix = ChoixClasse(active_institute, active_session)
+    choix = ChoixClasse(active_institute, active_session, space.level_open)
     NATIONALITES = [
         'IVOIRIENNE', 'BURKINABE', 'MALIENNE', 'BENINOISE', 'GUINEENNE',
         'TOGOLAISE', 'GHANEENNE', 'SENEGALAISE', 'NIGERIANE', 'NIGERIENNE',
@@ -463,9 +482,7 @@ def inscription_complete_view(request):
 
                 # Double clic ou seconde saisie : même élève, même année.
                 InstituteProfile.objects.select_for_update().get(pk=active_institute.pk)
-                if space.students.filter(admission_student__name__iexact=full_name,
-                                         admission_student__date_of_birth=dob_val, ac_session=sess).exists():
-                    raise ValidationError(f'{full_name}, né(e) le {dob_val:%d/%m/%Y}, est déjà inscrit(e) cette année.')
+                check_new(active_institute, sess, full_name, dob_val)
                 batch = _enrollment_batch(space, request.user, sess, niveau_label, index)
                 dept = batch.department
 
@@ -565,6 +582,7 @@ def inscription_complete_view(request):
         return redirect('school_modules:inscription_hub')
 
     return render(request, 'school_modules/inscription_complete.html', {
+        'saisie': request.session.pop('saisie_inscription', None),
         'quartiers': Quartier.objects.all(),
         'communes': COMMUNES_CI,
         'choix_classe': choix,
@@ -577,6 +595,42 @@ def inscription_complete_view(request):
     })
 
 
+def _update_identity(data, student, space):
+    """Corriger le nom ou la date de naissance, sans créer un second dossier pour la même personne."""
+    person = student.admission_student
+    name = ' '.join(data.get('nom_complet', '').split()).upper()
+    raw = data.get('date_naissance', '').strip()
+    if not name and not raw:
+        return
+    if len(name) > 100:
+        raise ValidationError('Le nom complet est limité à 100 caractères.')
+    try:
+        born = date.fromisoformat(raw) if raw else person.date_of_birth
+    except ValueError:
+        raise ValidationError('Vérifiez la date de naissance.') from None
+    if born and not date(1900, 1, 1) <= born <= date.today():
+        raise ValidationError('La date de naissance est impossible ou future.')
+    person.name, person.date_of_birth = name or person.name, born
+    others = [s for s in known(space.school, [born]).get((identity(person.name), born), ()) if s.pk != student.pk]
+    if others:
+        raise ValidationError(f'Un autre dossier de votre école porte déjà ce nom et cette date de naissance '
+                              f'({others[-1].ac_session}).')
+    Enrollment.objects.filter(institute=space.school, student=student, academic_session=student.ac_session).update(
+        full_name=person.name, date_of_birth=born)
+
+
+def _restore(student, space):
+    """Remettre dans sa classe un élève retiré par erreur cette année."""
+    if departed(Student._base_manager.filter(pk=student.pk)).exists():
+        raise ValidationError('Cet élève a rejoint une autre école. Demandez un transfert de retour.')
+    department = Department.objects.select_for_update().get(pk=student.admission_student.choosen_department_id)
+    from .services_reinscription import _department_capacity_info
+    if _department_capacity_info(department, student.ac_session)['is_full']:
+        raise ValidationError('L’effectif maximum de cette classe est atteint.')
+    student.is_dropped = False
+    student.save(update_fields=['is_dropped'])
+
+
 def _update_enrollment(data, student, space):
     admission = student.admission_student
     profile, _ = StudentExtendedProfile.objects.get_or_create(student=student)
@@ -584,7 +638,8 @@ def _update_enrollment(data, student, space):
     index = data.get('classe_indice', '').strip()
     if level or index:
         level = level or profile.niveau_label or _division(admission.choosen_department.name)[0]
-        level, index = ChoixClasse(space.school, student.ac_session).lire(level, index)
+        level, index = ChoixClasse(space.school, student.ac_session, space.level_open).lire(level, index)
+        check_level(space, student, level)
         student.batch = _enrollment_batch(space, space.user, student.ac_session, level, index, student.pk)
         admission.choosen_department = admission.department_choice = student.batch.department
         profile.niveau_label, profile.classe_indice = level, index
@@ -594,6 +649,7 @@ def _update_enrollment(data, student, space):
         if len(matricule) > 20 or Student._base_manager.exclude(pk=student.pk).filter(registration_number__iexact=matricule).exists():
             raise ValidationError('Ce matricule est invalide ou déjà attribué.')
         student.registration_number = matricule
+    _update_identity(data, student, space)
     if data.get('gender'):
         if data['gender'] not in ('M', 'F'):
             raise ValidationError('Sexe non reconnu.')
@@ -646,6 +702,9 @@ def modif_inscription_view(request):
     if not space.enrollment:
         raise PermissionDenied
     students = space.current_students
+    # Un élève parti par transfert ne revient que par un transfert de retour.
+    removed = Student._base_manager.filter(
+        admission_student__choosen_department__institute=space.school, ac_session=space.session, is_dropped=True)
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'add_quartier':
@@ -663,6 +722,15 @@ def modif_inscription_view(request):
         student_id = request.POST.get('student_id', '')
         if not re.fullmatch(r'[0-9]{1,18}', student_id):
             messages.error(request, 'Sélectionnez un élève.')
+            return redirect('school_modules:modif_inscription')
+        if action == 'restore_enrollment':
+            student = get_object_or_404(removed.select_for_update(of=('self',)), pk=student_id)
+            try:
+                _restore(student, space)
+            except ValidationError as error:
+                messages.error(request, error.messages[0])
+            else:
+                messages.success(request, f'{student.admission_student.name} est de nouveau dans l’effectif.')
             return redirect('school_modules:modif_inscription')
         student = get_object_or_404(students.select_related(None).select_for_update(), pk=student_id)
         if action == 'update_profile':
@@ -691,9 +759,11 @@ def modif_inscription_view(request):
     page = Paginator(students, 40).get_page(request.GET.get('page'))
     return render(request, 'school_modules/modif_inscription.html', {
         'students': page,
-        'can_photos': space.management and 'photos' not in space.denied,
+        'removed': removed.exclude(pk__in=departed(removed).values('pk')).select_related(
+            'admission_student__choosen_department').order_by('admission_student__name', 'pk')[:100],
+        'can_photos': space.leads('photos'),
         'quartiers': Quartier.objects.all(),
-        'choix_classe': ChoixClasse(space.school, space.session),
+        'choix_classe': ChoixClasse(space.school, space.session, space.level_open),
         'query': query,
     })
 

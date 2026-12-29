@@ -178,19 +178,19 @@
           </div>
 
           <div class="mt-4 d-flex gap-2">
-            <button type="submit" class="btn btn-primary btn-sm font-weight-bold flex-fill mr-2">
+            {% if space.can_edit %}<button type="submit" class="btn btn-primary btn-sm font-weight-bold flex-fill mr-2">
               <i class="fas fa-save mr-1"></i>Enregistrer le modèle
-            </button>
-            <button type="button" id="btn-refresh-preview" class="btn btn-outline-success btn-sm font-weight-bold">
+            </button>{% endif %}
+            {% if space.can_print %}<button type="button" id="btn-refresh-preview" class="btn btn-outline-success btn-sm font-weight-bold">
               <i class="fas fa-eye mr-1"></i>Prévisualiser
-            </button>
+            </button>{% endif %}
           </div>
         </div>
       </form>
     </div>
 
     <!-- Prévisualisation PDF en direct -->
-    <div class="col-lg-7 mb-4">
+    {% if space.can_print %}<div class="col-lg-7 mb-4">
       <div class="card border-0 shadow-sm h-100">
         <div class="card-header bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center">
           <span class="font-weight-bold" style="color: #163A50;"><i class="fas fa-eye mr-2 text-primary"></i>Prévisualisation PDF avant impression</span>
@@ -203,11 +203,12 @@
           <iframe id="pdf-preview-frame" src="{% url 'financial_documents:preview_pdf' %}?type={{ doc_type }}" style="width: 100%; height: 670px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff;"></iframe>
         </div>
       </div>
-    </div>
+    </div>{% endif %}
   </div>
 </div>
 
 <script>
+{% if space.can_print %}
   function refreshLivePreview() {
     const base = "{% url 'financial_documents:preview_pdf' %}";
     const params = new URLSearchParams({
@@ -232,5 +233,5 @@
   document.getElementById('btn-refresh-preview')?.addEventListener('click', refreshLivePreview);
   ['inp_paper_format', 'inp_primary_color', 'inp_secondary_color', 'inp_font_family', 'inp_border_style', 'two_up_a5_on_a4']
     .forEach(id => document.getElementById(id)?.addEventListener('change', refreshLivePreview));
-</script>
+{% endif %}</script>
 {% endblock %}

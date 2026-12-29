@@ -181,7 +181,8 @@ class FeeInvoiceForm(forms.ModelForm):
         )
         self.fields['invoice_type'].choices = [('', 'Choisir un poste'), *FeeInvoice.INVOICE_TYPE_CHOICES[:-1]]
         self.fields['total_amount'].widget.attrs.update({'step': 1, 'min': 1})
-        self.fields['status'].choices = FeeInvoice.INVOICE_STATUS_CHOICES[:2]
+        # Une facture saisie est émise : un brouillon ne pourrait pas être encaissé.
+        self.fields['status'].choices = FeeInvoice.INVOICE_STATUS_CHOICES[1:2]
         for key in ('issue_date', 'due_date'):
             self.fields[key].widget.format = '%Y-%m-%d'
         for key, label in zip(
@@ -374,7 +375,23 @@ class CashMovementForm(forms.ModelForm):
         amount = self.cleaned_data.get('amount')
         if amount <= 0:
             raise ValidationError('Le montant doit être strictement positif.')
+        if amount % 1:
+            raise ValidationError('Indiquez un montant entier en FCFA.')
         return amount
+
+    def clean(self):
+        data = super().clean()
+        kind, payment, expense = (data.get(k) for k in ('movement_type', 'related_payment', 'related_expense'))
+        if payment and expense:
+            self.add_error('related_expense', 'Associez un versement ou une dépense, pas les deux.')
+        if payment and kind == 'inflow' and payment.transaction_status != 'completed':
+            self.add_error('related_payment', 'Ce versement est remboursé. Il ne peut plus entrer en caisse.')
+        if payment and kind == 'outflow' and payment.transaction_status != 'refunded':
+            self.add_error('related_payment', 'Ce versement est valide. Remboursez-le avant de sortir l’argent.')
+        if expense and kind == 'inflow' and not CashMovement.objects.filter(
+                related_expense=expense, movement_type='outflow').exists():
+            self.add_error('related_expense', 'Cette dépense n’est pas sortie de la caisse. Elle ne peut pas y revenir.')
+        return data
 
 
 class CashCountForm(forms.ModelForm):

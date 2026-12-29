@@ -28,7 +28,7 @@
           <i class="fas fa-sliders-h text-amber-300 mr-2"></i>Modifications sur l'inscription
         </h2>
         <p class="text-blue-100/90 text-sm mb-0">
-          Modifiez classe,{% if space.offre.lv2 %} LV2,{% endif %} sexe, matricule, statut affecté, contact, quartier, bourse, transport/cantine ou archivez une inscription.
+          Modifiez identité, classe,{% if space.offre.lv2 %} LV2,{% endif %} sexe, matricule, statut affecté, contact, quartier, bourse, transport/cantine ou archivez une inscription.
         </p>
       </div>
       <a href="{% url 'school_modules:inscription_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs sm:text-sm no-underline transition">
@@ -83,7 +83,7 @@
           <select id="modifStudentSelect" name="student_id" required class="w-full">
             <option value="">Choisir un élève...</option>
             {% for s in students %}
-              <option value="{{ s.pk }}">{{ s.admission_student.name }} ({{ s.registration_number|default:s.temporary_id }})</option>
+              <option value="{{ s.pk }}"{% if students|length == 1 %} selected{% endif %}>{{ s.admission_student.name }} ({{ s.registration_number|default:s.temporary_id }})</option>
             {% endfor %}
           </select>
         </div>
@@ -95,6 +95,14 @@
             Identité &amp; Affectation scolaire
           </div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label for="modifNom">Nom et prénoms</label>
+              <input type="text" id="modifNom" name="nom_complet" maxlength="100" placeholder="Inchangés" class="w-full">
+            </div>
+            <div>
+              <label for="modifNaissance">Date de naissance</label>
+              <input type="date" id="modifNaissance" name="date_naissance" max="{% now 'Y-m-d' %}" class="w-full">
+            </div>
             <div>
               <label for="modifMatricule">Matricule</label>
               <input type="text" id="modifMatricule" name="matricule" maxlength="20" placeholder="Nouveau matricule" class="w-full">
@@ -274,6 +282,25 @@
           </button>
         </form>
       </div>
+
+      {% if removed %}
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
+        <h3 class="font-display font-bold text-ecole-navy text-base mb-1">Rétablir une inscription</h3>
+        <p class="text-xs text-slate-500">Élèves retirés de l’effectif cette année.</p>
+        <form method="POST" data-no-double-submit class="ecole-form space-y-3">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="restore_enrollment">
+          <div>
+            <label for="restoreStudentSelect">Élève à rétablir *</label>
+            <select id="restoreStudentSelect" name="student_id" required class="w-full">
+              <option value="">Choisir un élève...</option>
+              {% for s in removed %}<option value="{{ s.pk }}">{{ s.admission_student.name }} · {{ s.admission_student.choosen_department.nom_classe }}</option>{% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary w-full">Rétablir l’élève</button>
+        </form>
+      </div>
+      {% endif %}
     </div>
   </div>
 

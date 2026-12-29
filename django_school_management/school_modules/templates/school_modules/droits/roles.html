@@ -1,0 +1,54 @@
+{% extends 'dashboard.html' %}
+{% block title %}Rôles et droits | {{ space.school.name }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/droits/_style.html' %}{% endblock %}
+{% block dashboard-body %}
+<div class="droits">
+{% url 'school_modules:roles_droits' as here %}
+{% if person %}{% include 'school_modules/seances/_tete.html' with heading='Droits d’une personne' back=here|add:'?role='|add:role back_label='Revenir aux rôles' %}
+{% else %}{% include 'school_modules/seances/_tete.html' with heading='Rôles et droits' %}{% endif %}
+{% if not person %}
+  <nav class="school-panel" aria-label="Choisir un rôle"><h2>1. Choisissez un rôle</h2>
+    <div class="choix">{% for key,label in roles %}<a href="{{ here }}?role={{ key }}"{% if key == role %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</div>
+    <p class="mb-0 mt-3">La direction garde tous les droits et n’apparaît pas ici.</p></nav>
+  <section class="school-panel"><h2>2. Ce que peut faire le rôle {{ role_label }}</h2>
+    {% if description %}<p>{{ description }}</p>{% endif %}
+    <p>Décochez pour retirer un droit à tout le rôle, cochez pour l’ajouter. Un droit refusé au rôle ne peut pas être rendu à une seule personne.{% if role == 'educateur' %} L’éducateur ne voit jamais les notes.{% endif %} La paie s’accorde seulement par les <strong>habilitations de paie</strong>.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="role" value="{{ role }}"><input type="hidden" name="ecole" value="{{ space.school.pk }}">
+      {% include 'school_modules/droits/_tableau.html' %}
+      <input type="hidden" name="fin" value="oui">
+      {% if editable %}<div class="line mt-3"><button class="btn btn-primary" name="action" value="save_role">Enregistrer les droits du rôle</button>
+      {% if custom %}<button class="btn btn-light" name="action" value="reset_role">Revenir aux droits habituels</button>{% endif %}</div>{% endif %}
+    </form></section>
+  {% if limited %}<section class="school-panel"><h2>Comptes encore limités par d’anciens réglages</h2>
+    <p>{% for user in limited %}<a href="{{ here }}?personne={{ user.pk }}">{{ user.get_full_name|default:user.username }}</a>{% if not forloop.last %}, {% endif %}{% endfor %} : leurs anciennes limites passent avant les droits du rôle.</p>
+    {% if editable %}<form method="post">{% csrf_token %}<input type="hidden" name="role" value="{{ role }}"><input type="hidden" name="ecole" value="{{ space.school.pk }}"><button class="btn btn-light" name="action" value="align_role">Appliquer les droits du rôle à ces comptes</button></form>{% endif %}</section>{% endif %}
+  <section class="school-panel"><h2>3. Personnes ayant ce rôle</h2>
+    {% if people %}<ul>{% for user in people %}<li class="py-2"><a href="{{ here }}?personne={{ user.pk }}">{{ user.get_full_name|default:user.username }}</a>{% if not user.is_active %} · compte désactivé{% elif user.approval_status != 'a' %} · en attente de validation{% endif %} · <a href="{% url 'school_modules:apercu_droits' user.pk %}">Voir son espace</a></li>{% endfor %}</ul>
+    {% else %}<p class="mb-0">Aucun compte n’a ce rôle. <a href="{% url 'school_modules:user_access' %}">Créer un compte</a></p>{% endif %}</section>
+{% else %}
+  <section class="school-panel"><h2>{{ person.get_full_name|default:person.username }} · {{ role_label }}</h2>
+    {% if differences %}<p>Ce qui diffère du rôle :</p><ul>{% for item in differences %}<li>{{ item }}</li>{% endfor %}</ul>{% else %}<p>Cette personne a exactement les droits de son rôle.</p>{% endif %}
+    {% if limited %}<p>D’anciens réglages limitent encore ce compte.</p>{% endif %}
+    <div class="line"><a class="btn btn-light" href="{% url 'school_modules:apercu_droits' person.pk %}">Voir son espace</a>
+    {% if editable and differences or editable and limited %}<form method="post">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="user_id" value="{{ person.pk }}"><input type="hidden" name="role" value="{{ role }}"><button class="btn btn-light" name="action" value="reset_person">Revenir aux droits du rôle</button></form>{% endif %}</div></section>
+  <section class="school-panel"><h2>Accès à l’école</h2>
+    {% if access.expired %}<p class="alert alert-warning">L’accès a pris fin le {{ access.ends_on|date:'d/m/Y' }}.</p>{% endif %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="user_id" value="{{ person.pk }}"><input type="hidden" name="role" value="{{ role }}">
+      <div class="fields"><div>{{ access_form.ends_on.label_tag }}{{ access_form.ends_on }}<small>Pour un remplaçant. Laissez vide si l’accès n’a pas de fin.</small></div></div>
+      {% if scoped %}<p>Pour limiter cette personne à certaines classes, cochez-les. Sans choix, elle suit toute l’école.</p>
+        <fieldset><legend>Niveaux entiers</legend>{% if access_form.levels.field.choices %}<div class="cases">{% for box in access_form.levels %}<label for="{{ box.id_for_label }}">{{ box.tag }}{{ box.choice_label }}</label>{% endfor %}</div>{% else %}<p>Aucune classe ouverte.</p>{% endif %}</fieldset>
+        <details{% if access.departments.exists %} open{% endif %}><summary>Choisir des classes précises</summary><fieldset><legend>Classes</legend><div class="cases">{% for box in access_form.departments %}<label for="{{ box.id_for_label }}">{{ box.tag }}{{ box.choice_label }}</label>{% endfor %}</div></fieldset></details>{% endif %}
+      {% if editable %}<button class="btn btn-primary mt-3" name="action" value="save_access">Enregistrer l’accès</button>{% endif %}</form></section>
+  <section class="school-panel"><h2>Exceptions pour cette personne</h2>
+    <p>Les cases colorées diffèrent du rôle. Une case grisée est fixée par le rôle ou par un ancien refus.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="ecole" value="{{ space.school.pk }}"><input type="hidden" name="user_id" value="{{ person.pk }}"><input type="hidden" name="role" value="{{ role }}">
+      {% include 'school_modules/droits/_tableau.html' %}
+      <div class="fields mt-3"><div><label for="until">Dernier jour des droits ajoutés</label><input id="until" type="date" name="until" min="{{ today|date:'Y-m-d' }}" value="{{ until|date:'Y-m-d' }}"><small>Facultatif. S’applique à toutes les cases ajoutées, jamais aux refus.</small></div></div>
+      <input type="hidden" name="fin" value="oui">
+      {% if editable %}<button class="btn btn-primary" name="action" value="save_person">Enregistrer les exceptions</button>{% endif %}</form></section>
+{% endif %}
+  <section class="school-panel"><h2>Historique</h2>
+    {% if history %}<ul class="history">{% for item in history %}<li><strong>{{ item.at|date:'d/m/Y H:i' }}</strong> · {{ item.author.get_full_name|default:item.author.username|default:'Compte supprimé' }}<br>{{ item.summary }}</li>{% endfor %}</ul>{% else %}<p>Aucun changement enregistré.</p>{% endif %}
+    <p class="mb-0"><a href="{% url 'school_modules:permission_matrix' %}">Anciens droits par menu et leur historique</a></p></section>
+</div></div>
+{% endblock %}

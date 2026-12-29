@@ -113,8 +113,7 @@ def requests(request):
     return render(request, 'school_modules/preinscription/demandes.html', {
         'space': space, 'page_obj': page, 'state': state, 'query': query, 'settings': settings,
         'tabs': [(key, label, counts.get(key, 0)) for key, label in FamilyRequest.STATUSES if key != 'erased' or counts.get(key)],
-        'can_configure': can_configure(space),
-        'applications': space.user.requested_role in ('admin', 'academic_officer')})
+        'can_configure': can_configure(space)})
 
 
 class DecisionForm(forms.Form):

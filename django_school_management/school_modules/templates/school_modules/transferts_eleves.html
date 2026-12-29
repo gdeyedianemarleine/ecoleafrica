@@ -42,8 +42,8 @@
           <select id="statut-{{ tr.pk }}" name="statut_affecte"><option value="">Choisir</option>{% for value, label in statuses %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
       </div>
       <div class="mt-3">
-        <button name="action" value="approve" class="btn btn-success">Accueillir l’élève</button>
-        <button name="action" value="reject" formnovalidate class="btn btn-outline-danger">Refuser</button>
+        {% if space.can_edit %}<button name="action" value="approve" class="btn btn-success">Accueillir l’élève</button>
+        <button name="action" value="reject" formnovalidate class="btn btn-outline-danger">Refuser</button>{% endif %}
       </div>
     </form>
     {% endfor %}
@@ -53,12 +53,13 @@
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
       <h3 class="font-bold text-slate-900 text-lg mb-4"><i class="fas fa-paper-plane text-blue-600 mr-2"></i>Demande de transfert</h3>
+{% if space.can_create %}
       <form method="POST" class="ecole-form space-y-3">
         {% csrf_token %}
         <input type="hidden" name="action" value="create_transfer">
         <div>
-          <label>Élève concerné *</label>
-          <select name="student_id" required>
+          <label for="transfert-eleve">Élève concerné *</label>
+          <select id="transfert-eleve" name="student_id" required>
             <option value="">— Choisir un élève —</option>
             {% for st in students %}
               <option value="{{ st.pk }}">{{ st.admission_student.name }} ({{ st.registration_number|default:st.pk }})</option>
@@ -66,23 +67,23 @@
           </select>
         </div>
         <div>
-          <label>Établissement d'origine *</label>
+          <span>Établissement d’origine</span>
           <input type="hidden" name="from_institute" value="{{ school.pk }}">
           <strong>{{ school.name }}</strong>
         </div>
         <div>
-          <label>Établissement de destination *</label>
-          <select name="to_institute" required>
+          <label for="transfert-destination">Établissement de destination *</label>
+          <select id="transfert-destination" name="to_institute" required>
             <option value="">— Choisir la destination —</option>
             {% for inst in institutes %}<option value="{{ inst.pk }}">{{ inst.name }}</option>{% endfor %}
           </select>
         </div>
         <div>
-          <label>Motif du transfert</label>
-          <textarea name="reason" rows="2" placeholder="Déménagement familial, réorientation..."></textarea>
+          <label for="transfert-motif">Motif du transfert</label>
+          <textarea id="transfert-motif" name="reason" rows="2" placeholder="Déménagement familial, réorientation..."></textarea>
         </div>
         <button type="submit" class="btn btn-primary w-full"><i class="fas fa-exchange-alt mr-1.5"></i> Envoyer la demande</button>
-      </form>
+      </form>{% else %}<p class="alert alert-info">Consultation seule : votre compte ne peut pas modifier cette page.</p>{% endif %}
     </div>
 
     <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -111,12 +112,14 @@
                   {% if tr.status == 'approved' %}
                     <span class="badge badge-success">Accepté</span>
                   {% elif tr.status == 'rejected' %}
-                    <span class="badge badge-danger">Refusé</span>
+                    <span class="badge badge-danger">{% if tr.processed_by.institute_id == tr.from_institute_id %}Annulé{% else %}Refusé{% endif %}</span>
                   {% else %}
                     <span class="badge badge-warning">En attente</span>
                   {% endif %}
                 </td>
                 <td class="text-right whitespace-nowrap">
+                  {% if space.can_edit and tr.status == 'pending' and tr.from_institute_id == school.pk %}<form method="post">{% csrf_token %}<input type="hidden" name="transfer_id" value="{{ tr.pk }}">
+                    <button name="action" value="cancel" class="btn btn-sm btn-outline-danger" aria-label="Annuler la demande de {{ tr.student.admission_student.name }}">Annuler</button></form>{% endif %}
                   <span class="text-xs text-slate-500">{% if tr.new_student and tr.to_institute_id == school.pk %}{{ tr.new_student.batch.department.nom_classe }}{% elif tr.new_student %}Parti le {{ tr.processed_at|date:"d/m/Y" }}{% if tr.matricule %} · {{ tr.matricule }}{% endif %}{% elif tr.status == 'rejected' %}Refusé{% elif tr.to_institute_id == school.pk %}À traiter ci-dessus{% else %}En attente de l’école d’accueil{% endif %}</span>
                 </td>
               </tr>

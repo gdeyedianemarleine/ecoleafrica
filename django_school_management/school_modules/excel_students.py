@@ -252,7 +252,7 @@ def export_rows(space, groups, slug, term, subject):
 @require_GET
 def excel_students(request):
     space = workspace(request)
-    if (not space.school or not space.management or 'exports_excel' in space.denied
+    if (not space.leads('exports_excel')
             or (space.permissions and not space.permissions.can_export)):
         raise PermissionDenied
     params = request.GET

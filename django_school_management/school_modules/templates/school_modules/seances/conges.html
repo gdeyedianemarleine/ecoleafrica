@@ -4,17 +4,19 @@
 {% block dashboard-body %}
 {% url 'school_modules:seances' as list_url %}
 {% include 'school_modules/seances/_tete.html' with heading='Jours fériés et congés' back=list_url back_label='Séances et rattrapages' %}
+{% if space.can_create %}
   <form method="post" class="school-panel">{% csrf_token %}<input type="hidden" name="action" value="add_closure">
     <h2>Ajouter des jours sans cours</h2><p>Saisissez les dates du calendrier officiel et celles propres à votre école. L’application n’en propose aucune d’elle-même.</p>
-    {% include 'school_modules/_champs.html' with form=form %}<button class="btn btn-primary">Enregistrer</button></form>
+    {% include 'school_modules/_champs.html' with form=form %}<button class="btn btn-primary">Enregistrer</button></form>{% endif %}
   <section class="school-panel"><h2>Jours enregistrés</h2>
     {% if page_obj.object_list %}<div class="scroll"><table><thead><tr><th scope="col">Nom</th><th scope="col">Nature</th><th scope="col">Dates</th><th scope="col">Action</th></tr></thead>
     <tbody>{% for row in page_obj %}<tr><td><strong>{{ row.label }}</strong></td><td data-label="Nature">{{ row.get_kind_display }}</td>
       <td data-label="Dates">{{ row.start|date:"d/m/Y" }}{% if row.end != row.start %} – {{ row.end|date:"d/m/Y" }}{% endif %}</td>
       <td>{% if can_delete %}<form method="post" onsubmit="return confirm('Retirer ces jours ? Les cours prévus compteront de nouveau.')">{% csrf_token %}<input type="hidden" name="action" value="delete_closure"><input type="hidden" name="jour" value="{{ row.pk }}"><button class="btn btn-light" aria-label="Retirer {{ row.label }}">Retirer</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
     {% include 'includes/pager.html' %}{% else %}<p>Aucun jour enregistré. Les cours des jours fériés et des congés sont donc comptés comme prévus.</p>{% endif %}</section>
+{% if space.can_edit %}
   <form method="post" class="school-panel">{% csrf_token %}<input type="hidden" name="action" value="debut">
     <h2>Début du suivi</h2><p>Un cours compte à partir du jour où il a été ajouté dans l’application. Si l’emploi du temps déjà saisi s’appliquait avant, indiquez depuis quand. Les cours ajoutés plus tard ne sont pas concernés.</p>
-    {% include 'school_modules/_champs.html' with form=options %}<button class="btn btn-light">Enregistrer la date</button></form>
+    {% include 'school_modules/_champs.html' with form=options %}<button class="btn btn-light">Enregistrer la date</button></form>{% endif %}
 </div>
 {% endblock %}

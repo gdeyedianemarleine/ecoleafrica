@@ -1,11 +1,13 @@
 """Contrôle commun des accès directs aux modules scolaires."""
 from django.core.exceptions import PermissionDenied
 
+from .droits import refusal
+from .role_policy import MENUS
 from .workspace import workspace
 
 GROUPS = {
     'parametrage': 'parametrage_hub configuration',
-    'droits': 'user_access user_privileges permission_matrix manage_school_invitations',
+    'droits': 'user_access user_privileges permission_matrix roles_droits apercu_droits manage_school_invitations',
     'etablissement': 'institute_info school_code_self_service regenerate_school_access_code patrimoine_batiments patrimoine_salles patrimoine_equipements autorisations autorisation_piece',
     'trimestres': 'grade_deadlines',
     'coefficients': 'subject_coefficients',
@@ -35,7 +37,44 @@ GROUPS = {
 # Pages ouvertes aux agents autorisés aux démarches DESPS, pas seulement à la direction.
 FILE_CHECKS = {'desps', 'preinscriptions', 'fichiers_echange', 'export_grades'}
 DESPS_AGENTS = FILE_CHECKS | {'formulaires_officiels', 'formulaire_officiel', 'formulaire_vierge', 'demarche_eleve'}
+# Modules réservés à la direction, ou à un agent à qui elle les a ouverts.
+DIRECTION_ONLY = ('recherche', 'photos', 'fiches_examens', 'exports_excel', 'autres_actions', 'statistiques',
+                  'droits', 'profs')
+# Pages des autres applications : module dont dépendent leurs actions.
+NAMESPACES = {'financial_documents': 'comptabilite', 'result': 'notes', 'students': 'inscription',
+              'academics': 'profs', 'teachers': 'profs', 'payroll': 'payroll'}
+CREATIONS = {'record_payment', 'bulk_payment', 'import_assigned', 'inscription_complete', 'announcements', 'payroll',
+             'create_teacher_account', 'cash_register_open'}
 MODULE = {name: group for group, routes in GROUPS.items() for name in routes.split()}
+
+
+def module_of(match):
+    """Module d'une page ou d'une ressource de l'API, à partir de son adresse."""
+    if not match:
+        return ''
+    if match.namespace == 'school_modules' and match.url_name in MODULE:
+        return MODULE[match.url_name]
+    module = getattr(getattr(match.func, 'cls', None), 'module', '')
+    return module if module in MENUS else NAMESPACES.get(match.namespace, '')
+
+
+def action_of(request, name, group):
+    """Action demandée par un enregistrement, d'après la page et le bouton utilisé."""
+    action = request.POST.get('action', '')
+    if name == 'profs_hub' and action in ('assign_bulk', 'assign_pp', 'preview_bulk'):
+        return 'create'
+    if name in ('configuration', 'fee_schedule_update', 'payslip', 'excuse_absence', 'repartition_auto'):
+        return 'edit'
+    if name in CREATIONS or name.endswith(('_create', '_issue')):
+        return 'create'
+    if name == 'sms_hub' and action in ('send_sms', 'send_bulk_csv', 'send_queue'):
+        return 'create'
+    if action.startswith(('delete', 'remove')):
+        return 'delete'
+    if (action.startswith(('create', 'add')) or (name == 'comptabilite_hub' and action == 'record_payment')
+            or (name == 'timetable_hub' and action in ('preview', 'publish'))):
+        return 'create'
+    return 'edit'
 
 
 def check_access(request, name):
@@ -43,58 +82,44 @@ def check_access(request, name):
     if not group:
         return
     space = workspace(request)
-    if not space.school or group in space.denied:
-        raise PermissionDenied
-    if group == 'comptabilite' and not space.finance:
-        raise PermissionDenied
-    if group == 'inscription' and not space.enrollment:
-        raise PermissionDenied
+
+    def need(condition, action='view'):
+        if not condition:
+            raise refusal(space, group, action)
+
+    need(space.school and group not in space.denied)
+    if group == 'comptabilite':
+        need(space.finance)
+    if group == 'inscription':
+        need(space.enrollment)
     # La direction peut ouvrir certaines années à un agent, sans lui donner d'autre accès.
-    if group == 'archives' and not (space.management or (
+    if group == 'archives':
+        need(space.management or (
             space.permissions and 'archives' in (space.permissions.allowed_modules or [])
-            and space.permissions.archive_sessions)):
-        raise PermissionDenied
-    if group in ('recherche', 'photos', 'fiches_examens', 'exports_excel',
-                 'autres_actions', 'statistiques', 'droits', 'profs') and not space.management:
-        raise PermissionDenied
-    if group == 'controle_desps' and name not in DESPS_AGENTS and not space.management:
-        raise PermissionDenied
-    if group == 'sms' and not (space.management or space.finance):
-        raise PermissionDenied
+            and space.permissions.archive_sessions))
+    if group in DIRECTION_ONLY:
+        need(space.leads(group))
+    # Créer un compte relève de la gestion des droits, même avec le module Professeurs.
+    if name == 'create_teacher_account':
+        need(space.management)
+    if group == 'controle_desps' and name not in DESPS_AGENTS:
+        need(space.management)
+    if group == 'sms':
+        need(space.sms)
     if name.startswith('cash_') and 'caisse' in space.denied:
-        raise PermissionDenied
+        raise refusal(space, 'caisse')
     writing = request.method not in ('GET', 'HEAD', 'OPTIONS')
     if writing and group in ('comptabilite', 'payroll') and space.policy.finance_mode == 'closed':
-        raise PermissionDenied('Exercice clôturé')
-    perms = space.permissions
-    action = request.POST.get('action', '')
-    exporting = (action == 'export' or 'export' in request.GET or
+        raise PermissionDenied('L’exercice comptable est clôturé : aucune écriture n’est possible. '
+                               'La direction peut le rouvrir dans la configuration de l’école.')
+    exporting = (request.POST.get('action') == 'export' or 'export' in request.GET or
                  (group == 'exports_excel' and writing))
-    if exporting and ('exports_excel' in space.denied or (perms and not perms.can_export)):
-        raise PermissionDenied
-    if name == 'toggle_conduite_moyenne' and not space.management:
-        raise PermissionDenied
-    if not perms:
-        return
-    if (name.startswith('print_') or name == 'student_statement') and not perms.can_print:
-        raise PermissionDenied
-    if writing and name not in FILE_CHECKS | {'formulaire_officiel'}:
-        if name == 'profs_hub' and action in ('assign_bulk', 'assign_pp', 'preview_bulk'):
-            allowed = perms.can_create
-        elif name in ('configuration', 'fee_schedule_update', 'payslip', 'excuse_absence', 'repartition_auto'):
-            allowed = perms.can_edit
-        elif name in ('record_payment', 'bulk_payment', 'import_assigned', 'inscription_complete', 'announcements',
-                     'payroll', 'create_teacher_account', 'cash_register_open') or name.endswith(('_create', '_issue')):
-            allowed = perms.can_create
-        elif name == 'sms_hub' and action in ('send_sms', 'send_bulk_csv', 'send_queue'):
-            allowed = perms.can_create
-        elif name == 'transferts_eleves' and action in ('approve', 'reject'):
-            allowed = perms.can_edit
-        elif action.startswith(('delete', 'remove')):
-            allowed = perms.can_delete
-        elif action.startswith(('create', 'add')) or (name == 'comptabilite_hub' and action == 'record_payment') or (name == 'timetable_hub' and action in ('preview', 'publish')):
-            allowed = perms.can_create
-        else:
-            allowed = perms.can_edit
-        if not allowed:
-            raise PermissionDenied
+    if exporting:
+        need('exports_excel' not in space.denied and space.allows(group, 'export'), 'export')
+    if name == 'toggle_conduite_moyenne':
+        need(space.management, 'edit')
+    if name.startswith('print_') or name == 'student_statement':
+        need(space.allows(group, 'print'), 'print')
+    if writing and (space.management or group != 'exports_excel') and name not in FILE_CHECKS | {'formulaire_officiel'}:
+        action = action_of(request, name, group)
+        need(space.allows(group, action), action)

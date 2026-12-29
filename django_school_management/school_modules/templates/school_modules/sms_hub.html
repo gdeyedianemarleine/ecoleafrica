@@ -129,6 +129,7 @@
         </span>
       </div>
 
+{% if space.can_create %}
       <form method="POST" class="ecole-form space-y-4" id="sms-compose-form">
         {% csrf_token %}
         <input type="hidden" name="action" value="send_sms">
@@ -226,7 +227,7 @@
         <button type="submit" class="btn btn-primary w-full py-2.5 text-sm font-bold shadow-sm">
           <i class="fas fa-paper-plane mr-1.5"></i> Mettre en attente
         </button>
-      </form>
+      </form>{% else %}<p class="alert alert-info">Consultation seule : votre compte ne peut pas modifier cette page.</p>{% endif %}
     </div>
 
     <!-- Colonne droite : Envoi groupé CSV & Calculateur de taille -->
@@ -247,6 +248,7 @@
           Colonnes attendues (séparateur <code class="font-bold text-[#1D63ED]">;</code>) :
           <code class="px-1.5 py-0.5 rounded bg-white border border-blue-200 text-ecole-navy font-semibold">nom;telephone;message</code>
         </div>
+{% if space.can_create %}
         <form method="POST" enctype="multipart/form-data" class="ecole-form space-y-3.5">
           {% csrf_token %}
           <input type="hidden" name="action" value="send_bulk_csv">
@@ -263,7 +265,7 @@
           <button type="submit" class="btn btn-primary w-full py-2 text-sm font-bold">
             <i class="fas fa-upload mr-1.5"></i> Préparer les SMS
           </button>
-        </form>
+        </form>{% else %}<p class="alert alert-info">Consultation seule : votre compte ne peut pas modifier cette page.</p>{% endif %}
       </div>
 
       <!-- Calculateur de taille d'un message -->
@@ -277,6 +279,7 @@
             <p class="text-xs text-slate-500 m-0">Estimez le nombre de segments avant un envoi.</p>
           </div>
         </div>
+{% if space.can_edit %}
         <form method="POST" class="ecole-form space-y-3">
           {% csrf_token %}
           <input type="hidden" name="action" value="calculate_size">
@@ -284,7 +287,7 @@
           <button type="submit" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-[#1D63ED] text-[#1D63ED] hover:bg-[#1D63ED] hover:text-white font-bold text-xs transition cursor-pointer bg-white">
             <i class="fas fa-ruler-horizontal"></i> Calculer le nombre de SMS
           </button>
-        </form>
+        </form>{% endif %}
         {% if calc_result %}
           <div class="mt-3.5 p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-xs grid grid-cols-3 gap-2 text-center">
             <div class="bg-white rounded-lg p-2 border border-blue-100">
@@ -389,8 +392,8 @@
       <div><b>{{ to_send }}</b> message{{ to_send|pluralize }} à vérifier · <b>{{ in_queue }}</b> dans la file d’envoi
         <small>Un message ne part qu’après votre confirmation. Chaque envoi est facturé par le prestataire.</small></div>
       <div style="display:flex;flex-wrap:wrap;gap:10px">
-        {% if in_queue %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="send_queue"><input type="hidden" name="scope" value="continue"><button class="btn btn-outline-primary" {% if not provider %}disabled{% endif %}>Continuer l’envoi</button></form>{% endif %}
-        {% if to_send %}<form method="post" onsubmit="return confirm('Envoyer {{ to_send }} message(s) ? Ils seront facturés par le prestataire.')">{% csrf_token %}<input type="hidden" name="action" value="send_queue"><input type="hidden" name="scope" value="all"><button class="btn btn-primary" {% if not provider %}disabled{% endif %}>Envoyer {{ to_send }} message{{ to_send|pluralize }}</button></form>{% endif %}
+        {% if in_queue and space.can_create %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="send_queue"><input type="hidden" name="scope" value="continue"><button class="btn btn-outline-primary" {% if not provider %}disabled{% endif %}>Continuer l’envoi</button></form>{% endif %}
+        {% if to_send and space.can_create %}<form method="post" onsubmit="return confirm('Envoyer {{ to_send }} message(s) ? Ils seront facturés par le prestataire.')">{% csrf_token %}<input type="hidden" name="action" value="send_queue"><input type="hidden" name="scope" value="all"><button class="btn btn-primary" {% if not provider %}disabled{% endif %}>Envoyer {{ to_send }} message{{ to_send|pluralize }}</button></form>{% endif %}
       </div>
     </div>
   </section>
@@ -451,8 +454,8 @@
       </div>
       {% if pending_messages %}
       <form method="post" id="sms-selection" class="p-4" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">{% csrf_token %}
-        <button class="btn btn-primary" name="action" value="send_queue" {% if not provider %}disabled{% endif %}>Envoyer la sélection</button>
-        <button class="btn btn-light" name="action" value="cancel_sms">Annuler la sélection</button>
+        {% if space.can_create %}<button class="btn btn-primary" name="action" value="send_queue" {% if not provider %}disabled{% endif %}>Envoyer la sélection</button>{% endif %}
+        {% if space.can_edit %}<button class="btn btn-light" name="action" value="cancel_sms">Annuler la sélection</button>{% endif %}
         {% if pending_total > pending_messages|length %}<small>100 messages affichés sur {{ pending_total }}.</small>{% endif %}
       </form>
       {% endif %}

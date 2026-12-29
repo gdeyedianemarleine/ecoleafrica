@@ -288,7 +288,27 @@ class GradeDeadline(TimeStampedModel):
         """Calendrier applicable : celui de l'école, complété par le calendrier commun."""
         rows = cls.objects.filter(models.Q(institute=None) | models.Q(institute=school)) if school else (
             cls.objects.filter(institute=None))
-        return {row.trimestre: row for row in sorted(rows, key=lambda row: row.institute_id is not None)}
+        calendar = {row.trimestre: row for row in sorted(rows, key=lambda row: row.institute_id is not None)}
+        if getattr(school, 'current_session_id', None):  # un simple identifiant suffit pour lire les verrous
+            start = date(school.current_session.year, 8, 1)
+            for row in calendar.values():
+                mark = row.end_date or row.start_date or row.entry_deadline
+                if mark and mark < start:
+                    # Dates d'une année passée : sans effet sur l'année en cours, à fixer de nouveau.
+                    row.start_date = row.end_date = row.entry_deadline = None
+        return calendar
+
+    @classmethod
+    def change_year(cls, school):
+        """Nouvelle année : trimestres rouverts. Retour à une année dont les résultats sont arrêtés : trimestres fermés."""
+        closed = AnnualAcademicResult.objects.filter(
+            institute=school, academic_session=school.current_session_id).exists()
+        rows = cls.objects.filter(institute=school)
+        rows.update(is_locked=closed)
+        if closed:
+            for term in {1, 2, 3}.difference(rows.values_list('trimestre', flat=True)):
+                cls.objects.create(institute=school, trimestre=term, is_locked=True)
+        return closed
 
     @classmethod
     def own(cls, school, term):
@@ -1707,14 +1727,24 @@ class SchoolAccessCode(TimeStampedModel):
 class UserSchoolMembership(TimeStampedModel):
     """Appartenance vérifiée d'un utilisateur à un ou plusieurs établissements."""
     ROLE_CHOICES = (
-        ('admin', 'Administrateur'),
+        ('admin', 'Administrateur école'),
         ('director', "Chef d'établissement"),
-        ('academic_officer', 'Directeur des études / Censeur'),
-        ('accountant', 'Économe / Comptable'),
-        ('educator', 'Éducateur'),
+        ('directeur_general', 'Directeur général'),
+        ('fondateur', 'Fondateur'),
+        ('academic_officer', 'Censeur'),
+        ('directeur_etudes', 'Directeur des études'),
+        ('secretaire', 'Secrétaire'),
+        ('educateur', 'Éducateur'),
         ('teacher', 'Professeur'),
+        ('comptable', 'Comptable'),
+        ('econome', 'Économe'),
+        ('caissiere', 'Caissière'),
+        ('informaticien', 'Informaticien'),
         ('student', 'Élève'),
         ('parent', 'Parent / Tuteur'),
+        # Anciens codes conservés pour les rattachements déjà enregistrés.
+        ('accountant', 'Économe ou comptable'),
+        ('educator', 'Éducateur'),
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='school_memberships'
@@ -1917,6 +1947,9 @@ class ProfesseurPrincipal(TeachingWrite, TimeStampedModel):
 
     def clean(self):
         check_principal(self)
+
+    def validate_unique(self, exclude=None):
+        """Déjà contrôlé par `check_principal`, avec un message lisible."""
 
     objects = TeachingQuerySet.as_manager()
 
@@ -2453,3 +2486,4 @@ from .subventions_models import SubsidyLine, SubsidyMovement, SubsidyRate, Subsi
 from .autorisations_models import AuthorizationDocument, OfficialAuthorization
 from .echeances_models import OfficialDeadline
 from .inscriptions_examens_models import ExamRegistration, ExamStateFee
+from .droits_models import AccessRight, AccessRightLog, StaffAccess

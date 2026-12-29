@@ -26,7 +26,8 @@
 <h1>Droits par rôle</h1>
 <p>{{ institute.name }} · {% if readonly %}Consultation des accès{% else %}Gestion des accès{% endif %}</p>
 <div class="line">
-<a class="link" href="{% url 'school_modules:user_access' %}">Comptes et profils</a>
+<a class="link" href="{% url 'school_modules:roles_droits' %}">Rôles et droits</a>
+<a class="text-white" href="{% url 'school_modules:user_access' %}">Comptes et profils</a>
 {% if readonly %}<a class="text-white" href="{% url 'school_modules:permission_matrix' %}">Gérer les droits</a>{% else %}<a class="text-white" href="{% url 'school_modules:user_privileges' %}">Vue en lecture seule</a>{% endif %}
 </div>
 </header>

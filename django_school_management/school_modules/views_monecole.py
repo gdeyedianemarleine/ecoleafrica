@@ -17,7 +17,8 @@ from itertools import islice
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import Avg, Prefetch, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -162,7 +163,7 @@ def _school_averages(space, students):
 
 def _management_space(request, module, *, exporting=False):
     space = workspace(request)
-    if not space.school or not space.management or module in space.denied:
+    if not space.leads(module):
         raise PermissionDenied
     if exporting and ('exports_excel' in space.denied or (space.permissions and not space.permissions.can_export)):
         raise PermissionDenied
@@ -1102,6 +1103,27 @@ def diagnostic_images_pdf_view(request):
     })
 
 
+def _save_profile_row(space, student, data):
+    """Une ligne de la grille. Un champ absent garde sa valeur ; le dossier annuel suit le statut."""
+    from .models import StudentExtendedProfile
+    from .views_stats_inscription import _update_enrollment
+
+    key = student.pk
+    matricule = data.get(f'mat_{key}', student.registration_number or '').strip().upper()
+    if not matricule and student.registration_number:
+        student.registration_number = None
+        student.save(update_fields=['registration_number'])
+    profile, _ = StudentExtendedProfile.objects.get_or_create(student=student)
+    language, status = data.get(f'lv2_{key}', profile.lv2).strip(), data.get(f'stat_{key}', '').strip()
+    changes = {
+        'matricule': matricule if matricule != (student.registration_number or '') else '',
+        'lv2': (language or 'aucune') if language != profile.lv2 else '',
+        'statut_affecte': status if status != profile.statut_affecte else ''}
+    if any(changes.values()):
+        _update_enrollment(changes, student, space)
+    return 1
+
+
 @login_required
 def edition_rapide_lv2_matricules_view(request):
     """
@@ -1109,37 +1131,20 @@ def edition_rapide_lv2_matricules_view(request):
     « Modifier une inscription », qui contrôle les places et ouvre la classe si besoin.
     (modif_recherche_matricule.php + modif_recherche_lv2.php).
     """
-    from .models import StudentExtendedProfile
-
+    space = workspace(request)
     if request.method == 'POST' and request.POST.get('action') == 'save_bulk_profiles':
-        student_ids = request.POST.getlist('student_ids')
         updated = 0
-        for sid in student_ids:
-            st = workspace(request).current_students.filter(pk=sid).first()
-            if not st:
-                continue
-            ext, _ = StudentExtendedProfile.objects.get_or_create(student=st)
-            new_mat = (request.POST.get(f'mat_{sid}') or '').strip().upper()
-            sent = f'lv2_{sid}' in request.POST  # colonne absente : la langue enregistrée est gardée
-            new_lv2 = (request.POST.get(f'lv2_{sid}') or '').strip()
-            new_stat = (request.POST.get(f'stat_{sid}') or '').strip()
-
-            if new_mat != (st.registration_number or ''):
-                st.registration_number = new_mat or None
-                st.save(update_fields=['registration_number'])
-
-            changed_ext = False
-            if sent and ext.lv2 != new_lv2:
-                ext.lv2 = new_lv2
-                changed_ext = True
-            if new_stat in ('Affecté', 'Non Affecté') and ext.statut_affecte != new_stat:
-                ext.statut_affecte = new_stat
-                changed_ext = True
-            if changed_ext:
-                ext.save()
-            updated += 1
-
-        messages.success(request, f"{updated} fiche(s) élève(s) mise(s) à jour (matricules, LV2 et statuts).")
+        ids = [key for key in request.POST.getlist('student_ids') if key.isdecimal() and len(key) < 19]
+        for student in space.current_students.filter(pk__in=ids).order_by('admission_student__name', 'pk'):
+            try:
+                with transaction.atomic():
+                    updated += _save_profile_row(space, student, request.POST)
+            except ValidationError as error:
+                messages.error(request, f'{student.admission_student.name} : {error.messages[0]}')
+            except IntegrityError:
+                messages.error(request, f'{student.admission_student.name} : ce matricule est déjà attribué.')
+        if updated:
+            messages.success(request, f"{updated} fiche(s) élève(s) mise(s) à jour (matricules, LV2 et statuts).")
         return redirect(request.get_full_path())
 
     dept_id = request.GET.get('department') or ''

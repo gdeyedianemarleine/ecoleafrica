@@ -8,7 +8,8 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.password_validation import validate_password
 from django.db.models import Q
 from django.db import transaction
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
+from .role_policy import invitation_roles
 from .workspace import management_required
 from .deadlines import teacher_deadlines_view as teacher_deadlines_view
 from .catalogue_enseignants import create_teacher_account_view
@@ -27,7 +28,6 @@ from django_school_management.teachers.models import Teacher
 
 from .models import (
     ClassCapacity,
-    LoginAuditLog,
 )
 
 User = get_user_model()
@@ -64,12 +64,12 @@ def institute_info_view(request):
 def login_history_view(request):
     """Historique des connexions utilisateurs."""
     q = (request.GET.get('q') or '').strip()
-    logs = LoginAuditLog.objects.filter(user__institute=request.space.school, user__is_superuser=False).select_related('user')
+    from .models import PageVisit
+    from .visits import label, logins
+
+    logs = logins(request.space.school)
     if q:
         logs = logs.filter(Q(user__username__icontains=q) | Q(ip_address__icontains=q))
-    from .models import PageVisit
-    from .visits import label
-
     visits = PageVisit.objects.filter(institute=request.space.school).select_related('user')
     if q:
         visits = visits.filter(user__username__icontains=q)
@@ -115,10 +115,12 @@ def password_activation_view(request):
         if new_pw != confirm_pw:
             messages.error(request, 'Les deux mots de passe ne correspondent pas.')
         else:
+            reopened = not target.is_active
             target.set_password(new_pw)
             target.is_active = True
             target.save()
-            messages.success(request, f"Nouveau mot de passe activé pour {target.username}.")
+            messages.success(request, f"Nouveau mot de passe activé pour {target.username}." + (
+                ' Ce compte était révoqué : il peut de nouveau se connecter.' if reopened else ''))
         return redirect('school_modules:password_activation')
 
     return render(request, 'school_modules/password_activation.html', {
@@ -316,6 +318,8 @@ def super_admin_hub_view(request):
             email = (request.POST.get('email') or '').strip().lower()
             role = (request.POST.get('role') or 'teacher').strip()
             target = selected(InstituteProfile.objects, school_id)
+            if role not in dict(invitation_roles()):
+                raise PermissionDenied
             if email:
                 inv = SchoolInvitation.objects.create(
                     institute=target,
@@ -333,7 +337,7 @@ def super_admin_hub_view(request):
     recent_invitations = SchoolInvitation.objects.select_related('institute').all()[:12]
     return render(request, 'school_modules/super_admin_hub.html', {
         'institutes': institutes,
-        'recent_invitations': recent_invitations,
+        'recent_invitations': recent_invitations, 'invitation_roles': invitation_roles(),
         'total_users': User.objects.count(),
         'total_superusers': User.objects.filter(is_superuser=True).count(),
         'total_students': Student.objects.count(),
@@ -356,7 +360,7 @@ def timetable_hub_view(request):
     space = workspace(request)
     if not space.can_plan:
         raise PermissionDenied
-    can_edit = space.management or space.role in ('academic_officer', 'directeur_etudes')
+    can_edit = space.planner
     if request.method == 'GET' and 'continuite' in request.GET:
         from .continuity import continuity_view
         return continuity_view(request, space, can_edit)
@@ -476,7 +480,8 @@ def timetable_hub_view(request):
                     for warning in add_warnings(space.school, space.session, [saved]):
                         messages.warning(request, warning)
                     return redirect(destination)
-                messages.error(request, ' '.join(error for errors in form.errors.values() for error in errors))
+                messages.error(request, ' '.join(dict.fromkeys(
+                    error for errors in form.errors.values() for error in errors)))
 
             courses = courses_for(planning_assignments(space))
             if filters.get('teacher'):

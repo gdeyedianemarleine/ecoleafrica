@@ -3,11 +3,12 @@ import logging
 from datetime import timedelta
 
 from django.db import DatabaseError, transaction
-from django.db.models import F
+from django.db.models import Exists, F, OuterRef, Q
+from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from .access import MODULE
-from .models import PageVisit
+from .models import LoginAuditLog, PageVisit
 from .role_policy import MENUS
 from .workspace import workspace
 
@@ -43,6 +44,22 @@ def record(request, response):
     except DatabaseError:
         # Deux premières visites simultanées, ou journal indisponible : la page reste servie.
         logger.warning('Visite non enregistrée', exc_info=True)
+
+
+def logins(school):
+    """Connexions à montrer à la direction de `school`, à l'écran comme dans l'API.
+
+    Un agent peut travailler dans plusieurs écoles : une journée passée uniquement dans une autre n'est pas montrée,
+    ni une bascule vers une autre école. L'opérateur de la plateforme n'apparaît jamais.
+    """
+    days = PageVisit.objects.filter(user=OuterRef('user'), day=OuterRef('on'))
+    return LoginAuditLog.objects.filter(user__is_superuser=False).annotate(
+        on=TruncDate('created'), here=Exists(days.filter(institute=school)),
+        away=Exists(days.exclude(institute=school)),
+    ).filter(
+        Q(page_visited__startswith=f'SWITCH_ECOLE:{school.pk}:')
+        | (~Q(page_visited__contains='SWITCH_ECOLE:') & (Q(here=True) | Q(user__institute=school, away=False)))
+    ).select_related('user')
 
 
 def purge():

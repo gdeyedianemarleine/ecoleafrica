@@ -1,5 +1,6 @@
 """Périmètre des ressources historiques de gestion scolaire."""
-from rest_framework import permissions
+from django.utils import timezone
+from rest_framework import permissions, serializers
 from rest_framework.exceptions import PermissionDenied
 
 from django_school_management.institute.models import InstituteProfile
@@ -34,7 +35,8 @@ class SchoolResource:
         finance = self.module == 'comptabilite'
         if self.module in space.denied or space.denied.intersection(self.required_modules):
             raise PermissionDenied()
-        if not (space.finance if finance else space.management):
+        # Comme l'écran : la direction, ou l'agent à qui l'école a ouvert ce module.
+        if not (space.finance if finance else space.leads(self.module) if self.module else space.management):
             raise PermissionDenied()
         if request.method not in permissions.SAFE_METHODS:
             if finance and space.policy.finance_mode == 'closed':
@@ -53,7 +55,11 @@ class SchoolResource:
             qs = qs.order_by('pk')
         if not self.school_path:
             return qs
-        return qs.filter(**{self.school_path: workspace(self.request).school})
+        space = workspace(self.request)
+        qs = qs.filter(**{self.school_path: space.school})
+        if self.school_path.endswith('department__institute'):
+            qs = space.limit(qs, self.school_path.removesuffix('__institute'))
+        return qs
 
     def get_serializer(self, *args, **kwargs):
         serializer = super().get_serializer(*args, **kwargs)
@@ -63,6 +69,11 @@ class SchoolResource:
         for key, field in serializer.fields.items():
             if key in ('updated_by', 'sent_by', 'granted_by', 'created_by', 'requested_by', 'recorded_by', 'set_by'):
                 field.read_only = True
+            if type(field) is serializers.DateField and not serializer.instance and not (field.required or field.read_only):
+                source = serializer.Meta.model._meta.get_field(field.source)
+                if source.default is timezone.now:
+                    # Sans date dans l'envoi, le modèle donnerait un instant là où l'on attend un jour.
+                    field.default = timezone.localdate
             if getattr(field, 'queryset', None) is None:
                 continue
             if key == 'student':

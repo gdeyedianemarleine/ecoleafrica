@@ -194,7 +194,7 @@ class TeacherViewSet(Reading, viewsets.ReadOnlyModelViewSet):
     search_fields = ['name', 'employee_id']
 
     def allowed(self, space):
-        return space.management and 'personnel' not in space.denied
+        return space.leads('profs') and 'personnel' not in space.denied
 
     def rows(self):
         return self.space.teachers.select_related('designation').order_by('name', 'pk')

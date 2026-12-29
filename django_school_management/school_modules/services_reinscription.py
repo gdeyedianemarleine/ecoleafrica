@@ -176,7 +176,7 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
             or st.admission_student.choosen_department.institute_id == institute.pk
         ]
 
-    from .bulletins import ranks
+    from .bulletins import class_label, ranks
     from .moyennes import term_averages
     from .secondaire import ADVICE, Rules, is_repeating, provisional, science_mean
     rules = Rules(institute)
@@ -201,7 +201,7 @@ def compute_and_sync_annual_results(institute, academic_session, user=None, publ
         label = dept.name if dept else raw_lvl
         mga = provisional((t1, t2, t3), rules.weights(label))
         general = rules.applies(label)
-        classe_lbl = f"{dept.name if dept else canon_lvl} {ext.classe_indice if ext else ''}".strip()
+        classe_lbl = class_label(dept.name if dept else canon_lvl, ext.classe_indice if ext else '')
 
         division = dept.pk if dept else None, ext.classe_indice if ext else ''
         previous = existing.get(st.pk)
@@ -408,6 +408,20 @@ def _department_capacity_info(dept, target_session):
     }
 
 
+def _readmitted(ev):
+    """Retour après une interruption : seule une dérogation approuvée fixe le niveau d'accueil."""
+    row = ev.config and ev.config.allow_derogations and ReenrollmentDerogation.objects.filter(
+        institute=ev.institute, student=ev.student, from_session=ev.previous_session, to_session=ev.active_session,
+        status=ReenrollmentDerogation.STATUS_APPROVED).first()
+    if not row:
+        return False
+    ev.derogation, ev.status_badge = row, 'ADMIS'
+    ev.status_label = 'Réadmission par dérogation' + (f' ({row.official_reference})' if row.official_reference else '')
+    ev.authorized_level, ev.authorized_serie = row.requested_level, row.requested_serie
+    ev.rule_applied = f'READMISSION_DEROGATION:{row.official_reference or row.pk}'[:120]
+    return True
+
+
 def evaluate_student_reenrollment(student, institute, target_session=None, previous_session=None):
     """
     Évalue intégralement un ancien élève pour réinscription en appliquant :
@@ -540,12 +554,14 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
             ).exclude(academic_session=previous_session).exists()
             or (student.ac_session_id and student.ac_session.year < previous_session.year)
         )
+        if _readmitted(ev):
+            return _match_classes(ev, institute, student_dept, target_session)
         ev.status_badge = 'BLOQUE'
         ev.status_label = 'Interruption de scolarité' if older_exists else 'Non inscrit N-1'
         ev.blocking_code = 'INTERRUPTED_SCHOOLING' if older_exists else 'NO_PREVIOUS_ENROLLMENT'
         ev.blocking_reason = (
             f"Élève revenant après une interruption de scolarité (aucune inscription effective en {previous_session}). "
-            "Procédure de réadmission administrative requise."
+            "Demandez une dérogation : la direction décide de la réadmission et du niveau."
             if older_exists
             else f"Aucune inscription effective trouvée dans cet établissement pour l'année précédente ({previous_session})."
         )
@@ -593,7 +609,8 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
 
     # Renseigner les données académiques en lecture seule
     ev.previous_level = annual_res.level_code or prev_level
-    ev.previous_classe = annual_res.classe_label or ev.previous_classe
+    from .classes_ecole import sans_doublon
+    ev.previous_classe = sans_doublon(annual_res.classe_label) or ev.previous_classe
     ev.previous_serie = annual_res.serie or prev_serie
     ev.avg_t1 = annual_res.avg_t1
     ev.avg_t2 = annual_res.avg_t2
@@ -651,10 +668,12 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
         return ev
 
     if annual_res.council_decision == AnnualAcademicResult.DECISION_INTERRUPTION:
+        if _readmitted(ev):
+            return _match_classes(ev, institute, student_dept, target_session)
         ev.status_badge = 'BLOQUE'
         ev.status_label = 'Interruption de scolarité'
         ev.blocking_code = 'INTERRUPTED_SCHOOLING'
-        ev.blocking_reason = "Élève en interruption de scolarité. Réadmission manuelle par la direction requise."
+        ev.blocking_reason = "Élève en interruption de scolarité. Demandez une dérogation : la direction décide de la réadmission et du niveau."
         ev.rule_applied = 'INTERRUPTION_SCOLARITE'
         return ev
 
@@ -772,7 +791,7 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
 
     if approved_derogation:
         ev.status_badge = 'ADMIS'
-        ev.status_label = f"Dérogation officielle ({approved_derogation.official_reference})"
+        ev.status_label = ' · '.join(filter(None, ('Dérogation officielle', approved_derogation.official_reference)))
         ev.authorized_level = approved_derogation.requested_level
         ev.authorized_serie = approved_derogation.requested_serie
         ev.rule_applied = f"DEROGATION_APPROUVEE:{approved_derogation.official_reference}"
@@ -868,6 +887,7 @@ def evaluate_student_reenrollment(student, institute, target_session=None, previ
 def _match_classes(ev, institute, student_dept, target_session):
     # 8. Filtrage strict des classes/départements compatibles dans l'établissement
     from .classes_ecole import decouper, niveaux_par_cycle, par_ordre
+    from .school_setup import teaching_types
     scope = Q(institute=institute)
     # Un redoublant peut conserver sa propre classe historique sans établissement.
     if student_dept and student_dept.institute_id is None:
@@ -884,8 +904,11 @@ def _match_classes(ev, institute, student_dept, target_session):
     # Une nouvelle classe peut naître à la réinscription, dans un cycle que l'école enseigne déjà.
     existing = {decouper(info['department'].name) for info in compatible + incompatible}
     known = {level for level, _ in existing}
+    # Primaire déclaré : le premier CP1 s'ouvre avec les élèves venus de la grande section.
+    small = 'primaire' in teaching_types(institute)
     ev.niveaux_ouvrables = [
-        level for levels in niveaux_par_cycle(institute, existing).values() if known.intersection(levels)
+        level for levels in niveaux_par_cycle(institute, existing).values()
+        if known.intersection(levels) or small and 'CP1' in levels
         for level in levels if _level_allowed(ev, level)]
 
     if not compatible and not ev.niveaux_ouvrables:

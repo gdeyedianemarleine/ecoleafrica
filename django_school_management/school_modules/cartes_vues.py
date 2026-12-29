@@ -211,10 +211,10 @@ def load_person(request, kind, pk):
 
 def former_student(space, pk):
     from django_school_management.students.models import Student
-    return selected(Student._base_manager.filter(
+    return selected(space.limit(Student._base_manager.filter(
         pk__in=AccessCard.objects.filter(institute=space.school).values('student'),
         admission_student__choosen_department__institute=space.school,
-    ).select_related('admission_student__choosen_department', 'extended_profile'), str(pk))
+    )).select_related('admission_student__choosen_department', 'extended_profile'), str(pk))
 
 
 class ChipForm(forms.Form):
@@ -303,7 +303,7 @@ def card_person(request, kind, pk):
         'chip': chip or (ChipForm(initial={'rfid': person.card.rfid}, school=space.school, person=person)
                          if person.card else None),
         'can_make': space.can_create and not blocked and not person.gone, 'title': person.name,
-        'photo_page': rules.manages_students(space) and space.management and 'photos' not in space.denied,
+        'photo_page': rules.manages_students(space) and space.leads('photos'),
     })
 
 

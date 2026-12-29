@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from django_school_management.result.models import Result
-from .models import EvaluationMark, ExchangeSettings, GradeDeadline, GradeScaleRecord
+from .models import DailyAttendance, DeletedGradeLog, EvaluationMark, ExchangeSettings, GradeDeadline, GradeScaleRecord
 from .planning import for_class
 
 TYPES = {10: 'Interrogation /10', 20: 'Interrogation /20', 40: 'Devoir /40'}
@@ -72,6 +72,10 @@ def record(result, history, average, date, scale, value, user, weight):
     mark, _ = EvaluationMark.objects.update_or_create(result=result, evaluated_on=date, scale=scale,
         defaults=dict(score=value, recorded_by_id=user.pk))
     history[:] = [m for m in history if m.pk != mark.pk] + [mark]
+    return consolidate(result, history, user, weight)
+
+
+def consolidate(result, history, user, weight):
     average = average_of([(m.score, m.scale) for m in history], weight)
     result.theory_marks = int(average.quantize(Decimal('1'), rounding=ROUND_HALF_UP))
     result.practical_marks = 0
@@ -79,6 +83,20 @@ def record(result, history, average, date, scale, value, user, weight):
     GradeScaleRecord.objects.update_or_create(result=result,
         defaults=dict(raw_score=average, scale=20, normalized_20=average, recorded_by=user))
     return average
+
+
+def erase(result, history, mark, school, user, weight):
+    """Retirer une note saisie par erreur, avec sa trace. Sans autre note, l'élève redevient « sans note »."""
+    DeletedGradeLog.objects.create(
+        student_name=result.student.admission_student.name, subject_name=result.subject.name[:100],
+        semester_label=str(result.semester), previous_marks=f'{mark.score}/{mark.scale}',
+        reason=f'[École {school.pk}] Note du {mark.evaluated_on:%d/%m/%Y} retirée', deleted_by=user)
+    history[:] = [m for m in history if m.pk != mark.pk]
+    mark.delete()
+    if history:
+        consolidate(result, history, user, weight)
+    else:
+        result.delete()
 
 
 def register(query, results):
@@ -137,13 +155,12 @@ def grid(request, space, students, assignments, semesters, subjects, read_only=F
         raise ValidationError('Choisissez une interrogation sur 10 ou 20, ou un devoir sur 40.')
     date = forms.DateField(input_formats=['%Y-%m-%d']).clean(data.get('date', ctx['date']))
     overview = request.method == 'GET' and not data.get('date')
-    if request.method == 'POST':
-        check_date(space, semester, date)
-    elif not overview:
-        if date > today:
-            raise ValidationError('La date de l’évaluation ne peut pas être future.')
-        if space.session and date.year not in (space.session.year, space.session.year + 1):
-            raise ValidationError('La date doit appartenir à l’année scolaire sélectionnée.')
+    if not overview:
+        # Signalée avant la saisie, et sans perdre les notes tapées si elle survient à l'enregistrement.
+        try:
+            check_date(space, semester, date)
+        except ValidationError as error:
+            ctx['date_error'] = error.messages[0]
     scale = int(ctx['scale'])
     result_qs = Result.objects.filter(student__in=students, semester=semester, subject_id=subject)
     if request.method == 'POST':
@@ -153,6 +170,9 @@ def grid(request, space, students, assignments, semesters, subjects, read_only=F
     for mark in EvaluationMark.objects.filter(result__in=results.values()).order_by('evaluated_on', 'pk'):
         mark.label = TYPES[mark.scale] if mark.evaluated_on else 'Moyenne antérieure'
         marks[mark.result_id].append(mark)
+    away = set() if overview else set(DailyAttendance.objects.filter(
+        institute=space.school, student__in=students, day=date, status__in=('absent', 'excused'),
+    ).values_list('student_id', flat=True))
     rows = []
     columns = sorted({(m.evaluated_on, m.scale) for history in marks.values() for m in history if m.evaluated_on})
     versions = []
@@ -171,7 +191,7 @@ def grid(request, space, students, assignments, semesters, subjects, read_only=F
             base.append(int(score * 200))
             count = 1
         scores = {(m.evaluated_on, m.scale): m.score for m in history}
-        rows.append(dict(student=st, history=history, result=result, average=score, previous=previous,
+        rows.append(dict(student=st, away=st.pk in away, history=history, result=result, average=score, previous=previous,
                          base_sum=sum(base), base_count=count,
                          cells=[scores.get(key) for key in columns] if overview else [],
                          value=str(previous.score) if previous else ''))
@@ -197,22 +217,31 @@ def grid(request, space, students, assignments, semesters, subjects, read_only=F
 def save_grid(request, space, ctx):
     if not ctx.get('ready') or not space.can_edit:
         raise PermissionDenied
-    if ctx['locked']:
-        raise ValidationError('La saisie de ce trimestre est verrouillée ou la date limite est dépassée.')
-    if request.POST.get('revision') != ctx['revision']:
-        raise ValidationError('La grille a changé. Vérifiez les notes avant de réessayer.')
     scale = ctx['params']['scale']
     date = ctx['params']['date']
     keys = {f"mark_{row['student'].pk}": row for row in ctx['rows']}
     if any(key not in keys for key in request.POST if key.startswith('mark_')):
         raise PermissionDenied
-    field = forms.DecimalField(min_value=0, max_value=scale, max_digits=4, decimal_places=2)
-    pending = []
+    # Remettre d'abord la saisie dans la grille : aucun refus ne doit faire retaper les notes.
     for key, row in keys.items():
-        raw = request.POST.get(key, '').strip()
-        if not raw:
+        if key in request.POST:
+            row['value'] = request.POST[key].strip()
+    if ctx['locked']:
+        raise ValidationError('La saisie de ce trimestre est verrouillée ou la date limite est dépassée.')
+    if ctx.get('date_error'):
+        raise ValidationError(ctx['date_error'])
+    if request.POST.get('revision') != ctx['revision']:
+        raise ValidationError('La grille a changé. Vérifiez les notes avant de réessayer.')
+    field = forms.DecimalField(min_value=0, max_value=scale, max_digits=4, decimal_places=2)
+    pending, emptied = [], []
+    for key, row in keys.items():
+        if key not in request.POST:
             continue
-        row['value'] = raw
+        raw = row['value']
+        if not raw:
+            if row['previous']:
+                emptied.append(row)
+            continue
         try:
             value = field.clean(raw.replace(',', '.'))
         except ValidationError:
@@ -222,11 +251,22 @@ def save_grid(request, space, ctx):
             pending.append((row, value))
     if any(row.get('error') for row in keys.values()):
         raise ValidationError('Corrigez les notes signalées. La grille n’a pas été enregistrée.')
+    if emptied:
+        ctx['emptied'] = len(emptied)
+        if space.permissions and not space.permissions.can_delete:
+            raise ValidationError('Votre compte ne peut pas retirer une note. Remettez sa valeur ou contactez la direction.')
+        if request.POST.get('retirer') != 'on':
+            raise ValidationError(f'{len(emptied)} note(s) déjà enregistrée(s) ont été vidées. '
+                                  'Confirmez leur retrait en bas de la grille, ou remettez leur valeur.')
+    for row in emptied:
+        erase(row['result'], row['history'], row['previous'], space.school, request.user, ctx['homework_weight'])
     for row, value in pending:
         result = row['result']
         if not result:
             result = Result.objects.create(student=row['student'], semester_id=ctx['semester'], subject_id=ctx['subject'])
         record(result, row['history'], row['average'], date, scale, value, request.user, ctx['homework_weight'])
-    messages.success(request, f'{len(pending)} note(s) enregistrée(s). Moyennes trimestrielles actualisées.'
-                     if pending else 'Aucune modification à enregistrer.')
+    done = ', '.join(f'{len(rows)} note(s) {text}' for rows, text in (
+        (pending, 'enregistrée(s)'), (emptied, 'retirée(s)')) if rows)
+    messages.success(request, done + '. Moyennes trimestrielles actualisées.' if done
+                     else 'Aucune modification à enregistrer.')
     return redirect(reverse('school_modules:notes_hub') + '?' + urlencode(ctx['params']) + '#tab-evaluations')

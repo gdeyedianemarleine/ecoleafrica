@@ -1,4 +1,5 @@
 {% extends "school_modules/vie/base.html" %}
+{% load droits_ecole %}
 {% block title %}Annuaire des élèves · {{ space.school.name }}{% endblock %}
 {% block extra_header %}
 {{ block.super }}
@@ -20,7 +21,7 @@
 {% block heading %}Annuaire des élèves{% endblock %}
 {% block action %}
   {% if space.statistics %}<a class="btn" href="{% url 'school_modules:statistiques_hub' %}?q={{ query|urlencode }}">Effectifs</a>{% endif %}
-  {% if space.enrollment and space.can_create %}<a class="btn" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève</a>{% endif %}
+  {% if space|peut:"inscription.create" %}<a class="btn" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève</a>{% endif %}
 {% endblock %}
 {% block body %}
 <section id="student-directory" class="school-panel">

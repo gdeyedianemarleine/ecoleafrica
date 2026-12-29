@@ -89,6 +89,10 @@ Pour recevoir les réponses, déclarer chez Twilio l’adresse `https://<domaine
 
 Une décision n’est imprimée que si le conseil l’a prise. À défaut, le document indique « À décider par le conseil ».
 
+## Droits des agents
+
+Chaque rôle a un profil habituel. La direction l’adapte dans « Rôles et droits », par rôle ou par personne : voir `DROITS.md`. Les écrans, les menus et l’API appliquent la même réponse.
+
 ## Valeurs que l’école doit saisir
 
 L’application n’invente pas ces valeurs : seuil du tableau d’honneur, barèmes et dispenses du primaire, durée et règles des filières techniques, code officiel de l’établissement, code DRENA, poids du devoir, droits d’examen, montants de la subvention, échéances officielles, jours sans cours, horaires d’arrivée et de départ.

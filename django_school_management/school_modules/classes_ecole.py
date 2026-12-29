@@ -288,3 +288,9 @@ def lot_annuel(department, year):
     batches = Batch.objects.filter(department=department, year=year)
     return batches.filter(number=1).first() or batches.order_by('number', 'pk').first() or Batch.objects.create(
         department=department, year=year, number=1)
+
+
+def sans_doublon(libelle):
+    """« 6ème A A », enregistré autrefois avec l'indice répété, se lit « 6ème A »."""
+    mots = (libelle or '').split()
+    return ' '.join(mots[:-1] if len(mots) > 2 and mots[-1] == mots[-2] else mots)

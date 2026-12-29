@@ -1,0 +1,19 @@
+{% include 'school_modules/_obligations_style.html' %}
+<style>
+.droits .choix{display:flex;flex-wrap:wrap;gap:8px}
+.droits .choix a{display:inline-flex;align-items:center;min-height:44px;padding:6px 14px;border-radius:22px;border:1px solid #c8d7eb;background:#fff;color:#133864;font-weight:650;text-decoration:none}
+.droits .choix a[aria-current]{background:#17429a;color:#fff;border-color:#17429a}
+.droits .grille{min-width:760px}
+/* Le tableau garde ses colonnes au téléphone : il défile dans son cadre. */
+.droits .grille thead{display:table-header-group}.droits .grille tbody{display:table-row-group}
+.droits .grille tr{display:table-row;border:0;padding:0}
+.droits .grille :is(th,td){display:table-cell!important;padding:4px 8px;border-bottom:1px solid #e1e9f2;text-align:center}
+.droits .grille :is(th,td):first-child{text-align:left;position:sticky;left:0;background:#fff;z-index:1;min-width:150px;max-width:190px}
+.droits .grille .groupe th{background:#eef4fc;color:#133864;text-align:left}
+.droits .grille label{display:flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;border-radius:8px}
+.droits .grille input[type=checkbox]{margin:0}
+.droits .grille .ecart{background:#fdf0d5}
+.droits .history li{padding:8px 0;border-bottom:1px solid #e1e9f2}
+.droits ul{padding-left:20px}.droits .history{list-style:none;padding:0}
+.droits .muted{color:#4b617a}
+</style>

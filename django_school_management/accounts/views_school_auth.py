@@ -41,7 +41,7 @@ SESSION_SCHOOL_LOGO_KEY = "selected_school_logo_url"
 SESSION_SCHOOL_YEAR_KEY = "selected_school_year"
 
 # Rôles interdits à l'auto-inscription / invitation publique non-privilégiée
-FORBIDDEN_SELF_ROLES = {"admin", "superadmin", "superuser", "director", "chef_etablissement"}
+FORBIDDEN_SELF_ROLES = {"admin", "superadmin", "superuser", "director", "directeur_general", "fondateur", "chef_etablissement"}
 
 # Paramètres anti brute-force
 CODE_VERIFY_MAX_ATTEMPTS = 10
@@ -369,7 +369,7 @@ def _extract_school_code(request):
         raw = request.GET.get("school_code") or request.GET.get("code") or ""
     else:
         raw = request.POST.get("school_code") or request.POST.get("code") or ""
-        if not raw and request.body:
+        if not raw and request.content_type == "application/json":
             try:
                 payload = json.loads(request.body.decode("utf-8"))
                 if isinstance(payload, dict):
@@ -616,6 +616,14 @@ def accept_invitation_view(request, token):
         if UserSchoolMembership.objects.filter(user=request.user, institute=invitation.institute).exists():
             raise PermissionDenied("Ce compte possède déjà un rattachement à cette école.")
 
+        code = (request.user.employee_or_student_id or '').strip()
+        if invitation.role == 'teacher' and code and invitation.institute.teachers.filter(
+                employee_id__iexact=code).exclude(email__iexact=request.user.email).exists():
+            # Les cours suivent le matricule : ne jamais ouvrir ceux d'un homonyme de matricule.
+            messages.error(request, f"Le matricule {code} désigne déjà un autre enseignant de {invitation.institute.name}. "
+                                    "Si cette fiche est la vôtre, demandez à la direction d'y inscrire votre adresse e-mail.")
+            return redirect("index_view")
+
     # Sécurité : même si un champ POST `role` est injecté, on l'ignore strictement
     error_message = None
     if request.method == "POST":
@@ -682,14 +690,13 @@ def accept_invitation_view(request, token):
 
 
 def _managed_school(request):
-    from django_school_management.school_modules.models import UserSchoolMembership
+    from django_school_management.school_modules.workspace import workspace
 
-    institute = get_selected_school_from_session(request)
-    if not institute or request.user.approval_status != "a" or not UserSchoolMembership.objects.filter(
-        user=request.user, institute=institute, is_active=True, role__in=("admin", "director")
-    ).exists():
+    # Même rôle que le reste de l'application : un compte créé avant les rattachements garde son accès.
+    space = workspace(request)
+    if not space.school or request.user.approval_status != "a" or space.role not in ("admin", "director"):
         raise PermissionDenied
-    return institute
+    return space.school
 
 
 @require_http_methods(["GET", "POST"])
@@ -746,6 +753,8 @@ def manage_school_invitations(request):
     """
     from django_school_management.school_modules.models import SchoolInvitation, UserSchoolMembership
 
+    from django_school_management.school_modules.role_policy import invitation_roles
+
     institute = _managed_school(request)
     invitations = SchoolInvitation.objects.filter(institute=institute)
     if request.method == 'POST':
@@ -775,6 +784,7 @@ def manage_school_invitations(request):
     context = {
         'institute': institute,
         'invitations': invitations,
+        'roles': invitation_roles(),
     }
 
     return render(request, 'account/manage_school_invitations.html', context)

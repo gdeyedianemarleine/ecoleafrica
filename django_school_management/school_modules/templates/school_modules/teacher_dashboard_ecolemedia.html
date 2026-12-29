@@ -16,11 +16,22 @@
     <a href="{% url 'school_modules:cahier_de_texte' %}"><i class="fas fa-book-open"></i><strong>{{ my_entries_count }}</strong>Séances saisies</a>
     <a href="{% url 'school_modules:devoirs_notifications' %}"><i class="fas fa-pen"></i><strong>{{ my_devoirs_count }}</strong>Devoirs créés</a>
   </div>
+  {% if lessons %}
+  <section class="school-panel">
+    <h2>Aujourd’hui, {{ today|date:"l j F" }}</h2>
+    {% for slot in lessons %}
+      <div class="school-line flex-wrap"><b>{{ slot.start_time|time:"H:i" }}–{{ slot.end_time|time:"H:i" }} · {{ slot.department.nom_classe }} · {{ slot.subject.name }}{% if slot.room %} · {{ slot.room }}{% endif %}</b>
+        <a href="{% url 'school_modules:daily_attendance' %}?department={{ slot.department_id }}&amp;day={{ today|date:'Y-m-d' }}">Faire l’appel</a>
+        <a href="{% url 'school_modules:cahier_de_texte' %}?department={{ slot.department_id }}&amp;subject={{ slot.subject_id }}">Cahier de textes</a>
+      </div>
+    {% endfor %}
+  </section>
+  {% endif %}
   <section class="school-panel">
     <h2>Classes et matières attribuées</h2>
     {% for c, subject, teacher in courses %}
       <div class="school-line flex-wrap"><b>{{ c.nom_classe }} · {{ subject.name }}{% if space.role != "teacher" %} · {{ teacher.name }}{% endif %}</b>
-        <a href="{% url 'school_modules:notes_hub' %}?department={{ c.pk }}">Notes</a>
+        <a href="{% url 'school_modules:notes_hub' %}?department={{ c.pk }}">{% if c.pk in primary %}Compositions{% else %}Notes{% endif %}</a>
 {% if space.can_plan %}        <a href="{% url 'school_modules:timetable_hub' %}?department={{ c.pk }}">Emploi du temps</a>{% endif %}
         <a href="{% url 'school_modules:cahier_de_texte' %}?department={{ c.pk }}&amp;subject={{ subject.pk }}">Cahier de textes</a>
         <a href="{% url 'school_modules:devoirs_notifications' %}?department={{ c.pk }}&amp;subject={{ subject.pk }}">Devoirs</a>

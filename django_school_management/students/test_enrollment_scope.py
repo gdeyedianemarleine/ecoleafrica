@@ -50,7 +50,7 @@ class EnrollmentScopeTests(SchoolModulesFixtureMixin, TestCase):
         self.assertEqual([row[0] for row in rows[1:]], ['HORS'])
 
     def test_wizard(self):
-        self.assertEqual(self.client.get(url('create'), follow=True).status_code, 200)
+        self.assertEqual(self.client.post(url('create'), follow=True).status_code, 200)
         self.assertEqual(Enrollment.objects.filter(institute=self.institute).count(), 2)
         for step, payload in [
             ('identity', dict(full_name='Dossier école', matricule='LOCAL', assigned_status='Y',

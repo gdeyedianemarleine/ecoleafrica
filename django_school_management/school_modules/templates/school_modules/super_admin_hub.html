@@ -84,11 +84,7 @@
           <div>
             <label>Rôle attribué *</label>
             <select name="role" required>
-              <option value="teacher">Enseignant / Professeur</option>
-              <option value="staff">Personnel administratif</option>
-              <option value="accountant">Comptable / Économe</option>
-              <option value="parent">Parent d'élève</option>
-              <option value="student">Élève</option>
+              {% for key, label in invitation_roles %}<option value="{{ key }}"{% if key == 'teacher' %} selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
           </div>
           <button type="submit" class="btn btn-success w-full"><i class="fas fa-paper-plane mr-1.5"></i> Générer le lien d'invitation</button>

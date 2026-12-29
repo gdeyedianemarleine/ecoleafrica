@@ -12,15 +12,17 @@
 {% if rows %}
 <section class="school-panel">
   <h2>{{ department }} · {{ day|date:"d/m/Y" }}</h2>
-  <p>{{ recorded }} / {{ rows|length }} statuts enregistrés. Les heures d’absence du bilan mensuel sont saisies séparément.</p>
-  <form method="post" id="daily-register">
+  <p>{{ recorded }} / {{ rows|length }} statuts enregistrés{% if latest %} · dernier enregistrement le {{ latest.updated_at|date:"d/m/Y à H:i" }}{% if latest.recorded_by %} par {{ latest.recorded_by.get_full_name|default:latest.recorded_by.username }}{% endif %}{% endif %}. Les heures d’absence du bilan mensuel sont saisies séparément.</p>
+  <form method="post" id="daily-register" data-brouillon="appel-{{ request.user.pk }}-{{ space.school.pk }}-{{ department.pk }}-{{ day|date:'Y-m-d' }}">
     {% csrf_token %}
     <input type="hidden" name="department" value="{{ department.pk }}">
     <input type="hidden" name="day" value="{{ day|date:'Y-m-d' }}">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <p class="alert alert-info" data-brouillon-avis hidden>Votre saisie non enregistrée a été retrouvée. Vérifiez-la puis enregistrez.</p>
     <button type="button" class="btn btn-outline-primary mb-3" id="fill-present">Marquer présents les élèves sans statut</button>
-    {% for s,status,note in rows %}
+    {% for s,status,note,saved in rows %}
       <div class="school-line register-row">
-        <label for="status_{{ s.pk }}"><strong>{{ s.admission_student.name }}</strong><small>{{ s.registration_number|default:"—" }}</small></label>
+        <label for="status_{{ s.pk }}"><strong>{{ s.admission_student.name }}</strong><small>{{ s.registration_number|default:"—" }}</small>{% if saved %}<small class="text-danger">Enregistré : {{ saved.get_status_display }}</small>{% endif %}</label>
         <div>
           <select class="form-control" name="status_{{ s.pk }}" id="status_{{ s.pk }}" required>
             <option value="">Statut…</option>
@@ -46,10 +48,11 @@
   form.addEventListener('change', countStatuses);
   document.getElementById('fill-present').addEventListener('click', () => {
     statuses.forEach(item => { if (!item.value) item.value = 'present'; });
-    countStatuses();
+    form.dispatchEvent(new Event('change'));
   });
   countStatuses();
 })();
 </script>
+{% if space.can_edit %}{% include "school_modules/_brouillon.html" %}{% endif %}
 {% endif %}
 {% endblock %}

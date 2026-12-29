@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
@@ -41,7 +42,15 @@ class PersonnelTests(SchoolModulesFixtureMixin, TestCase):
         payment = dict(action='pay', reference='VIR-01')
         self.client.post(detail, payment)
         self.assertFalse(SchoolExpense.objects.exists())
+        # Double contrôle : la personne qui prépare ne valide pas.
         self.client.post(detail, {'action': 'approve'})
+        self.assertIsNone(Payslip.objects.get().approved_at)
+        director = get_user_model().objects.create_user(
+            username='directrice', password='Zk8!pomme-verte', requested_role='director', approval_status='a',
+            institute=self.institute)
+        self.client.force_login(director)
+        self.client.post(detail, {'action': 'approve'})
+        self.client.force_login(self.user)
         self.client.post(detail, {'action': 'discard'})
         self.client.post(detail, payment)
         self.client.post(detail, payment)

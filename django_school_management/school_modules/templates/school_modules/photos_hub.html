@@ -29,7 +29,7 @@
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2.5">
-      <a class="btn btn-light" href="{% url 'school_modules:photo_batch' %}">Importer par matricule</a>
+      {% if space.can_edit %}<a class="btn btn-light" href="{% url 'school_modules:photo_batch' %}">Importer par matricule</a>{% endif %}
       <a href="?export=zip"  class="inline-flex items-center gap-2.5 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#061B44] font-extrabold text-sm no-underline shadow-elevated hover:-translate-y-0.5 transition">
         <i class="fas fa-file-archive text-base"></i>
         <span>Exporter les photos (ZIP)</span>
@@ -122,6 +122,7 @@
       </span>
     </div>
 
+{% if space.can_edit %}
     <form method="POST" enctype="multipart/form-data" class="ecole-form grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
       {% csrf_token %}
       <input type="hidden" name="action" value="upload_photo">
@@ -211,7 +212,7 @@
           <span id="photo-preview-info" class="text-slate-500 truncate max-w-[180px]"></span>
         </div>
       </div>
-    </form>
+    </form>{% else %}<p class="alert alert-info">Consultation seule : votre compte ne peut pas modifier cette page.</p>{% endif %}
   </div>
 
   <!-- Onglets : Photos prises / Sans photo -->
@@ -250,6 +251,7 @@
               <div class="text-xs font-bold text-ecole-navy truncate" title="{{ s.admission_student.name }}">{{ s.admission_student.name }}</div>
               <div class="text-[11px] text-slate-400 font-mono truncate mt-0.5">{{ s.registration_number|default:s.temporary_id }}</div>
             </div>
+{% if not space.permissions or space.permissions.can_delete %}
             <form method="POST" class="mt-2.5">
               {% csrf_token %}
               <input type="hidden" name="action" value="delete_photo">
@@ -259,7 +261,7 @@
               <button type="submit" class="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition cursor-pointer">
                 <i class="fas fa-trash-alt text-[10px]"></i>Supprimer
               </button>
-            </form>
+            </form>{% endif %}
           </div>
         {% empty %}
           <div class="col-span-full text-center text-slate-500 py-10 text-sm">
@@ -295,13 +297,13 @@
                   </span>
                 </td>
                 <td class="text-right">
-                  <button
+{% if space.can_edit %}                  <button
                     type="button"
                     onclick="selectStudentForPhoto('{{ s.pk }}')"
                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-50 text-[#1D63ED] border border-blue-200 hover:bg-[#1D63ED] hover:text-white transition cursor-pointer"
                   >
                     <i class="fas fa-camera"></i>Prendre photo
-                  </button>
+                  </button>{% endif %}
                 </td>
               </tr>
             {% empty %}

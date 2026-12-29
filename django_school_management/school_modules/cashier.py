@@ -49,8 +49,13 @@ def find_student(request, invoices):
             raise Http404
         key = str(owner)
     if key:
+        from .views_finance import school_students
+
         if not key.isdecimal() or len(key) > 18:
             raise Http404
+        # Un élève sorti garde ses dettes : son dossier s'ouvre, sans nouveau frais.
+        students = billing_students(school_students(space)).select_related(
+            'ac_session', 'admission_student__choosen_department')
         return get_object_or_404(students, pk=key), {}
     query = ' '.join(request.GET.get('q', '').split())[:100]
     results = None
@@ -79,7 +84,8 @@ def issue(request, student):
 def previous_debts(space, student):
     """Restes des années passées de cet élève : (année, reste, origine, facture)."""
     from .finance_lists import previous_balances
-    scope = SimpleNamespace(school=space.school, session=space.session, students=space.students.filter(pk=student.pk),
+    from .views_finance import school_students
+    scope = SimpleNamespace(school=space.school, session=space.session, students=school_students(space).filter(pk=student.pk),
                             invoices=space.invoices.filter(student=student))
     numbers = dict(scope.invoices.values_list('invoice_number', 'pk'))
     return [dict(year=year, rest=rest, origin=origin, invoice=numbers.get(origin.removeprefix('Facture ')))

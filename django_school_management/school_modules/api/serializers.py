@@ -234,7 +234,7 @@ class LoginAuditLogSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = LoginAuditLog
-        fields = '__all__'
+        fields = ['id', 'user', 'username', 'created', 'ip_address', 'user_agent']
 
 
 class TeacherGradeDeadlineSerializer(serializers.ModelSerializer):

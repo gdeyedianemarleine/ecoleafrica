@@ -1,0 +1,18 @@
+<p class="d-md-none muted mb-1">Faites glisser le tableau vers la gauche pour voir toutes les actions.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Tableau des droits"><table class="grille">
+  <thead><tr><th scope="col">Module</th>{% for key,label in actions %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for title,rows in table %}
+    <tr class="groupe"><th scope="colgroup" colspan="8">{{ title }}</th></tr>
+    {% for row in rows %}<tr>
+      <th scope="row">{{ row.label }}{% if row.extra %}<small class="d-block muted">Hors du profil habituel</small>{% endif %}</th>
+      {% for cell in row.cells %}<td{% if cell.changed %} class="ecart"{% endif %}>{% if not cell.shown %}<span class="muted" aria-hidden="true">—</span>{% else %}<label{% if cell.locked %} title="{{ cell.locked }}"{% endif %}><input type="checkbox" name="droits" value="{{ cell.name }}" data-module="{{ row.module }}" data-action="{{ cell.action }}" aria-label="{{ row.label }} : {{ cell.label }}{% if cell.locked %} ({{ cell.locked }}){% endif %}"{% if cell.checked %} checked{% endif %}{% if cell.locked or not editable %} disabled{% endif %}></label>{% endif %}</td>{% endfor %}
+    </tr>{% endfor %}{% endfor %}</tbody>
+</table></div>
+<script>
+/* Sans « Voir », les autres actions n'ont pas d'effet ; cocher une action coche « Voir ». */
+document.querySelectorAll('.grille').forEach(table => table.addEventListener('change', event => {
+  const box = event.target, row = [...table.querySelectorAll(`[data-module="${box.dataset.module}"]`)];
+  if (box.dataset.action === 'view' && !box.checked) row.forEach(item => { if (!item.disabled) item.checked = false; });
+  if (box.dataset.action !== 'view' && box.checked) { const view = row.find(item => item.dataset.action === 'view'); if (view && !view.disabled) view.checked = true; }
+}));
+</script>

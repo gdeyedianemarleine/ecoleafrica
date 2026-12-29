@@ -11,7 +11,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from .models import PermissionAuditLog, UserMenuPermission, UserSchoolMembership
+from .droits import Settings
+from .models import AccessRight, PermissionAuditLog, StaffAccess, UserMenuPermission, UserSchoolMembership
 from .role_policy import DESCRIPTIONS, DIRECTION, canonical, module_names, restrictions
 from .workspace import management_required
 
@@ -34,6 +35,15 @@ def members(institute):
     return roles, users
 
 
+def editable_agents(actor, institute):
+    """Comptes modifiables par la direction de cette école seule : jamais le sien, la direction ni un agent partagé."""
+    shared = UserSchoolMembership.objects.filter(
+        Q(institute=institute, role__in=DIRECTION) | Q(institute=institute, is_active=False)
+        | (~Q(institute=institute) & Q(is_active=True))).values('user_id')
+    return User.objects.filter(institute=institute, is_superuser=False).exclude(
+        Q(pk=actor.pk) | Q(is_staff=True) | Q(requested_role__in=DIRECTION) | Q(pk__in=shared))
+
+
 def rights_rows(actor, institute, users, roles):
     local, global_denials = defaultdict(set), defaultdict(set)
     for uid, school, key in UserMenuPermission.objects.filter(
@@ -42,18 +52,25 @@ def rights_rows(actor, institute, users, roles):
         (local if school else global_denials)[uid].add(key)
     shared = set(UserSchoolMembership.objects.filter(user__in=users, is_active=True)
                  .exclude(institute=institute).values_list('user_id', flat=True))
+    rules = list(AccessRight.objects.filter(Q(user=None) | Q(user__in=users), institute=institute))
+    following = set(StaffAccess.objects.filter(
+        institute=institute, user__in=users, follow_role=True).values_list('user_id', flat=True))
     for user in users:
         role = roles.get(user.pk, user.requested_role)
-        profile = getattr(user, 'module_permission', None)
-        locked = restrictions(role, profile, global_denials[user.pk])
-        denied = restrictions(role, profile, global_denials[user.pk] | local[user.pk])
+        settings = Settings(institute, role, user.pk, rows=[
+            row for row in rules if row.user_id == user.pk or not row.user_id and row.role == canonical(role)])
+        profile = None if user.pk in following else getattr(user, 'module_permission', None)
+        personal = settings.modules(settings.user_grants)
+        opened = personal | settings.modules(settings.role_grants)
+        locked = restrictions(role, profile, global_denials[user.pk] | settings.closed, opened, personal)
+        denied = restrictions(role, profile, global_denials[user.pk] | settings.closed | local[user.pk], opened, personal)
         active = user.is_active and user.approval_status == 'a'
         labels = module_names(role)
         items = []
         for key, label in labels.items():
             reason = ''
             if key in locked:
-                reason = 'Limité par le profil'
+                reason = 'Refusé dans « Rôles et droits »' if key in settings.closed else 'Limité par le profil'
             elif key in denied and key not in local[user.pk]:
                 reason = 'Module parent désactivé'
             items.append((key, label, key not in denied, reason))
@@ -100,7 +117,12 @@ def change_rights(request, institute, users):
     if grant:
         global_denials = UserMenuPermission.objects.filter(
             user=target, institute=None, granted=False).values_list('menu_item', flat=True)
-        locked = restrictions(role, getattr(target, 'module_permission', None), global_denials)
+        settings = Settings(institute, role, target.pk)
+        follow = StaffAccess.objects.filter(user=target, institute=institute, follow_role=True).exists()
+        personal = settings.modules(settings.user_grants)
+        locked = restrictions(role, None if follow else getattr(target, 'module_permission', None),
+                              settings.closed.union(global_denials),
+                              personal | settings.modules(settings.role_grants), personal)
         if set(items) & locked:
             raise PermissionDenied
     for key in items:

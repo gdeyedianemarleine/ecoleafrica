@@ -17,9 +17,9 @@ from django_school_management.students.models import Student
 
 from .billing import PAYABLE, balances
 from .fee_rules import EXAM_KINDS
-from .models import FeeReduction, InKindFee, PreviousYearBalance, TuitionPayment
+from .models import FeeReduction, InKindFee, PaymentAllocation, PreviousYearBalance, TuitionPayment
 from .services import export_tabular_response
-from .views_finance import anonymous_salaries, direct_balances, finance_required, legacy_balances, school_expenses, without_payment
+from .views_finance import direct_balances, finance_required, legacy_balances, school_expenses, visible_expenses, without_payment
 
 LISTS = {
     'versements': 'Recherche de versements',
@@ -136,6 +136,14 @@ def _rows(space, kind, query):
         rows = [[p.receipt_number, p.payment_date, *_identity(p.student), p.get_payment_type_display(),
                  p.get_payment_method_display(), str(p.ac_session or 'En cours'), p.amount, str(p.recorded_by or '')]
                 for p in data]
+        if kind == 'versements':
+            # Même total que les recettes : directs et règlements de facture réunis.
+            bills = _find(PaymentAllocation.objects.filter(**{'student__' + PUPIL: school}, transaction_status='completed'),
+                          query, 'receipt_number', *names).select_related(pupils, 'processed_by').order_by('-payment_date', '-pk')
+            rows += [[p.receipt_number, timezone.localtime(p.payment_date).date(), *_identity(p.student),
+                      'Règlement de facture', p.get_payment_method_display(), 'Selon les factures', p.amount,
+                      str(p.processed_by or '')] for p in bills]
+            rows.sort(key=lambda row: row[1], reverse=True)
         if kind == 'supprimes':
             headers += ['Supprimé par', 'Supprimé le']
             for row, p in zip(rows, data):
@@ -154,11 +162,13 @@ def _rows(space, kind, query):
         data = _find(Student._base_manager.filter(Q(is_dropped=True) | Q(is_alumni=True), **{PUPIL: school}), query,
                      'admission_student__name', 'registration_number').select_related(
                          'admission_student__choosen_department', 'ac_session').prefetch_related(
-                         Prefetch('tuition_payments', TuitionPayment.objects.filter(is_deleted=False), 'kept_payments')
+                         Prefetch('tuition_payments', TuitionPayment.objects.filter(is_deleted=False), 'kept_payments'),
+                         Prefetch('payment_allocations', PaymentAllocation.objects.filter(transaction_status='completed'), 'kept_bills')
                          ).order_by('admission_student__name')
         return ([*ID, 'Année', 'Situation', 'Versements', 'Total versé (FCFA)'],
                 [[*_identity(s), str(s.ac_session or ''), 'Transféré' if s.pk in moved else 'Abandon' if s.is_dropped else 'Ancien élève',
-                  ', '.join(p.receipt_number for p in s.kept_payments), sum(p.amount for p in s.kept_payments)]
+                  ', '.join(p.receipt_number for p in (*s.kept_payments, *s.kept_bills)),
+                  sum(p.amount for p in (*s.kept_payments, *s.kept_bills))]
                  for s in data], 6)
     if kind in ('sans-versement', 'reliquats'):
         students = _find(space.current_students, query, 'admission_student__name', 'registration_number')
@@ -177,7 +187,7 @@ def _rows(space, kind, query):
         data = school_expenses(school)
         if query and not space.payroll:
             data = data.exclude(category='salaire')  # la recherche d'un nom ne doit pas révéler son salaire
-        data = anonymous_salaries(space, _find(data, query, 'label', 'beneficiary').select_related('recorded_by'))
+        data = visible_expenses(space, _find(data, query, 'label', 'beneficiary').select_related('recorded_by'))
         return (['Date', 'Catégorie', 'Libellé', 'Bénéficiaire', 'Montant (FCFA)', 'Saisi par'],
                 [[e.expense_date, e.get_category_display(), e.label, e.beneficiary, e.amount, str(e.recorded_by or '')]
                  for e in data], 4)

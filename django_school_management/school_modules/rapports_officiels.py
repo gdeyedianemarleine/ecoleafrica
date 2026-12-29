@@ -247,7 +247,8 @@ def attendance_table(space, year, groups, cards, dates, title):
 
 
 def movements_table(space, year):
-    mine = Student._base_manager.filter(admission_student__choosen_department__institute=space.school, ac_session=year)
+    mine = space.limit(Student._base_manager.filter(
+        admission_student__choosen_department__institute=space.school, ac_session=year))
     gone = mine.filter(is_dropped=True)
     moved = departed(gone)
     arrivals = Student._base_manager.filter(pk__in=StudentTransferRequest.objects.filter(

@@ -14,7 +14,7 @@ from django_countries import countries
 from django_school_management.academics.models import AcademicSession, Batch, Semester
 from django_school_management.curriculum.models import Curriculum
 from django_school_management.institute.models import InstituteProfile
-from .models import SchoolConfiguration, SchoolPolicy
+from .models import CashRegisterSession, GradeDeadline, SchoolConfiguration, SchoolPolicy
 from .niveaux import BAC, GENERAL, LEGACY, TECHNICAL, TYPES, VOCATIONAL, parse, rank
 
 CYCLES = {
@@ -106,6 +106,20 @@ def save_logo(school, config, image):
     config.logo_key = school.logo.name
 
 
+def closing_refusal(space, mode):
+    """Changer la situation de l'exercice relève de la direction et suppose des caisses comptées."""
+    if not mode or mode == space.policy.finance_mode:
+        return ''
+    if not space.management:
+        return 'Seule la direction peut clôturer ou rouvrir l’exercice.'
+    if mode == 'closed':
+        tills = list(CashRegisterSession.objects.filter(institute=space.school, status='open').select_related('opened_by'))
+        if tills:
+            names = ', '.join(sorted({t.opened_by.get_full_name() or t.opened_by.username for t in tills if t.opened_by}))
+            return f'Clôturez d’abord les caisses ouvertes ({names or len(tills)}).'
+    return ''
+
+
 class SchoolForm(forms.ModelForm):
     nom = forms.CharField(label='Nom officiel', max_length=255)
     logo = forms.FileField(label='Logo public · PNG, JPEG ou WebP, 2 Mo maximum', required=False,
@@ -137,6 +151,7 @@ class SchoolForm(forms.ModelForm):
 
     def __init__(self, space, *args, **kwargs):
         self.space = space
+        self.new_year = ''
         school = space.school
         config = SchoolConfiguration.objects.filter(institute=school).first() or SchoolConfiguration(institute=school)
         initial = {k:getattr(school,v) for k,v in PROFILE.items()}
@@ -222,6 +237,9 @@ class SchoolForm(forms.ModelForm):
         for key, bound in [('latitude',90),('longitude',180)]:
             if data.get(key) is not None and abs(data[key]) > bound:
                 self.add_error(key, f'La valeur doit être comprise entre −{bound} et {bound}.')
+        refusal = closing_refusal(self.space, data.get('exercice'))
+        if refusal:
+            self.add_error('exercice', refusal)
         if data.get('niveaux_programme') and not data.get('programme'):
             self.add_error('programme','Sélectionnez le programme à charger.')
         if data.get('niveaux_programme') and not self.space.school.departments.exists():
@@ -244,6 +262,7 @@ class SchoolForm(forms.ModelForm):
             if k in ('titre_portail', 'entete') and not value:
                 value = data['nom'][:100]
             setattr(school, v, value)
+        previous = school.current_session_id
         school.current_session, _ = AcademicSession.objects.get_or_create(year=data['annee'], defaults={'created_by':user})
         config.updated_by = user
         save_logo(school, config, data['logo'])
@@ -259,3 +278,5 @@ class SchoolForm(forms.ModelForm):
                 raise forms.ValidationError('Chargement des matières impossible. Vérifiez le programme choisi.')
         school.onboarding_completed = True
         school.save(update_fields=[*PROFILE.values(),'logo','current_session','onboarding_completed'])
+        if previous and previous != school.current_session_id:
+            self.new_year = 'fermés' if GradeDeadline.change_year(school) else 'rouverts'

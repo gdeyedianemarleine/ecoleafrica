@@ -16,6 +16,7 @@ from django_school_management.institute.models import InstituteProfile
 from django_school_management.result.models import SubjectGroup
 from .models import CYCLE_CHOICES, ProfesseurPrincipal, TeacherAssignment, TimetableSlot
 from .classes_ecole import classes_de, cle_classe, lire_classe, nom_court
+from .enseignements import kind_of_class
 from .planning import (BulkAssignmentForm, assignment_in_use, for_class, school_assignments,
                        school_subjects, selected, validate_distinct_subjects)
 from .teaching_rules import current_principals
@@ -108,7 +109,9 @@ def _change(request, space, action):
             teacher=selected(space.teachers, post.get('teacher')), assigned_by=request.user,
             ac_session=space.session, classe_indice=section or post.get('classe_indice', '').strip(),
         )
-        messages.success(request, f'{item.class_label} · {item.teacher.name} est professeur principal.')
+        small = kind_of_class(item.department.name) in ('prescolaire', 'primaire')
+        messages.success(request, f'{item.class_label} · {item.teacher.name} est '
+                                  + ('maître de la classe.' if small else 'professeur principal.'))
     elif action == 'delete_pp':
         selected(current_principals(school), post.get('pp_id')).delete()
         messages.success(request, 'Désignation retirée pour cette année.')

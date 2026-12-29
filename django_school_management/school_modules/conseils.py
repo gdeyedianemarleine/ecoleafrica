@@ -228,7 +228,16 @@ def conseils_classe(request):
         row['terms'] = [(n, label, row['councils'].get(n)) for n, label in TRIMESTRE_CHOICES]
     return render(request, 'school_modules/rapports/conseils.html', dict(
         space=space, form=form, may_set=may_set, years=years, year=year, rows=list(rows.values()),
-        terms=TRIMESTRE_CHOICES, model_note=MODEL_NOTE))
+        terms=TRIMESTRE_CHOICES, model_note=MODEL_NOTE, closed=past(space, year)))
+
+
+PAST = 'Cette année scolaire est terminée : ses conseils de classe se consultent sans modification.'
+
+
+def past(space, session_id):
+    """Les élèves réinscrits ont quitté la classe : rouvrir un ancien conseil fausserait ses moyennes."""
+    return bool(space.session and AcademicSession.objects.filter(
+        pk=session_id, year__lt=space.session.year).exists())
 
 
 def find_class(space, params):
@@ -291,7 +300,7 @@ def conseil_classe(request):
     if not request.GET.get('classe'):
         return redirect('school_modules:conseils_classe')
     group, lookup = find_class(space, request.GET)
-    may_sign = space.can_edit and (space.management or space.role == 'directeur_etudes')
+    may_sign = space.can_edit and space.allows('notes', 'validate')
     with transaction.atomic():
         if request.method == 'POST':
             if not space.can_edit:
@@ -304,6 +313,9 @@ def conseil_classe(request):
             if request.method == 'POST':
                 messages.error(request, 'Ce procès-verbal est signé et verrouillé. Rouvrez-le avant toute modification.')
             return redirect('school_modules:conseil_pv', council.pk)
+        if past(space, lookup['ac_session_id']):
+            messages.error(request, PAST)
+            return redirect(f'{reverse("school_modules:conseils_classe")}?year={lookup["ac_session_id"]}')
         try:
             data = prepare(space, group.students, council)
         except ValidationError as exc:
@@ -352,6 +364,9 @@ def conseil_pv(request, pk):
     if request.method == 'POST':
         if not space.management or not space.can_edit:
             raise PermissionDenied
+        if past(space, council.ac_session_id):
+            messages.error(request, PAST)
+            return redirect('school_modules:conseil_pv', pk)
         reason = request.POST.get('reason', '').strip()[:300]
         if not reason:
             messages.error(request, 'Indiquez le motif de la réouverture.')
@@ -389,5 +404,5 @@ def conseil_pv(request, pk):
                       and (str(e.pk) == old if old else council.signed_at)), None)
     return render(request, 'school_modules/rapports/pv.html', dict(
         space=space, council=council, pv=minutes, events=events, signature=signature, old=bool(old),
-        may_reopen=space.management and space.can_edit and council.signed_at and not old, model_note=MODEL_NOTE,
+        may_reopen=not past(space, council.ac_session_id) and space.management and space.can_edit and council.signed_at and not old, model_note=MODEL_NOTE,
         distinctions=[(label, [p for p in minutes['pupils'] if p['distinction'] == label]) for label in DISTINCTIONS.values()]))

@@ -27,6 +27,7 @@ from .classes_ecole import classes_de, filtrer, libelle_eleve
 from .models import Composition, SMSMessage
 from .planning import selected
 from .primaire_models import PASSAGE
+from .role_policy import EDUCATORS
 from .sms_delivery import arrears, phone_of, plain, prepare
 from .workspace import workspace
 
@@ -331,13 +332,23 @@ class LetterForm(forms.Form):
     motif = forms.CharField(required=False, max_length=200)
 
 
+def can_summon(space):
+    """La vie scolaire et la direction des études convoquent depuis le dossier. La lettre ne porte aucune note."""
+    return bool(space.academic and space.allows('notes', 'print') and (
+        space.management or space.role in EDUCATORS | {'academic_officer', 'directeur_etudes'}))
+
+
 @login_required
 @never_cache
 @require_GET
 def convocation_pdf(request, pk):
-    space, _, student = _pupil(request, pk)
-    if not space.impressions:
-        raise PermissionDenied
+    space = workspace(request)
+    if can_summon(space):
+        student = selected(space.students.select_related('extended_profile', 'ac_session'), str(pk))
+    else:
+        space, _, student = _pupil(request, pk)
+        if not space.impressions:
+            raise PermissionDenied
     form = LetterForm(request.GET)
     if not form.is_valid():
         raise Http404

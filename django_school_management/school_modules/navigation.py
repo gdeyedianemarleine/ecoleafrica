@@ -29,6 +29,7 @@ class Module:
     section: str
     items: list = field(default_factory=list)
     space: str = ''  # espace d'adresses d'une rubrique qui a déjà ses propres onglets
+    own: str = ''  # nom de la rubrique hors direction
 
 
 def on(*menus):
@@ -36,7 +37,8 @@ def on(*menus):
 
 
 def direction(*menus):
-    return lambda s: s.management and not s.denied.intersection(menus)
+    """Direction, ou agent à qui elle a ouvert ces modules dans « Rôles et droits »."""
+    return lambda s: s.leads(*menus) if menus else s.management
 
 
 def both(*tests):
@@ -53,6 +55,20 @@ def role(*names):
 
 def pay(*caps):
     return lambda s: bool(s.payroll_caps.intersection(caps)) if caps else bool(s.payroll_caps)
+
+
+def papers(s):
+    """Au moins un document à imprimer : la page elle-même décide lesquels."""
+    from django.core.exceptions import PermissionDenied
+    from .printing import available
+    try:
+        return bool(available(s))
+    except PermissionDenied:
+        return False
+
+
+def person(s):
+    return s.profile and not s.management
 
 
 def archives(s):
@@ -94,7 +110,7 @@ def lacks(kind):
 
 TERMS = offers('trimestres')
 ENROLL = has('enrollment')
-CREATE = has('enrollment', 'can_create')
+CREATE = both(has('enrollment'), lambda s: s.allows('inscription', 'create'))
 GRADES = has('can_grade')
 MONEY = has('finance')
 REPORTS = both(GRADES, role(*DIRECTION, 'directeur_etudes', 'academic_officer'))
@@ -128,11 +144,12 @@ MODULES = [
         Item('Réinscription collective', 'reinscription_collective', CREATE),
         Item('Nouveaux affectés', 'nouveaux_affectes', both(CREATE, offers('secondaire', 'technique')), 'import_assigned'),
         Item('Candidatures', 'students:all_applicants',
-             both(ENROLL, lambda s: s.user.requested_role in ('admin', 'academic_officer')),
-             'students:admitted_student_list students:update_online_registrant students:admit_student'),
+             ENROLL, 'students:admitted_student_list students:update_online_registrant students:admit_student'),
         Item('Préinscriptions des familles', 'demandes_familles', ENROLL, 'demande_famille preinscription_reglages'),
         Item('Transferts', 'transferts_eleves', ENROLL),
         Item('Suivi des inscriptions', 'inscription_hub', ENROLL),
+        Item('Dossiers d’inscription', 'students:enrollment_list', ENROLL,
+             'students:enrollment_detail students:enrollment_step students:enrollment_dashboard'),
         Item('Règles de passage', 'reinscription_admin', CREATE),
     ]),
     Module('eleves', 'Élèves et classes', 'fa-address-book', SCHOOL, [
@@ -157,7 +174,7 @@ MODULES = [
     ]),
     Module('photos', 'Prise de vue', 'fa-camera', SCHOOL, [
         Item('Photos des élèves', 'photos_hub', direction('photos')),
-        Item('Import de photos', 'photo_batch', direction('photos')),
+        Item('Import de photos', 'photo_batch', both(direction('photos'), lambda s: s.allows('photos', 'edit'))),
         Item('Diagnostic des images', 'diagnostic_images_pdf', direction('photos')),
     ]),
     Module('profs', 'Matières et profs', 'fa-chalkboard-teacher', TEACH, [
@@ -169,9 +186,11 @@ MODULES = [
     Module('cours', 'Cours et planning', 'fa-calendar-week', TEACH, [
         Item('Ma scolarité', 'my_schooling', role('student')),
         Item('Mes cours', 'teacher_dashboard_ecolemedia', both(role('teacher'), has('academic'))),
-        Item('Suivi des cours', 'teacher_dashboard_ecolemedia', both(role(*DIRECTION), has('academic'))),
+        Item('Suivi des cours', 'teacher_dashboard_ecolemedia', both(
+            role(*DIRECTION, 'academic_officer', 'directeur_etudes'), has('academic'))),
         Item('Emploi du temps', 'schedule_grid', has('can_plan')),
-        Item('Semaine et planification', 'timetable_hub', has('can_plan'), 'teacher_schedule'),
+        Item('Semaine et planification', 'timetable_hub', has('can_create_schedule'), 'teacher_schedule'),
+        Item('Cours de la semaine', 'timetable_hub', both(has('can_plan'), lambda s: not s.can_create_schedule)),
         Item('Plages horaires', 'schedule_periods', has('can_create_schedule')),
         Item('Cahier de textes', 'cahier_de_texte', GRADES),
         Item('Séances et rattrapages', 'seances', both(GRADES, has('can_plan')), 'seance seances_heures'),
@@ -197,7 +216,9 @@ MODULES = [
         Item('Stages en entreprise', 'stages', both(ENROLL, has('technical')), 'print_stage'),
     ]),
     Module('impressions', 'Impressions', 'fa-print', PAPERS, [
-        Item('Bulletins et documents', 'impressions_hub', has('impressions')),
+        Item('Bulletins et documents', 'impressions_hub', both(papers, has('academic'))),
+        Item('Certificats et attestations', 'impressions_hub', both(papers, lambda s: not s.academic),
+             query='?document=certificat_scolarite'),
     ]),
     Module('examens', 'Fiches pour examens', 'fa-tags', PAPERS, [
         Item('Candidats et fiches', 'fiches_examens', both(direction('fiches_examens'), offers('fiches'))),
@@ -217,19 +238,20 @@ MODULES = [
         Item('États pour le CIO', 'rapports_cio', both(REPORTS, offers('primaire', 'secondaire'))),
     ]),
     Module('excel', 'Génération en Excel', 'fa-file-excel', PAPERS, [
-        Item('Élèves', 'excel_students', both(direction(), has('can_export'))),
-        Item('Personnel et autres états', 'exports_excel_hub', both(direction(), has('can_export')), query='?autres=1'),
+        Item('Élèves', 'excel_students', both(direction('exports_excel'), has('can_export'))),
+        Item('Personnel et autres états', 'exports_excel_hub', both(direction('exports_excel'), has('can_export')), query='?autres=1'),
         Item('Moyennes', 'export_grades', both(has('desps', 'can_grade', 'can_export'), TERMS)),
     ]),
     Module('archives', 'Archives', 'fa-archive', PAPERS, [
         Item('Années antérieures', 'archives_hub', archives),
     ]),
     Module('personnel', 'Espace du personnel', 'fa-id-badge', STAFF, [
-        Item('Personnel et profil', 'espace_personnel', has('profile')),
+        Item('Personnel et profil', 'espace_personnel', has('profile', 'management')),
+        Item('Mon profil', 'espace_personnel', person),
         Item('Arrivées et sorties', 'staff_attendance', has('pointage')),
         Item('Mes bulletins de paie', 'my_payslips', has('pointage'), 'my_payslip_pdf'),
         Item('Créer un compte personnel', 'account:create_staff_account', has('can_add_staff')),
-    ]),
+    ], own='Mon espace'),
     Module('pointage', 'Pointage', 'fa-fingerprint', STAFF, [
         Item('Passages du jour', 'passages_jour', lambda s: s.academic or s.staff_time),
         Item('Bilan du mois', 'pointage_mois', lambda s: s.academic or s.staff_time),
@@ -239,7 +261,9 @@ MODULES = [
         Item('Import ZKTime', 'zktime', has('staff_time')),
     ]),
     Module('paie', 'Paie du personnel', 'fa-wallet', STAFF, [
-        Item('Tableau de bord', 'payroll:home', pay()),
+        # Vide pour qui ne valide que des heures ou ne fait que payer.
+        Item('Tableau de bord', 'payroll:home', pay(
+            'staff', 'salary', 'salary_approve', 'compute', 'scales', 'approve', 'pay_authorize', 'accounting', 'reports')),
         Item('Dossiers', 'payroll:staff_list', pay('staff', 'salary', 'salary_approve', 'compute', 'approve')),
         Item('Configuration collective', 'payroll:collective', pay('salary', 'salary_approve', 'compute', 'approve')),
         Item('Heures et absences', 'payroll:monthly', pay('hours', 'staff', 'compute')),
@@ -276,7 +300,7 @@ MODULES = [
         Item('Journal d’audit', 'financial_documents:audit_log', MONEY),
     ]),
     Module('messages', 'Messages', 'fa-comments', TALK, [
-        Item('SMS', 'sms_hub', both(on('sms'), lambda s: s.management or s.finance)),
+        Item('SMS', 'sms_hub', has('sms')),
         Item('SMS absences, notes, moyennes', 'sms_from_data', direction('sms', 'notes')),
         Item('Notifications de paiement', 'sms_notification_list', both(on('sms'), MONEY)),
         Item('Messages aux classes', 'announcements', both(has('academic'), on('communication')), 'announcement_detail'),
@@ -292,6 +316,7 @@ MODULES = [
         Item('Établissement', 'institute_info', direction('parametrage', 'etablissement')),
         Item('Autorisations et agréments', 'autorisations', direction('etablissement')),
         Item('Utilisateurs', 'user_access', direction('droits')),
+        Item('Rôles et droits', 'roles_droits', direction('droits'), 'apercu_droits'),
         Item('Demandes d’accès', 'account:user_requests', direction('droits'), 'account:approval_with_modification'),
         Item('Privilèges', 'user_privileges', direction('droits')),
         Item('Droits par menu', 'permission_matrix', direction('droits')),
@@ -307,6 +332,21 @@ MODULES = [
         Item('Toutes les actions', 'autres_actions_hub', direction('autres_actions')),
     ]),
 ]
+
+
+# Les rubriques du métier d'abord. La direction et la scolarité gardent l'ordre de `MODULES`.
+MONEY_FIRST = (DAILY, FINANCE, STAFF, TALK)
+CLASS_FIRST = (DAILY, TEACH, SCHOOL, TALK)
+ORDER = {
+    'teacher': CLASS_FIRST, 'student': (TEACH, TALK, SCHOOL), 'informaticien': (DAILY, ADMIN, STAFF),
+    'educator': (DAILY, SCHOOL, TALK), 'educateur': (DAILY, SCHOOL, TALK),
+    'accountant': MONEY_FIRST, 'comptable': MONEY_FIRST, 'econome': MONEY_FIRST, 'caissiere': MONEY_FIRST,
+}
+
+
+def ordered(role):
+    first = ORDER.get(role, ())
+    return sorted(MODULES, key=lambda module: first.index(module.section) if module.section in first else len(first))
 
 
 def full(route):
@@ -336,7 +376,7 @@ def menu(request):
     space.payroll_caps = capabilities(request)
     match = getattr(request, 'resolver_match', None)
     here = f'{match.namespace}:{match.url_name}' if match and match.namespace else match.url_name if match else ''
-    for module in MODULES:
+    for module in ordered(space.role):
         items = [{
             'label': item.label, 'url': address(item.route) + item.query,
             'active': here in [full(route) for route in (item.route, *item.also.split())],
@@ -346,7 +386,8 @@ def menu(request):
         if not items:
             continue
         entry = {
-            'key': module.key, 'label': module.label, 'icon': module.icon, 'links': items, 'url': items[0]['url'],
+            'key': module.key, 'icon': module.icon, 'links': items, 'url': items[0]['url'],
+            'label': module.own if module.own and not space.management else module.label,
             'active': inside, 'bar': len(items) > 1 and not module.space,
         }
         if inside:

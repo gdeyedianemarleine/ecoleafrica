@@ -1,0 +1,18 @@
+{% extends 'dashboard.html' %}
+{% block title %}Aperçu des droits | {{ space.school.name }}{% endblock %}
+{% block extra_header %}{% include 'school_modules/droits/_style.html' %}{% endblock %}
+{% block dashboard-body %}
+<div class="droits">
+{% url 'school_modules:roles_droits' as here %}
+{% if editable %}{% include 'school_modules/seances/_tete.html' with heading='Ce que voit cette personne' back=here|add:'?personne='|add:person_id back_label='Modifier ses droits' %}
+{% else %}{% include 'school_modules/seances/_tete.html' with heading='Ce que voit cette personne' back=here back_label='Rôles et droits' %}{% endif %}
+  <section class="school-panel"><h2>{{ person.get_full_name|default:person.username }}</h2>
+  {% if not seen.school %}<p class="mb-0">{% if seen.ended_on %}Son accès a pris fin le {{ seen.ended_on|date:'d/m/Y' }}. {% elif not person.is_active %}Son compte est désactivé. {% elif person.approval_status != 'a' %}Son compte attend votre validation. {% endif %}Cette personne ne voit aucune page de l’école.</p>
+  {% else %}<p>{{ seen.label }}{% if seen.staff_access.ends_on %} · accès jusqu’au {{ seen.staff_access.ends_on|date:'d/m/Y' }}{% endif %}</p>
+    {% if classes is not None %}<p class="mb-0">Classes suivies : {{ classes|join:', '|default:'aucune classe ouverte' }}.</p>{% endif %}{% endif %}</section>
+  {% if seen.school %}
+  <section class="school-panel"><h2>Ses menus</h2>{% for section in sections %}<h3 class="h6 mt-3">{{ section.label }}</h3><ul>{% for module in section.modules %}<li><strong>{{ module.label }}</strong> : {% for link in module.links %}{{ link.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</li>{% endfor %}</ul>{% endfor %}</section>
+  <section class="school-panel"><h2>Ses actions par module</h2><ul>{% for label,verbs in rows %}<li><strong>{{ label }}</strong> : {{ verbs|join:', ' }}</li>{% endfor %}</ul>
+    <p class="mb-0 muted">Les classes attribuées et l’état de l’année scolaire peuvent encore limiter ces actions.</p></section>{% endif %}
+</div></div>
+{% endblock %}

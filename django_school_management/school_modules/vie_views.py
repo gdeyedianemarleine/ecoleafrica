@@ -1,4 +1,5 @@
-from datetime import timedelta
+from datetime import date, timedelta
+from hashlib import sha256
 from urllib.parse import urlencode
 
 from django import forms
@@ -13,17 +14,18 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from permission_handlers.administrative import user_is_admin_su_or_ac_officer
 
 from .models import StudentSanction
+from .printing import papers
 from .student_space import study_sections
+from .suivi_eleves import can_summon
 from .vie_models import AnnouncementReceipt, DailyAttendance, SchoolAnnouncement
 from .workspace import workspace
 
 
-def staff(request, allow_enrollment=False):
+def staff(request, allow_enrollment=False, module='notes'):
     space = workspace(request)
-    if not space.school or not (space.academic or (allow_enrollment and space.enrollment)):
+    if not space.school or not (space.academic or (allow_enrollment and space.enrollment) or space.added(module)):
         raise PermissionDenied
     return space
 
@@ -87,13 +89,15 @@ class SanctionForm(forms.ModelForm):
 def student_dossier(request, pk):
     space = staff(request, allow_enrollment=True)
     student = get_object_or_404(space.students.select_related('ac_session'), pk=pk)
+    from django_school_management.students.views.students_views import can_remove
     context = {
         'space': space, 'student': student, 'info': student.admission_student,
         # Mêmes conditions que les pages d'édition et de retrait.
-        'can_edit_file': space.enrollment and space.can_edit and user_is_admin_su_or_ac_officer(request.user),
-        'can_remove': not space.permissions or space.permissions.can_delete,
+        'can_edit_file': space.can('inscription', 'edit'),
+        'can_remove': can_remove(space),
+        'papers': papers(space), 'can_summon': can_summon(space),
     }
-    can_record = (space.management or space.role in ('educateur', 'educator', 'directeur_etudes')) and (
+    can_record = (space.management or space.role in ('educateur', 'educator', 'academic_officer', 'directeur_etudes')) and (
         'notes' not in space.denied and (not space.permissions or space.permissions.can_create))
     if request.method == 'POST' and (not can_record or request.POST.get('action') != 'sanction'):
         raise PermissionDenied
@@ -136,6 +140,19 @@ class RegisterForm(forms.Form):
         return self.cleaned_data['day']
 
 
+def year_start(space):
+    """Premier jour de l'année suivie : rentrée réglée par l'école, sinon le 1er août."""
+    config = getattr(space.school, 'configuration_ecole', None)
+    year = space.session.year if space.session else None
+    return getattr(config, 'rentree', None) or (date(year, 8, 1) if year else None)
+
+
+def register_version(records):
+    """Empreinte de l'appel affiché, pour ne pas écraser celui d'un collègue sans prévenir."""
+    rows = sorted((r.student_id, r.status, r.note) for r in records)
+    return sha256(repr(rows).encode()).hexdigest()
+
+
 @login_required
 def daily_attendance(request):
     space = staff(request)
@@ -145,15 +162,21 @@ def daily_attendance(request):
     form.fields['department'].queryset = classes(space)
     form.fields['day'].widget.attrs['max'] = today.isoformat()
     context = {'space': space, 'form': form, 'choices': DailyAttendance.Status.choices}
-    if form.is_valid():
+    first = year_start(space)
+    valid = form.is_valid()
+    if valid and first and form.cleaned_data['day'] < first:
+        form.add_error('day', f'Choisissez une date de l’année scolaire, à partir du {first:%d/%m/%Y}.')
+        valid = False
+    if valid:
         department, day = form.cleaned_data['department'], form.cleaned_data['day']
         roster = list(space.current_students.filter(
             admission_student__choosen_department=department
         ).order_by('admission_student__name', 'pk'))
         records = {r.student_id: r for r in DailyAttendance.objects.filter(
             institute=space.school, day=day, student__in=roster
-        )}
-        rows = []
+        ).select_related('recorded_by')}
+        rows, revision = [], register_version(records.values())
+        latest = max(records.values(), key=lambda r: r.updated_at, default=None)
         for student in roster:
             record = records.get(student.pk)
             status = record.status if record else ''
@@ -161,18 +184,21 @@ def daily_attendance(request):
             if saving:
                 status = request.POST.get(f'status_{student.pk}', '')
                 note = request.POST.get(f'note_{student.pk}', '').strip()
-            rows.append((student, status, note))
-        context.update(rows=rows, department=department, day=day, recorded=len(records))
+            rows.append((student, status, note, record if saving and record and record.status != status else None))
+        context.update(rows=rows, revision=revision, latest=latest, department=department, day=day, recorded=len(records))
         if saving:
             expected = {f'status_{s.pk}' for s in roster}
             received = {key for key in request.POST if key.startswith('status_')}
             if not rows or received != expected or any(
-                status not in DailyAttendance.Status.values or len(note) > 200 for _, status, note in rows
+                status not in DailyAttendance.Status.values or len(note) > 200 for _, status, note, _ in rows
             ):
                 messages.error(request, 'Appel non enregistré. Vérifiez les statuts et la liste des élèves.')
+            elif request.POST.get('revision', revision) != revision:
+                messages.error(request, 'Cet appel a été modifié depuis l’ouverture de la page. Vos choix sont conservés : '
+                                        'vérifiez les statuts signalés, puis enregistrez.')
             else:
                 with transaction.atomic():
-                    for student, status, note in rows:
+                    for student, status, note, _ in rows:
                         DailyAttendance.objects.update_or_create(
                             institute=space.school, student=student, day=day,
                             defaults=dict(department=department, recorded_by=request.user, status=status, note=note),
@@ -201,7 +227,7 @@ def sent(space):
 
 @login_required
 def announcements(request):
-    space = staff(request)
+    space = staff(request, module='communication')
     form = AnnouncementForm(request.POST if request.method == 'POST' else None)
     form.fields['departments'].queryset = classes(space)
     if form.is_valid():
@@ -229,7 +255,7 @@ def announcements(request):
 
 @login_required
 def announcement_detail(request, pk):
-    space = staff(request)
+    space = staff(request, module='communication')
     item = get_object_or_404(sent(space), pk=pk)
     receipts = item.receipts.filter(student__in=space.students).select_related(
         'student__admission_student'

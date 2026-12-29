@@ -71,8 +71,23 @@ def payroll_controls(request):
     }
     if space.policy.finance_mode != 'open':
         controls.update(create=False, edit=False, delete=False)
-    controls['pay'] = controls['create'] and controls['edit']
+    from django_school_management.payroll.rights import capabilities
+
+    caps = capabilities(request) if space.school else ()
+    controls['approve'] = controls['edit'] and 'approve' in caps
+    controls['pay'] = controls['create'] and controls['edit'] and 'pay_execute' in caps
     return controls
+
+
+def approval_refusal(request, institute, preparer_id):
+    """Motif de refus de validation d'une paie, ou chaîne vide. Mêmes règles que le parcours de paie."""
+    from django_school_management.payroll.models import PayrollSettings
+
+    if not payroll_controls(request)['approve']:
+        return 'La validation de la paie revient à la direction.'
+    if preparer_id == request.user.pk and PayrollSettings.of(institute).dual_control:
+        return 'Vous avez préparé ce bulletin. Une autre personne habilitée doit le valider.'
+    return ''
 
 
 def _check_issuance(request, institute, *, payroll):

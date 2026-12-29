@@ -12,7 +12,7 @@ from .classes_ecole import libelle_eleve
 from .workspace import workspace
 from .fee_rules import EXAM_KINDS, TUITION_ERROR, billing_students, level_code, preview, previously_billed, student_terms
 from .billing import PAYABLE, balances, payment_parts, settle
-from .encaissement import cash_in, cash_out
+from .encaissement import cash_in, cash_out, till
 from .forms import InvoiceLine, ReceiptForm, ClosingForm
 
 from django.contrib import messages
@@ -44,6 +44,7 @@ from .models import (
     TuitionPayment,
     # ECOLE PRO AFRICA - Nouveaux modèles
     FeeSchedule,
+    OnlinePayment,
     PaymentAllocation,
     CashRegisterSession,
     CashMovement,
@@ -97,6 +98,33 @@ def anonymous_salaries(space, expenses):
     return rows
 
 
+def visible_expenses(space, expenses, limit=None):
+    """Dépenses à afficher. Sans habilitation à la paie, les salaires sont réunis par mois : le total reste
+    exact sans révéler le montant versé à chacun."""
+    if space.payroll:
+        return list(expenses[:limit])
+    rows, months = list(expenses.exclude(category='salaire')), {}
+    for day, amount in expenses.filter(category='salaire').values_list('expense_date', 'amount'):
+        row = months.setdefault((day.year, day.month), SchoolExpense(
+            category='salaire', label=f'Salaires · {day:%m/%Y}', amount=0, expense_date=day))
+        row.amount += amount
+        row.expense_date = max(row.expense_date, day)
+    rows += months.values()
+    rows.sort(key=lambda row: (row.expense_date, row.pk or 0), reverse=True)
+    return rows[:limit]
+
+
+def supervises(space):
+    """La caisse encaisse. Corriger une écriture revient à la comptabilité et à la direction."""
+    return space.role != 'caissiere'
+
+
+def pays_salaries(request):
+    from django_school_management.payroll.rights import capabilities
+
+    return request.space.payroll and 'pay_execute' in capabilities(request)
+
+
 def school_reminders(school):
     return AutoReminderSchedule.objects.filter(Q(institute=school) | Q(institute=None, created_by__institute=school))
 
@@ -145,12 +173,12 @@ def legacy_balances(space, students=None):
             paid += settled
             rest[kind] = due - discount - settled
         gross = sum(fees.values())
-        yield dict(student=student, detail=rest, du=gross, paid=paid, reduction=reduction, reste=gross-paid-reduction)
+        yield dict(student=student, tarif=fees, detail=rest, du=gross, paid=paid, reduction=reduction, reste=gross-paid-reduction)
 
 
 def school_students(space):
     """Tous les dossiers de l'école, y compris les élèves sortis : leurs écritures restent consultables."""
-    return Student._base_manager.filter(admission_student__choosen_department__institute=space.school)
+    return space.limit(Student._base_manager.filter(admission_student__choosen_department__institute=space.school))
 
 
 def billed_this_year(space):
@@ -195,8 +223,11 @@ def hub_rights(space):
     create = is_open and space.can_create
     delete = is_open and (not space.permissions or space.permissions.can_delete)
     sms = 'sms' not in space.denied
+    senior = supervises(space)
     return dict(
-        payer=create, ajouter=create, modifier=edit, retirer=delete and edit,
+        payer=create, ajouter=create, modifier=edit, retirer=delete and edit and senior,
+        reduire=create and senior, effectif=edit and senior, facturer=edit and senior,
+        annuler=edit and create and space.management,
         programmer=create and sms, relancer=edit and sms, supprimer=delete, sms=sms,
     )
 
@@ -221,7 +252,93 @@ def _hub(tab):
 HUB_TABS = {
     'record_payment': 'paiements', 'soft_delete_payment': 'paiements', 'add_inkind': 'paiements',
     'add_reduction': 'reductions', 'cancel_reduction': 'reductions', 'add_expense': 'depenses',
+    'cancel_expense': 'depenses',
 }
+
+
+def _whole(value, minimum=1):
+    try:
+        return forms.IntegerField(min_value=minimum, max_value=9999999999).clean(value)
+    except ValidationError:
+        raise ValidationError('Indiquez un montant entier et positif en FCFA.')
+
+
+def _check_direct(space, student, kind, amount, year):
+    """Un versement direct ne double pas une facture et ne dépasse pas le tarif connu."""
+    current = year in (None, student.ac_session)
+    session = student.ac_session_id if current else year.pk
+    due = previously_billed(space.invoices.filter(student=student, status__in=PAYABLE), session).exclude(
+        invoice_type__in=EXAM_KINDS)
+    if any(bill.remaining_balance for bill in due):
+        raise ValidationError('Cet élève a une facture à régler. Utilisez « Encaisser une facture » : '
+                              'un versement direct ne la solderait pas.')
+    if current:
+        row = next(legacy_balances(space, space.students.filter(pk=student.pk)), None)
+        if row and row['tarif'].get(kind) and amount > row['detail'][kind]:
+            raise ValidationError(f"Le reste dû pour ce poste est de {row['detail'][kind]:.0f} FCFA. "
+                                  'Encaissez ce montant au plus. Le surplus se verse sur un autre poste.')
+
+
+def _adjust_invoice(request):
+    """Corriger ou annuler une facture après un changement de classe, de statut, une remise ou une sortie."""
+    from .planning import selected
+
+    space, post = request.space, request.POST
+    pk = selected(space.invoices.filter(status__in=('draft', *PAYABLE, 'paid')), post.get('invoice_id')).pk
+    FeeInvoice.objects.select_for_update().get(pk=pk)
+    invoice = balances(space.invoices.filter(pk=pk))[0]
+    total = _whole(post.get('amount'), 0)
+    reason = _text(request, 'reason', 200, 'Motif')
+    if invoice.reconciliation:
+        raise ValidationError('Rapprochez les versements de l’élève avant de corriger sa facture.')
+    paid = invoice.paid_amount
+    if total < paid:
+        raise ValidationError(f'{paid:.0f} FCFA sont déjà réglés sur cette facture. Remboursez d’abord le versement.')
+    old, draft = invoice.total_amount, invoice.status == 'draft'
+    if total == old and not draft:
+        raise ValidationError('Indiquez un montant différent, ou 0 pour annuler la facture.')
+    invoice.total_amount = total or old
+    invoice.status = ('cancelled' if not total else 'paid' if total == paid
+                      else 'partially_paid' if paid else 'issued')
+    # L'échéancier ne correspond plus au montant : il se refait depuis le dossier de l'élève.
+    if total != old:
+        invoice.installments.exclude(status__in=('cancelled', 'paid')).update(status='cancelled')
+    change = 'annulée' if not total else f'émise pour {total} FCFA' if draft else f'portée de {old:.0f} à {total} FCFA'
+    author = request.user.get_full_name() or request.user.username
+    trace = f'{timezone.localdate():%d/%m/%Y} · Facture {change} par {author} · {reason}'
+    invoice.notes = '\n'.join(filter(None, (invoice.notes, trace)))
+    invoice.save(update_fields=['total_amount', 'status', 'notes', 'modified'])
+    messages.success(request, f'Facture {invoice.invoice_number} {change}.')
+    return redirect(reverse('school_modules:fee_invoice_list') + f'?q={invoice.invoice_number}')
+
+
+def _cancel_expense(request):
+    """Contre-passer une dépense saisie par erreur : la ligne d'origine reste au journal."""
+    from .planning import selected
+
+    space, post = request.space, request.POST
+    expense = selected(school_expenses(space.school).select_for_update(of=('self',)), post.get('expense_id'))
+    reason = _text(request, 'reason', 200, 'Motif')
+    if expense.category == 'salaire' or OnlinePayment.objects.filter(fee_expense=expense).exists():
+        raise ValidationError('Cette dépense vient de la paie ou du paiement en ligne. Elle ne s’annule pas ici.')
+    label = f'Annulation de la dépense n° {expense.pk}'
+    if expense.amount <= 0 or school_expenses(space.school).filter(label=label).exists():
+        raise ValidationError('Cette dépense est déjà annulée.')
+    reverse_line = SchoolExpense.objects.create(
+        institute=space.school, category=expense.category, label=label, beneficiary=expense.beneficiary,
+        amount=-expense.amount, recorded_by=request.user, note=reason)
+    messages.success(request, 'Dépense annulée par une écriture inverse.')
+    moves = dict(CashMovement.objects.filter(related_expense=expense).order_by().values_list('movement_type').annotate(
+        total=Sum('amount')))
+    out = moves.get('outflow', 0) - moves.get('inflow', 0)
+    if out > 0:
+        session = till(space.school, request.user)
+        if session:
+            CashMovement.objects.create(session=session, movement_type='inflow', amount=out, related_expense=expense,
+                                        recorded_by=request.user, description=reverse_line.label)
+        else:
+            messages.warning(request, f'{out:.0f} FCFA étaient sortis de la caisse. Ouvrez votre caisse et '
+                                      'enregistrez leur retour en associant cette dépense.')
 
 
 @transaction.atomic
@@ -231,20 +348,18 @@ def _hub_action(request, action):
     space, post = request.space, request.POST
     rights = hub_rights(space)
     needed = {
-        'record_payment': 'payer', 'soft_delete_payment': 'retirer', 'cancel_reduction': 'modifier',
+        'record_payment': 'payer', 'soft_delete_payment': 'retirer', 'cancel_reduction': 'reduire',
         'add_reminder': 'programmer', 'send_bulk_arrears_sms': 'relancer',
         'toggle_reminder': 'relancer', 'delete_reminder': 'supprimer',
-        'mark_dropped': 'modifier', 'reinstate': 'modifier',
+        'mark_dropped': 'effectif', 'reinstate': 'effectif', 'add_reduction': 'reduire',
+        'adjust_invoice': 'facturer', 'cancel_expense': 'annuler',
     }.get(action, 'ajouter')
     if not rights[needed]:
         raise PermissionDenied
     in_school = {'student__admission_student__choosen_department__institute': space.school}
 
     if action in ('record_payment', 'add_reduction', 'add_expense'):
-        try:
-            amount = forms.IntegerField(min_value=1, max_value=9999999999).clean(post.get('amount'))
-        except ValidationError:
-            raise ValidationError("Indiquez un montant entier et positif en FCFA.")
+        amount = _whole(post.get('amount'))
     if action in ('record_payment', 'add_reduction'):
         student = selected(space.students, post.get('student'))
         field, choices = (('payment_type', TuitionPayment.PAYMENT_TYPE_CHOICES) if action == 'record_payment'
@@ -261,12 +376,16 @@ def _hub_action(request, action):
             raise ValidationError('Année scolaire inconnue.')
         method = _choice(post.get('payment_method', 'especes'), TuitionPayment.PAYMENT_METHOD_CHOICES)
         note = _text(request, 'note', 255)
+        _lock_school(space)
         # Le numéro dérive du jeton du formulaire : un double envoi retombe sur le même reçu.
         token = post.get('jeton') or uuid.uuid4().hex
         digest = sha256(repr((space.school.pk, request.user.pk, token, student.pk, kind, amount, method, year,
                               note)).encode()).hexdigest()
+        number = f"REC-{timezone.localdate():%Y%m%d}-{digest[:12].upper()}"
+        if not TuitionPayment.objects.filter(receipt_number=number).exists():
+            _check_direct(space, student, kind, amount, paid_year)
         payment, created = TuitionPayment.objects.get_or_create(
-            receipt_number=f"REC-{timezone.localdate():%Y%m%d}-{digest[:12].upper()}",
+            receipt_number=number,
             defaults=dict(student=student, payment_type=kind, amount=amount, payment_method=method, note=note,
                           ac_session=paid_year, recorded_by=request.user),
         )
@@ -276,9 +395,6 @@ def _hub_action(request, action):
             messages.success(request, f"Versement enregistré (Reçu {payment.receipt_number}).")
             if not cash_in(payment, space.school, request.user):
                 messages.warning(request, 'Aucune caisse ouverte à votre nom : ce versement en espèces reste à rattacher.')
-            if billed and paid_year in (None, student.ac_session):
-                messages.warning(request, "Cet élève a des factures. Ce versement direct ne les solde pas : "
-                                          "utilisez « Encaisser » pour régler une facture.")
 
     elif action == 'soft_delete_payment':
         from django_school_management.financial_documents.services import cancel_receipts
@@ -301,11 +417,16 @@ def _hub_action(request, action):
     elif action == 'add_reduction':
         values = dict(student=student, reduction_type=kind, amount=amount, reason=_text(request, 'reason', 255))
         if not _just_saved(request, FeeReduction, 'granted_by', values):
+            row = None if billed else next(legacy_balances(space, space.students.filter(pk=student.pk)), None)
+            if row and row['tarif'].get(kind) and amount > row['detail'][kind]:
+                raise ValidationError(f"Le reste dû pour ce poste est de {row['detail'][kind]:.0f} FCFA. "
+                                      'La réduction ne peut pas le dépasser.')
             FeeReduction.objects.create(granted_by=request.user, **values)
             messages.success(request, 'Réduction enregistrée.')
             if billed:
                 messages.warning(request, "Cet élève a des factures. La réduction porte sur les droits hors facture "
-                                          "et ne modifie pas les factures émises.")
+                                          "et ne modifie pas les factures émises. Pour réduire une facture, "
+                                          "ouvrez les factures et choisissez « Corriger ».")
 
     elif action == 'cancel_reduction':
         reduction = selected(FeeReduction.objects.select_for_update(of=('self',)).filter(**in_school), post.get('reduction_id'))
@@ -315,7 +436,15 @@ def _hub_action(request, action):
             reduction.save(update_fields=['is_active', 'cancelled_by', 'cancelled_at'])
         messages.info(request, 'Réduction annulée.')
 
+    elif action == 'adjust_invoice':
+        return _adjust_invoice(request)
+
+    elif action == 'cancel_expense':
+        _cancel_expense(request)
+
     elif action == 'add_expense':
+        if post.get('category') == 'salaire':
+            raise ValidationError('Un salaire se règle depuis la paie, après validation du bulletin.')
         values = dict(
             institute=space.school, amount=amount,
             category=_choice(post.get('category', 'ordinaire'), SchoolExpense.CATEGORY_CHOICES),
@@ -323,7 +452,17 @@ def _hub_action(request, action):
             beneficiary=_text(request, 'beneficiary', 150), note=post.get('note', '').strip()[:2000],
         )
         if not _just_saved(request, SchoolExpense, 'recorded_by', values):
-            SchoolExpense.objects.create(recorded_by=request.user, **values)
+            expense = SchoolExpense.objects.create(recorded_by=request.user, **values)
+            if post.get('caisse') == '1':
+                session = till(space.school, request.user)
+                if not session:
+                    raise ValidationError('Ouvrez votre caisse avant d’y prendre l’argent de cette dépense.')
+                if session.current_balance < amount:
+                    raise ValidationError(f'La caisse contient {session.current_balance:.0f} FCFA. '
+                                          'Cette dépense ne peut pas en sortir.')
+                CashMovement.objects.create(
+                    session=session, movement_type='outflow', amount=amount, related_expense=expense,
+                    recorded_by=request.user, description=f'Dépense · {expense.label}'[:255])
             messages.success(request, 'Dépense enregistrée.')
 
     elif action == 'add_inkind':
@@ -437,6 +576,8 @@ def comptabilite_hub(request):
             return _hub_action(request, request.POST.get('action', ''))
         except ValidationError as exc:
             messages.error(request, exc.messages[0])
+            if request.POST.get('action') == 'adjust_invoice':
+                return redirect('school_modules:fee_invoice_list')
             return _hub(HUB_TABS.get(request.POST.get('action'), 'recouvrement'))
     query = (request.GET.get('q') or '').strip()
     payments_qs = (
@@ -498,6 +639,13 @@ def comptabilite_hub(request):
     from .finance_lists import lists_for
     from .subventions import manages, received
 
+    shown = visible_expenses(request.space, expenses, 40)
+    undone = set(expenses.filter(amount__lt=0).values_list('label', flat=True))
+    for row in shown:
+        row.reversed = -row.amount
+        row.cancellable = bool(row.pk and row.amount > 0 and row.category != 'salaire'
+                               and f'Annulation de la dépense n° {row.pk}' not in undone)
+
     return render(
         request,
         'school_modules/comptabilite_hub.html',
@@ -517,7 +665,7 @@ def comptabilite_hub(request):
             'fee_configs': fee_configs,
             'reductions': reductions.select_related('student__admission_student')[:40],
             'reductions_count': reductions.count(),
-            'expenses': anonymous_salaries(request.space, expenses[:40]),
+            'expenses': shown,
             'expenses_count': expenses.count(),
             'inkind_fees': InKindFee.objects.filter(
                 student__admission_student__choosen_department__institute=request.space.school
@@ -654,6 +802,22 @@ def staff_attendance_view(request):
 # =====================================================================
 
 
+def own_card(space):
+    """Carte d'accès et photo de la personne connectée, en lecture seule."""
+    from .cartes import attach, load_photos, refusal, staff_people
+    from .cartes_vues import data_url
+    from .personnel_forms import NON_STAFF
+
+    if space.role in NON_STAFF:
+        return {}
+    person = next((p for p in staff_people(space.school) if space.user.pk in p.ids.get('user', ())), None)
+    if not person:
+        return {}
+    attach(space.school, [person])
+    return {'person': person, 'card': person.card, 'blocked': refusal(person.card, person) if person.card else '',
+            'photo': data_url(load_photos(space.school, [person], (220, 280)).get(person.key))}
+
+
 @login_required
 def espace_personnel_hub(request):
     space = workspace(request)
@@ -661,8 +825,12 @@ def espace_personnel_hub(request):
         raise PermissionDenied
     if request.method == 'POST' and request.POST.get('action') == 'update_my_info':
         u = request.user
-        u.first_name = request.POST.get('first_name', u.first_name)
-        u.last_name = request.POST.get('last_name', u.last_name)
+        u.first_name = ' '.join(request.POST.get('first_name', u.first_name).split())
+        u.last_name = ' '.join(request.POST.get('last_name', u.last_name).split())
+        if not (u.last_name or u.first_name) or any(len(getattr(u, key)) > User._meta.get_field(key).max_length
+                                  for key in ('first_name', 'last_name')):
+            messages.error(request, 'Indiquez votre nom et vos prénoms, sans dépasser 150 caractères.')
+            return redirect('school_modules:espace_personnel')
         try:
             email = forms.EmailField().clean(request.POST.get('email', u.email))
             if User.objects.filter(email__iexact=email).exclude(pk=u.pk).exists():
@@ -676,7 +844,7 @@ def espace_personnel_hub(request):
         return redirect('school_modules:espace_personnel')
 
     if not space.management:
-        return render(request, 'school_modules/espace_personnel.html')
+        return render(request, 'school_modules/espace_personnel.html', own_card(space))
     from .planning import planning_assignments
     assignments = planning_assignments(space)
     return render(
@@ -973,6 +1141,7 @@ def fee_invoice_list(request):
                 student__admission_student__choosen_department__institute=request.space.school
             ).select_related('student__admission_student')[:10],
             'page_obj': page,
+            'droits': hub_rights(request.space),
             'query': query,
             'status_filter': status_filter,
             'type_filter': type_filter,
@@ -989,7 +1158,8 @@ def student_statement(request, pk):
     if space.permissions and not space.permissions.can_print:
         raise PermissionDenied
     student = get_object_or_404(
-        billing_students(space.students).select_related('ac_session'), pk=pk
+        billing_students(school_students(space)).select_related(
+            'ac_session', 'admission_student__choosen_department'), pk=pk
     )
     today = timezone.localdate()
     invoices = balances(space.invoices.filter(
@@ -1209,6 +1379,7 @@ def cash_register_session_list(request):
         messages.error(request, "Vérifiez les dates.")
     page = Paginator(qs.select_related('opened_by'), 30).get_page(request.GET.get('page'))
     for session in page:
+        session.mine = supervises(request.space) or session.opened_by_id == request.user.pk
         if session.status == 'closed':
             session.discrepancy = session.ending_balance - session.current_balance
 
@@ -1265,6 +1436,7 @@ def cash_register_close(request, pk):
     session = get_object_or_404(
         CashRegisterSession.objects.select_for_update(), institute=request.space.school, pk=pk, status='open'
     )
+    _own_till(request, session)
     expected = session.current_balance
     form = ClosingForm(request.POST if request.method == 'POST' else None)
     if form.is_valid():
@@ -1293,6 +1465,12 @@ def cash_register_close(request, pk):
         'school_modules/cash_session_close.html',
         {'session': session, 'form': form, 'expected': expected},
     )
+
+
+def _own_till(request, session):
+    """Chaque caissière répond de sa caisse. La comptabilité et la direction peuvent intervenir sur toutes."""
+    if session.opened_by_id != request.user.pk and not supervises(request.space):
+        raise PermissionDenied
 
 
 def _within_cash(form, session):
@@ -1327,9 +1505,10 @@ def cash_movement_create(request, pk):
         CashRegisterSession.objects.select_for_update(), institute=request.space.school, pk=pk, status='open'
     )
 
+    _own_till(request, session)
     form = CashMovementForm(request.POST if request.method == 'POST' else None)
     form.fields['related_payment'].queryset = PaymentAllocation.objects.filter(
-        student__in=school_students(request.space), transaction_status__in=('completed', 'refunded')
+        student__in=school_students(request.space), payment_method='especes', transaction_status__in=('completed', 'refunded')
     )
     expenses = school_expenses(request.space.school)
     form.fields['related_expense'].queryset = (
@@ -1463,6 +1642,8 @@ def finance_reports(request):
     payments = PaymentAllocation.objects.filter(
         student__admission_student__choosen_department__institute=space.school, transaction_status='completed'
     )
+    direct = TuitionPayment.objects.filter(
+        student__admission_student__choosen_department__institute=space.school, is_deleted=False)
     movements = CashMovement.objects.filter(session__institute=space.school)
     year_invoices = None
     for key, field in [('session', 'student__ac_session_id'), ('class', 'student__batch_id')]:
@@ -1472,9 +1653,11 @@ def finance_reports(request):
             if key == 'session':
                 qs = previously_billed(qs, int(value))
                 year_invoices = {str(pk) for pk in qs.values_list('pk', flat=True)}
+                direct = direct.filter(Q(ac_session_id=int(value)) | Q(ac_session=None, student__ac_session_id=int(value)))
             else:
                 qs = qs.filter(**{field: value})
                 payments = payments.filter(**{field: value})
+                direct = direct.filter(**{field: value})
     for key, lookup in [('date_from', 'gte'), ('date_to', 'lte')]:
         if request.GET.get(key):
             try:
@@ -1484,6 +1667,7 @@ def finance_reports(request):
                 continue
             qs = qs.filter(**{'issue_date__' + lookup: value})
             payments = payments.filter(**{'payment_date__date__' + lookup: value})
+            direct = direct.filter(**{'payment_date__' + lookup: value})
             movements = movements.filter(**{'session__session_date__' + lookup: value})
 
     choices = {
@@ -1544,6 +1728,15 @@ def finance_reports(request):
         if amount:
             received_by[payment.payment_method][0] += 1
             received_by[payment.payment_method][1] += amount
+    # Les versements directs sont des recettes au même titre que les règlements de facture.
+    for method, amount in direct.values_list('payment_method', 'amount'):
+        received_by[method][0] += 1
+        received_by[method][1] += amount
+    movements = list(movements.select_related('related_expense'))
+    if not space.payroll:
+        for movement in movements:
+            if movement.related_expense and movement.related_expense.category == 'salaire':
+                movement.description = 'Salaire'
     methods = sorted(received_by.items(), key=lambda item: -item[1][1])
     return render(
         request,
@@ -1560,11 +1753,13 @@ def finance_reports(request):
             'rate': paid * 100 / total if total else 0,
             'methods': [
                 (
-                    dict(PaymentAllocation.PAYMENT_METHOD_CHOICES).get(method), count, amount,
+                    {**dict(TuitionPayment.PAYMENT_METHOD_CHOICES),
+                     **dict(PaymentAllocation.PAYMENT_METHOD_CHOICES)}.get(method, method), count, amount,
                 )
                 for method, (count, amount) in methods
             ],
             'movements': movements,
+            'methods_total': sum(row[1] for row in received_by.values()),
         },
     )
 

@@ -32,6 +32,13 @@ class UserChangeFormDashboard(forms.UserChangeForm):
             'requested_role', 'approval_status',
         )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # La direction ne se nomme pas depuis cette fiche ; le rôle actuel reste proposé tel quel.
+        allowed = {*REQUEST_ROLES, self.instance.requested_role}
+        self.fields['requested_role'].choices = [
+            (key, label) for key, label in User.REQUESTED_ACCOUNT_TYPE_CHOICES if key in allowed]
+
 
 class UserRegistrationForm(forms.UserCreationForm):
     def __init__(self, *args, **kwargs):

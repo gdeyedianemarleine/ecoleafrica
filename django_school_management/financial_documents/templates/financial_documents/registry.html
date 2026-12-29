@@ -81,10 +81,10 @@
                     <i class="fas fa-download"></i>
                   </a>
                 {% endif %}
-                {% if doc.status == 'issued' %}
+                {% if doc.can_cancel %}
                   <form method="post" action="{% url 'financial_documents:cancel_document' doc.pk %}" class="d-inline" onsubmit="return confirm('Confirmer l\'annulation officielle du document {{ doc.document_number }} ?');">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2" title="Annuler le document">&times;</button>
+                    <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2" title="Annuler le document" aria-label="Annuler le document {{ doc.document_number }}">&times;</button>
                   </form>
                 {% endif %}
               </td>

@@ -5,8 +5,10 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.views.decorators.cache import never_cache
 
+from django_school_management.school_modules.droits import Settings, staff_access
 from django_school_management.school_modules.models import UserMenuPermission, UserSchoolMembership
 from django_school_management.school_modules.personnel_forms import NON_STAFF
+from django_school_management.school_modules.role_policy import DIRECTION as SCHOOL_DIRECTION
 from django_school_management.school_modules.workspace import workspace
 from .models import PayrollRight
 
@@ -20,23 +22,30 @@ ROLES = {
     'directeur_etudes': frozenset({'hours'}), 'academic_officer': frozenset({'hours'}),
 }
 SALARY_VIEW = frozenset({'salary', 'salary_approve', 'compute', 'approve'})
+# Interdit du projet : l'informaticien ne voit aucun montant de paie, même avec une habilitation individuelle.
+WITHOUT_AMOUNTS = {'informaticien': frozenset({'staff', 'hours'})}
 
 
-def granted(user, school, role, denied=()):
+def granted(user, school, role, denied=(), refused=None):
     """Habilitations d’un compte dans une école : rôle, puis ajouts et retraits individuels."""
-    if not school or role in NON_STAFF or UserMenuPermission.objects.filter(
+    if refused is None:
+        # Hors de l'école sélectionnée : fin d'accès et refus se lisent ici.
+        access = staff_access(school, user) if school and role not in SCHOOL_DIRECTION else None
+        refused = bool(access and access.expired) or 'payroll' in Settings(school, role, user.pk).closed
+    if refused or not school or role in NON_STAFF or UserMenuPermission.objects.filter(
             user=user, menu_item='payroll', granted=False, institute=school).exists():
         return frozenset()
     caps = set() if 'payroll' in denied else set(ROLES.get(role, ()))
     for right in PayrollRight.objects.filter(institute=school, user=user):
         (caps.add if right.granted else caps.discard)(right.capability)
-    return frozenset(caps)
+    return frozenset(caps) & WITHOUT_AMOUNTS.get(role, ALL)
 
 
 def capabilities(request):
     if not hasattr(request, '_payroll_caps'):
         space = workspace(request)
-        request._payroll_caps = granted(request.user, space.school, space.role, space.denied) if space.school else frozenset()
+        request._payroll_caps = granted(request.user, space.school, space.role, space.denied,
+                                        'payroll' in space.settings.closed) if space.school else frozenset()
     return request._payroll_caps
 
 

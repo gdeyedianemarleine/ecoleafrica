@@ -46,7 +46,7 @@ def _enrollment_space(request, permission='read'):
     allowed = {
         'read': True, 'create': space.can_create, 'edit': space.can_edit,
         'delete': not space.permissions or space.permissions.can_delete,
-        'approve': space.management and space.can_edit,
+        'approve': space.allows('inscription', 'validate'),
         'export': space.can_export, 'print': space.can_print,
     }
     if not allowed[permission]:
@@ -55,13 +55,14 @@ def _enrollment_space(request, permission='read'):
 
 
 def enrollment_queryset(request, permission='read'):
-    school = _enrollment_space(request, permission).school
-    return Enrollment.objects.filter(
+    space = _enrollment_space(request, permission)
+    school = space.school
+    return space.limit(Enrollment.objects.filter(
         Q(batch=None) | Q(batch__department__institute=school),
         Q(student=None) | Q(student__admission_student__choosen_department__institute=school),
         Q(admission_student=None) | Q(admission_student__department_choice__institute=school),
         institute=school, department__institute=school,
-    )
+    ), 'department')
 
 
 def _draft(request, pk, permission='edit'):
@@ -100,6 +101,9 @@ def enrollment_create(request):
     Crée un brouillon (draft) et redirige vers l'étape 1.
     """
     space = _enrollment_space(request, 'create')
+    if request.method != 'POST':
+        # Ouvrir une adresse ne crée rien : le bouton « Nouveau dossier » envoie un formulaire.
+        return redirect('students:enrollment_list')
     institute = space.school
     active_session = space.session
     department = space.departments.order_by('name', 'pk').first()
@@ -440,8 +444,10 @@ class EnrollmentListView(LoginRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx['search_form'] = EnrollmentSearchForm(self.request.GET, institute=workspace(self.request).school)
+        levels = enrollment_queryset(self.request).order_by().values_list('level', flat=True).distinct()
+        ctx['search_form'] = EnrollmentSearchForm(self.request.GET, levels=levels)
         ctx['steps'] = ENROLLMENT_STEPS
+        ctx['can_validate'] = workspace(self.request).allows('inscription', 'validate')
         # Statistiques pour les cartes de base
         base_qs = enrollment_queryset(self.request)
         ctx['stats'] = {
@@ -464,6 +470,8 @@ class EnrollmentDetailView(LoginRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         enrollment = self.object
+        space = workspace(self.request)
+        ctx['can_review'] = space.allows('inscription', 'validate') and enrollment.status in ('submitted', 'under_review')
         ctx['guardians'] = enrollment.guardians.all()
         ctx['documents'] = enrollment.documents.all()
         ctx['fees'] = enrollment.fees.all()
@@ -543,7 +551,6 @@ def _create_student_from_enrollment(enrollment, user):
         raise ValidationError("La classe ou le groupe ne correspond pas à l’établissement et à l’année du dossier.")
     limits = ClassCapacity.objects.filter(department=dept)
     limit = limits.filter(ac_session=year).first() or limits.filter(ac_session=None).first()
-    students = Student.objects.filter(ac_session=year, admission_student__choosen_department__institute=record.institute_id)
     from django_school_management.school_modules.classes_ecole import lot_annuel
     from django_school_management.school_modules.services_reinscription import class_headcount
     # Le dossier en cours de finalisation est déjà approuvé : il ne se compte pas lui-même.
@@ -573,8 +580,8 @@ def _create_student_from_enrollment(enrollment, user):
     if len(phone) > 11 or len(mobile) > 11:
         raise ValidationError("Vérifiez les numéros de téléphone de l’élève et du responsable.")
     birth = record.date_of_birth or admission.date_of_birth
-    if birth and students.filter(admission_student__name__iexact=name, admission_student__date_of_birth=birth).exists():
-        raise ValidationError("Un élève de ce nom et de cette date de naissance est déjà inscrit pour cette année.")
+    from django_school_management.school_modules.anciens_dossiers import check_new
+    check_new(record.institute, year, name, birth)
 
     admission.name = name
     admission.gender = record.gender or admission.gender

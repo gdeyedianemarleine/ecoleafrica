@@ -17,6 +17,7 @@
     <tbody>{% for row in rows %}<tr><th scope="row">{{ row.name }}</th><td>{{ row.size }}</td>
       {% for n, label, council in row.terms %}<td class="text">
         {% if council.signed_at %}<a href="{% url 'school_modules:conseil_pv' council.pk %}?year={{ year|unlocalize }}" aria-label="Lire le procès-verbal, {{ row.name }}, {{ label }}">Lire le PV</a> <span class="tag">Signé</span>
+        {% elif closed %}{% if council %}Non signé{% else %}—{% endif %}
         {% elif row.size %}<a href="{% url 'school_modules:conseil_classe' %}?classe={{ row.key|urlencode }}&amp;trimestre={{ n }}&amp;year={{ year|unlocalize }}" aria-label="{% if council %}Continuer{% else %}Préparer{% endif %} le conseil, {{ row.name }}, {{ label }}">{% if council %}Continuer{% else %}Préparer{% endif %}</a>{% if council %} <span class="tag wait">En préparation</span>{% endif %}
         {% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
   </table></div>

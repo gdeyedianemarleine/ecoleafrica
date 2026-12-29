@@ -28,7 +28,7 @@
           Préparez les listes de candidats et imprimez les documents de chaque centre.
         </p>
       </div>
-      <div class="exam-print-links flex flex-wrap gap-2 shrink-0">
+      {% if space.can_print %}<div class="exam-print-links flex flex-wrap gap-2 shrink-0">
         {% if 'BEPC' in space.offre.fiches or bepc_count %}<a href="{% url 'school_modules:print_examen_doc' 'bordereau' 'BEPC' %}" target="_blank"
            class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs no-underline transition">
           <i class="fas fa-print mr-1.5"></i>Bordereau BEPC
@@ -45,7 +45,7 @@
            class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-xs no-underline transition">
           <i class="fas fa-tags mr-1.5"></i>Étiquettes BAC
         </a>{% endif %}
-      </div>
+      </div>{% endif %}
     </div>
   </div>
 
@@ -101,6 +101,7 @@
         <p class="text-xs text-slate-500 mb-0">Enregistrez les centres officiels de composition affectés à votre établissement.</p>
       </div>
 
+{% if space.can_create %}
       <form method="POST" data-no-double-submit class="ecole-form grid grid-cols-1 md:grid-cols-2 gap-3">
         {% csrf_token %}
         <input type="hidden" name="action" value="add_center">
@@ -123,7 +124,7 @@
             <i class="fas fa-plus-circle mr-1.5"></i>Enregistrer le centre
           </button>
         </div>
-      </form>
+      </form>{% endif %}
 
       <div class="table-responsive rounded-xl border border-slate-200">
         <table class="table exam-list table-hover mb-0">
@@ -137,12 +138,13 @@
                 <td data-label="Examen"><span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-bold">{{ c.exam_type }}</span></td>
                 <td data-label="Ville" class="text-xs text-slate-500">{{ c.city|default:"—" }}</td>
                 <td data-label="Action" class="text-right">
+{% if not space.permissions or space.permissions.can_delete %}
                   <form method="POST" style="display:inline;">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="delete_center">
                     <input type="hidden" name="center_id" value="{{ c.pk }}">
                     <button type="submit" class="exam-remove" aria-label="Supprimer le centre {{ c.name }}"><i class="fas fa-trash"></i></button>
-                  </form>
+                  </form>{% endif %}
                 </td>
               </tr>
             {% empty %}
@@ -163,6 +165,7 @@
       </div>
 
       <!-- Synchronisation 1-clic -->
+{% if space.can_edit %}
       <form method="POST" class="ecole-form rounded-xl bg-blue-50/60 border border-blue-100 p-4 space-y-3">
         {% csrf_token %}
         <input type="hidden" name="action" value="sync_from_enrolled">
@@ -187,9 +190,10 @@
             <i class="fas fa-magic mr-1"></i>Générer candidats
           </button>
         </div>
-      </form>
+      </form>{% else %}<p class="alert alert-info">Consultation seule : votre compte ne peut pas modifier cette page.</p>{% endif %}
 
       <!-- Import fichier DECO -->
+{% if space.can_edit %}
       <form method="POST" enctype="multipart/form-data" class="ecole-form space-y-3">
         {% csrf_token %}
         <input type="hidden" name="action" value="import_deco_file">
@@ -223,7 +227,7 @@
             <i class="fas fa-upload mr-1.5"></i>Importer le fichier DECO
           </button>
         </div>
-      </form>
+      </form>{% endif %}
     </div>
   </div>
 
@@ -232,6 +236,7 @@
     <h3 id="candidats" class="font-display font-bold text-ecole-navy text-lg mb-1">Répertoire des candidats</h3>
     {% if show_all %}<p class="text-xs text-slate-500 mb-0">Toutes les années sont affichées. Les documents imprimés ne contiennent que l’année en cours. <a href="?#candidats">Revenir à l’année en cours</a></p>
     {% elif older_count %}<p class="text-xs text-slate-500 mb-0">{{ older_count }} candidat(s) d’une autre année, exclu(s) des impressions. <a href="?annee=toutes#candidats">Les afficher</a></p>{% endif %}
+{% if space.can_create %}
     <form method="POST" class="ecole-form grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end pb-4 border-b border-slate-100">
       {% csrf_token %}
       <input type="hidden" name="action" value="add_candidate">
@@ -261,7 +266,7 @@
         </select>
       </div>
       <button type="submit" class="btn btn-primary"><i class="fas fa-plus mr-1"></i>Ajouter</button>
-    </form>
+    </form>{% endif %}
 
     <div class="ecole-form">
       <label for="exam-search">Rechercher parmi les candidats affichés</label>
@@ -292,12 +297,13 @@
               <td data-label="Série" class="text-xs font-bold">{{ cand.serie_exam|default:"—" }}</td>
               <td data-label="Centre" class="text-xs">{{ cand.center.name|default:cand.center_name|default:"—" }}</td>
               <td data-label="Action" class="text-right">
+{% if not space.permissions or space.permissions.can_delete %}
                 <form method="POST" style="display:inline;">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="delete_candidate">
                   <input type="hidden" name="candidate_id" value="{{ cand.pk }}">
                   <button type="submit" class="exam-remove" aria-label="Retirer {{ cand.full_name }} des candidats"><i class="fas fa-trash"></i></button>
-                </form>
+                </form>{% endif %}
               </td>
             </tr>
           {% endfor %}
@@ -311,12 +317,13 @@
               <td data-label="Série" class="text-xs font-bold">{{ cand.serie_exam|default:"—" }}</td>
               <td data-label="Centre" class="text-xs">{{ cand.center.name|default:cand.center_name|default:"—" }}</td>
               <td data-label="Action" class="text-right">
+{% if not space.permissions or space.permissions.can_delete %}
                 <form method="POST" style="display:inline;">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="delete_candidate">
                   <input type="hidden" name="candidate_id" value="{{ cand.pk }}">
                   <button type="submit" class="exam-remove" aria-label="Retirer {{ cand.full_name }} des candidats"><i class="fas fa-trash"></i></button>
-                </form>
+                </form>{% endif %}
               </td>
             </tr>
           {% endfor %}
@@ -329,7 +336,7 @@
   </div>
 
   <!-- 4. Panneau d'impression filtrée (Bordereaux & Étiquettes BEPC / TESTOR / BAC) -->
-  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
+  {% if space.can_print %}<div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-soft">
     <h3 id="impression" class="font-display font-bold text-ecole-navy text-lg mb-4">
       <i class="fas fa-print text-amber-600 mr-1.5"></i>Impression par centre
     </h3>
@@ -387,6 +394,6 @@
         </div>
       </form>{% endif %}
     </div>
-  </div>
+  </div>{% endif %}
 </div>
 {% endblock %}
