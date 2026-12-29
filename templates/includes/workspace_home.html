@@ -1,15 +1,20 @@
-{% if messages %}{% for message in messages %}<div role="status" class="alert alert-info">{{ message }}</div>{% endfor %}{% endif %}
+{% load droits_ecole %}{% if messages %}{% for message in messages %}<div role="status" class="alert alert-info">{{ message }}</div>{% endfor %}{% endif %}
 <div class="school-home">
   <section class="school-banner">
     <div>
       <p><span>{{ space.label }}</span>{% if space.school %}<span>{{ active_academic_year }}</span>{% endif %}<time datetime="{{ today|date:'Y-m-d' }}">{{ today|date:"l j F Y" }}</time></p>
       <h1>Bonjour, {{ user.first_name|default:user.username }}</h1>
-      {% if space.enrollment and space.can_create %}
+      {% if space|peut:"inscription.create" %}
         <a class="btn btn-light" href="{% url 'school_modules:inscription_complete' %}"><i class="fas fa-user-plus"></i> Inscrire un élève</a>
-      {% elif space.academic and space.can_edit %}
-        <a class="btn btn-light" href="{% url 'school_modules:conduite_absences' %}">Saisir les absences</a>
+      {% elif space.academic and space|peut:"notes.edit" %}
+        <a class="btn btn-light" href="{% url 'school_modules:daily_attendance' %}">Faire l’appel</a>
+        {% if space.role == 'teacher' and space.can_grade and space.offre.trimestres %}<a class="btn btn-light" href="{% url 'school_modules:notes_hub' %}">Saisir des notes</a>{% endif %}
       {% elif space.can_collect %}
-        <a class="btn btn-light" href="{% url 'school_modules:fee_invoice_create' %}">Créer une facture</a>
+        <a class="btn btn-light" href="{% url 'school_modules:record_payment' %}">Encaisser</a>
+      {% elif space.role == 'student' %}
+        <a class="btn btn-light" href="{% url 'school_modules:my_schooling' %}">Voir ma scolarité</a>
+      {% elif space.staff_time %}
+        <a class="btn btn-light" href="{% url 'school_modules:passages_jour' %}">Voir les passages du jour</a>
       {% endif %}
     </div>
   </section>
@@ -98,7 +103,7 @@
             <b>{{ record.absence_hours }} h</b>
           </div>
         {% empty %}{% if not recent_calls %}<p>Aucune absence ni note de conduite enregistrée.</p>{% endif %}{% endfor %}
-        {% if space.academic %}<a href="{% url 'school_modules:conduite_absences' %}">Relevés mensuels →</a> · <a href="{% url 'school_modules:attendance_report' %}?start={{ today|date:'Y-m' }}-01&amp;end={{ today|date:'Y-m-d' }}">Appels du mois →</a>{% endif %}
+        {% if space.academic %}{% if space.offre.trimestres %}<a href="{% url 'school_modules:conduite_absences' %}">Relevés mensuels →</a> · {% endif %}<a href="{% url 'school_modules:attendance_report' %}?start={{ today|date:'Y-m' }}-01&amp;end={{ today|date:'Y-m-d' }}">Appels du mois →</a>{% endif %}
       </section>
     {% endif %}
     {% if next_invoices %}

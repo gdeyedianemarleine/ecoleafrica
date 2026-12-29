@@ -262,7 +262,9 @@ class WorkspaceTests(SchoolModulesFixtureMixin, TestCase):
                      'timetable_hub', 'statistiques_hub', 'impressions_hub', 'espace_personnel'):
             self.assertNotContains(page, url(name))
             self.assertEqual(self.client.get(url(name)).status_code, 403)
-        self.assertNotContains(page, 'Saisir les absences')
+        self.assertNotContains(page, 'class="btn btn-light" href="%s"' % url('daily_attendance'))
+        for label in ('Encaisser', 'Inscrire un élève'):
+            self.assertNotContains(page, label)
         self.assertEqual(self.client.get(reverse('account:create_staff_account')).status_code, 403)
 
     def test_school_year_shared_by_overview_and_statistics(self):

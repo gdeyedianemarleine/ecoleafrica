@@ -157,9 +157,9 @@
         <span class="px-2.5 py-1 rounded-full bg-white/15 text-white font-semibold">
           <i class="fas fa-clipboard-check mr-1 text-ecole-gold-light"></i>{{ results|length }} moyenne(s) saisie(s)
         </span>
-        <span class="px-2.5 py-1 rounded-full bg-white/15 text-white font-semibold">
+        {% if space.management %}<span class="px-2.5 py-1 rounded-full bg-white/15 text-white font-semibold">
           <i class="fas fa-history mr-1 text-ecole-gold-light"></i>{{ deleted_logs|length }} suppression(s)
-        </span>
+        </span>{% endif %}
       </div>
     </div>
     <a href="{% url 'school_modules:conduite_absences' %}" class="px-4 py-2.5 rounded-xl bg-ecole-gold hover:bg-ecole-gold-light text-white font-semibold text-sm no-underline shadow-sm">

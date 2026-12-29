@@ -18,12 +18,14 @@
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
+{% if space.management %}
       <a href="{% url 'school_modules:teacher_deadlines' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold text-sm no-underline transition">
         <i class="fas fa-user-clock"></i> Dates par Professeur
-      </a>
+      </a>{% endif %}
+{% if space.management %}
       <a href="{% url 'school_modules:parametrage_hub' %}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-ecole-navy hover:bg-blue-50 font-bold text-sm no-underline shadow-sm transition">
         <i class="fas fa-arrow-left"></i> Retour Paramétrage
-      </a>
+      </a>{% endif %}
     </div>
   </div>
 
@@ -135,7 +137,7 @@
           {% endif %}
         </div>
 
-        <fieldset {% if not calendar_editable %}disabled{% endif %}><form method="POST" class="ecole-form space-y-4 flex-1 flex flex-col justify-between" data-no-double-submit>
+        <fieldset {% if not calendar_editable %}disabled{% endif %}><form method="{% if calendar_editable %}post{% else %}dialog{% endif %}" class="ecole-form space-y-4 flex-1 flex flex-col justify-between" data-no-double-submit>
           {% csrf_token %}
           <input type="hidden" name="trimestre" value="{{ num }}">
 
@@ -184,9 +186,10 @@
       <i class="fas fa-info-circle text-sm" style="color:#1D63ED;"></i>
       <span>Passé la date limite fixée par l’école, la saisie est fermée aux enseignants. La direction garde la main jusqu’au verrouillage. Besoin d'accorder une dérogation ou une date personnalisée à un enseignant spécifique ?</span>
     </div>
+{% if space.management %}
     <a href="{% url 'school_modules:teacher_deadlines' %}" class="font-bold no-underline inline-flex items-center gap-1" style="color:#1D63ED;">
       Gérer les dates limites par professeur <i class="fas fa-arrow-right text-[10px]"></i>
-    </a>
+    </a>{% endif %}
   </div>
 
   {% if calendar_editable %}<form method="post" action="{% url 'school_modules:grade_deadlines' %}" class="mt-4">

@@ -194,16 +194,13 @@
             </div>
 
             {% include "financial_documents/_payroll_calculation.html" %}
-            {% if controls.pay %}
-            <div class="custom-control custom-checkbox mb-1">
-              <input type="checkbox" class="custom-control-input" id="validate_immediately" name="validate_immediately" value="1" checked>
+            {% if immediate %}
+            <div class="custom-control custom-checkbox mb-3">
+              <input type="checkbox" class="custom-control-input" id="validate_immediately" name="validate_immediately" value="1">
               <label class="custom-control-label small font-weight-bold" for="validate_immediately">Valider, verrouiller et émettre le bulletin officiel immédiatement</label>
             </div>
-            <div class="custom-control custom-checkbox mb-3">
-              <input type="checkbox" class="custom-control-input" id="record_expense" name="record_expense" value="1" checked>
-              <label class="custom-control-label small text-muted" for="record_expense">Enregistrer automatiquement la dépense salaire en Comptabilité</label>
-            </div>
-
+            {% else %}
+            <p class="small text-muted">Le bulletin est enregistré en brouillon. Une autre personne habilitée le valide, puis le paiement est constaté à part.</p>
             {% endif %}
             <button type="submit" class="btn btn-block text-white font-weight-bold" style="background: #163A50;">
               <i class="fas fa-save mr-1"></i>Enregistrer le bulletin de paie
@@ -282,7 +279,15 @@
                   <td>
                     {% if e.is_locked %}
                       <span class="badge badge-success"><i class="fas fa-lock mr-1"></i>{{ e.get_status_display }}</span>
-                    {% elif controls.pay %}
+                      {% if controls.pay and issued and e.status == 'validated' and not e.linked_expense_id %}
+                      <form method="post" action="{% url 'financial_documents:payroll_validate' e.pk %}" class="mt-1">
+                        {% csrf_token %}<input type="hidden" name="action" value="pay">
+                        <label class="small mb-0" for="ref{{ e.pk }}">Référence du paiement effectué</label>
+                        <input id="ref{{ e.pk }}" name="reference" maxlength="80" required class="form-control form-control-sm">
+                        <button type="submit" class="btn btn-sm btn-primary mt-1">Constater le paiement</button>
+                      </form>
+                      {% endif %}
+                    {% elif item.approvable %}
                       <form method="post" action="{% url 'financial_documents:payroll_validate' e.pk %}" class="d-inline">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-xs btn-warning py-0 px-2">Valider &amp; Verrouiller</button>

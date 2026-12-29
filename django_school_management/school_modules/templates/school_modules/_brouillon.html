@@ -1,0 +1,34 @@
+{# Garde la saisie dans cet onglet du navigateur : coupure réseau, session expirée, retour en arrière. #}
+<script>
+(() => {
+  for (const form of document.querySelectorAll('form[data-brouillon]')) {
+    const key = 'brouillon:' + form.dataset.brouillon, revision = form.elements.revision.value;
+    const fields = Array.from(form.elements).filter(f => f.name && !f.readOnly && !['hidden', 'checkbox', 'submit'].includes(f.type));
+    const values = () => Object.fromEntries(fields.map(f => [f.name, f.value]));
+    const first = JSON.stringify(values());
+    let kept = null, sending = false;
+    try { kept = JSON.parse(sessionStorage.getItem(key)); } catch (error) { /* stockage indisponible */ }
+    // Une autre version enregistrée prime : on ne remet jamais une ancienne saisie par-dessus.
+    if (kept && kept.revision === revision) {
+      const changed = fields.filter(f => f.name in kept.values && kept.values[f.name] !== f.value);
+      for (const field of changed) {
+        field.value = kept.values[field.name];
+        field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input', {bubbles: true}));
+      }
+      if (changed.length) form.querySelector('[data-brouillon-avis]').hidden = false;
+    } else if (kept) {
+      sessionStorage.removeItem(key);
+    }
+    const keep = () => {
+      try { sessionStorage.setItem(key, JSON.stringify({revision, values: values()})); } catch (error) { /* idem */ }
+    };
+    form.addEventListener('input', keep);
+    form.addEventListener('change', keep);
+    form.addEventListener('submit', () => { sending = true; });
+    window.addEventListener('pageshow', () => { sending = false; });
+    window.addEventListener('beforeunload', event => {
+      if (!sending && JSON.stringify(values()) !== first) event.preventDefault();
+    });
+  }
+})();
+</script>

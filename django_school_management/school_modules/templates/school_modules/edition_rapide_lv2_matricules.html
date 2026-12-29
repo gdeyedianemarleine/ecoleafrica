@@ -87,7 +87,7 @@
                 <div class="text-xs text-slate-500">{{ st.classe|default:"—" }} &bull; IDEE: {{ st.temporary_id|default:st.pk }}</div>
               </td>
               <td class="align-middle">
-                <input type="text" name="mat_{{ st.pk }}" value="{{ st.registration_number|default:'' }}" placeholder="Matricule..." style="text-transform:uppercase;">
+                <input type="text" maxlength="20" aria-label="Matricule de {{ st.admission_student.name }}" name="mat_{{ st.pk }}" value="{{ st.registration_number|default:'' }}" placeholder="Matricule..." style="text-transform:uppercase;">
               </td>
               {% if space.offre.lv2 %}<td class="align-middle">
                 <select name="lv2_{{ st.pk }}">

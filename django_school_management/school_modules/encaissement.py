@@ -13,6 +13,8 @@ from django.db import transaction
 from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
+from django_school_management.students.models import Student
+
 from .billing import PAYABLE, reconciled_allocations
 from .fee_rules import EXAM_KINDS, issue_student_fees, previously_billed, student_quote
 from .models import (
@@ -169,6 +171,9 @@ def quote(space, student, *, lock=False):
     from .fee_rules import billing_students
     from .views_finance import legacy_balances
 
+    # Un élève sorti règle ses factures émises. Aucun frais nouveau ne lui est proposé.
+    if student.is_dropped or student.is_alumni:
+        return None, {}, {}
     schedule, charges, options = student_quote(space, student, lock=lock)
     billed = set(previously_billed(space.invoices.filter(student=student), student.ac_session_id)
                  .values_list('invoice_type', flat=True))
@@ -238,7 +243,7 @@ def receive(request, student, bills):
         except ValidationError:
             # Tarif ambigu : seules les factures déjà émises restent encaissables.
             schedule, charges, options = None, {}, {}
-        space.students.select_related(None).select_for_update().filter(pk=student.pk).first()
+        Student._base_manager.select_for_update().filter(pk=student.pk).first()
         known = PaymentAllocation.objects.filter(idempotency_key=key).first()
         if known:
             return known, False

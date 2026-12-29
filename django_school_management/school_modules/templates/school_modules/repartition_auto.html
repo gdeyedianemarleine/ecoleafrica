@@ -1,4 +1,5 @@
 {% extends 'dashboard.html' %}
+{% load droits_ecole %}
 {% block title %}Répartition automatique des élèves | ÉCOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
@@ -42,7 +43,7 @@
       <p class="text-sm text-slate-600 mt-4 mb-0">Les plafonds sont respectés. La répartition n’est plus possible dès que des notes sont saisies.</p>
       {% else %}
       <p class="text-sm text-slate-600">Aucun niveau ne compte encore deux classes ouvertes. Une classe s’ouvre à l’inscription d’un élève.</p>
-      <a class="btn btn-primary" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève</a>
+      {% if space|peut:"inscription.create" %}<a class="btn btn-primary" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève</a>{% endif %}
       {% endif %}
     </div>
 

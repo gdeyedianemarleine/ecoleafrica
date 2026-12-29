@@ -10,7 +10,6 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
-from django.db.models import Q
 from django.db.models.functions import Upper
 from django.utils import timezone
 
@@ -21,6 +20,7 @@ from django_school_management.payroll.services.audit import log
 from django_school_management.result.models import Result
 from django_school_management.students.models import AdmissionStudent, Enrollment, Student
 
+from .anciens_dossiers import identity, known as known_pupils, obstacle
 from .desps import token
 from .disciplines import identify
 from .models import EvaluationMark, StaffPost, StudentExtendedProfile
@@ -177,8 +177,7 @@ def check_pupils(space, table, offered):
     pending = set(Enrollment.objects.annotate(code=Upper('matricule')).filter(
         code__in=codes, student=None).exclude(status='rejected').values_list('code', flat=True))
     session = space.session
-    present = set(space.students.filter(ac_session=session).values_list(
-        Upper('admission_student__name'), 'admission_student__date_of_birth')) if session else set()
+    files = known_pupils(space.school, [row.data['born'] for row in rows])
     for row in rows:
         found = known.get(row.data['matricule'])
         if found:
@@ -191,8 +190,10 @@ def check_pupils(space, table, offered):
                 row.errors.append('élève déjà connu de votre école : passez par « Réinscrire »')
         elif row.data['matricule'] in pending:
             row.errors.append('un dossier d’inscription existe déjà pour ce matricule')
-        elif row.data['identity'] in present:
-            row.errors.append('élève déjà inscrit cette année (même nom et même date de naissance)')
+        elif row.data['identity']:
+            reason = obstacle(files.get((identity(row.data['name']), row.data['born'])), session)
+            if reason:
+                row.errors.append(reason)
     return rows
 
 

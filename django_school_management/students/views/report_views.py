@@ -79,8 +79,9 @@ def counsel_monthly_report(request, response_type='html', date_param=None):
         raise PermissionDenied
     departments = space.populated_departments()
     monthly = AdmissionStudent.objects.filter(created__year=date.year, created__month=date.month)
-    total_applications = monthly.filter(department_choice__institute=space.school)
-    total_admission = monthly.filter(admitted=True, choosen_department__institute=space.school)
+    total_applications = space.limit(monthly.filter(department_choice__institute=space.school), 'department_choice')
+    total_admission = space.limit(
+        monthly.filter(admitted=True, choosen_department__institute=space.school), 'choosen_department')
 
     # Online/offline applications
     online_applications = total_applications.filter(application_type='1')  # 1 is online
@@ -138,7 +139,7 @@ def yearly_graph_api(request):
     space = workspace(request)
     if not space.school or not space.enrollment:
         raise PermissionDenied
-    own = AdmissionStudent.objects.filter(department_choice__institute=space.school)
+    own = space.limit(AdmissionStudent.objects.filter(department_choice__institute=space.school), 'department_choice')
     applications = own.annotate(
         month=ExtractMonth('created')).values('month').annotate(
             count=Count('id')).order_by('month')

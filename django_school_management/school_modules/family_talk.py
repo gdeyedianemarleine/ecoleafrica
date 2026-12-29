@@ -182,7 +182,7 @@ def staff_talk(request):
     space = workspace(request)
     if not space.management or 'communication' in space.denied:
         raise PermissionDenied
-    links = active_links(space)
+    links = space.limit(active_links(space), 'student__admission_student__choosen_department')
     query = request.GET.get('q', '').strip()[:100]
     selected = request.GET.get('link')
     posting = request.method == 'POST'

@@ -141,7 +141,7 @@ def schedule_grid(request):
         only = list(targets[mode][:2])
         target = only[0] if len(only) == 1 else None
 
-    planner = space.management or space.role in ('academic_officer', 'directeur_etudes')
+    planner = space.planner
     rights = space.permissions
     can_add = planner and space.can_create
     can_edit = planner and space.can_edit
@@ -257,8 +257,7 @@ def next_period(periods):
 @require_http_methods(['GET', 'POST'])
 def schedule_periods(request):
     space = workspace(request)
-    if not space.school or not (space.can_plan and (
-            space.management or space.role in ('academic_officer', 'directeur_etudes'))):
+    if not space.school or not (space.can_plan and space.planner):
         raise PermissionDenied
     periods = TimetablePeriod.objects.filter(institute=space.school)
     rights = space.permissions

@@ -1,4 +1,6 @@
+from ckeditor_uploader import views as ckeditor_views
 from django.contrib import admin
+from django.contrib.auth.decorators import user_passes_test
 from django.http import HttpResponseGone
 from django.urls import path, include, re_path
 from django.views.generic import RedirectView
@@ -33,9 +35,26 @@ def _super_admin_only_has_permission(request):
 
 admin.site.has_permission = _super_admin_only_has_permission
 
+# L'opérateur de la plateforme gère les écoles, les comptes et les référentiels communs. Élèves, notes, absences,
+# versements et salaires n'appartiennent qu'à l'école : ils ne s'ouvrent pas dans l'administration Django.
+PLATFORM_APPS = {'platform_admin', 'accounts', 'auth', 'sites', 'curriculum'}
+PLATFORM_MODELS = {
+    'institute.instituteprofile', 'institute.textwidget', 'institute.listwidget', 'institute.widgetlistitem',
+    'institute.city', 'institute.educationboard', 'academics.academicsession', 'academics.semester',
+    'academics.subject', 'teachers.designation', 'school_modules.schoolmodulesettings',
+    'school_modules.schoolaccesscode', 'school_modules.userschoolmembership', 'school_modules.schoolinvitation',
+    'school_modules.quartier',
+}
+for _model in list(admin.site._registry):
+    if _model._meta.app_label not in PLATFORM_APPS and _model._meta.label_lower not in PLATFORM_MODELS:
+        admin.site.unregister(_model)
+
 DJANGO_ADMIN_URL = settings.DJANGO_ADMIN_URL + '/'
 
-def retired_page(request):
+operator = user_passes_test(lambda user: user.is_superuser)
+
+
+def retired_page(request, page=''):
     return HttpResponseGone("Cette page a été retirée.", content_type="text/plain; charset=utf-8")
 
 
@@ -63,7 +82,9 @@ urlpatterns = [
     re_path(r'^accounts/password/(change|set)/$', RedirectView.as_view(url='/account/auth/password_change/')),
     path('accounts/email/', RedirectView.as_view(pattern_name='school_modules:espace_personnel')),
     path('accounts/', include('allauth.urls')),
-    path('ckeditor/', include('ckeditor_uploader.urls')),
+    # Éditeur de l'administration Django : ses images sont communes, aucun compte d'école ne les parcourt.
+    path('ckeditor/upload/', operator(ckeditor_views.upload), name='ckeditor_upload'),
+    path('ckeditor/browse/', operator(ckeditor_views.browse), name='ckeditor_browse'),
     path('account/', include('django_school_management.accounts.urls')),
     path('academics/', include('django_school_management.academics.urls')),
     path('students/', include('django_school_management.students.urls')),
@@ -85,8 +106,8 @@ urlpatterns = [
     path('documents-financiers/', include('django_school_management.financial_documents.urls')),
     path('paie-rh/', include('django_school_management.payroll.urls')),
     path('platform/', include('django_school_management.platform_admin.urls')),
-    # API URLS
-    path('upload/', include('django_file_form.urls')),
+    # Aucun écran n'utilise plus cet envoi de fichiers, ouvert à tout visiteur.
+    path('upload/<path:page>', retired_page),
 ]
 
 urlpatterns += static(

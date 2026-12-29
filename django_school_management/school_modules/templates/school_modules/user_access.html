@@ -29,6 +29,9 @@
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <a href="{% url 'school_modules:roles_droits' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-ecole-navy hover:bg-blue-50 text-xs font-bold no-underline shadow-sm transition">
+          <i class="fas fa-user-shield"></i> Rôles et droits
+        </a>
         <a href="{% url 'school_modules:user_privileges' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold no-underline shadow-sm transition">
           <i class="fas fa-table"></i> Matrice Privilèges
         </a>
@@ -38,6 +41,9 @@
         <a href="{% url 'school_modules:login_history' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold no-underline transition">
           <i class="fas fa-history text-blue-200"></i> Connexions
         </a>
+        {% if space.role == 'admin' or space.role == 'director' %}<a href="{% url 'school_modules:manage_school_invitations' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold no-underline transition">
+          <i class="fas fa-envelope text-blue-200"></i> Inviter par lien
+        </a>{% endif %}
         <a href="{% url 'school_modules:parametrage_hub' %}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-ecole-navy hover:bg-blue-50 text-xs font-bold no-underline shadow-sm transition">
           <i class="fas fa-arrow-left text-[11px]"></i> Paramétrage
         </a>
@@ -232,7 +238,7 @@
               {% endfor %}
             </select>
           </div>
-          <p class="text-xs text-slate-600">Les nouveaux enseignants, éducateurs et informaticiens reçoivent les modules de leur rôle. Vous pouvez ensuite en restreindre l’accès.</p>
+          <p class="text-xs text-slate-600">Le compte reçoit les droits habituels de son rôle. Vous pouvez ensuite les ajuster dans « Rôles et droits ».</p>
           <button type="submit" class="btn btn-success w-full">
             <i class="fas fa-check-circle mr-1.5"></i>Créer &amp; Activer le compte
           </button>
@@ -376,7 +382,9 @@
               {% else %}{{ u.school_role_label }}{% endif %}
             </td>
             <td class="align-middle">
-              {% if u.is_active %}
+              {% if u.approval_status != 'a' %}
+                <a href="{% url 'account:user_change' u.pk %}" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200" title="Revoir la demande de {{ u.username }}">{% if u.approval_status == 'd' %}Demande refusée{% elif u.approval_status == 'p' %}Demande en attente{% else %}Demande non envoyée{% endif %}</a>
+              {% elif u.is_active %}
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                   <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Actif
                 </span>

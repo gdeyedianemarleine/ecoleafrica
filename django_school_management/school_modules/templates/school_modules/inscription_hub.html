@@ -1,4 +1,5 @@
 {% extends 'dashboard.html' %}
+{% load droits_ecole %}
 {% block title %}Inscription &amp; Réinscription | ECOLE PRO AFRICA{% endblock %}
 
 {% block dashboard-body %}
@@ -29,22 +30,23 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         {% if space.can_create %}
-        <a href="{% url 'school_modules:inscription_complete' %}" class="btn btn-sm bg-ecole-emerald text-white border-0 font-semibold px-3 py-2 rounded-xl shadow-soft hover:opacity-95 no-underline">
+        {% if space|peut:"inscription.create" %}<a href="{% url 'school_modules:inscription_complete' %}" class="btn btn-sm bg-ecole-emerald text-white border-0 font-semibold px-3 py-2 rounded-xl shadow-soft hover:opacity-95 no-underline">
           <i class="fas fa-plus-circle mr-1.5"></i>Inscrire
-        </a>
+        </a>{% endif %}
         <a href="{% url 'school_modules:reinscription_ancien' %}" class="btn btn-sm bg-ecole-royal text-white border-0 font-semibold px-3 py-2 rounded-xl shadow-soft hover:opacity-95 no-underline">
           <i class="fas fa-user-check mr-1.5"></i>Réinscrire
         </a>
         {% if space.offre.secondaire or space.offre.technique %}<a href="{% url 'school_modules:nouveaux_affectes' %}" class="btn btn-sm btn-light">Nouveaux affectés</a>{% endif %}
         <a href="{% url 'school_modules:modif_inscription' %}" class="btn btn-sm btn-light">Modifier une inscription</a>
         {% endif %}
+        {% if papers %}<a href="{% url 'school_modules:impressions_hub' %}?document=certificat_scolarite" class="btn btn-sm btn-light">Certificats et attestations</a>{% endif %}
       </div>
     </div>
   </div>
 
   <!-- Navigation rapide & Indicateurs clés -->
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-    <a href="{% url 'school_modules:inscription_complete' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block group">
+    {% if space|peut:"inscription.create" %}<a href="{% url 'school_modules:inscription_complete' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block group">
       <div class="flex items-center justify-between mb-3">
         <div class="w-10 h-10 rounded-xl bg-ecole-emerald text-white flex items-center justify-center">
           <i class="fas fa-user-plus"></i>
@@ -53,7 +55,7 @@
       </div>
       <div class="font-display font-bold text-ecole-navy text-base leading-snug">Nouvelle inscription</div>
       <div class="text-xs text-slate-500 mt-1">Enregistrer un nouvel élève</div>
-    </a>
+    </a>{% endif %}
 
     <a href="{% url 'students:all_applicants' %}" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-soft hover:shadow-elevated transition no-underline block">
       <div class="flex items-center justify-between mb-2">
@@ -125,6 +127,7 @@
           <p class="text-xs text-slate-500 mb-0">Choisissez un élève de la page ou <a href="#student-list">recherchez son dossier</a>. Un champ vide conserve la valeur actuelle.</p>
         </div>
       </div>
+{% if space.can_edit %}
       <form method="POST" class="ecole-form space-y-3" id="matriculeForm">
         {% csrf_token %}
         <input type="hidden" name="action" value="update_matricule">
@@ -157,7 +160,7 @@
           </button>
           <span id="matriculeHint" class="text-xs text-slate-400"></span>
         </div>
-      </form>
+      </form>{% else %}<p class="alert alert-info">Consultation seule : votre compte ne peut pas modifier cette page.</p>{% endif %}
     </div>
   </div>
 

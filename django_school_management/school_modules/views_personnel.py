@@ -13,7 +13,7 @@ from django.views.decorators.cache import never_cache
 from django_school_management.financial_documents.models import PayrollEntry
 from django_school_management.financial_documents.payroll_rules import client_rules, compute_all_retentions
 from django_school_management.financial_documents.payslip_formats import format_choices
-from django_school_management.financial_documents.services import payroll_controls, resolve_institute
+from django_school_management.financial_documents.services import approval_refusal, payroll_controls, resolve_institute
 from .models import SchoolExpense
 from .personnel_forms import NON_STAFF, BadgeForm, ClockForm, DayForm, ImportForm, PayrollForm, employees
 from .personnel_models import ClockBadge, Payslip, StaffDay, ZKTimeConfig
@@ -88,6 +88,13 @@ def payslip(request, pk):
         if action == 'discard' and not slip.approved_at:
             slip.delete()
             return redirect(reverse('school_modules:payroll') + '?month=' + slip.month.strftime('%Y-%m'))
+        controls = payroll_controls(request)
+        refusal = approval_refusal(request, space.school, slip.prepared_by_id) if action == 'approve' else ''
+        if action == 'pay' and not controls['pay']:
+            refusal = 'Le paiement des salaires revient à une personne habilitée à payer.'
+        if refusal:
+            messages.error(request, refusal)
+            return redirect('school_modules:payslip', pk=pk)
         if action == 'approve' and not slip.approved_at and additional is not None and additional >= 0:
             slip.approved_at = timezone.now()
             slip.approved_by = request.user
@@ -118,6 +125,7 @@ def payslip(request, pk):
                                    date__year=slip.month.year, date__month=slip.month.month)
     return render(request, 'school_modules/personnel/payslip.html', {
         'controls': payroll_controls(request),
+        'refusal': '' if slip.approved_at else approval_refusal(request, space.school, slip.prepared_by_id),
         **format_choices(space.school),
         'statutory': statutory if additional is not None and additional >= 0 else None,
         'additional': additional, 'methods': PayrollEntry.PAYMENT_METHOD_CHOICES,
@@ -148,11 +156,22 @@ def staff_attendance_view(request):
             record, created = StaffDay.objects.select_for_update().get_or_create(
                 institute=space.school, user=user, date=now.date(),
                 defaults={'arrival_time': now.time(), 'source': 'Personnel', 'recorded_by': user},
-            )
-            if not created:
+            ) if request.POST.get('action') != 'depart' else (
+                StaffDay.objects.select_for_update().filter(institute=space.school, user=user, date=now.date()).first(),
+                False)
+            if created:
+                messages.success(request, f'Arrivée pointée à {now:%H:%M}.')
+            elif not record:
+                messages.error(request, 'Pointez d’abord votre arrivée.')
+            elif (request.POST.get('action') == 'arrivee' and record.source == 'Personnel'
+                  and not record.departure_time):
+                # Double appui ou page rechargée : ne pas enregistrer un départ par erreur.
+                messages.info(request, f'Votre arrivée est déjà pointée à {record.arrival_time:%H:%M}.')
+            else:
                 if record.source == 'Personnel' and not record.departure_time and record.arrival_time < now.time():
                     record.departure_time = now.time()
                     record.save()
+                    messages.success(request, f'Départ pointé à {now:%H:%M}.')
                 else:
                     messages.error(request, 'Journée déjà renseignée. Contactez la direction pour une correction.')
         return redirect('school_modules:staff_attendance')

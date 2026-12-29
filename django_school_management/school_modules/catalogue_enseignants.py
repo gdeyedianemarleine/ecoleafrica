@@ -21,7 +21,8 @@ from django.views.decorators.http import require_http_methods
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.teachers.models import Designation, Teacher
 from django_school_management.platform_admin.models import PlatformAuditEvent
-from .models import CYCLE_CHOICES, TeacherAssignment, TimetableSlot, UserSchoolMembership
+from .enseignements import kind_of_class
+from .models import CYCLE_CHOICES, ProfesseurPrincipal, TeacherAssignment, TimetableSlot, UserSchoolMembership
 from .planning import for_class, school_assignments, school_subjects, selected
 from .teaching_rules import current_principals
 from .workspace import management_required
@@ -53,6 +54,12 @@ def local_accounts(school):
     return teacher_accounts(school).filter(institute=school).exclude(
         pk__in=UserSchoolMembership.objects.exclude(institute=school).values('user_id')
     )
+
+
+def profile_accounts(school):
+    """Comptes pouvant recevoir une fiche ici. Un compte d'une autre école garde son matricule, déjà fixé."""
+    return teacher_accounts(school).filter(
+        Q(pk__in=local_accounts(school).values('pk')) | Q(employee_or_student_id__gt=''))
 
 
 def available_accounts(school):
@@ -206,7 +213,7 @@ def enseignants(request):
             teacher = None
             account = None
             if action == 'create_profile':
-                account = selected(without_profile(school, local_accounts(school)).select_for_update(),
+                account = selected(without_profile(school, profile_accounts(school)).select_for_update(),
                                    request.POST.get('account'))
             elif action != 'create_teacher':
                 teacher = selected(directory.select_for_update(), request.POST.get('teacher'))
@@ -232,7 +239,7 @@ def enseignants(request):
     elif 'compte' in request.GET:
         if not (space.can_create and can_link):
             raise PermissionDenied
-        account = selected(without_profile(school, local_accounts(school)), request.GET.get('compte'))
+        account = selected(without_profile(school, profile_accounts(school)), request.GET.get('compte'))
         form = TeacherForm(school, account=account)
     elif 'modifier' in request.GET:
         if not space.can_edit:
@@ -273,7 +280,7 @@ def enseignants(request):
         request.GET.get('comptes')
     )
     pending_ids = [a.pk for a in pending]
-    local = set(local_accounts(school).filter(pk__in=pending_ids).values_list('pk', flat=True))
+    local = set(profile_accounts(school).filter(pk__in=pending_ids).values_list('pk', flat=True))
     platform = platform_users(school, [a.username for a in pending])
     for account in pending:
         account.can_complete = account.pk in local and can_link and space.can_create
@@ -302,7 +309,8 @@ class TeacherAccountForm(forms.Form):
     idfonction = forms.CharField(label='Fonction ou grade', max_length=100, initial='Professeur', required=False)
     idmatiere = forms.ModelChoiceField(label='Matière', queryset=None, required=False)
     department = forms.ModelChoiceField(label='Classe', queryset=None, required=False,
-                                        help_text='Sans classe, la matière reste une spécialité.')
+                                        help_text='Sans classe, la matière reste une spécialité. Au primaire, '
+                                                  'laissez la matière vide : l’enseignant devient le maître de la classe.')
     libelletypeenseignant = forms.ChoiceField(label='Cycle', required=False, choices=CYCLE_CHOICES,
                                               initial='SECONDAIRE GENERAL')
     login = UsernameField(label='Identifiant de connexion', max_length=150, validators=[UnicodeUsernameValidator()])
@@ -341,7 +349,13 @@ class TeacherAccountForm(forms.Form):
 
     def clean(self):
         data = super().clean()
-        if data.get('department') and not data.get('idmatiere'):
+        room = data.get('department')
+        # Au préscolaire et au primaire, le maître tient toute la classe : aucune matière à choisir.
+        self.master = bool(room and not data.get('idmatiere')
+                           and kind_of_class(room.name) in ('prescolaire', 'primaire'))
+        if self.master and current_principals(self.space.school).filter(department=room).exists():
+            self.add_error('department', 'Cette classe a déjà un maître. Retirez d’abord sa désignation.')
+        elif room and not data.get('idmatiere') and not self.master:
             self.add_error('idmatiere', 'Choisissez une matière pour affecter une classe.')
         if len(data.get('nom', '') + ' ' + data.get('prenoms', '')) > 150:
             self.add_error('prenoms', 'Le nom complet dépasse 150 caractères.')
@@ -381,6 +395,9 @@ class TeacherAccountForm(forms.Form):
         if subject:
             TeacherAssignment.objects.create(teacher=teacher, subject=subject, department=data['department'],
                                               cycle=data['libelletypeenseignant'] or 'SECONDAIRE GENERAL')
+        elif self.master:
+            ProfesseurPrincipal.objects.create(department=data['department'], teacher=teacher,
+                                               assigned_by=self.space.user, ac_session=self.space.session)
         return teacher
 
 

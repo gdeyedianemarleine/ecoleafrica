@@ -18,6 +18,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.core.exceptions import PermissionDenied, ValidationError
+from .views_stats_inscription import _division
 from .workspace import workspace
 from .planning import school_subjects, school_assignments, selected
 from .services import calculate_sms_segments
@@ -44,7 +45,8 @@ from .transfers import accept, to_process as transfers_to_process
 
 
 def _can_teach(space):
-    return space.management or space.role in ('teacher', 'academic_officer', 'directeur_etudes')
+    return (space.management or space.role in ('teacher', 'academic_officer', 'directeur_etudes')
+            or space.added('notes', 'create'))
 
 
 def _assignments(space, departments):
@@ -72,9 +74,14 @@ def _records(space, departments, options, model):
     )
     if space.role == 'teacher':
         allowed = Q(pk__in=[])
+        # Le cahier suit la classe : après un changement d'affectation, on retrouve le travail déjà fait.
+        # Supprimer ou notifier reste réservé à l'auteur.
+        current = list(school_assignments(space.school).exclude(teacher__in=space.teachers).values_list(
+            'department_id', 'batch__department_id', 'subject_id', 'teacher_id'))
         for department, subject, teacher in options:
+            colleagues = [pk for dept, other, course, pk in current if (dept or other) == department and course == subject]
             allowed |= Q(department_id=department, subject_id=subject) & (
-                Q(teacher_id=teacher) | Q(teacher=None, created_by=space.user)
+                Q(teacher_id__isnull=False) & ~Q(teacher_id__in=colleagues) | Q(teacher=None, created_by=space.user)
             )
         records = records.filter(allowed)
     return records.select_related('department', 'teacher', 'subject')
@@ -300,6 +307,17 @@ def transferts_eleves_view(request):
                 messages.error(request, "Veuillez choisir un élève et deux établissements distincts.")
             return redirect('school_modules:transferts_eleves')
 
+        if action == 'cancel':
+            tr = selected(transfers.filter(
+                from_institute=space.school, status=StudentTransferRequest.STATUS_PENDING).select_for_update(),
+                request.POST.get('transfer_id'))
+            # Seule une demande encore sans réponse s'annule ; l'école d'accueil ne la verra plus.
+            tr.status = StudentTransferRequest.STATUS_REJECTED
+            tr.processed_by, tr.processed_at = request.user, timezone.now()
+            tr.save(update_fields=['status', 'processed_by', 'processed_at'])
+            messages.success(request, 'Demande de transfert annulée. L’élève reste dans votre école.')
+            return redirect('school_modules:transferts_eleves')
+
         if action in ('approve', 'reject'):
             tr = selected(transfers_to_process(space.school).select_for_update(), request.POST.get('transfer_id'))
             name = Student._base_manager.select_related('admission_student').get(pk=tr.student_id).admission_student.name
@@ -325,7 +343,7 @@ def transferts_eleves_view(request):
     return render(request, 'school_modules/transferts_eleves.html', {
         'school': space.school,
         'transfers': transfers.select_related(
-            'student__admission_student', 'from_institute', 'to_institute', 'new_student__batch__department'
+            'student__admission_student', 'from_institute', 'to_institute', 'new_student__batch__department', 'processed_by'
         ).order_by('-created')[:60],
         'to_process': attente.select_related(
             'student__admission_student__choosen_department', 'from_institute').order_by('created'),
@@ -387,7 +405,8 @@ def actualisation_eleves_view(request):
             stats['missing_dob'] += 1
             issues.append('Date de naissance manquante')
 
-        niveau = (ext.niveau_label if ext and ext.niveau_label else (adm.choosen_department.name if adm.choosen_department else ''))
+        # « 4ème A » sans niveau sur la fiche compte comme « 4ème ».
+        niveau = _division(adm.choosen_department.name, ext)[0] if adm.choosen_department else ''
         if niveau in lv2_required_levels and not (ext and ext.lv2):
             stats['missing_lv2'] += 1
             issues.append('LV2 non renseignée')
@@ -442,10 +461,16 @@ def teacher_dashboard_ecolemedia_view(request):
     entries = _records(space, departments, options, CahierDeTexteEntry)
     homework = _records(space, departments, options, DevoirMaison)
     classes = {dept.pk: dept for dept, _, _ in options.values()}
+    today = timezone.localdate()
+    from .classes_ecole import classes_primaires
+    from .planning import visible_slots
     return render(request, 'school_modules/teacher_dashboard_ecolemedia.html', {
         'my_entries_count': entries.count(), 'my_devoirs_count': homework.count(),
         'classes': sorted(classes.values(), key=lambda d: cle_classe(d.name)),
-        'courses': options.values(), 'can_post': _can_teach(space) and space.can_create and bool(options),
+        'courses': options.values(), 'primary': classes_primaires(space.school), 'today': today,
+        'lessons': visible_slots(space).filter(day_of_week=today.isoweekday()).select_related(
+            'department', 'subject').order_by('start_time') if space.role == 'teacher' else [],
+        'can_post': _can_teach(space) and space.can_create and bool(options),
         'entries': entries.select_related('subject', 'department')[:6],
         'upcoming': homework.filter(due_date__gte=timezone.localdate()).order_by('due_date')[:6],
     })

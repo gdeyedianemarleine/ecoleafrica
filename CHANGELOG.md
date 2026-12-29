@@ -2,6 +2,27 @@
 
 Toutes les modifications notables apportées à ce projet seront documentées dans ce fichier.
 
+## [Rôles, droits et logique métier] - 2026-12-29
+
+### Ajouté
+- **Rôles et droits** : la direction règle chaque module et chaque action (voir, créer, modifier, supprimer, imprimer, exporter, valider) par rôle ou par personne, avec date de fin, aperçu et historique. Limitation à certaines classes et accès temporaire. Voir `docs/DROITS.md`.
+- **Secrétariat** : candidatures, certificats et attestations, sans accès aux notes. Convocation des parents depuis le dossier. Rétablissement d’un élève retiré.
+- **Enseignant** : cours du jour, retrait de note tracé, travail dans deux écoles.
+- **Invitations** : accessibles depuis « Utilisateurs », avec un lien à envoyer.
+
+### Modifié
+- **Menus, accueil, boutons et API** suivent les droits de chacun. Un refus indique à qui demander le droit.
+- **Finances** : préparer, valider et payer un salaire sont séparés. Chaque caissière répond de sa caisse. Une dépense s’annule par une écriture inverse. Accorder ou annuler une réduction ne relève plus de la caissière.
+- **Informaticien** : aucun accès aux montants de paie, même avec une ancienne habilitation.
+- **Direction** : toute la direction peut clôturer l’année. Une nouvelle année rouvre les trimestres. Les anciens conseils restent figés. Les dérogations demandent deux personnes.
+- **Réinscription** : un ancien élève passe par « Réinscrire ». Changer de niveau ensuite demande une dérogation.
+
+### Corrigé
+- L’API laissait un caissier lire des salaires individuels et retirer des versements.
+- Totaux financiers différents d’une page à l’autre.
+- Saisies de notes perdues et doubles enregistrements.
+- **Dossiers d’inscription** : le filtre ne propose que les niveaux présents dans l’école.
+
 ## [Présence, paiements et obligations] - 2026-12-28
 
 ### Ajouté

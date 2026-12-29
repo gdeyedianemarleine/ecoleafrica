@@ -21,6 +21,7 @@ from django_school_management.accounts.views_school_auth import revoke_school_se
 from django_school_management.institute.models import InstituteProfile
 from django_school_management.school_modules.models import (
     CLASS_INDICES,
+    CashMovement,
     AnnualAcademicResult,
     AutoReminderSchedule,
     ClassCapacity,
@@ -34,6 +35,7 @@ from django_school_management.school_modules.models import (
     GradeScaleRecord,
     InKindFee,
     LoginAuditLog,
+    OnlinePayment,
     ProfesseurPrincipal,
     PromotionRuleConfig,
     Quartier,
@@ -68,6 +70,7 @@ from django_school_management.teachers.models import Teacher
 
 from ..encaissement import cash_in, cash_out
 from ..planning_api import PlanningAccess
+from ..role_policy import ALIASES, STAFF_ROLES
 from ..workspace import workspace
 from .scope import NoChange, NoDelete, SchoolResource, action_allowed
 from .serializers import (
@@ -128,6 +131,13 @@ class FeeConfigViewSet(SchoolResource, viewsets.ModelViewSet):
     filterset_fields = ['cycle', 'statut', 'department']
 
 
+def money_right(request, name):
+    """Droit d'une action financière, tel que la page « Versements et dépenses » l'accorde."""
+    from ..views_finance import hub_rights
+    if not hub_rights(workspace(request))[name]:
+        raise PermissionDenied()
+
+
 class OpenFinancePermission(permissions.BasePermission):
     def has_permission(self, request, view):
         space = workspace(request)
@@ -168,6 +178,7 @@ class PaymentFilter(SchoolFilterSet):
 
 
 class TuitionPaymentViewSet(NoChange, viewsets.ModelViewSet):
+    module = 'comptabilite'
     queryset = TuitionPayment.objects.select_related('student__admission_student').all()
     serializer_class = ScopedPaymentSerializer
     permission_classes = [permissions.IsAuthenticated, OpenFinancePermission]
@@ -186,18 +197,32 @@ class TuitionPaymentViewSet(NoChange, viewsets.ModelViewSet):
         # Même numérotation que le formulaire de la comptabilité : l'école attribue le reçu, pas l'appelant.
         digest = sha256(repr((workspace(request).school.pk, request.user.pk, token, sorted(
             (key, getattr(value, 'pk', str(value))) for key, value in data.items()))).encode()).hexdigest()
-        payment, created = TuitionPayment.objects.get_or_create(
-            receipt_number=f'REC-{timezone.localdate():%Y%m%d}-{digest[:12].upper()}',
-            defaults={'payment_date': timezone.localdate(), **data, 'recorded_by': request.user},
-        )
-        if created:
-            with transaction.atomic():
-                cash_in(payment, workspace(request).school, request.user)
+        payment, created = self._record(
+            f'REC-{timezone.localdate():%Y%m%d}-{digest[:12].upper()}',
+            {'payment_date': timezone.localdate(), **data, 'recorded_by': request.user})
         return Response(self.get_serializer(payment).data,
                         status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
     @transaction.atomic
+    def _record(self, number, data):
+        from ..views_finance import _check_direct, _lock_school
+
+        space = workspace(self.request)
+        _lock_school(space)
+        payment = TuitionPayment.objects.filter(receipt_number=number).first()
+        if payment:
+            return payment, False
+        try:
+            _check_direct(space, data['student'], data.get('payment_type', 'scolarite'), data['amount'], data.get('ac_session'))
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({'detail': error.messages[0]})
+        payment = TuitionPayment.objects.create(receipt_number=number, **data)
+        cash_in(payment, space.school, self.request.user)
+        return payment, True
+
+    @transaction.atomic
     def perform_destroy(self, payment):
+        money_right(self.request, 'retirer')
         # Un versement n'est jamais effacé : il est archivé et ses reçus sont annulés.
         from django_school_management.financial_documents.services import cancel_receipts
 
@@ -224,10 +249,24 @@ class FeeReductionViewSet(NoChange, SchoolResource, viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ['student', 'reduction_type', 'is_active']
 
+    @transaction.atomic
     def perform_create(self, serializer):
+        from ..fee_rules import previously_billed
+        from ..views_finance import _lock_school, legacy_balances
+
+        money_right(self.request, 'reduire')
+        space, data = workspace(self.request), serializer.validated_data
+        _lock_school(space)
+        student, kind = data['student'], data.get('reduction_type', 'scolarite')
+        billed = previously_billed(space.invoices.filter(student=student), student.ac_session_id).exists()
+        row = None if billed else next(legacy_balances(space, space.students.filter(pk=student.pk)), None)
+        if row and row['tarif'].get(kind) and data['amount'] > row['detail'][kind]:
+            raise serializers.ValidationError({'amount': (
+                f"Le reste dû pour ce poste est de {row['detail'][kind]:.0f} FCFA. La réduction ne peut pas le dépasser.")})
         serializer.save(granted_by=self.request.user)
 
     def perform_destroy(self, reduction):
+        money_right(self.request, 'reduire')
         # Conserver la trace, avec l'auteur de la première annulation.
         FeeReduction.objects.filter(pk=reduction.pk, is_active=True).update(
             is_active=False, cancelled_by=self.request.user, cancelled_at=timezone.now())
@@ -257,17 +296,38 @@ class ScopedExpenseSerializer(SchoolExpenseSerializer):
             raise serializers.ValidationError('Montant positif obligatoire.')
         return value
 
-    def to_representation(self, expense):
-        from ..views_finance import anonymous_salaries
-        return super().to_representation(anonymous_salaries(workspace(self.context['request']), [expense])[0])
+    def validate_category(self, value):
+        if value == 'salaire':
+            raise serializers.ValidationError('Un salaire se règle depuis la paie, après validation du bulletin.')
+        return value
 
 
 class SchoolExpenseViewSet(NoDelete, viewsets.ModelViewSet):
+    """Dépenses de l'école. Sans habilitation à la paie, les salaires sont réunis par mois, sans identifiant."""
+    module = 'comptabilite'
+
     def get_object(self):
         expense = super().get_object()
-        if self.request.method not in permissions.SAFE_METHODS and (hasattr(expense, "payslip") or hasattr(expense, "payroll_entry") or hasattr(expense, "salary_payment")):
-            raise PermissionDenied("Cette dépense est liée à un bulletin de paie.")
+        if self.request.method not in permissions.SAFE_METHODS:
+            money_right(self.request, 'annuler')
+            if expense.category == 'salaire' or any(
+                    hasattr(expense, name) for name in ('payslip', 'payroll_entry', 'salary_payment')):
+                raise PermissionDenied('Cette dépense est liée à un bulletin de paie.')
+            if (expense.amount <= 0 or CashMovement.objects.filter(related_expense=expense).exists()
+                    or OnlinePayment.objects.filter(fee_expense=expense).exists()):
+                raise PermissionDenied('Cette dépense a une contrepartie : annulez-la depuis « Versements et dépenses ».')
         return expense
+
+    def list(self, request, *args, **kwargs):
+        from ..views_finance import visible_expenses
+
+        rows = self.paginate_queryset(visible_expenses(workspace(request), self._school_rows(True)))
+        return self.get_paginated_response(self.get_serializer(rows, many=True).data)
+
+    def _school_rows(self, filtered=False):
+        school = workspace(self.request).school
+        rows = SchoolExpense.objects.filter(Q(institute=school) | Q(institute=None, recorded_by__institute=school))
+        return self.filter_queryset(rows) if filtered else rows
 
     queryset = SchoolExpense.objects.all()
     serializer_class = ScopedExpenseSerializer
@@ -277,10 +337,8 @@ class SchoolExpenseViewSet(NoDelete, viewsets.ModelViewSet):
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             return self.queryset.none()
-        school = workspace(self.request).school
-        return super().get_queryset().filter(
-            Q(institute=school) | Q(institute=None, recorded_by__institute=school)
-        )
+        rows = self._school_rows()
+        return rows if workspace(self.request).payroll else rows.exclude(category='salaire')
 
     def perform_create(self, serializer):
         serializer.save(institute=workspace(self.request).school, recorded_by=self.request.user,
@@ -296,6 +354,12 @@ class InKindFeeViewSet(SchoolResource, viewsets.ModelViewSet):
     queryset = InKindFee.objects.select_related('student__admission_student').all()
     serializer_class = InKindFeeSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_object(self):
+        # Corriger un apport déjà enregistré revient à la comptabilité et à la direction.
+        if self.request.method not in permissions.SAFE_METHODS:
+            money_right(self.request, 'reduire')
+        return super().get_object()
 
 
 class GradeDeadlineViewSet(SchoolResource, viewsets.ModelViewSet):
@@ -395,6 +459,7 @@ class DeletedGradeLogViewSet(SchoolResource, viewsets.ReadOnlyModelViewSet):
 
 
 class TeacherAssignmentViewSet(PlanningAccess, viewsets.ModelViewSet):
+    module = 'profs'
     queryset = TeacherAssignment.objects.select_related('teacher', 'subject', 'department', 'semester').all()
     serializer_class = TeacherAssignmentSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -430,6 +495,7 @@ class AttendanceFilter(SchoolFilterSet):
 
 
 class StaffAttendanceViewSet(viewsets.ModelViewSet):
+    module = 'staff_time'
     queryset = StaffAttendance.objects.select_related('user').all()
     serializer_class = ScopedAttendanceSerializer
     permission_classes = [permissions.IsAuthenticated, StaffTimePermission]
@@ -547,10 +613,16 @@ class LoginAuditLogViewSet(SchoolResource, viewsets.ReadOnlyModelViewSet):
     serializer_class = LoginAuditLogSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return self.queryset.none()
+        from ..visits import logins
+        return logins(workspace(self.request).school)
+
 
 class TeacherGradeDeadlineViewSet(SchoolResource, viewsets.ModelViewSet):
-    required_modules = ('dates_profs',)
-    module = 'profs'
+    module = 'dates_profs'
+    required_modules = ('profs',)
     school_path = 'teacher__institute'
     queryset = TeacherGradeDeadline.objects.select_related('teacher').all()
     serializer_class = TeacherGradeDeadlineSerializer
@@ -582,6 +654,7 @@ class StudentExtendedProfileViewSet(SchoolResource, viewsets.ModelViewSet):
 
 
 class TimetableSlotViewSet(PlanningAccess, viewsets.ModelViewSet):
+    module = 'emploi_du_temps'
     queryset = TimetableSlot.objects.select_related('department', 'subject', 'teacher').all()
     serializer_class = TimetableSlotSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -682,7 +755,8 @@ class SchoolAccessCodeViewSet(SchoolManagementViewSet):
         return self._change_status(SchoolAccessCode.STATUS_REVOKED)
 
 
-DELEGABLE_ROLES = ('academic_officer', 'accountant', 'educator', 'teacher', 'student', 'parent')
+# Jamais un rôle de direction. Les anciens codes restent acceptés pour les comptes déjà créés.
+DELEGABLE_ROLES = (*STAFF_ROLES, *ALIASES, 'student', 'parent')
 MANAGEMENT_ROLES = ('admin', 'director', 'directeur_general', 'fondateur')
 
 
@@ -942,7 +1016,7 @@ class MultiCriteriaSearchAPIView(APIView):
     def get(self, request):
         q = (request.query_params.get('q') or '').strip()
         target = request.query_params.get('target') or 'all'
-        if not workspace(request).management or 'recherche' in workspace(request).denied:
+        if not workspace(request).leads('recherche'):
             raise PermissionDenied()
         data = {'class_indices': CLASS_INDICES, 'students': [], 'teachers': []}
 
@@ -987,7 +1061,7 @@ class MultiCriteriaSearchAPIView(APIView):
 def _api_resolve_institute(request):
     """Les réinscriptions sont réservées à l'équipe habilitée de l'école active."""
     space = workspace(request)
-    if not space.enrollment or (request.method == 'POST' and not space.can_create):
+    if not space.enrollment or (request.method == 'POST' and not space.allows('inscription', 'create')):
         raise PermissionDenied()
     return space.school
 
@@ -997,8 +1071,14 @@ class PromotionRuleConfigViewSet(NoDelete, SchoolResource, viewsets.ModelViewSet
     school_path = 'institute'
     queryset = PromotionRuleConfig.objects.select_related('institute').all()
     serializer_class = PromotionRuleConfigSerializer
-    permission_classes = [permissions.IsAdminUser]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ['institute']
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        from ..views_reinscription import _can_manage_promotion_rules
+        if request.method not in permissions.SAFE_METHODS and not _can_manage_promotion_rules(workspace(request)):
+            raise PermissionDenied()
 
     def perform_create(self, serializer):
         serializer.save(updated_by=self.request.user)

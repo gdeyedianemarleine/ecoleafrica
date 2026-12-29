@@ -152,7 +152,7 @@ def thumbnail(image):
 def photo_batch_view(request):
     space = workspace(request)
     check_access(request, 'photos_hub')
-    if not space.school or not space.management or (space.permissions and not space.permissions.can_edit):
+    if not space.leads('photos') or not space.allows('photos', 'edit'):
         raise PermissionDenied
     context = {'space': space}
     if request.method == 'POST':

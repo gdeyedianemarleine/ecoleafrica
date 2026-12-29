@@ -49,9 +49,10 @@
       <h1 class="text-2xl font-bold text-slate-900">Dossiers d'inscription</h1>
       <p class="text-slate-600">Gestion des inscriptions, réinscriptions et transferts.</p>
     </div>
-    <div class="d-flex gap-2">
-      <a href="{% url 'students:enrollment_create' %}" class="btn btn-primary">+ Nouveau dossier</a>
+    <div class="d-flex flex-wrap gap-2">
+      {% if space.can_create %}<form method="post" action="{% url 'students:enrollment_create' %}">{% csrf_token %}<button class="btn btn-primary">+ Nouveau dossier</button></form>{% endif %}
       <a href="{% url 'students:enrollment_dashboard' %}" class="btn btn-outline">Tableau de bord</a>
+      {% if space.can_export %}<a href="{% url 'students:enrollment_export_list' %}" class="btn btn-outline">Exporter vers Excel</a>{% endif %}
     </div>
   </div>
 
@@ -165,10 +166,10 @@
           <td class="actions">
             <a href="{% url 'students:enrollment_detail' pk=e.pk %}" class="btn btn-outline" style="padding:4px 10px;font-size:0.85rem;">Détail</a>
             {% if e.status == 'draft' %}
-              <a href="{% url 'students:enrollment_step' pk=e.pk step='identity' %}" class="btn btn-primary" style="padding:4px 10px;font-size:0.85rem;">Modifier</a>
-              <button class="btn btn-danger" style="padding:4px 10px;font-size:0.85rem;" onclick="confirmDelete({{ e.pk }})">Supprimer</button>
+              {% if space.can_edit %}<a href="{% url 'students:enrollment_step' pk=e.pk step='identity' %}" class="btn btn-primary" style="padding:4px 10px;font-size:0.85rem;">Modifier</a>{% endif %}
+              {% if not space.permissions or space.permissions.can_delete %}<button class="btn btn-danger" style="padding:4px 10px;font-size:0.85rem;" onclick="confirmDelete({{ e.pk }})">Supprimer</button>{% endif %}
             {% elif e.status == 'submitted' or e.status == 'under_review' %}
-              {% if user.is_superuser or user.is_staff %}
+              {% if can_validate %}
                 <a href="{% url 'students:enrollment_admin_review' pk=e.pk %}" class="btn btn-outline" style="padding:4px 10px;font-size:0.85rem;">Revoir</a>
               {% endif %}
             {% endif %}

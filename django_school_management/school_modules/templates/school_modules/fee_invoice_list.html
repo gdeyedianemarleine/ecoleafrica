@@ -94,7 +94,7 @@
                         <tr>
                             <td><code>{{ inv.invoice_number }}</code>{% if inv.reconciliation %}<br><small class="text-danger">Solde à rapprocher</small>{% endif %}</td>
                             <td>
-                                {% if can_print_statement and not inv.student.is_dropped and not inv.student.is_alumni %}
+                                {% if can_print_statement %}
                                   <a href="{% url 'school_modules:student_statement' inv.student_id %}">{{ inv.student.admission_student.name }} · Relevé</a>
                                 {% else %}{{ inv.student.admission_student.name }}{% endif %}
                                 <br><small class="text-muted">{{ inv.student.registration_number|default:"—" }}</small>
@@ -120,6 +120,18 @@
                                 <a class="btn btn-sm btn-outline-primary" href="{% url 'school_modules:payment_history' %}?student={{ inv.student_id }}">Paiements</a>
                                 {% if space.can_collect and inv.status == 'issued' or space.can_collect and inv.status == 'partially_paid' %}
                                   <a class="btn btn-sm btn-outline-primary" href="{% url 'school_modules:record_payment' %}?invoice={{ inv.pk }}">Encaisser</a>
+                                {% endif %}
+                                {% if droits.facturer and not inv.reconciliation and inv.status != 'cancelled' and inv.status != 'refunded' %}
+                                <details><summary>{% if inv.status == 'draft' %}Émettre{% else %}Corriger{% endif %}</summary>
+                                  <form method="post" action="{% url 'school_modules:comptabilite_hub' %}" data-no-double-submit>{% csrf_token %}
+                                    <input type="hidden" name="action" value="adjust_invoice"><input type="hidden" name="invoice_id" value="{{ inv.pk }}">
+                                    <label for="montant-{{ inv.pk }}">Montant corrigé (FCFA)</label>
+                                    <input id="montant-{{ inv.pk }}" class="form-control form-control-sm" type="number" name="amount" min="{{ inv.paid_amount|floatformat:"0" }}" step="1" value="{{ inv.total_amount|floatformat:"0" }}" required>
+                                    {% if not inv.paid_amount %}<small>Indiquez 0 pour annuler la facture.</small><br>{% endif %}
+                                    <label for="motif-{{ inv.pk }}">Motif</label>
+                                    <input id="motif-{{ inv.pk }}" class="form-control form-control-sm" type="text" name="reason" maxlength="200" required>
+                                    <button class="btn btn-sm btn-primary mt-1">{% if inv.status == 'draft' %}Émettre la facture{% else %}Enregistrer la correction{% endif %}</button>
+                                  </form></details>
                                 {% endif %}
                             </td>
                         </tr>

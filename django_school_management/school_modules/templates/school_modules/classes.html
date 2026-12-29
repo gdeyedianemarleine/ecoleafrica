@@ -1,4 +1,5 @@
 {% extends 'dashboard.html' %}
+{% load droits_ecole %}
 {% block title %}Classes et effectifs · {{ space.school.name }}{% endblock %}
 {% block extra_header %}
 <style>
@@ -34,8 +35,8 @@
       <p>{{ active_academic_year }} · Scolarité</p>
       <h1>Liste des classes</h1>
       <p>Une classe s’ouvre à l’inscription de son premier élève.</p>
-      {% if space.can_create and space.enrollment %}<a class="btn btn-light" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève</a>{% endif %}
-      <a class="btn btn-light" href="{% url 'academics:batch_list' %}">Promotions</a>
+      {% if space|peut:"inscription.create" %}<a class="btn btn-light" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève</a>{% endif %}
+      {% if space.management %}<a class="btn btn-light" href="{% url 'academics:batch_list' %}">Promotions</a>{% endif %}
     </div>
   </section>
   {% for message in messages %}<div role="status" class="alert {% if message.level == 40 %}alert-danger{% else %}alert-success{% endif %}">{{ message }}</div>{% endfor %}

@@ -96,7 +96,7 @@ def find_student(request, student_id):
 
 def _save_results(request, space):
     if not space.can_create or not space.can_edit or not (
-        space.management or space.role in ('teacher', 'academic_officer', 'directeur_etudes')
+        space.management or space.role in ('teacher', 'academic_officer', 'directeur_etudes') or space.added('notes', 'create')
     ):
         raise PermissionDenied
     identifier = request.POST.get('student_id', '').strip()
@@ -167,7 +167,8 @@ def result_entry(request):
 @transaction.atomic
 def create_subject_group(request):
     space = result_scope(request)
-    if not (space.management or space.role in ('academic_officer', 'directeur_etudes')) or not space.can_create:
+    if not (space.management or space.role in ('academic_officer', 'directeur_etudes')
+            or space.added('notes', 'create')) or not space.can_create:
         raise PermissionDenied
     semesters = Semester.objects.filter(number__in=(1, 2, 3))
     subjects = _subjects(space)

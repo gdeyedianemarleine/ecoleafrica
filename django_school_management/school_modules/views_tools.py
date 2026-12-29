@@ -28,6 +28,15 @@ from .services import (
 )
 
 
+def refused_exports(space):
+    """Fichiers retirés de la page et refusés à l'envoi : démarches DESPS ou notes hors des droits du compte."""
+    from .excel_students import FORMATS, permitted
+
+    aliases = {'rapport_trimestriel': 'rapport_trim_1', 'transfert_desps': 'desps_moyennes', 'desps_classes': 'classes_desps'}
+    slugs = {slug: slug for slug, _, _ in FORMATS} | aliases
+    return {name for name, slug in slugs.items() if not permitted(space, slug)}
+
+
 # =====================================================================
 # 10. GENERATION EN EXCEL (21 EXPORTS OFFICIELS ELEVES & PERSONNELS)
 # =====================================================================
@@ -44,11 +53,9 @@ def exports_excel_hub(request):
     years, year, roster = school_roster(space, request.POST if request.method == 'POST' else request.GET)
     if request.method == 'POST':
         from django.core.exceptions import PermissionDenied
-        from .excel_students import permitted
 
         export_type = request.POST.get('export_type', 'eleves_classe')
-        aliases = {'rapport_trimestriel': 'rapport_trim_1', 'transfert_desps': 'desps_moyennes'}
-        if not permitted(space, aliases.get(export_type, export_type)):
+        if export_type in refused_exports(space):
             raise PermissionDenied
         dept_id = request.POST.get('department') or None
         indice = (request.POST.get('classe_indice') or '').strip()
@@ -284,6 +291,7 @@ def exports_excel_hub(request):
         'semesters': Semester.objects.all().order_by('number'),
         'subjects': school_subjects(space.school).all().order_by('name'),
         'trimestres': TRIMESTRE_CHOICES,
+        'refuses': refused_exports(space),
     })
 
 

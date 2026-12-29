@@ -19,7 +19,7 @@ from django_school_management.students.models import Enrollment, Student
 from .models import AnnualAcademicResult, PaymentAllocation, TuitionPayment, UserModulePermission, UserSchoolMembership
 from .role_policy import DIRECTION, module_names
 from .services import export_tabular_response
-from .classes_ecole import libelle_eleve
+from .classes_ecole import libelle_eleve, sans_doublon
 from .workspace import workspace
 
 User = get_user_model()
@@ -74,7 +74,7 @@ def pupils(school, session):
         row = rows.setdefault(item.student_id, dict(
             matricule=student.registration_number or student.temporary_id or '', name=student.admission_student.name,
             gender=student.admission_student.gender or '', classroom=''))
-        row['classroom'] = item.classe_label or str(item.department or '') or row['classroom'] or item.level_code
+        row['classroom'] = sans_doublon(item.classe_label) or str(item.department or '') or row['classroom'] or item.level_code
         row['result'] = item
     return sorted(rows.values(), key=lambda row: ((row['name'] or '').casefold(), row['matricule']))
 

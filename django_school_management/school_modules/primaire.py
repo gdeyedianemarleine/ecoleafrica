@@ -65,10 +65,10 @@ def is_lead(space):
 
 
 def _roster(space):
-    return Student.objects.filter(
+    return space.limit(Student.objects.filter(
         admission_student__choosen_department__institute=space.school, ac_session=space.session,
         is_dropped=False, is_alumni=False,
-    )
+    ))
 
 
 def _find_classes(space):

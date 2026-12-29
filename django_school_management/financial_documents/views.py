@@ -1,3 +1,4 @@
+import logging
 import re
 from datetime import date
 from decimal import Decimal
@@ -15,7 +16,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from django.utils.http import content_disposition_header
 
-from django_school_management.school_modules.models import PaymentAllocation, TuitionPayment
+from django_school_management.school_modules.models import PaymentAllocation, SchoolExpense, TuitionPayment
 from django_school_management.school_modules.personnel_forms import employees
 from django_school_management.school_modules.personnel_models import Payslip
 from django_school_management.school_modules.workspace import workspace
@@ -38,6 +39,7 @@ from .models import (
 )
 from .pdf_engine import SPECIMEN, render_payslip_pdf, render_receipt_pdf
 from .services import (
+    approval_refusal,
     build_sample_snapshot,
     build_whatsapp_share_url,
     issue_receipt_document,
@@ -51,6 +53,8 @@ from .services import (
     template_to_style_dict,
     validate_and_issue_payslip,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _payroll_amounts(data):
@@ -348,9 +352,12 @@ def payroll_list_view(request):
             )
 
             if request.POST.get('validate_immediately') == '1':
-                record_exp = request.POST.get('record_expense') == '1'
+                refusal = approval_refusal(request, institute, request.user.pk)
+                if refusal:
+                    messages.warning(request, f'Brouillon enregistré pour {entry.employee_name}. {refusal}')
+                    return redirect('financial_documents:payroll_list')
                 issued = validate_and_issue_payslip(
-                    entry, institute, request.user, template=template, request=request, record_expense=record_exp,
+                    entry, institute, request.user, template=template, request=request, record_expense=False,
                 )
                 messages.success(
                     request,
@@ -386,7 +393,9 @@ def payroll_list_view(request):
             status=IssuedFinancialDocument.STATUS_ISSUED,
         )
     }
-    rows = [{'entry': e, 'issued': issued_map.get(e.pk)} for e in entries]
+    can_approve = payroll_controls(request)['approve']
+    rows = [{'entry': e, 'issued': issued_map.get(e.pk),
+             'approvable': can_approve and not approval_refusal(request, institute, e.created_by_id)} for e in entries]
 
     teachers = Teacher.objects.filter(institute=institute).select_related('designation')[:100]
     staff_users = employees(institute)[:100]
@@ -395,6 +404,7 @@ def payroll_list_view(request):
 
     return render(request, 'financial_documents/payroll_list.html', {
         'payroll_rules': client_rules(),
+        'immediate': not approval_refusal(request, institute, request.user.pk),
         'controls': payroll_controls(request),
         'institute': institute,
         'template': template,
@@ -414,6 +424,30 @@ def payroll_list_view(request):
     })
 
 
+def _pay_entry(request, institute, entry):
+    """Constater le règlement d'un bulletin déjà validé. Aucun transfert n'est déclenché."""
+    resolve_institute(request, payroll=True, actions=('create', 'edit'))
+    if not payroll_controls(request)['pay']:
+        raise PermissionDenied
+    reference = ' '.join(request.POST.get('reference', '').split())[:80]
+    issued = IssuedFinancialDocument.objects.filter(
+        institute=institute, payroll_entry=entry, status=IssuedFinancialDocument.STATUS_ISSUED).exists()
+    if entry.status != PayrollEntry.STATUS_VALIDATED or entry.linked_expense_id or not issued:
+        messages.error(request, 'Seul un bulletin validé et non réglé peut être payé.')
+    elif not reference:
+        messages.error(request, 'Indiquez la référence du paiement effectué.')
+    else:
+        entry.linked_expense = SchoolExpense.objects.create(
+            institute=institute, category='salaire', recorded_by=request.user, amount=entry.net_to_pay,
+            label=f'Salaire {entry.period_label} · bulletin {entry.pk}'[:200],
+            beneficiary=entry.employee_name[:150], expense_date=timezone.localdate(), note=reference,
+        )
+        entry.status = PayrollEntry.STATUS_PAID
+        entry.save(update_fields=['linked_expense', 'status', 'modified'])
+        messages.success(request, 'Paiement inscrit dans les dépenses.')
+    return redirect('financial_documents:payroll_list')
+
+
 @login_required
 @never_cache
 @transaction.atomic
@@ -426,15 +460,21 @@ def payroll_validate_view(request, pk):
                                       month__year=entry.period_year, month__month=entry.period_month).first()
         if slip:
             return redirect('school_modules:payslip', pk=slip.pk)
+    if request.method == 'POST' and request.POST.get('action') == 'pay':
+        return _pay_entry(request, institute, entry)
     if request.method == 'POST':
         if not entry.is_locked:
+            refusal = approval_refusal(request, institute, entry.created_by_id)
+            if refusal:
+                messages.error(request, refusal)
+                return redirect('financial_documents:payroll_list')
             entry.recompute_totals()
             if not 0 < entry.net_to_pay <= 9999999999:
                 messages.error(request, 'Vérifiez le net à verser avant de valider cette paie.')
                 return redirect('financial_documents:payroll_list')
-        record_expense = request.POST.get('record_expense', '1') == '1'
+        # Valider n'est pas payer : la dépense naît au règlement, avec sa référence.
         issued = validate_and_issue_payslip(
-            entry, institute, request.user, request=request, record_expense=record_expense,
+            entry, institute, request.user, request=request, record_expense=False,
         )
         messages.success(
             request,
@@ -688,9 +728,13 @@ def issued_registry_view(request):
             Q(document_number__icontains=query) | Q(recipient_name__icontains=query)
         )
 
+    controls = payroll_controls(request)
+    documents = list(qs.select_related('tuition_payment', 'payment_allocation', 'payroll_entry')[:100])
+    for doc in documents:
+        doc.can_cancel = controls['delete'] and not _cancel_refusal(doc)
     return render(request, 'financial_documents/registry.html', {
         'institute': institute,
-        'documents': qs[:100],
+        'documents': documents,
         'controls': payroll_controls(request),
         **(format_choices(institute) if workspace(request).payroll else {}),
         'doc_type': doc_type,
@@ -735,8 +779,9 @@ def send_document_email_view(request, pk):
             try:
                 send_document_by_email(doc, recipient_email, request=request)
                 messages.success(request, f"Document {doc.document_number} envoyé par email à {recipient_email}.")
-            except Exception as exc:
-                messages.error(request, f"Échec de l'envoi email ({exc}). Vérifiez la configuration SMTP.")
+            except Exception:
+                logger.exception('Envoi du document %s impossible', doc.pk)
+                messages.error(request, 'Le document n’a pas pu être envoyé. Vérifiez l’adresse, puis réessayez.')
     return redirect('financial_documents:registry')
 
 
@@ -752,6 +797,18 @@ def share_document_whatsapp_view(request, pk):
     return redirect(url)
 
 
+def _cancel_refusal(doc):
+    """Une pièce suit son écriture : annuler le reçu d'un versement valide le perdrait sans rendre l'argent."""
+    if doc.status != IssuedFinancialDocument.STATUS_ISSUED:
+        return 'Ce document est déjà annulé.'
+    direct, bill, entry = doc.tuition_payment, doc.payment_allocation, doc.payroll_entry
+    if (direct and not direct.is_deleted) or (bill and bill.transaction_status == 'completed'):
+        return 'Ce reçu justifie un versement valide. Supprimez ou remboursez le versement : son reçu sera annulé.'
+    if entry and entry.linked_expense_id:
+        return 'Ce bulletin est réglé. Il ne peut plus être annulé.'
+    return ''
+
+
 @login_required
 @never_cache
 def cancel_issued_document_view(request, pk):
@@ -759,6 +816,10 @@ def cancel_issued_document_view(request, pk):
     institute = resolve_institute(request, actions=actions if request.method == 'POST' else ())
     doc = get_object_or_404(_documents(request, institute), pk=pk)
     if request.method == 'POST':
+        refusal = _cancel_refusal(doc)
+        if refusal:
+            messages.error(request, refusal)
+            return redirect('financial_documents:registry')
         reason = (request.POST.get('reason') or 'Annulation administrative').strip()
         doc.status = IssuedFinancialDocument.STATUS_CANCELLED
         doc.save(update_fields=['status'])

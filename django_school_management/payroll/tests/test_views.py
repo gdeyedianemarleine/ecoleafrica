@@ -135,9 +135,8 @@ class ViewTest(PayrollFixture, TestCase):
         self.person()
         line = self.issued().lines.get()
         for model, pk in (('payrollentry', line.entry_id), ('issuedfinancialdocument', line.entry.issued_documents.get().pk)):
-            self.assertNotContains(self.client.get(reverse(f'admin:financial_documents_{model}_changelist')), str(int(line.net)))
-            page = self.client.get(reverse(f'admin:financial_documents_{model}_change', args=[pk]), follow=True)
-            self.assertNotContains(page, str(int(line.net)))
+            for page in (f'{model}/', f'{model}/{pk}/change/'):
+                self.assertEqual(self.client.get(f"{reverse('admin:index')}financial_documents/{page}").status_code, 404)
 
     def test_another_school_gets_not_found(self):
         other = InstituteProfile.objects.create(name='B', school_code='PAY009', active=True, onboarding_completed=True)

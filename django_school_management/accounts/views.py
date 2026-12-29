@@ -306,7 +306,37 @@ class UserUpdateView(LoginRequiredNoPermissionMixin, UserPassesTestMixin, Update
         return self.space.management and 'droits' not in self.space.denied
 
     def get_queryset(self):
-        return User.objects.filter(institute=self.space.school, is_superuser=False)
+        # Ni son propre compte, ni un compte de direction : personne ne s'accorde un rôle ici.
+        from django_school_management.school_modules.views_rights import editable_agents
+        return editable_agents(self.request.user, self.space.school)
+
+    def get_form(self, form_class=None):
+        """Rôle et accès : réservés aux agents. Un compte de direction ne perd jamais son accès par cette page."""
+        from django_school_management.school_modules.role_policy import DIRECTION
+        from django_school_management.school_modules.views_academic import school_agents
+
+        form = super().get_form(form_class)
+        if school_agents(self.request.user, self.space.school).filter(pk=form.instance.pk).exists():
+            role = form.fields['requested_role']
+            role.choices = [choice for choice in role.choices if choice[0] not in DIRECTION]
+        else:
+            del form.fields['requested_role'], form.fields['approval_status']
+        return form
+
+    @transaction.atomic
+    def form_valid(self, form):
+        from django_school_management.school_modules.views_academic import give_role
+
+        if not self.space.allows('droits', 'edit'):
+            raise PermissionDenied
+        role = form.cleaned_data.get('requested_role')
+        if role and 'requested_role' in form.changed_data:
+            before = User.objects.get(pk=form.instance.pk)
+            give_role(before, self.space.school, role, self.request.user)
+        if ('approval_status' in form.changed_data and form.cleaned_data['approval_status'] == 'a'
+                and role in ('academic_officer', 'teacher', 'student')):
+            assign_role(form.instance, role)
+        return super().form_valid(form)
 
     def get_success_url(self):
         return reverse('school_modules:user_access')

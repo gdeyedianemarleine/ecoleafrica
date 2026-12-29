@@ -24,6 +24,7 @@ from . import configuration, desps, repartition, views_personnel, grade_exports,
 from . import configuration, desps, fichiers_echange, views_personnel, grade_exports, photo_batch, preinscriptions
 from . import technique
 from . import pilotage, preparation, recherche_phrases, suivi_eleves
+from . import views_droits
 
 from django_school_management.accounts import views_school_auth
 from . import (
@@ -283,4 +284,7 @@ urlpatterns = [
     path('aides-decision/', pilotage.pilotage, name='pilotage'),
     path('aides-decision/volumes/', pilotage.volumes_horaires, name='volumes_horaires'),
     path('demander/', recherche_phrases.demander, name='demander'),
+    # Droits par rôle et par personne
+    path('parametrage/roles/', views_droits.roles_droits, name='roles_droits'),
+    path('parametrage/roles/apercu/<int:pk>/', views_droits.apercu, name='apercu_droits'),
 ]

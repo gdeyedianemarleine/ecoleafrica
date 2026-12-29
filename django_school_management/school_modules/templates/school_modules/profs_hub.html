@@ -1,4 +1,5 @@
 {% extends "dashboard.html" %}
+{% load droits_ecole %}
 {% load static %}
 {% block title %}Affectations · {{ space.school.name }}{% endblock %}
 {% block dashboard-body %}
@@ -63,7 +64,7 @@
     {% if not teachers or not subjects or not departments %}
       <p>Complétez les éléments nécessaires pour démarrer.</p>
       {% if not teachers %}<a class="pa-link" href="{% url 'school_modules:enseignants' %}">Ajouter un enseignant →</a>{% endif %}
-      {% if not departments %}<a class="pa-link" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève pour ouvrir une classe →</a>{% endif %}
+      {% if not departments %}{% if space|peut:"inscription.create" %}<a class="pa-link" href="{% url 'school_modules:inscription_complete' %}">Inscrire un élève pour ouvrir une classe →</a>{% endif %}{% endif %}
       {% if not subjects %}<a class="pa-link" href="{% url 'school_modules:matieres' %}">Créer une matière →</a>{% endif %}
     {% else %}
     <form method="post" id="pa-bulk" data-limit="{{ subject_limit }}" action="{% url 'school_modules:profs_hub' %}#affectations">

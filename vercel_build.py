@@ -63,6 +63,7 @@ TARGETS = [
     ('school_modules', '0039_enseignements'),
     ('school_modules', '0040_obligations'),
     ('school_modules', '0041_seances_preinscriptions'),
+    ('school_modules', '0042_droits_fins'),
 ]
 
 
@@ -162,6 +163,10 @@ def migrate_private_tables():
             cursor.execute('SELECT reference, status, allocation_id FROM ecoleafrica.school_modules_onlinepayment LIMIT 0')
             cursor.execute('SELECT ac_session_id FROM ecoleafrica.school_modules_feeinvoice LIMIT 0')
             cursor.execute('SELECT related_tuition_id FROM ecoleafrica.school_modules_cashmovement LIMIT 0')
+            cursor.execute('SELECT institute_id, role, user_id, module, action, granted, ends_on FROM ecoleafrica.school_modules_accessright LIMIT 0')
+            cursor.execute('SELECT institute_id, user_id, ends_on, levels, follow_role FROM ecoleafrica.school_modules_staffaccess LIMIT 0')
+            cursor.execute('SELECT staffaccess_id, department_id FROM ecoleafrica.school_modules_staffaccess_departments LIMIT 0')
+            cursor.execute('SELECT institute_id, author_id, summary FROM ecoleafrica.school_modules_accessrightlog LIMIT 0')
 
         # Même verrou et même schéma privé. Aucun changement aux programmes ni aux notes.
         complete_catalogue()

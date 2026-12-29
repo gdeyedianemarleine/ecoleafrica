@@ -247,10 +247,12 @@ class EnrollmentSearchForm(forms.Form):
     has_canteen = forms.BooleanField(
         required=False, label='Cantine', initial=False)
 
-    def __init__(self, *args, institute=None, **kwargs):
+    def __init__(self, *args, levels=None, **kwargs):
+        """`levels` : niveaux des dossiers de l'école, seuls utiles pour filtrer."""
         super().__init__(*args, **kwargs)
-        if institute:
-            self.fields['level'].choices = offered_levels(institute, self.fields['level'].choices)
+        if levels is not None:
+            wanted = {*levels, self.data.get('level', ''), ''}
+            self.fields['level'].choices = [item for item in self.fields['level'].choices if item[0] in wanted]
 
 
 class DuplicateCheckForm(forms.Form):

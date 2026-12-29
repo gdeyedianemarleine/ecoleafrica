@@ -16,6 +16,7 @@ from rest_framework.response import Response
 
 from django_school_management.school_modules.workspace import workspace
 from ..models import AdmissionStudent, Student
+from ..views.students_views import can_remove
 from .filters import StudentFilterSet
 from .serializers import AdmissionStudentSerializer, StudentBulkActionSerializer, StudentSerializer
 
@@ -29,6 +30,7 @@ class StudentViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ['admission_student__name', 'admission_student__email', 'roll', 'registration_number']
     ordering_fields = ['created', 'roll', 'registration_number', 'admission_student__name']
     ordering = ['-created', '-pk']
+    module = 'inscription'
 
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
@@ -46,7 +48,7 @@ class StudentViewSet(viewsets.ReadOnlyModelViewSet):
     @staticmethod
     def _former(space):
         # Le gestionnaire courant écarte les élèves sortis de l'effectif.
-        return Student._base_manager.filter(admission_student__choosen_department__institute=space.school)
+        return space.limit(Student._base_manager.filter(admission_student__choosen_department__institute=space.school))
 
     @action(detail=False, methods=['post'])
     def bulk_action(self, request):
@@ -56,12 +58,13 @@ class StudentViewSet(viewsets.ReadOnlyModelViewSet):
         from django_school_management.school_modules.transfers import departed
 
         space = workspace(request)
+        if not (space.management or space.enrollment):
+            raise PermissionDenied
         serializer = StudentBulkActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        allowed = space.can_edit if data['action'] != 'delete' else (
-            not space.permissions or space.permissions.can_delete)
-        if not (space.management or space.enrollment) or not allowed:
+        allowed = space.can_edit if data['action'] in ('activate', 'assign_batch') else can_remove(space)
+        if not allowed:
             raise PermissionDenied
         wanted = {'pk__in': data['student_ids']}
         if data['action'] == 'activate':
@@ -96,7 +99,7 @@ class StudentViewSet(viewsets.ReadOnlyModelViewSet):
             raise PermissionDenied
         students = space.current_students
         total_students = active_students = students.count()
-        history = Student._base_manager.filter(admission_student__choosen_department__institute=space.school)
+        history = space.limit(Student._base_manager.filter(admission_student__choosen_department__institute=space.school))
         alumni_students = history.filter(is_alumni=True).count()
         dropped_students = history.filter(is_dropped=True).count()
 
@@ -169,7 +172,9 @@ class StudentViewSet(viewsets.ReadOnlyModelViewSet):
         """Classeur Excel de la liste, avec les mêmes filtres que la consultation."""
         from django_school_management.school_modules.services import export_tabular_response
 
-        if not workspace(request).can_export:
+        space = workspace(request)
+        # Même règle que « Génération en Excel » : la liste porte le téléphone des responsables.
+        if not space.can_export or not space.leads('exports_excel'):
             raise PermissionDenied
         rows = [[
             student.registration_number or student.temporary_id or student.roll or '', student.admission_student.name,
@@ -197,7 +202,8 @@ class AdmissionStudentViewSet(viewsets.ReadOnlyModelViewSet):
         if not space.school or not space.enrollment:
             raise PermissionDenied
         # Les demandes d’entrée doivent rester accessibles avant la première inscription.
-        return super().get_queryset().filter(department_choice__institute=space.school)
+        return space.limit(super().get_queryset().filter(
+            department_choice__institute=space.school), 'department_choice')
 
     @action(detail=False, methods=['get'])
     def statistics(self, request):
@@ -207,7 +213,8 @@ class AdmissionStudentViewSet(viewsets.ReadOnlyModelViewSet):
         space = workspace(request)
         if not space.enrollment:
             raise PermissionDenied
-        applications = AdmissionStudent.objects.filter(department_choice__institute=space.school)
+        applications = space.limit(
+            AdmissionStudent.objects.filter(department_choice__institute=space.school), 'department_choice')
         total_applications = applications.count()
         admitted_count = applications.filter(admitted=True).count()
         paid_count = applications.filter(paid=True).count()

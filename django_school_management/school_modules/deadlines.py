@@ -1,4 +1,6 @@
 """Échéances individuelles et groupées de saisie des moyennes."""
+from datetime import date
+
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
@@ -53,7 +55,13 @@ def term_state(space, calendar, personal, now):
 def teacher_periods(space):
     if space.role != 'teacher':
         return {}
-    return {item.trimestre: item for item in TeacherGradeDeadline.objects.filter(teacher__in=space.teachers)}
+    items = TeacherGradeDeadline.objects.filter(teacher__in=space.teachers)
+    return {item.trimestre: item for item in items if not outdated(item, space.session)}
+
+
+def outdated(item, session):
+    """Une échéance d'une année précédente ne ferme pas le même trimestre de l'année en cours."""
+    return bool(session and not item.is_locked and item.deadline_date < date(session.year, 8, 1))
 
 
 @transaction.atomic
@@ -104,7 +112,8 @@ def teacher_deadlines_view(request):
     for item in deadlines:
         item.period = dict(PERIODS).get(item.trimestre)
         item.login = accounts.get(item.teacher.employee_id)
-        item.state = deadline_state(calendar.get(item.trimestre), item, now)
+        item.state = 'Année précédente' if outdated(item, space.session) else deadline_state(
+            calendar.get(item.trimestre), item, now)
     if preview:
         term = form.cleaned_data['trimestre']
         assigned = set(school_assignments(space.school).filter(

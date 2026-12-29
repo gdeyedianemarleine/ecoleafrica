@@ -483,7 +483,7 @@
       </div>
 
       <!-- Circuit distinct de demande de dérogation (uniquement si activé dans la config) -->
-      {% if promo_config and promo_config.allow_derogations and not ev.is_already_reenrolled %}
+      {% if promo_config and promo_config.allow_derogations %}
       <div class="card shadow-sm border-warning mb-4" style="border-radius:14px;">
         <div class="card-header bg-warning text-dark py-2">
           <h6 class="mb-0 font-weight-bold">

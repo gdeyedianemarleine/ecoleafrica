@@ -19,7 +19,7 @@
   {% if not space.staff_time and date == today %}
     {% for employee, record in rows %}
       {% if not record or record.source == 'Personnel' and not record.departure_time %}
-        <form method="post">{% csrf_token %}<button class="btn btn-primary">Pointer mon {% if record %}départ{% else %}arrivée{% endif %}</button></form>
+        <form method="post">{% csrf_token %}<button class="btn btn-primary" name="action" value="{% if record %}depart{% else %}arrivee{% endif %}">Pointer mon {% if record %}départ{% else %}arrivée{% endif %}</button></form>
       {% endif %}
     {% endfor %}
   {% endif %}

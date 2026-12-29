@@ -1,7 +1,7 @@
 from datetime import date
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required, user_passes_test
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -20,7 +20,6 @@ from django_school_management.students.forms import (
 )
 from django_school_management.students.models import AdmissionStudent, CounselingComment, Student
 from django_school_management.students.tasks import send_admission_confirmation_email
-from permission_handlers.administrative import user_is_admin_su_or_ac_officer
 from permission_handlers.basic import user_is_verified
 
 
@@ -35,11 +34,22 @@ def _school(request):
 
 
 def _applicant(request, pk):
-    """Dossier d'un candidat de l'école sélectionnée. Celui d'une autre école est introuvable."""
+    """Candidat de l'école sélectionnée, pas encore inscrit. Ensuite, son dossier élève fait foi."""
     school = _school(request)
-    return get_object_or_404(AdmissionStudent.objects.filter(
-        Q(choosen_department__institute=school)
-        | Q(choosen_department=None, department_choice__institute=school)), pk=pk)
+    rows = AdmissionStudent.objects.filter(assigned_as_student=False).filter(
+        Q(choosen_department__institute=school) | Q(choosen_department=None, department_choice__institute=school))
+    scope = workspace(request).scope
+    if scope is not None:
+        rows = rows.filter(Q(choosen_department__in=scope) | Q(choosen_department=None, department_choice__in=scope))
+    return get_object_or_404(rows, pk=pk)
+
+
+def can_remove(space):
+    """Retirer un élève de l'effectif : direction, censeur, ou agent à qui l'école a donné ce droit."""
+    right = ('inscription', 'delete')
+    given = right in space.settings.user_grants or right in space.settings.role_grants
+    return bool(space.enrollment and space.allows(*right) and (
+        space.management or space.role == 'academic_officer' or given))
 
 
 @login_required
@@ -54,7 +64,7 @@ def get_json_batch_data(request, department_code):
     return JsonResponse({"data": list(batches.values('id', 'number', 'year_id', 'department_id'))})
 
 
-@user_passes_test(user_is_admin_su_or_ac_officer)
+@login_required
 def admit_student(request, pk):
     """
     Admit applicant into chosen department.
@@ -66,6 +76,10 @@ def admit_student(request, pk):
     is_polytechnic = institute and institute.is_polytechnic
 
     if request.method == "POST":
+        if not applicant.paid:
+            messages.error(request, 'Notez d’abord le règlement des frais de dossier.')
+            return redirect('students:all_applicants')
+        applicant.rejected = False
         if is_polytechnic:
             form = AdmissionForm(request.POST, instance=applicant)
             if form.is_valid():
@@ -103,7 +117,7 @@ def admit_student(request, pk):
     return render(request, "students/dashboard_admit_student.html", context)
 
 
-@user_passes_test(user_is_admin_su_or_ac_officer)
+@login_required
 def reject_applicant(request, pk):
     """Reject an applicant with an optional reason."""
     applicant = _applicant(request, pk)
@@ -115,7 +129,7 @@ def reject_applicant(request, pk):
     return redirect("students:all_applicants")
 
 
-@user_passes_test(user_is_admin_su_or_ac_officer)
+@login_required
 def mark_as_paid_or_unpaid(request):
     """Noter les frais de dossier réglés, ou annuler cette mention."""
     if request.method != "POST":
@@ -132,7 +146,7 @@ def mark_as_paid_or_unpaid(request):
     return redirect("students:all_applicants")
 
 
-@user_passes_test(user_is_admin_su_or_ac_officer)
+@login_required
 def update_online_registrant(request, pk):
     """Update applicant details and counseling information (counseling only for polytechnic)."""
     applicant = _applicant(request, pk)
@@ -170,7 +184,7 @@ def update_online_registrant(request, pk):
     )
 
 
-@user_passes_test(user_is_admin_su_or_ac_officer)
+@login_required
 def add_counseling_data(request, student_id):
     registrant = _applicant(request, student_id)
     institute = getattr(registrant.department_choice, 'institute', None) if registrant.department_choice_id else None
@@ -187,7 +201,7 @@ def add_counseling_data(request, student_id):
     return redirect("students:update_online_registrant", pk=student_id)
 
 
-@user_passes_test(user_is_admin_su_or_ac_officer)
+@login_required
 def students_by_department_view(request, pk):
     space = workspace(request)
     if not space.enrollment:
@@ -196,9 +210,7 @@ def students_by_department_view(request, pk):
     return redirect(f"{reverse('school_modules:student_directory')}?department={department.pk}")
 
 
-class StudentUpdateView(
-    LoginRequiredNoPermissionMixin, UserPassesTestMixin, UpdateView
-):
+class StudentUpdateView(LoginRequiredNoPermissionMixin, UpdateView):
     """
     renders a student update form to update students details.
     """
@@ -207,12 +219,9 @@ class StudentUpdateView(
     form_class = StudentUpdateForm
     template_name = "students/update_student.html"
 
-    def test_func(self):
-        user = self.request.user
-        return user_is_admin_su_or_ac_officer(user)
-
     def get_queryset(self):
-        return Student._base_manager.filter(admission_student__choosen_department__institute=_school(self.request))
+        return workspace(self.request).limit(
+            Student._base_manager.filter(admission_student__choosen_department__institute=_school(self.request)))
 
     def get_success_url(self):
         # Le dossier n'est plus ouvert pour un élève sorti de l'effectif.
@@ -230,13 +239,13 @@ def student_sis(request, pk):
     return redirect('school_modules:student_dossier', pk=student.pk)
 
 
-@user_passes_test(user_is_admin_su_or_ac_officer)
+@login_required
 def student_delete_view(request, pk):
     """Retirer un élève de l'effectif. Ses notes, versements et reçus sont conservés."""
     space = workspace(request)
     student = get_object_or_404(
-        Student.objects.filter(admission_student__choosen_department__institute=_school(request)), pk=pk)
-    if space.permissions and not space.permissions.can_delete:
+        space.limit(Student.objects.filter(admission_student__choosen_department__institute=_school(request))), pk=pk)
+    if not can_remove(space):
         raise PermissionDenied
     if request.method != 'POST':
         return render(request, 'students/confirm_removal.html', {'student': student})
@@ -263,7 +272,7 @@ class AlumnusListView(
         space = workspace(self.request)
         if not space.enrollment:
             raise PermissionDenied
-        return Student.alumnus.filter(admission_student__choosen_department__institute=space.school)
+        return space.limit(Student.alumnus.filter(admission_student__choosen_department__institute=space.school))
 
     def get_context_data(self, *args, object_list=None, **kwargs):
         ctx = super().get_context_data(
@@ -277,7 +286,7 @@ class AlumnusListView(
             filter=f, page=Paginator(f.qs.select_related("admission_student__choosen_department", "ac_session"), 25).get_page(
                 self.request.GET.get("page")),
             query=params.urlencode() + "&" if params else "",
-            can_edit=user_is_admin_su_or_ac_officer(self.request.user),
+            can_edit=workspace(self.request).can_edit,
         )
         return ctx
 

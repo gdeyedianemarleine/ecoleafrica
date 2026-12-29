@@ -7,7 +7,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from .classes_ecole import par_ordre
-from .school_setup import SchoolForm, SchoolConfiguration
+from .school_setup import SchoolConfiguration, SchoolForm, closing_refusal
 
 from .models import SchoolPolicy
 from .workspace import workspace
@@ -45,7 +45,12 @@ def configure(request):
         raise PermissionDenied
     form = SchoolForm(space, request.POST if post and not legacy else None, request.FILES if post else None)
     if legacy:
+        # Avant le formulaire, qui modifie déjà l'objet lu ici.
+        refusal = closing_refusal(space, request.POST.get('finance_mode'))
         policy = PolicyForm(request.POST, instance=space.policy)
+        if refusal:
+            policy.add_error('finance_mode', refusal)
+            messages.error(request, refusal)
         if policy.is_valid():
             policy.instance.updated_by = request.user
             policy.save()
@@ -62,6 +67,9 @@ def configure(request):
         else:
             request.session.pop('skip_onboarding', None)
             messages.success(request, 'Configuration enregistrée. Les classes s’ouvriront à l’inscription des élèves.')
+            if form.new_year and space.offre.trimestres:
+                messages.info(request, f'Année {form.cleaned_data["annee"]}-{form.cleaned_data["annee"] + 1} en cours : les '
+                                       f'trimestres sont {form.new_year}. Vérifiez leurs dates.')
             return redirect('school_modules:' + ('preparer_annee' if space.management else 'configuration'))
     return render(request, 'school_modules/configuration.html', {
         'classes': par_ordre(space.school.departments.all()), 'form': form, 'space': space, 'readonly': readonly})

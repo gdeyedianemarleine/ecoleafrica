@@ -3,7 +3,8 @@
 {% block action %}<a class="btn" href="{% url 'school_modules:student_directory' %}">Retour à l’annuaire</a>
 {% if space.can_collect %}<a class="btn" href="{% url 'school_modules:record_payment' %}?student={{ student.pk }}">Encaisser</a>{% endif %}{% if can_edit_file %}
 <a class="btn" href="{% url 'students:update_student' student.pk %}">Modifier</a>{% if can_remove %}
-<a class="btn" href="{% url 'students:delete_student' student.pk %}">Retirer de l’effectif</a>{% endif %}{% endif %}{% endblock %}
+<a class="btn" href="{% url 'students:delete_student' student.pk %}">Retirer de l’effectif</a>{% endif %}{% endif %}{% for key, label in papers %}
+<a class="btn" href="{% url 'school_modules:print_document' key %}?student={{ student.pk }}">{{ label }}</a>{% endfor %}{% endblock %}
 {% block body %}
 <div class="school-feed">
   <section class="school-panel">
@@ -48,6 +49,17 @@
       {% for lesson in lessons %}<div class="school-line"><span>{{ lesson.subject.name }}<small>{{ lesson.teacher.name|default:"" }}{% if lesson.room %} · Salle {{ lesson.room }}{% endif %}</small></span><strong>{{ lesson.start_time|time:"H:i" }} – {{ lesson.end_time|time:"H:i" }}</strong></div>{% endfor %}
     {% endif %}{% endfor %}
     {% if not study_next_lesson %}<p>Aucun cours planifié pour cette classe.</p>{% endif %}
+  </section>
+{% endif %}
+{% if can_summon %}
+  <section class="school-panel" style="margin:16px 0">
+    <h2>Convoquer les parents</h2>
+    <form method="get" action="{% url 'school_modules:convocation_pdf' student.pk %}" target="_blank" style="max-width:500px">
+      <p><label for="convocation-jour">Date du rendez-vous</label><input id="convocation-jour" type="date" name="jour" class="form-control"></p>
+      <p><label for="convocation-heure">Heure</label><input id="convocation-heure" type="time" name="heure" class="form-control"></p>
+      <p><label for="convocation-motif">Motif</label><input id="convocation-motif" name="motif" maxlength="200" class="form-control"></p>
+      <button class="btn btn-primary">Préparer la convocation (PDF)</button>
+    </form>
   </section>
 {% endif %}
 {% if space.finance %}

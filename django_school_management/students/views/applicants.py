@@ -1,7 +1,7 @@
 """Candidatures reçues : examen, admission, puis inscription dans une classe existante."""
 from django.contrib import messages
-from django.contrib.auth.decorators import user_passes_test
-from django.core.exceptions import PermissionDenied
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
@@ -9,13 +9,13 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET
 
 from django_school_management.academics.models import Semester
+from django_school_management.school_modules.anciens_dossiers import check_new
 from django_school_management.school_modules.classes_ecole import lot_annuel
 from django_school_management.school_modules.models import ClassCapacity
 from django_school_management.school_modules.preinscription_famille_models import FamilyRequest
 from django_school_management.school_modules.services_reinscription import class_headcount
 from django_school_management.school_modules.workspace import workspace
 from django_school_management.students.models import AdmissionStudent, Student
-from permission_handlers.administrative import user_is_admin_su_or_ac_officer
 
 STATES = {
     'toutes': ('Toutes', Q()),
@@ -24,15 +24,17 @@ STATES = {
     'admises': ('Admises, à inscrire', Q(admitted=True, paid=True, rejected=False)),
     'rejetees': ('Refusées', Q(rejected=True)),
 }
-officer = user_passes_test(user_is_admin_su_or_ac_officer)
 
 
 def pending(space):
-    return AdmissionStudent.objects.filter(
+    rows = AdmissionStudent.objects.filter(
         Q(choosen_department__institute=space.school)
         | Q(choosen_department=None, department_choice__institute=space.school),
         assigned_as_student=False,
     )
+    # Un agent limité à certaines classes ne traite que leurs candidats.
+    return rows if space.scope is None else rows.filter(
+        Q(choosen_department__in=space.scope) | Q(choosen_department=None, department_choice__in=space.scope))
 
 
 def _space(request):
@@ -42,7 +44,7 @@ def _space(request):
     return space
 
 
-@officer
+@login_required
 @require_GET
 def applicant_list(request, state=None):
     space = _space(request)
@@ -59,7 +61,7 @@ def applicant_list(request, state=None):
     })
 
 
-@officer
+@login_required
 def enrol_applicants(request):
     """Inscrire les candidats admis dans la classe choisie à leur admission."""
     space = _space(request)
@@ -83,6 +85,11 @@ def enrol_applicants(request):
             limit = limits.filter(ac_session=space.session).first() or limits.filter(ac_session=None).first()
             if limit and class_headcount(department, space.session) >= limit.max_students:
                 messages.error(request, f'{person.name} : l’effectif maximum de {department.name} est atteint.')
+                continue
+            try:
+                check_new(space.school, space.session, person.name, person.date_of_birth)
+            except ValidationError as error:
+                messages.error(request, error.messages[0])
                 continue
             batch = lot_annuel(department, space.session)
             number = person.admit_to_semester if person.admit_to_semester in range(1, 9) else 1

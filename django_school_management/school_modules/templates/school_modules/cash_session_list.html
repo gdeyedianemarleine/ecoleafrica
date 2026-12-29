@@ -98,8 +98,8 @@
                                 <div class="btn-group btn-group-sm">
 
                                     {% if session.status == 'open' %}
-                                    {% if space.can_collect %}<a href="{% url 'school_modules:cash_movement_create' session.id %}" class="btn btn-outline-secondary">Mouvement</a>{% endif %}
-                                    {% if space.can_edit and space.policy.finance_mode != 'closed' %}<a href="{% url 'school_modules:cash_register_close' session.id %}" class="btn btn-outline-warning">Clôturer</a>{% endif %}{% endif %}
+                                    {% if space.can_collect and session.mine %}<a href="{% url 'school_modules:cash_movement_create' session.id %}" class="btn btn-outline-secondary">Mouvement</a>{% endif %}
+                                    {% if session.mine and space.can_edit and space.policy.finance_mode != 'closed' %}<a href="{% url 'school_modules:cash_register_close' session.id %}" class="btn btn-outline-warning">Clôturer</a>{% endif %}{% endif %}
                                 </div>
                             </td>
                         </tr>

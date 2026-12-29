@@ -433,7 +433,7 @@
 
   <section id="tab-reductions" class="compta-panel space-y-6" data-panel="reductions" role="tabpanel" aria-labelledby="onglet-reductions" tabindex="-1">
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
-      {% if droits.ajouter %}<!-- Formulaire Réduction -->
+      {% if droits.reduire %}<!-- Formulaire Réduction -->
       <div class="xl:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 shadow-soft h-fit">
         <div class="flex items-center gap-2.5 mb-4 pb-3 border-b border-slate-100">
           <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
@@ -533,7 +533,7 @@
                     {% endif %}
                   </td>
                   <td class="text-right">
-                    {% if r.is_active and droits.modifier %}
+                    {% if r.is_active and droits.reduire %}
                       <form method="POST" style="display:inline;" onsubmit="return confirm('Annuler la réduction de {{ r.student.admission_student.name|escapejs }} ?');">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="cancel_reduction">
@@ -601,7 +601,7 @@
                   <span class="badge badge-warning">Sans versement</span>
                 </td>
                 <td class="text-right">
-                  {% if droits.modifier %}
+                  {% if droits.effectif %}
                     <form method="POST" style="display:inline;" onsubmit="return confirm('Marquer {{ s.admission_student.name|escapejs }} comme abandon ?');">
                       {% csrf_token %}
                       <input type="hidden" name="action" value="mark_dropped">
@@ -732,7 +732,7 @@
             {% for ds in dropped_students %}
               <tr>
                 <td class="font-semibold text-slate-800">{{ ds.admission_student.name }}
-                  {% if droits.modifier %}<form method="POST" onsubmit="return confirm('Remettre {{ ds.admission_student.name|escapejs }} dans l’effectif ?');">{% csrf_token %}<input type="hidden" name="action" value="reinstate"><input type="hidden" name="student_id" value="{{ ds.pk }}"><button class="btn btn-sm btn-light">Réintégrer</button></form>{% endif %}</td>
+                  {% if droits.effectif %}<form method="POST" onsubmit="return confirm('Remettre {{ ds.admission_student.name|escapejs }} dans l’effectif ?');">{% csrf_token %}<input type="hidden" name="action" value="reinstate"><input type="hidden" name="student_id" value="{{ ds.pk }}"><button class="btn btn-sm btn-light">Réintégrer</button></form>{% endif %}</td>
                 <td class="text-xs font-mono">{{ ds.registration_number|default:ds.temporary_id }}</td>
                 <td class="text-xs">
                   {% for p in ds.kept_payments %}
@@ -761,7 +761,7 @@
           </div>
           <div>
             <h3 class="font-display font-bold text-ecole-navy text-base mb-0">Nouvelle dépense</h3>
-            <p class="text-xs text-slate-500 mb-0">{% if space.payroll %}Les salaires payés depuis la paie s’inscrivent ici automatiquement.{% else %}Fournitures, entretien et autres sorties{% endif %}</p>
+            <p class="text-xs text-slate-500 mb-0">Fournitures, entretien et autres sorties. Les salaires payés depuis la paie s’inscrivent ici automatiquement.</p>
           </div>
         </div>
         <form method="POST" class="ecole-form space-y-3.5" data-no-double-submit>
@@ -771,18 +771,17 @@
             <label>Catégorie</label>
             <select name="category">
               <option value="ordinaire">Dépense ordinaire</option>
-              <option value="salaire">Paiement salaire</option>
               <option value="fournitures">Fournitures &amp; entretien</option>
               <option value="autre">Autre</option>
             </select>
           </div>
           <div>
             <label>Libellé de la dépense</label>
-            <input type="text" name="label" required placeholder="Ex: Salaire mois de mars / Facture électricité">
+            <input type="text" name="label" required placeholder="Ex: Facture électricité">
           </div>
           <div>
             <label>Bénéficiaire</label>
-            <input type="text" name="beneficiary" placeholder="Nom du salarié ou fournisseur">
+            <input type="text" name="beneficiary" placeholder="Nom du fournisseur">
           </div>
           <div>
             <label>Montant (FCFA)</label>
@@ -792,6 +791,7 @@
             <label>Observation (optionnel)</label>
             <input type="text" name="note" placeholder="Référence pièce, justificatif...">
           </div>
+          <label><input type="checkbox" name="caisse" value="1"> Payée en espèces depuis ma caisse ouverte</label>
           <button type="submit" class="btn btn-primary w-full font-semibold">
             <i class="fas fa-save mr-1.5"></i> Enregistrer la sortie
           </button>
@@ -848,7 +848,13 @@
                   </td>
                   <td class="text-sm text-slate-700">{{ e.beneficiary|default:"—" }}</td>
                   <td class="text-right font-bold text-red-600 whitespace-nowrap">
-                    -<span class="js-fcfa">{{ e.amount }}</span> FCFA
+                    {% if e.amount > 0 %}-<span class="js-fcfa">{{ e.amount }}</span>{% else %}+<span class="js-fcfa">{{ e.reversed }}</span>{% endif %} FCFA
+                    {% if droits.annuler and e.cancellable %}
+                    <details class="font-normal text-slate-700"><summary>Annuler</summary>
+                      <form method="POST" data-no-double-submit>{% csrf_token %}<input type="hidden" name="action" value="cancel_expense"><input type="hidden" name="expense_id" value="{{ e.pk }}">
+                        <label for="motif-dep-{{ e.pk }}">Motif</label><input id="motif-dep-{{ e.pk }}" type="text" name="reason" maxlength="200" required class="form-control form-control-sm">
+                        <button class="btn btn-sm btn-outline-danger mt-1">Annuler la dépense</button></form></details>
+                    {% endif %}
                   </td>
                 </tr>
               {% empty %}

@@ -305,20 +305,23 @@ class Assistant:
                         'dérogation à décider' if count == 1 else 'dérogations à décider', reason,
                         'Demandes sans décision. L’auteur d’une demande ne peut pas l’approuver lui-même.',
                         url=page('reinscription_admin'), action='Décider')
-        if space.user.requested_role in ('admin', 'academic_officer'):
-            count, reason = oldest(AdmissionStudent.objects.filter(
-                admitted=True, paid=True, assigned_as_student=False, choosen_department__institute=self.school))
-            yield Alert('admissions', 'scolarite', 'important', count,
-                        'admission à finaliser' if count == 1 else 'admissions à finaliser', reason,
-                        'Candidats admis et à jour de paiement qui n’ont pas encore de fiche d’élève.',
-                        url=page('students:admitted_student_list'), action='Finaliser')
-        waiting = Enrollment.objects.filter(
+        count, reason = oldest(space.limit(AdmissionStudent.objects.filter(
+            admitted=True, paid=True, assigned_as_student=False, choosen_department__institute=self.school,
+        ), 'choosen_department'))
+        yield Alert('admissions', 'scolarite', 'important', count,
+                    'admission à finaliser' if count == 1 else 'admissions à finaliser', reason,
+                    'Candidats admis et à jour de paiement qui n’ont pas encore de fiche d’élève.',
+                    url=page('students:admitted_student_list'), action='Finaliser')
+        validates = space.allows('inscription', 'validate')
+        waiting = space.limit(Enrollment.objects.filter(
             institute=self.school, department__institute=self.school, academic_session=space.session,
-            status__in=('submitted', 'under_review'))
+            status__in=('submitted', 'under_review')), 'department')
         count, reason = oldest(waiting)
         yield Alert('dossiers', 'scolarite', 'important', count,
-                    'dossier d’inscription à valider' if count == 1 else 'dossiers d’inscription à valider', reason,
-                    'Dossiers de l’année en cours soumis ou en cours de validation.',
+                    ('dossier d’inscription' if count == 1 else 'dossiers d’inscription')
+                    + (' à valider' if validates else ' en attente de la direction'), reason,
+                    'Dossiers de l’année en cours soumis ou en cours de validation.' if validates
+                    else 'Dossiers soumis : la direction les valide. Vérifiez qu’ils sont complets.',
                     rows=lambda: waiting.select_related('department').order_by('created', 'pk'),
                     lines=lambda items: [dict(
                         title=item.full_name or 'Dossier sans nom', action='Ouvrir le dossier',
